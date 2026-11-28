@@ -156,15 +156,15 @@ export const radio = (checked: boolean): Element =>
 
 export const tab = (t: Palette, id: string, label: string, on: boolean, press: Press | null): Element => {
   const made = Button.new(id).role("tab").accessibility_label(on ? `${label}, selected` : label)
-    .relative().h(28).px(12).flex_none().justify_start().rounded(6).text_size(13).font_weight(500)
-    .border(1).border_color(zinc.clear).text_color(on ? t.foreground : t.muted)
+    .h(28).px(12).flex_none().justify_start().rounded(6).text_size(13).font_weight(500)
+    .border(1).border_color(zinc.clear).text_color(on ? t.solid_foreground : t.muted)
     .child(label)
-  const shown = on ? made.bg(t.selected).child(div().absolute().left_3().bottom_1().w(16).h(2).rounded(1).bg(t.foreground)) : made
+  const shown = on ? made.bg(t.solid) : made
   if (press === null) return activate(shown, null)
-  return activate(shown, press)
-    .hover((style) => style.bg(on ? t.selected : t.hover).text_color(t.foreground))
+  const enabled = activate(shown, press).focus((style) => style.border_color(on ? t.solid_foreground : t.accent))
+  return on ? enabled : enabled
+    .hover((style) => style.bg(t.hover).text_color(t.foreground))
     .active((style) => style.bg(t.selected))
-    .focus((style) => style.border_color(t.accent))
 }
 
 type AlertTone = keyof typeof alertColors

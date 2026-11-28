@@ -75,20 +75,20 @@ for (const [name, colors] of presets) {
     }
   })
 
-  test(`${name} selected tab keeps its mark on focus instead of looking like a hovered tab`, async () => {
+  test(`${name} selection does not add a dash, disappear on hover, or replace keyboard focus`, async () => {
     const { tab } = await import("../../../packages/herdr-app/src/kit")
     const selected = nodeOf(tab(t, "thread-tab", "Thread", true, () => undefined))
     const unselected = nodeOf(tab(t, "checks-tab", "Checks", false, () => undefined))
-    const mark = selected.kids.find((child) => typeof child === "object")
-    if (mark === undefined || typeof mark === "string") throw new Error("Missing selected mark")
-    expect(contrast(setting(nodeOf(mark), "bg"), colors.raised)).toBeGreaterThanOrEqual(3)
-    expect(unselected.kids).toEqual(["Checks"])
-    expect(setting(stateStyle(selected, "hover"), "bg")).toEqual(setting(selected, "bg"))
-    expect(setting(stateStyle(unselected, "hover"), "bg")).not.toEqual(setting(selected, "bg"))
-    const ring = setting(stateStyle(selected, "focus"), "border_color")
-    expect(ring).not.toEqual(setting(nodeOf(mark), "bg"))
-    expect(contrast(ring, colors.raised)).toBeGreaterThanOrEqual(3)
-    expect(contrast(ring, colors.chrome)).toBeGreaterThanOrEqual(3)
+    const fill = setting(selected, "bg")
+    expect(selected.kids).toEqual(["Thread"])
+    expect(setting(selected, "hover")).toBeUndefined()
+    expect(setting(selected, "border_color")).not.toEqual(setting(stateStyle(selected, "focus"), "border_color"))
+    expect(setting(stateStyle(unselected, "hover"), "bg")).not.toEqual(fill)
+    expect(contrast(fill, colors.raised)).toBeGreaterThanOrEqual(3)
+    expect(contrast(fill, colors.chrome)).toBeGreaterThanOrEqual(3)
+    expect(contrast(fill, setting(selected, "text_color"))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(fill, setting(stateStyle(selected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
+    expect(contrast(colors.chrome, setting(stateStyle(unselected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
   })
 
   test(`${name} buttons do not reuse hover for press or bind activation when disabled`, async () => {
