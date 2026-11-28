@@ -246,6 +246,7 @@ export default class OrcAgents extends View {
     const { task, link } = approval
     const previous = this.attempts.get(link)
     if (previous !== undefined && previous.kind !== "failed") return
+    if ([...this.attempts.values()].some((attempt) => attempt.kind === "merging")) return
     this.selectedKey = this.selectedCard()?.key ?? null
     this.setAttempt(cx, link, { kind: "merging", approval })
     cx.spawn((spot) => runMerge(task).then((problem) => {

@@ -1,26 +1,30 @@
 import { afterEach, expect, test } from "bun:test"
-import { type ExecReply, click, cx, dialog, documents, execReplies, executed, find, nodes, openTask, spawned } from "./gpui-fakes"
+import { type ExecReply, click, cx, dialog, documents, execReplies, executed, find, nodes, openTask, pressRow, spawned } from "./gpui-fakes"
 
 const task = "garden-8"
 const link = "https://github.com/example/garden/pull/8"
 const at = "2026-11-25T07:48:00Z"
 const command = "orc merge garden-8 --basis captain-word"
+const secondCommand = "orc merge garden-9 --basis captain-word"
+const pr = (number: number) => `https://github.com/example/garden/pull/${number}`
 const words = (el: object | string): ReadonlyArray<string> =>
   typeof el === "string" ? [el] : (nodes.get(el)?.kids ?? []).flatMap(words)
 
-const openAgents = async (recorded?: { stage: "merged" }) => {
-  documents.set("orc backlog --json", { schema: "orc.backlog.v1", tasks: [{
-    ...openTask(task), merge: recorded, status: "closed", prState: "open", started: null, outcome: "done", pr: link, report: null, closedAt: at
-  }] })
-  documents.set("orc runs --json --local", { schema: "orc.runs.v1", runs: [{
-    id: "run-1", project: "garden", branch: "orc/garden-8", status: "succeeded", prLink: link, title: "Herb bed",
+const openAgents = async (recorded?: { stage: "merged" }, numbers: ReadonlyArray<number> = [8]) => {
+  documents.set("orc backlog --json", { schema: "orc.backlog.v1", tasks: numbers.map((number) => ({
+    ...openTask(`garden-${number}`), merge: recorded, status: "closed", prState: "open", started: null, outcome: "done", pr: pr(number), report: null, closedAt: at
+  })) })
+  documents.set("orc runs --json --local", { schema: "orc.runs.v1", runs: numbers.map((number) => ({
+    id: `run-${number}`, project: "garden", branch: `orc/garden-${number}`, status: "succeeded", prLink: pr(number), title: "Herb bed",
     step: null, questions: 0, endReason: null, worktree: null
-  }] })
-  documents.set("orc attention --json", { schema: "orc.attention.v1", items: [{
-    id: "ready", kind: "pr-ready", task, text: "Merge?", owner: "user", asked: at, ageSeconds: 0, overdue: false
-  }] })
-  documents.set("orc show run-1 --json", { schema: "orc.show.v1", run: { taskFile: "herb-bed.md" }, steps: [] })
-  documents.set("orc backlog thread garden-8 --json", { schema: "orc.thread.v1", task, entries: [] })
+  })) })
+  documents.set("orc attention --json", { schema: "orc.attention.v1", items: numbers.map((number) => ({
+    id: `ready-${number}`, kind: "pr-ready", task: `garden-${number}`, text: "Merge?", owner: "user", asked: at, ageSeconds: 0, overdue: false
+  })) })
+  for (const number of numbers) {
+    documents.set(`orc show run-${number} --json`, { schema: "orc.show.v1", run: { taskFile: "herb-bed.md" }, steps: [] })
+    documents.set(`orc backlog thread garden-${number} --json`, { schema: "orc.thread.v1", task: `garden-${number}`, entries: [] })
+  }
   const { default: Agents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const agents = new Agents()
   agents.init(null, Object.assign(class extends cx {}, { timer: {
@@ -30,9 +34,9 @@ const openAgents = async (recorded?: { stage: "merged" }) => {
   return agents
 }
 
-const request = async (view: { render(): object }) => {
+const request = async (view: { render(): object }, merge = command) => {
   const result = Promise.withResolvers<ExecReply>()
-  execReplies.set(command, result.promise)
+  execReplies.set(merge, result.promise)
   dialog.overlay = null
   click(find(view.render(), "approve-merge"))
   dialog.confirm("orc-agents")
@@ -88,4 +92,26 @@ test("a rejected merge does not leave the run pending or prevent a second confir
   retry.resolve({ code: 0, stdout: `merged ${task} ${link}`, stderr: "" })
   await Bun.sleep(0)
   expect(words(agents.render())).toContain("Merged PR #8")
+})
+
+test("a second PR's confirmation during a pending merge does not start a parallel merge or show it merging", async () => {
+  const agents = await openAgents(undefined, [8, 9])
+  pressRow(agents.render(), "cards", "card-run-8")
+  const first = await request(agents)
+  pressRow(agents.render(), "cards", "card-run-9")
+  await request(agents, secondCommand)
+  const pending = agents.render()
+  expect(executed.filter((line) => line === secondCommand)).toHaveLength(0)
+  expect(words(pending)).toContain("Merging PR #8")
+  expect(words(pending)).not.toContain("Merging PR #9")
+  expect(words(pending)).toContain("Awaiting you (1)")
+  first.resolve({ code: 0, stdout: `merged ${task} ${link}`, stderr: "" })
+  await Bun.sleep(0)
+  pressRow(agents.render(), "cards", "card-run-9")
+  const second = await request(agents, secondCommand)
+  expect(executed.filter((line) => line === secondCommand)).toHaveLength(1)
+  expect(words(agents.render())).toContain("Merging PR #9")
+  second.resolve({ code: 0, stdout: `merged garden-9 ${pr(9)}`, stderr: "" })
+  await Bun.sleep(0)
+  expect(words(agents.render())).toContain("Merged PR #9")
 })
