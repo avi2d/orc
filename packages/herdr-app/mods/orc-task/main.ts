@@ -171,8 +171,7 @@ export default class OrcTask extends View {
 
   tabStrip(t: Palette): Element {
     return h_flex().px(12).h(36).gap(4).items_center().border_b(1).border_color(t.border)
-      .children(tabs.map((label) => tab(t, `tab-${label}`, label, label === this.tab, (cx) => { this.tab = label; cx.notify() })
-        .h(22).px(10).rounded(4)))
+      .children(tabs.map((label) => tab(t, `tab-${label}`, label, label === this.tab, (cx) => { this.tab = label; cx.notify() })))
   }
 
   tabBody(t: Palette, task: TaskDetail, runs: ReadonlyArray<TaskRun>): Element {

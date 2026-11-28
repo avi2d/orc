@@ -27,8 +27,6 @@ const hovered = (link: Node): Node => {
   return result
 }
 
-const paperLinks = { rest: "#00458f", hover: "#002f66" }
-
 test("clicking a gallery link reports the exact destination without opening the browser or including punctuation", async () => {
   const { linkedText } = await import("../../../packages/herdr-app/src/links-view")
   const url = "https://example.invalid/garden/notes/pull/42"
@@ -40,10 +38,16 @@ test("clicking a gallery link reports the exact destination without opening the 
 
 test("the Paper preview in a dark App draws Paper's link colours instead of the dark App's", async () => {
   const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
+  const { linkPalette } = await import("../../../packages/herdr-app/src/palette")
   const url = "https://example.invalid/garden/orchard-runner-with-a-long-project-name/pull/42"
   const gallery = new DesignSystem()
-  appSettings["theme"] = "Graphite"
+  const previousTheme = appSettings["theme"]
   try {
+    appSettings["theme"] = "Paper"
+    const activePaper = linkPalette("theme")
+    const paperLinks = { rest: activePaper.link, hover: activePaper.linkHover }
+    appSettings["theme"] = "Graphite"
+    expect(linkPalette("theme")).not.toEqual(activePaper)
     gallery.init({}, cx)
     press(gallery, "gallery-theme-paper")
     press(gallery, "choose-linkedText")
@@ -55,24 +59,34 @@ test("the Paper preview in a dark App draws Paper's link colours instead of the 
     expect([shows(shown, paperLinks.rest), shows(shown, paperLinks.hover)]).toEqual([true, true])
   } finally {
     gallery.close(cx)
+    appSettings["theme"] = previousTheme
   }
 })
 
 test("thread links drawn for a Paper surface in a dark App use Paper's link colours instead of the dark App's", async () => {
   const { readOnlyThread, threadDecided, threadEntry } = await import("../../../packages/herdr-app/src/thread-view")
-  const { linksOn, palette } = await import("../../../packages/herdr-app/src/palette")
+  const { linkPalette, linksOn, palette } = await import("../../../packages/herdr-app/src/palette")
   const url = "https://example.invalid/garden/notes/pull/42"
   const line = { who: "worker", kind: "note", text: `See ${url}.`, at: null, id: "garden-42.gallery.asked" } as const
   const card = { key: "note", line, what: "Note", ask: null, answers: [], delivered: false, notes: [line], reply: null, waitsOn: [] }
   const decided = { who: "user", kind: "answer", text: `Use ${url}.`, at: null, id: "garden-42.gallery.asked" } as const
-  appSettings["theme"] = "Graphite"
-  const t = palette()
-  const links = linksOn("#ffffff")
-  const drawn = [threadEntry(t, card, readOnlyThread, links), ...threadDecided(t, { task: "garden-42", entries: [decided] }, links)]
-  const colours = drawn.map((element) => {
-    const link = linkWithText(element, url)
-    if (link === null) throw new Error("Missing thread link")
-    return { rest: argument(link, "text_color"), hover: argument(hovered(link), "text_color") }
-  })
-  expect(colours).toEqual([paperLinks, paperLinks])
+  const previousTheme = appSettings["theme"]
+  try {
+    appSettings["theme"] = "Paper"
+    const activePaper = linkPalette("theme")
+    const paperLinks = { rest: activePaper.link, hover: activePaper.linkHover }
+    const t = palette()
+    const links = linksOn(t.background)
+    appSettings["theme"] = "Graphite"
+    expect(linkPalette("theme")).not.toEqual(activePaper)
+    const drawn = [threadEntry(t, card, readOnlyThread, links), ...threadDecided(t, { task: "garden-42", entries: [decided] }, links)]
+    const colours = drawn.map((element) => {
+      const link = linkWithText(element, url)
+      if (link === null) throw new Error("Missing thread link")
+      return { rest: argument(link, "text_color"), hover: argument(hovered(link), "text_color") }
+    })
+    expect(colours).toEqual([paperLinks, paperLinks])
+  } finally {
+    appSettings["theme"] = previousTheme
+  }
 })
