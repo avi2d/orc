@@ -10,6 +10,12 @@ import { click, cx, documents, executed, find, nodes, spawned, typeIn } from "./
 const wordsOf = (element: object | string): ReadonlyArray<string> =>
   typeof element === "string" ? [element] : (nodes.get(element)?.kids ?? []).flatMap(wordsOf)
 
+const hrefsOf = (element: object | string): ReadonlyArray<unknown> => {
+  const made = typeof element === "string" ? undefined : nodes.get(element)
+  if (made === undefined) return []
+  return [...made.calls.filter((call) => call.name === "href").map((call) => call.args[0]), ...made.kids.flatMap(hrefsOf)]
+}
+
 const idle = () => ({ cancel: () => undefined, is_done: () => true })
 const idleCx = Object.assign(class extends cx {}, { spawn: idle, timer: { ...cx.timer, every: idle } })
 
@@ -57,7 +63,7 @@ test.each([
       expect(executed).not.toContain("orc log garden-1 2")
       if (link !== null) {
         expect(words).toContain(link)
-        expect(find(rendered, "pr-link-link-0-0-0")?.calls).toContainEqual({ name: "href", args: [link] })
+        expect(hrefsOf(rendered)).toContain(link)
       }
       if (endReason !== null) expect(words).not.toContain(endReason)
     }
