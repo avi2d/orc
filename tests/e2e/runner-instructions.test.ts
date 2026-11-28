@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { binPath, fakeQuota, type Fixture, mainToken, orcOk, orcThere, queuedArgs, runnerTimeout, withFixture } from "./runner-helpers"
+import { beatWith } from "./parked-helpers"
+import { binPath, fakeQuota, type Fixture, mainToken, orcThere, queuedArgs, runnerTimeout, withFixture } from "./runner-helpers"
 
 const instructionsText = "Answer the captain in Russian. Check word: PELICAN-7.\n"
 
@@ -10,14 +11,11 @@ const writeProject = async (fixture: Fixture, start: ReadonlyArray<string>): Pro
   await writeFile(join(fixture.home, "backlog", "projects.json"), JSON.stringify({
     projects: [{ name: "orc", checkouts: { linux: fixture.checkout }, instructions: "atlas-rules.md" }]
   }))
-  await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify({
+  await fakeQuota(fixture)
+  await beatWith(fixture, {
     machines: [{ name: "linux", slots: 1, start }],
     quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", tokenFile: mainToken }], floorPercent: 15 }
-  }))
-  await fakeQuota(fixture)
-  await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({ tasks: {}, groups: {} }))
-  await orcOk(fixture, ["backlog", "add", "orc", "task.md", "--priority", "0", "--machine", "linux"])
-  await orcOk(fixture, ["beat"])
+  })
 }
 
 const instructionsArg = (added: ReadonlyArray<string> | null): string | undefined => {
