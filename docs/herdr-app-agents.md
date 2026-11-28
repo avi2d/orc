@@ -99,7 +99,14 @@ To merge the PR:
 1. Confirm the dialog.
 
 The App runs `orc merge <task> --basis captain-word`.
-While it runs, the button names the stage Orc records in the task file.
+
+### Watch a merge
+
+While it runs, the task's row sits under **Running**, reads **Merging** where the model sits, and shows no time.
+The button names the stage Orc records in the task file.
+The App runs one merge at a time.
+While another PR merges, the button is disabled with the reason beneath it, and a confirmation made before that merge started shows a warning and runs nothing.
+When the merge ends, the row reads Done without waiting for the next reread.
 When the PR is behind main, the button reads **Updating from main** and then **Checks running**.
 If the command fails, the error appears under the button.
 If the update conflicts, **Merge conflict with main** appears there instead of the error.

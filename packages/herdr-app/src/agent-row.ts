@@ -82,7 +82,7 @@ const rowDuration = (card: Timed, facts: RunFacts | null, now: number): string |
       return since(waiting.on === "answer" ? waiting.items[0]?.asked ?? null : waiting.item.asked, now)
     }
     case "Running":
-      return since(facts?.started ?? null, now)
+      return card.standing.merging === undefined ? since(facts?.started ?? null, now) : null
     case "Queued":
       return null
     case "Failed":
@@ -92,6 +92,7 @@ const rowDuration = (card: Timed, facts: RunFacts | null, now: number): string |
 }
 
 const waitsOn = (standing: Standing): string | null => {
+  if (standing.status === "Running" && standing.merging !== undefined) return "Merging"
   if (standing.status !== "Awaiting you") return null
   const waiting = standing.waiting
   if (waiting.on === "approval") return prNumber(waiting.item.link)

@@ -1,4 +1,4 @@
-import { type Card, lastTab, recordedStatus } from "./agents"
+import { type Card, approvalOf, lastTab, recordedStatus } from "./agents"
 import type { Chosen } from "./agents-view"
 import type { ShownStep } from "./guard-show"
 
@@ -12,7 +12,8 @@ export const targetOf = (card: Card, chosen: Chosen | null, steps: ReadonlyArray
   if (chosen?.kind === "thread") return chosen
   if (chosen?.kind === "approve" && lastTab(card) !== null) return chosen
   if (chosen?.kind === "step" && steps.some((step) => step.id === chosen.id)) return chosen
-  if (card.standing.status === "Awaiting you") return card.standing.waiting.on === "approval" ? { kind: "approve" } : { kind: "thread" }
+  if (approvalOf(card) !== null) return { kind: "approve" }
+  if (card.standing.status === "Awaiting you") return { kind: "thread" }
   if (card.runId === null) return { kind: "thread" }
   if (card.standing.status === "Done" && lastTab(card) !== null) return { kind: "approve" }
   return openingStep(card, steps)
