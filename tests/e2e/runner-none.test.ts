@@ -1,19 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { beatWith } from "./parked-helpers"
 import { binPath, fakeQuota, type Fixture, type OrcResult, orcOk, orcThere, queuedArgs, runnerTimeout, runOrc, withFixture } from "./runner-helpers"
 
 const queueWith = (fixture: Fixture, request: object, env: Record<string, string> = {}): Promise<OrcResult> =>
   runOrc(fixture, ["runner", "queue"], env, JSON.stringify(request))
 
 const mainToken = "/secrets/main-token"
-
-const beatWith = async (fixture: Fixture, dispatch: object): Promise<void> => {
-  await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify(dispatch))
-  await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({ tasks: {}, groups: {} }))
-  await orcOk(fixture, ["backlog", "add", "orc", "task.md", "--priority", "0", "--machine", "linux"])
-  await orcOk(fixture, ["beat"])
-}
 
 describe("orc runner queue for a kind none account", () => {
   const bareRunArgs = (fixture: Fixture, task: string, provider: string, claimedMachine: ReadonlyArray<string> = []): Array<string> => [

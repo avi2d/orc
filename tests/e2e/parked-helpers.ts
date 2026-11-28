@@ -6,15 +6,19 @@ import { Effect } from "effect"
 import { insertSignal, insertStep, openDatabase, recordRun } from "../../packages/run/src/entities/run-history/index"
 import { binPath, fakeQuota, type Fixture, mainToken, orcOk, queuedArgs } from "./runner-helpers"
 
-export const startOnLinux = async (fixture: Fixture): Promise<void> => {
-  await fakeQuota(fixture)
-  await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify({
-    machines: [{ name: "linux", slots: 1, start: [process.execPath, binPath, "runner", "start"] }],
-    quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", tokenFile: mainToken }], floorPercent: 15 }
-  }))
+export const beatWith = async (fixture: Fixture, dispatch: object): Promise<void> => {
+  await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify(dispatch))
   await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({ tasks: {}, groups: {} }))
   await orcOk(fixture, ["backlog", "add", "orc", "task.md", "--priority", "0", "--machine", "linux"])
   await orcOk(fixture, ["beat"])
+}
+
+export const startOnLinux = async (fixture: Fixture): Promise<void> => {
+  await fakeQuota(fixture)
+  await beatWith(fixture, {
+    machines: [{ name: "linux", slots: 1, start: [process.execPath, binPath, "runner", "start"] }],
+    quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", tokenFile: mainToken }], floorPercent: 15 }
+  })
   expect(await queuedArgs(fixture)).not.toBeNull()
   await rm(join(fixture.pueue, "add-args"))
 }
