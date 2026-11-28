@@ -75,7 +75,7 @@ const openOnGitHub = (t: Palette, link: string): Element =>
 const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: MergeOutcome | null, act: AgentsActions): Element => {
   const merging = merge?.kind === "merging"
   const shown = approvalShown(merge, card.merge)
-  return kitCard().p(12).gap(8)
+  return kitCard(t).p(12).gap(8)
     .child(div().text_size(12).text_color(t.muted).child(`Approve and merge runs orc ${approval.action.argv.join(" ")}.`))
     .child(linkedCardText(`approve-${card.key}`, approval.link))
     .child(h_flex().pt(4).gap(8).justify_end()
@@ -103,7 +103,7 @@ const sendBackBody = (t: Palette, card: Card, back: SendBackShown, withLink: boo
   const ready = sendBackArgs(card, back.review.value()) !== null && sent?.kind !== "reading"
   const label = sent?.kind === "reading" ? "Sending back" : "Send back"
   const send = button(t, "send-back", label, withLink ? "primary" : "secondary", 32, ready ? back.send : null)
-  return [kitCard().p(12).gap(8)
+  return [kitCard(t).p(12).gap(8)
     .child(div().text_size(12).text_color(t.muted).child("What to change before this PR merges"))
     .child(fieldWithButton(t, back.review, send))
     .children(withLink && card.openPr !== null ? [h_flex().justify_end().child(openOnGitHub(t, card.openPr))] : [])

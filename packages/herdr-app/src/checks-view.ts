@@ -74,5 +74,5 @@ export const checksView = (t: Palette, reading: Reading<ChecksSummary>, shown: C
   if (checks === null) return unbounded()
   if (checks.length === 0) return note("checks-none", { tone: "neutral", title: "No checks recorded" })
   return v_flex().id("checks").size_full().overflow_y_scrollbar().track_scroll(scroll).px(20).pb(20).text_size(13).text_color(t.foreground)
-    .child(card().p(8).gap(2).children(checks.map((check) => checkView(t, check, shown))))
+    .child(card(t).p(8).gap(2).children(checks.map((check) => checkView(t, check, shown))))
 }

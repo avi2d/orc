@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test"
 import { resolvePalette } from "../../../packages/herdr-app/src/palette-values"
-import { type Node, click, emitInput, node, nodes } from "./gpui-fakes"
+import { type Node, appSettings, click, emitInput, find, node, nodes } from "./gpui-fakes"
 
 const nodeOf = (element: object): Node => {
   const drawn = nodes.get(element)
   if (drawn === undefined) throw new Error("Missing GPUI element")
   return drawn
+}
+
+const childAt = (element: Node, index: number): Node => {
+  const child = element.kids[index]
+  if (typeof child !== "object") throw new Error(`Missing child ${index}`)
+  return nodeOf(child)
 }
 
 const setting = (element: Node, name: string): unknown =>
@@ -89,6 +95,61 @@ for (const [name, colors] of presets) {
     expect(contrast(fill, setting(selected, "text_color"))).toBeGreaterThanOrEqual(4.5)
     expect(contrast(fill, setting(stateStyle(selected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
     expect(contrast(colors.chrome, setting(stateStyle(unselected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
+  })
+
+  test(`${name} project selector and menu do not paint theme text onto a fixed dark fill`, async () => {
+    const { menuPanel, selectTrigger } = await import("../../../packages/herdr-app/src/kit")
+    const trigger = nodeOf(selectTrigger(t, "project", "Orchard", 24, 176, () => undefined))
+    const hover = stateStyle(trigger, "hover")
+    const fill = setting(trigger, "bg")
+    expect(setting(hover, "border_color")).not.toEqual(setting(trigger, "border_color"))
+    for (const background of [fill, setting(hover, "bg")]) {
+      expect(contrast(setting(trigger, "text_color"), background)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(setting(childAt(trigger, 1), "text_color"), background)).toBeGreaterThanOrEqual(3)
+    }
+
+    const menu = menuPanel(t, "project", [{ name: "All", count: 8 }, { name: "Orchard", count: 3 }],
+      (choice) => choice.name === "Orchard", () => undefined, () => undefined)
+    const idle = find(menu, "project-All")
+    const selected = find(menu, "project-Orchard")
+    if (idle === null || selected === null) throw new Error("Missing project choice")
+    const background = setting(nodeOf(menu), "bg")
+    if (typeof background !== "string") throw new Error("Missing menu fill")
+    const hoverFill = setting(stateStyle(idle, "hover"), "bg")
+    const selectedFill = setting(selected, "bg")
+    expect(contrast(selectedFill, hoverFill)).toBeGreaterThanOrEqual(3)
+    for (const [row, surface] of [[idle, background], [idle, hoverFill], [selected, selectedFill]] as const) {
+      expect(contrast(setting(row, "text_color"), surface)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(setting(childAt(row, 1), "text_color"), surface)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test(`${name} cards and key labels stay legible and the radio does not lose its checked dot`, async () => {
+    const { card, kbd, radio } = await import("../../../packages/herdr-app/src/kit")
+    const { linkPalette } = await import("../../../packages/herdr-app/src/palette")
+    const drawnCard = nodeOf(card(t))
+    const cardFill = setting(drawnCard, "bg")
+    expect(contrast(setting(drawnCard, "text_color"), cardFill)).toBeGreaterThanOrEqual(4.5)
+    const previousTheme = appSettings["theme"]
+    try {
+      appSettings["theme"] = name
+      const links = linkPalette("card")
+      expect(contrast(links.link, cardFill)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(links.linkHover, cardFill)).toBeGreaterThanOrEqual(4.5)
+    } finally {
+      appSettings["theme"] = previousTheme
+    }
+
+    const key = nodeOf(kbd(t, "1"))
+    expect(contrast(setting(key, "text_color"), setting(key, "bg"))).toBeGreaterThanOrEqual(4.5)
+    const unchecked = nodeOf(radio(t, false))
+    const checked = nodeOf(radio(t, true))
+    expect(unchecked.kids).toEqual([])
+    for (const surrounding of [colors.background, colors.raised]) {
+      expect(contrast(setting(unchecked, "border_color"), surrounding)).toBeGreaterThanOrEqual(3)
+      expect(contrast(setting(checked, "bg"), surrounding)).toBeGreaterThanOrEqual(3)
+    }
+    expect(contrast(setting(childAt(checked, 0), "bg"), setting(checked, "bg"))).toBeGreaterThanOrEqual(3)
   })
 
   test(`${name} buttons do not reuse hover for press or bind activation when disabled`, async () => {

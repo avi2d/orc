@@ -10,7 +10,7 @@ import type { palette } from "./palette"
 type Palette = ReturnType<typeof palette>
 
 const pendingView = (t: Palette, item: AttentionItem): Element =>
-  card().id(`pending-${item.id}`).gap(4).p(12).min_w_0()
+  card(t).id(`pending-${item.id}`).gap(4).p(12).min_w_0()
     .child(div().font_semibold().child(`${item.task} · With the agent`))
     .child(linkedCardText(`pending-text-${item.id}`, item.subject ?? item.text).whitespace_normal())
     .child(section(t, "Basis", linkedCardText(`pending-basis-${item.id}`, item.decision?.basis ?? "The attention record assigns this item to the agent.").whitespace_normal()))
@@ -35,7 +35,7 @@ const basisOf = (item: DecidedAttention, decider: Decider): ReadonlyArray<string
 
 const decidedView = (t: Palette, item: DecidedAttention, answer: DecidedAttention["answer"], replaced: boolean): Element => {
   const id = `${replaced ? "replaced" : "decided"}-${item.id}`
-  return card().id(id).gap(4).p(12).min_w_0()
+  return card(t).id(id).gap(4).p(12).min_w_0()
     .child(div().font_semibold().child(`${item.task}${answer.inferred ? " · inferred" : ""}`))
     .child(linkedCardText(`${id}-text`, item.text).whitespace_normal())
     .child(section(t, replaced ? "Replaced answer" : "Answer", linkedCardText(`${id}-answer`, answer.words).whitespace_normal()))
@@ -43,7 +43,7 @@ const decidedView = (t: Palette, item: DecidedAttention, answer: DecidedAttentio
 }
 
 const unansweredView = (t: Palette, item: DecidedAttention, decision: Decision): Element =>
-  card().id(`agent-decision-${item.id}`).gap(4).p(12).min_w_0()
+  card(t).id(`agent-decision-${item.id}`).gap(4).p(12).min_w_0()
     .child(div().font_semibold().child(item.task))
     .child(linkedCardText(`agent-decision-text-${item.id}`, item.text).whitespace_normal())
     .child(section(t, "Decision", div().whitespace_normal().child(decisionWords[decision.kind])))

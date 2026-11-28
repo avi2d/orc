@@ -75,11 +75,21 @@ Check that the pictured option draws, with a filename fallback when there is no 
 In the design system gallery, use the pointer and Tab to check **Tabs**, **Inputs**, and **Buttons** on Graphite and Paper.
 Use test App instances that already use each theme rather than gallery colour previews.
 A hovered or keyboard-focused tab should not become selected until you activate it.
+After activation, the filled surface should stay selected when focus and the pointer move away.
+The tab should have no dash under the label.
 An input should show a different border on hover and keep its focus ring when the pointer moves away.
 An enabled button should show a change on mouse-down, act once on release, and also act once with Enter or Space.
 Disabled controls should not take Tab focus or act.
 Repeat in the Orc top bar, the Agents Runs search and Thread tabs, and the Board task panel with a sample reply.
 Check that the Board and Thread keep their layout.
+
+## Check project and card colours
+
+In the gallery, compare **Project selector**, **Cards**, **Key labels**, and **Radio marks** on Graphite and Paper.
+Open the project menu and check the label, count, and selected row before and during hover.
+Check that the key labels stay legible and that only a checked radio has a dot.
+Repeat with each theme active rather than just using its preview.
+Compare the project selector in Runs and the cards, key labels, and radio marks in Inbox.
 
 ## Change the mods
 

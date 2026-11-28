@@ -31,6 +31,6 @@ export const linksOn = (background: string | undefined): LinkPalette => {
 }
 
 export const linkPalette = (surface: "theme" | "card"): LinkPalette =>
-  surface === "theme" ? linksOn(theme()["background"]) : linkColors.dark
+  linksOn(theme()[surface === "theme" ? "background" : "raised"])
 
 export const palette = (): Palette => resolvePalette(theme())

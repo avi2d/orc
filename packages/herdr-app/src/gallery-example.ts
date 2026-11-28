@@ -134,8 +134,8 @@ export class GalleryExample {
       case "fieldWithButton": return fieldWithButton(t, this.input, button(t, story.id, story.action === "sending" ? "Sending" : "Send",
         "primary", 32, this.sendAction(story)))
       case "selectTrigger": return this.select(t, story)
-      case "card": return card().p(12).gap(8).child(div().whitespace_normal().child(story.body))
-        .child(h_flex().gap(6).items_center().child(radio(true)).child("In Herdr"))
+      case "card": return card(t).p(12).gap(8).child(div().whitespace_normal().child(story.body))
+        .child(h_flex().gap(6).items_center().child(radio(t, true)).child("In Herdr"))
       case "tab": return tab(t, story.id, story.label, this.selectedTab ?? story.active, story.disabled ? null : (cx) => {
         this.selectedTab = true
         this.record("Example tab selected.", cx)
@@ -144,7 +144,7 @@ export class GalleryExample {
       case "radio": {
         const checked = this.checkedRadio ?? story.checked
         return Button.new(story.id).pressed(checked).child(h_flex().gap(6).items_center()
-          .child(radio(checked)).child(checked ? "Checked" : "Unchecked"))
+          .child(radio(t, checked)).child(checked ? "Checked" : "Unchecked"))
           .on_click((_event, cx) => {
             this.checkedRadio = !checked
             this.record(checked ? "Sample choice cleared." : "Sample choice checked.", cx)

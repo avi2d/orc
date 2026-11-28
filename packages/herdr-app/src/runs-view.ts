@@ -2,7 +2,7 @@ import { type Context, type Element, div } from "gpui-kit"
 import { type InputState, h_flex, v_flex } from "gpui-base"
 import { type Card, type CardStatus, type Filter, cardStatuses, filterCards, railLabel, unfoldedCards } from "./agents"
 import { type RowFacts, rowFacts } from "./agent-row"
-import { type AlertAction, type AlertShown, alert, button, field, groupRow, listRowHeight, menuPanel, runRow, selectTrigger, statusDot, zinc } from "./kit"
+import { type AlertAction, type AlertShown, alert, button, field, groupRow, listRowHeight, menuPanel, runRow, selectTrigger, statusDot } from "./kit"
 import type { palette } from "./palette"
 import type { RunFacts } from "./run-agent"
 import { projectMenu, runsHeader } from "./run-menus"
@@ -160,7 +160,7 @@ const rail = (t: Palette, shown: RunsShown, act: RunsActions): Element => {
     .child(uniformRows("rail-ids", cards, (card) => card.key, (card) =>
       h_flex().id(`rail-${card.key}`).h(listRowHeight).px(6).gap(6).items_center().rounded(6).cursor_pointer()
         .when(card.key === shown.selectedKey, (row) => row.bg(t.selected))
-        .hover((style) => style.bg(card.key === shown.selectedKey ? t.selected : zinc.s2))
+        .hover((style) => style.bg(card.key === shown.selectedKey ? t.selected : t.hover))
         .child(statusDot(card.standing.status).tooltip(card.standing.status))
         .child(div().min_w_0().truncate().child(railLabel(card))), { x: 6, y: 0 }, (card, cx) => act.select(cx, card.key)))
 }
