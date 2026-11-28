@@ -1,5 +1,6 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Avatar, AvatarFallback, AvatarImage, v_flex } from "gpui-base"
+import { actionControl } from "./kit"
 import { hasLinks } from "./links"
 import { linkedText } from "./links-view"
 import { exec, nextCommand } from "herdr"
@@ -63,12 +64,8 @@ export const optionView = (t: Palette, id: string, option: AskOption, control: (
   return control(optionTile(t, id, option, hasLinks(label) ? linkedText(`${id}-text`, label, undefined, links).whitespace_normal() : label))
 }
 
-export const actionButton = (t: Palette, id: string, label: string, busy: boolean, press: (cx: Context) => void): Element => {
-  const button = div().id(id).flex_shrink_0().px(12).py(4).rounded(6).border(1).border_color(t.border).bg(t.raised)
-  return busy
-    ? button.text_color(t.dim).child(label)
-    : button.cursor_pointer().hover((style) => style.bg(t.hover)).on_click((_event, cx) => press(cx)).child(label)
-}
+export const actionButton = (t: Palette, id: string, label: string, busy: boolean, press: (cx: Context) => void): Element =>
+  actionControl(t, id, label, "secondary", busy ? null : press).flex_shrink_0().px(12).py(4).rounded(6).line_height(16)
 
 export const failureLine = (t: Palette, sent: Sent | undefined): ReadonlyArray<Element> =>
   sent?.kind === "failed" ? [div().text_color(t.blocked).child(sent.reason)] : []

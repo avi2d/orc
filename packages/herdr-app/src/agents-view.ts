@@ -105,7 +105,7 @@ const sendBackBody = (t: Palette, card: Card, back: SendBackShown, withLink: boo
   const send = button(t, "send-back", label, withLink ? "primary" : "secondary", 32, ready ? back.send : null)
   return [kitCard().p(12).gap(8)
     .child(div().text_size(12).text_color(t.muted).child("What to change before this PR merges"))
-    .child(fieldWithButton(back.review, send))
+    .child(fieldWithButton(t, back.review, send))
     .children(withLink && card.openPr !== null ? [h_flex().justify_end().child(openOnGitHub(t, card.openPr))] : [])
     .children(said)]
 }

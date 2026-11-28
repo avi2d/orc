@@ -134,6 +134,13 @@ export const click = (element: Node | null): void => {
 const listIds = new WeakMap<Node, unknown>()
 
 const typeInto = new WeakMap<object, (text: string) => void>()
+const inputEvents = new WeakMap<object, (event: string) => void>()
+
+export const emitInput = (input: object, event: "focus" | "blur" | "submit"): void => {
+  const emit = inputEvents.get(input)
+  if (emit === undefined) throw new Error("No input state")
+  emit(event)
+}
 
 export const typeIn = (box: object | undefined, text: string): void => {
   const type = box === undefined ? undefined : typeInto.get(box)
@@ -188,14 +195,20 @@ void mock.module("gpui-base", () => ({
   ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
   InputState: { new: () => {
     let typed = ""
-    const changed: Array<(event: object, cx: Context) => void> = []
+    const handlers = new Map<string, Array<(event: object, cx: Context) => void>>()
     const on = (event: string, handler: (event: object, cx: Context) => void) => {
-      if (event === "change") changed.push(handler)
+      const list = handlers.get(event)
+      if (list === undefined) handlers.set(event, [handler])
+      else list.push(handler)
     }
-    const state = { value: () => typed, set_value: (text: string) => { typed = text }, on, focus: () => undefined, release: () => undefined }
+    const emit = (event: string) => {
+      for (const handler of handlers.get(event) ?? []) handler({}, cx)
+    }
+    const state = { value: () => typed, set_value: (text: string) => { typed = text }, on, focus: () => emit("focus"), release: () => undefined }
+    inputEvents.set(state, emit)
     typeInto.set(state, (text) => {
       typed = text
-      for (const handler of changed) handler({}, cx)
+      emit("change")
     })
     return state
   } }

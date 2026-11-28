@@ -1,8 +1,9 @@
 import { type AsyncContext, type Context, type Element, View, div } from "gpui-kit"
-import { Input, InputState, TextView, h_flex, v_flex } from "gpui-base"
+import { InputState, TextView, h_flex, v_flex } from "gpui-base"
 import { openOverlay, run, setShared, shared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
+import { field, tab, watchFieldFocus } from "../../src/kit"
 import { type Reading, readJson } from "../../src/orc-read"
 import { palette } from "../../src/palette"
 import { type AnswerTarget, type TaskDetail, type TaskRun, answerArgv, descriptionOf, infoRows, mergeArgv, mergeablePr, runToOpen, runsOfTask } from "../../src/task"
@@ -129,7 +130,7 @@ export default class OrcTask extends View {
     for (const card of this.cards(task) ?? []) {
       const reply = card.reply
       if (reply === null || this.boxes.has(card.key)) continue
-      const box = InputState.new({ placeholder: reply.kind === "hold" ? "Answer the hold" : `Answer ${reply.id}` })
+      const box = watchFieldFocus(InputState.new({ placeholder: reply.kind === "hold" ? "Answer the hold" : `Answer ${reply.id}` }))
       box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, task.id, card, reply))
       this.boxes.set(card.key, box)
       made = true
@@ -170,14 +171,8 @@ export default class OrcTask extends View {
 
   tabStrip(t: Palette): Element {
     return h_flex().px(12).h(36).gap(4).items_center().border_b(1).border_color(t.border)
-      .children(tabs.map((tab) => {
-        const shown = tab === this.tab
-        return div().id(`tab-${tab}`).px(10).py(3).rounded(4).cursor_pointer()
-          .bg(shown ? t.selected : t.background).text_color(shown ? t.foreground : t.muted)
-          .hover((style) => style.bg(t.hover))
-          .on_click((_event, cx) => { this.tab = tab; cx.notify() })
-          .child(tab)
-      }))
+      .children(tabs.map((label) => tab(t, `tab-${label}`, label, label === this.tab, (cx) => { this.tab = label; cx.notify() })
+        .h(22).px(10).rounded(4)))
   }
 
   tabBody(t: Palette, task: TaskDetail, runs: ReadonlyArray<TaskRun>): Element {
@@ -231,7 +226,7 @@ export default class OrcTask extends View {
     if (reply === null || box === undefined) return []
     const sending = this.sent.get(card.key)?.kind === "sending"
     return [h_flex().gap(8).items_center()
-      .child(Input.new(box).flex_1().h(32).px(8).rounded(6).border(1).border_color(t.border).bg(t.background))
+      .child(field(t, box, 32, "thread"))
       .child(actionButton(t, `send-${card.key}`, sending ? "Sending" : "Send", sending, (cx) => this.answerFromBox(cx, task, card, reply)))]
   }
 }

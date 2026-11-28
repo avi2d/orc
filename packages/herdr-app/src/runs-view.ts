@@ -149,7 +149,7 @@ const titleRow = 28
 
 const header = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown, act: RunsActions): Element =>
   h_flex().px(headerPadding).pt(headerTop).pb(8).gap(headerGap).items_center().border_b(1).border_color(t.border)
-    .child(field(shown.find, controlHeight))
+    .child(field(t, shown.find, controlHeight))
     .child(selectTrigger(t, "filter-project", projectMenu(all, shown.filter).chosen.name, controlHeight, selectorWidth, (cx) => act.openMenu(cx, !shown.menuOpen)))
     .child(button(t, "fold", "«", "ghost", 24, act.toggleFold).w(foldWidth))
 

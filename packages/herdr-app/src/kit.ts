@@ -1,5 +1,5 @@
 import { type Color, type Context, type Element, div, image, svg } from "gpui-kit"
-import { Input, type InputState, h_flex, v_flex } from "gpui-base"
+import { Button, Input, type InputState, h_flex, v_flex } from "gpui-base"
 import type { CardStatus } from "./agents"
 import { alertColors, dotColour, tw, zinc } from "./kit-colors"
 import type { Palette } from "./palette-values"
@@ -50,31 +50,45 @@ export const checkIcon = (state: CheckState): Element => icon(checkLook[state].n
 export type ControlSize = 24 | 32
 export type ButtonLook = "primary" | "secondary" | "ghost"
 
-const pill = (id: string, label: string, size: ControlSize): Element =>
-  h_flex().id(id).h(size).px(size === 32 ? 16 : 10).flex_none().items_center().justify_center().gap(6).rounded(size / 2).border(1)
-    .text_size(size === 32 ? 13 : 12).font_weight(500).child(label)
+const activate = (made: Element, press: Press | null): Element =>
+  press === null ? made.disabled(true).opacity(0.5) : made.cursor_pointer().on_click((_event, cx) => press(cx))
 
-const looks: Readonly<Record<ButtonLook, (made: Element, fg: Color) => Element>> = {
-  primary: (made) => made.border_color(zinc.accent).bg(zinc.accent).text_color(zinc.accentFg),
-  secondary: (made, fg) => made.border_color(zinc.s3).bg(zinc.s3).text_color(fg),
-  ghost: (made, fg) => made.border_color(zinc.clear).text_color(fg)
+export const actionControl = (t: Palette, id: string, label: string, look: ButtonLook, press: Press | null): Element => {
+  const control = Button.new(id).border(1).child(label)
+  const made = look === "primary"
+    ? control.bg(t.solid).border_color(t.solid).text_color(t.solid_foreground)
+    : control.bg(look === "ghost" ? zinc.clear : t.raised).border_color(look === "ghost" ? zinc.clear : t.muted).text_color(t.foreground)
+  if (press === null) return activate(made, null)
+  return activate(made, press)
+    .hover((style) => look === "primary" ? style.opacity(0.9) : style.bg(t.hover))
+    .active((style) => look === "primary" ? style.opacity(0.75) : style.bg(look === "ghost" ? t.selected : t.background))
+    .focus((style) => style.border_color(look === "primary" ? t.solid_foreground : t.accent))
 }
 
-export const button = (t: Palette, id: string, label: string, look: ButtonLook, size: ControlSize, press: Press | null): Element => {
-  const made = looks[look](pill(id, label, size), t.foreground)
-  if (press === null) return made.opacity(0.5)
-  const hovered = look === "ghost" ? made.hover((style) => style.bg(zinc.s2)) : made.hover((style) => style.opacity(0.85))
-  return hovered.cursor_pointer().on_click((_event, cx) => press(cx))
+export const button = (t: Palette, id: string, label: string, look: ButtonLook, size: ControlSize, press: Press | null): Element =>
+  actionControl(t, id, label, look, press).h(size).px(size === 32 ? 16 : 10).flex_none().rounded(size / 2)
+    .text_size(size === 32 ? 13 : 12).font_weight(500)
+
+const focusedFields = new WeakSet<InputState>()
+
+// The retained input owns focus, not the frame that draws its border.
+export const watchFieldFocus = (state: InputState): InputState => {
+  state.on("focus", (_event, cx) => { focusedFields.add(state); cx.notify() })
+  state.on("blur", (_event, cx) => { focusedFields.delete(state); cx.notify() })
+  return state
 }
 
-export const field = (state: InputState, size: ControlSize): Element =>
-  div().flex_1().min_w_0().h(size).rounded(8).border(1).border_color(zinc.clear).bg(zinc.s2).px(size === 32 ? 12 : 8)
-    .flex().items_center().text_size(size === 32 ? 13 : 12)
-    .hover((style) => style.border_color(zinc.borderAccent))
-    .child(Input.new(state).w_full())
+export const field = (t: Palette, state: InputState, size: ControlSize, shape: "standard" | "thread" = "standard"): Element => {
+  const focused = focusedFields.has(state)
+  const padding = size === 32 && shape === "standard" ? 12 : 8
+  const made = Input.new(state).flex_1().min_w_0().h(size).rounded(shape === "standard" ? 8 : 6)
+    .border(focused ? 2 : 1).border_color(focused ? t.accent : t.muted).bg(t.background).text_color(t.foreground)
+    .px(focused ? padding - 1 : padding).text_size(size === 32 ? 13 : 12)
+  return focused ? made : made.hover((style) => style.bg(t.raised).border_color(t.foreground))
+}
 
-export const fieldWithButton = (state: InputState, action: Element): Element =>
-  h_flex().gap(8).items_center().min_w_0().child(field(state, 32)).child(action)
+export const fieldWithButton = (t: Palette, state: InputState, action: Element): Element =>
+  h_flex().gap(8).items_center().min_w_0().child(field(t, state, 32)).child(action)
 
 export const selectTrigger = (t: Palette, id: string, label: string, size: ControlSize, width: number, press: Press): Element =>
   h_flex().id(id).w(width).h(size).px(size === 32 ? 12 : 10).flex_none().items_center().gap(6).rounded(8).bg(zinc.s2).text_size(size === 32 ? 13 : 12).text_color(t.foreground)
@@ -141,11 +155,16 @@ export const radio = (checked: boolean): Element =>
     : div().id("radio").size(16).flex_none().rounded(8).border(1).border_color(zinc.s3).bg(zinc.s2)
 
 export const tab = (t: Palette, id: string, label: string, on: boolean, press: Press | null): Element => {
-  const made = h_flex().id(id).h(28).px(12).flex_none().items_center().rounded(14).text_size(13).font_weight(500)
-    .text_color(press === null ? t.dim : on ? t.foreground : zinc.muted)
-    .when(on, (el) => el.bg(zinc.s2))
+  const made = Button.new(id).role("tab").accessibility_label(on ? `${label}, selected` : label)
+    .relative().h(28).px(12).flex_none().justify_start().rounded(6).text_size(13).font_weight(500)
+    .border(1).border_color(zinc.clear).text_color(on ? t.foreground : t.muted)
     .child(label)
-  return press === null ? made : made.cursor_pointer().hover((style) => style.text_color(t.foreground)).on_click((_event, cx) => press(cx))
+  const shown = on ? made.bg(t.selected).child(div().absolute().left_3().bottom_1().w(16).h(2).rounded(1).bg(t.foreground)) : made
+  if (press === null) return activate(shown, null)
+  return activate(shown, press)
+    .hover((style) => style.bg(on ? t.selected : t.hover).text_color(t.foreground))
+    .active((style) => style.bg(t.selected))
+    .focus((style) => style.border_color(t.accent))
 }
 
 type AlertTone = keyof typeof alertColors

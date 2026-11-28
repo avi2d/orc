@@ -5,7 +5,7 @@ import { monospace } from "../../src/fonts"
 import { GalleryExample } from "../../src/gallery-example"
 import { type GalleryComponent, findGalleryComponents, galleryComponents } from "../../src/gallery-selection"
 import { type GalleryStory, galleryControlHeights } from "../../src/gallery-stories"
-import { button, field, tab } from "../../src/kit"
+import { button, field, tab, watchFieldFocus } from "../../src/kit"
 import { alertColors, dotColour, tw, zinc } from "../../src/kit-colors"
 import { type Palette, resolvePalette } from "../../src/palette-values"
 import { type LinkPalette, linkPalette, linksOn, palette } from "../../src/palette"
@@ -91,6 +91,7 @@ export default class OrcDesignSystem extends View {
       const preset = available.find((value) => value.name === name)
       if (preset !== undefined) this.presetThemes.set(name, { colours: resolvePalette(preset.colors), links: linksOn(preset.colors["background"]) })
     }
+    watchFieldFocus(this.search)
     this.search.on("change", (_event, changed) => changed.notify())
     this.prepare(this.component, cx)
   }
@@ -136,7 +137,7 @@ export default class OrcDesignSystem extends View {
   private catalog(t: Palette): Element {
     const matches = findGalleryComponents(this.search.value())
     return v_flex().id("gallery-sidebar").w(240).flex_none().h_full().min_h_0().gap(8).p(10).bg(t.chrome).border_r(1).border_color(t.border)
-      .child(h_flex().h(32).flex_none().child(field(this.search, 32)))
+      .child(h_flex().h(32).flex_none().child(field(t, this.search, 32)))
       .child(v_flex().id("gallery-catalog").flex_1().min_h_0().overflow_y_scrollbar().gap(2)
         .children(matches.length === 0 ? [muted(t, "No components match your search.")] : matches.map((page) =>
           catalogEntry(t, page, page === this.component, (cx) => {

@@ -45,6 +45,7 @@ Click an underlined link in any tab to open it in your browser.
 ## Open the design system gallery
 
 Select **Design system** in the Orc top bar to see Orc's colours and components with sample data.
+In **Examples**, open a component to try all its variants on one page.
 To open the gallery directly, run `herdr-app do layout.switch --name orc-design-system`.
 To return, select **Back to Orc**, press Escape, or run `herdr-app do layout.switch --name orc`.
 

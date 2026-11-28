@@ -1,5 +1,6 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { InputState, h_flex } from "gpui-base"
+import { watchFieldFocus } from "../../src/kit"
 import { layout, run, setShared, shared } from "herdr"
 import { AgentAttentionSection } from "../../src/agent-attention-view"
 import type { AgentAttention } from "../../src/inbox-read"
@@ -73,6 +74,8 @@ export default class OrcAgents extends View {
   agentAttention = new AgentAttentionSection()
 
   override init(_props: unknown, cx: AsyncContext): void {
+    watchFieldFocus(this.find)
+    watchFieldFocus(this.review)
     this.review.on("submit", (_event, submitted) => this.sendBack(submitted))
     this.review.on("change", (_event, changed) => {
       this.selectedKey = this.selectedCard()?.key ?? null

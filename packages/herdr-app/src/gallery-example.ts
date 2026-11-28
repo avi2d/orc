@@ -2,7 +2,7 @@ import { type Context, type Element, div } from "gpui-kit"
 import { Button, InputState, h_flex, v_flex } from "gpui-base"
 import { visibleGalleryRows } from "./gallery-selection"
 import type { GalleryStory } from "./gallery-stories"
-import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectTrigger, statusDot, tab, vendorLogo } from "./kit"
+import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./kit"
 import { linkedText } from "./links-view"
 import type { LinkPalette } from "./palette"
 import type { Palette } from "./palette-values"
@@ -26,7 +26,7 @@ const specimenWidths = {
 } as const satisfies Record<GalleryStory["component"], number | null>
 
 export class GalleryExample {
-  input = InputState.new({ placeholder: "Write a sample answer" })
+  input = watchFieldFocus(InputState.new({ placeholder: "Write a sample answer" }))
   receipt: string | null = null
   selectedTab: boolean | null = null
   checkedRadio: boolean | null = null
@@ -114,7 +114,7 @@ export class GalleryExample {
     const reply = story.reply
     const controls: ThreadControls = {
       option: (_card, option, shown) => shown.cursor_pointer().on_click((_event, cx) => this.record(`Sample option: ${option.text}`, cx)),
-      reply: () => [fieldWithButton(this.input, button(t, `${story.id}-send`, "Send", "primary", 32, send))],
+      reply: () => [fieldWithButton(t, this.input, button(t, `${story.id}-send`, "Send", "primary", 32, send))],
       failure: () => reply.kind === "failed" ? [div().text_color(t.blocked).whitespace_normal().child(reply.reason)] : []
     }
     return threadEntry(t, card, controls, links)
@@ -130,8 +130,8 @@ export class GalleryExample {
     switch (story.component) {
       case "button": return button(t, story.id, "Run example", story.look, story.size,
         story.disabled ? null : (cx) => this.record("Example button pressed.", cx))
-      case "field": return h_flex().child(field(this.input, story.size))
-      case "fieldWithButton": return fieldWithButton(this.input, button(t, story.id, story.action === "sending" ? "Sending" : "Send",
+      case "field": return h_flex().child(field(t, this.input, story.size))
+      case "fieldWithButton": return fieldWithButton(t, this.input, button(t, story.id, story.action === "sending" ? "Sending" : "Send",
         "primary", 32, this.sendAction(story)))
       case "selectTrigger": return this.select(t, story)
       case "card": return card().p(12).gap(8).child(div().whitespace_normal().child(story.body))

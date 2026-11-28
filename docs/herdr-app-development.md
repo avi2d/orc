@@ -59,7 +59,20 @@ Each component page shows all its variants.
    The sample link should show its destination in the gallery without opening a browser.
 1. Capture **Colours** and the examples in the active theme, then with **Graphite** and **Paper** selected.
    Those choices preview Orc colours only.
-   To check native input colour, repeat in test App instances that already use each theme.
+   Use test App instances that already use each theme for the pointer and keyboard checks below.
+
+In **Thread entries**, scroll through the plain activity, waiting hold, open question, failed reply, delivered answer, and withdrawn question.
+Check that each entry shows its own content and that the page never falls back to an earlier render.
+Choose option B in the open question.
+Check that the pictured option draws, with a filename fallback when there is no image, and that only this variant shows the choice receipt.
+
+On Graphite and Paper, use the pointer and Tab to check **Tabs**, **Inputs**, and **Buttons**.
+A hovered or keyboard-focused tab should not become selected until you activate it.
+An input should show a different border on hover and keep its focus ring when the pointer moves away.
+An enabled button should show a change on mouse-down, act once on release, and also act once with Enter or Space.
+Disabled controls should not take Tab focus or act.
+Repeat in the Orc top bar, the Agents Runs search and Thread tabs, and the Board task panel with a sample reply.
+Check that the Board and Thread keep their layout.
 
 Use the story ID, theme name, and preview width in each capture's filename.
 
