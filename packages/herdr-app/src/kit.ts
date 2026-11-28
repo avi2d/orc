@@ -4,8 +4,6 @@ import type { CardStatus } from "./agents"
 import { alertColors, dotColour, tw, zinc } from "./kit-colors"
 import type { Palette } from "./palette-values"
 
-export { zinc } from "./kit-colors"
-
 type Press = (cx: Context) => void
 
 const markWidth = 14
