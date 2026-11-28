@@ -16,7 +16,6 @@ Select a header to fold or unfold its rows.
 Each row shows a status dot, the agent's logo, the task ID with the first words of its title, and a time.
 The model and effort sit before the time, such as `opus-5-5 h`.
 On an **Awaiting you** row, what the task waits on replaces the model, such as `PR #48`, `question` or `2 items`.
-While a merge runs, the task's row sits under **Running**, reads **Merging** where the model sits, and shows no time.
 The time is how long a question has waited on you, how long a running run has run, or how long a finished run took.
 Type in **Find a run** to show only the runs whose task ID or title holds those words.
 A hold you set without a question parks its task under **Queued**.
@@ -98,7 +97,11 @@ To merge the PR:
 1. Confirm the dialog.
 
 The App runs `orc merge <task> --basis captain-word`.
-While it runs, the task's row reads **Merging**, and the button names the stage Orc records in the task file.
+
+### Watch a merge
+
+While it runs, the task's row sits under **Running**, reads **Merging** where the model sits, and shows no time.
+The button names the stage Orc records in the task file.
 The App runs one merge at a time.
 While another PR merges, the button is disabled with the reason beneath it, and a confirmation made before that merge started shows a warning and runs nothing.
 When the merge ends, the row reads Done without waiting for the next reread.
