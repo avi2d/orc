@@ -47,11 +47,30 @@ const luminance = (color: unknown): number => {
   return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5)
 }
 
+const composite = (color: unknown, background: string): string => {
+  if (typeof color !== "string" || !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color)) throw new Error(`Not an RGB colour: ${String(color)}`)
+  const alpha = color.length === 9 ? Number.parseInt(color.slice(7), 16) / 255 : 1
+  const channels = [1, 3, 5].map((start) => Math.round(
+    Number.parseInt(color.slice(start, start + 2), 16) * alpha
+    + Number.parseInt(background.slice(start, start + 2), 16) * (1 - alpha)
+  ).toString(16).padStart(2, "0"))
+  return `#${channels.join("")}`
+}
+
 const contrast = (first: unknown, second: unknown): number => {
   const light = luminance(first)
   const dark = luminance(second)
   return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05)
 }
+
+test("top-bar shortcuts do not override the selected label ink", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const root = nodeOf(new OrcTabs().render())
+  const selected = childAt(root, 0)
+  const shortcut = childAt(selected, 1)
+  expect(shortcut.kids).toEqual(["⌘1"])
+  expect(setting(shortcut, "text_color")).toBeUndefined()
+})
 
 for (const [name, colors] of presets) {
   const t = resolvePalette(colors)
@@ -81,20 +100,26 @@ for (const [name, colors] of presets) {
     }
   })
 
-  test(`${name} selection does not add a dash, disappear on hover, or replace keyboard focus`, async () => {
+  test(`${name} selection does not invert the tint, add a dash, or lose keyboard focus`, async () => {
     const { tab } = await import("../../../packages/herdr-app/src/kit")
     const selected = nodeOf(tab(t, "thread-tab", "Thread", true, () => undefined))
     const unselected = nodeOf(tab(t, "checks-tab", "Checks", false, () => undefined))
     const fill = setting(selected, "bg")
     expect(selected.kids).toEqual(["Thread"])
-    expect(setting(selected, "hover")).toBeUndefined()
+    expect(fill).toBe(t.selected)
+    expect(setting(selected, "text_color")).toBe(t.foreground)
+    expect(setting(stateStyle(selected, "hover"), "bg")).toEqual(fill)
     expect(setting(selected, "border_color")).not.toEqual(setting(stateStyle(selected, "focus"), "border_color"))
     expect(setting(stateStyle(unselected, "hover"), "bg")).not.toEqual(fill)
-    expect(contrast(fill, colors.raised)).toBeGreaterThanOrEqual(3)
-    expect(contrast(fill, colors.chrome)).toBeGreaterThanOrEqual(3)
-    expect(contrast(fill, setting(selected, "text_color"))).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(fill, setting(stateStyle(selected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
-    expect(contrast(colors.chrome, setting(stateStyle(unselected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
+    for (const surrounding of [colors.background, colors.raised, colors.chrome]) {
+      for (const state of [selected, stateStyle(selected, "hover"), stateStyle(selected, "active"), stateStyle(unselected, "hover")]) {
+        const background = composite(setting(state, "bg"), surrounding)
+        const ink = setting(state, "text_color") ?? setting(selected, "text_color")
+        expect(contrast(background, ink)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(background, setting(stateStyle(selected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
+      }
+      expect(contrast(surrounding, setting(stateStyle(unselected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
+    }
   })
 
   test(`${name} project selector and menu do not paint theme text onto a fixed dark fill`, async () => {
