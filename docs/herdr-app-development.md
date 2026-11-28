@@ -87,6 +87,7 @@ Check that the Board and Thread keep their layout.
 
 In the gallery, compare **Project selector**, **Cards**, **Key labels**, and **Radio marks** on Graphite and Paper.
 Open the project menu and check the label, count, and selected row before and during hover.
+Check that moving the pointer over the menu highlights only its own rows and not the Runs or gallery rows beneath it, and that a click outside closes the menu without folding a run group.
 Check that the key labels stay legible and that only a checked radio has a dot.
 Repeat with each theme active rather than just using its preview.
 Compare the project selector in Runs and the cards, key labels, and radio marks in Inbox.
