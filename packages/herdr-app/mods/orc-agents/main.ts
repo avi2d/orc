@@ -311,10 +311,6 @@ export default class OrcAgents extends View {
     cx.notify()
   }
 
-  select(cx: Context, key: string): void {
-    this.moveSelection(cx, () => { this.selectedKey = key })
-  }
-
   choose(cx: Context, chosen: Chosen): void {
     const key = this.selectedCard()?.key ?? null
     this.moveSelection(cx, () => {
@@ -354,7 +350,7 @@ export default class OrcAgents extends View {
     const card = this.selectedCard()
     this.shownKey = card?.key ?? null
     const act: AgentsActions = {
-      select: (spot, key) => this.select(spot, key),
+      select: (spot, key) => this.moveSelection(spot, () => { this.selectedKey = key }),
       toggleFold: (spot) => { this.folded = !this.folded; this.menuOpen = false; spot.notify() },
       toggleGroup: (spot, status) => this.moveSelection(spot, () => this.flip(this.foldedGroups, status, spot)),
       setFilter: (spot, filter) => this.moveSelection(spot, () => { this.filter = filter }),
