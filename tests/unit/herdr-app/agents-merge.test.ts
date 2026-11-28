@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { type ExecReply, click, cx, dialog, documents, execReplies, executed, find, nodes, openTask, pressRow, spawned } from "./gpui-fakes"
+import { type ExecReply, click, cx, dialog, documents, execReplies, executed, find, nodes, notices, openTask, pressRow, spawned } from "./gpui-fakes"
 
 const task = "garden-8"
 const link = "https://github.com/example/garden/pull/8"
@@ -49,6 +49,7 @@ afterEach(() => {
   execReplies.clear()
   executed.length = 0
   spawned.length = 0
+  notices.length = 0
   dialog.overlay = null
 })
 
@@ -94,20 +95,33 @@ test("a rejected merge does not leave the run pending or prevent a second confir
   expect(words(agents.render())).toContain("Merged PR #8")
 })
 
-test("a second PR's confirmation during a pending merge does not start a parallel merge or show it merging", async () => {
+const actionable = (view: object): boolean => find(view, "approve-merge")?.calls.some((call) => call.name === "on_click") === true
+
+test("a pending merge disables the other PR's approval with a reason, drops its stale confirmation visibly, and re-enables it on settlement", async () => {
   const agents = await openAgents(undefined, [8, 9])
+  pressRow(agents.render(), "cards", "card-run-9")
+  click(find(agents.render(), "approve-merge"))
+  const stale = dialog.overlay
   pressRow(agents.render(), "cards", "card-run-8")
   const first = await request(agents)
   pressRow(agents.render(), "cards", "card-run-9")
-  await request(agents, secondCommand)
   const pending = agents.render()
-  expect(executed.filter((line) => line === secondCommand)).toHaveLength(0)
+  expect(words(pending)).toContain("Waiting for the merge of PR #8 to end")
   expect(words(pending)).toContain("Merging PR #8")
   expect(words(pending)).not.toContain("Merging PR #9")
   expect(words(pending)).toContain("Awaiting you (1)")
+  expect(actionable(pending)).toBe(false)
+  dialog.overlay = stale
+  dialog.confirm("orc-agents")
+  await Bun.sleep(0)
+  expect(executed.filter((line) => line === secondCommand)).toHaveLength(0)
+  expect(notices).toEqual([{ title: "Merge PR #9 not started", body: "Waiting for the merge of PR #8 to end", level: "warning" }])
   first.resolve({ code: 0, stdout: `merged ${task} ${link}`, stderr: "" })
   await Bun.sleep(0)
   pressRow(agents.render(), "cards", "card-run-9")
+  const settled = agents.render()
+  expect(words(settled)).not.toContain("Waiting for the merge of PR #8 to end")
+  expect(actionable(settled)).toBe(true)
   const second = await request(agents, secondCommand)
   expect(executed.filter((line) => line === secondCommand)).toHaveLength(1)
   expect(words(agents.render())).toContain("Merging PR #9")

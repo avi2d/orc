@@ -14,7 +14,7 @@ export type MergeAttempt =
 export const confirmationKey = (approval: InboxApproval): string =>
   `${encodeURIComponent(approval.task)}:${encodeURIComponent(approval.link)}`
 
-export const mergeCard = (card: Card, attempts: ReadonlyMap<string, MergeAttempt>): Card => {
+const mergeCard = (card: Card, attempts: ReadonlyMap<string, MergeAttempt>): Card => {
   if (card.openPr === null) return card
   const attempt = attempts.get(card.openPr)
   if (attempt?.kind === "merged") {
@@ -24,6 +24,33 @@ export const mergeCard = (card: Card, attempts: ReadonlyMap<string, MergeAttempt
     return { ...card, standing: { status: "Running", merging: attempt.approval }, where: `Merging ${prNumber(card.openPr)}`, sendBack: null }
   }
   return card
+}
+
+const mergeBlock = (attempts: ReadonlyMap<string, MergeAttempt>, link: string): string | null => {
+  for (const [other, attempt] of attempts) {
+    if (attempt.kind === "merging" && other !== link) return `Waiting for the merge of ${prNumber(other)} to end`
+  }
+  return null
+}
+
+export const refuseBlocked = (attempts: ReadonlyMap<string, MergeAttempt>, approval: InboxApproval): boolean => {
+  const blocked = mergeBlock(attempts, approval.link)
+  if (blocked !== null) notify({ title: `Merge ${prNumber(approval.link)} not started`, body: blocked, level: "warning" })
+  return blocked !== null
+}
+
+export const mergeShown = (attempts: ReadonlyMap<string, MergeAttempt>, card: Card | null): { readonly merge: Exclude<MergeAttempt, { kind: "merged" }> | null; readonly mergeBlocked: string | null } => {
+  const attempt = card?.openPr ? attempts.get(card.openPr) : undefined
+  return { merge: attempt === undefined || attempt.kind === "merged" ? null : attempt, mergeBlocked: card?.openPr ? mergeBlock(attempts, card.openPr) : null }
+}
+
+export const withMerges = (cards: ReadonlyArray<Card>, attempts: Map<string, MergeAttempt>): ReadonlyArray<Card> => {
+  if (attempts.size === 0) return cards
+  const open = new Set(cards.map((card) => card.openPr))
+  for (const [link, attempt] of attempts) {
+    if (attempt.kind !== "merging" && !open.has(link)) attempts.delete(link)
+  }
+  return cards.map((card) => mergeCard(card, attempts))
 }
 
 export const mergeCommand = "merge:"

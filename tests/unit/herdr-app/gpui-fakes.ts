@@ -166,6 +166,7 @@ void mock.module("gpui-base", () => ({
 }))
 
 export type ExecReply = { code: number; stdout: string; stderr: string }
+export const notices: Array<{ title: string; body?: string; level?: string }> = []
 export const execReplies = new Map<string, Promise<ExecReply>>()
 
 const reply = (line: string): Promise<ExecReply> => {
@@ -214,7 +215,7 @@ void mock.module("herdr", () => ({
   },
   shared: (key: string) => sharedValues.get(key) ?? null, setShared: (key: string, value: unknown) => { sharedValues.set(key, value) }, layout: () => null, theme: () => installedColors[resolvedTheme.name ?? String(appSettings["theme"])] ?? {},
   settings: () => appSettings, openOverlay: (spec: OverlaySpec) => { dialog.overlay = spec },
-  nextCommand: () => new Promise<string>((resolve) => { dialog.receive = resolve }), notify: () => undefined
+  nextCommand: () => new Promise<string>((resolve) => { dialog.receive = resolve }), notify: (notice: { title: string; body?: string; level?: string }) => { notices.push(notice) }
 }))
 
 interface OpenTask {
