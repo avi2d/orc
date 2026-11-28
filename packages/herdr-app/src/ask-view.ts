@@ -52,7 +52,7 @@ const optionTile = (t: Palette, id: string, option: AskOption, label: string | E
   return shape.kind === "tile"
     ? v_flex().id(id).w(180).min_w_0().max_w_full().rounded(6).border(1).border_color(t.border).bg(t.background).overflow_hidden()
       .child(Avatar.new().w(180).h(112).overflow_hidden()
-        .image(new AvatarImage(shape.picture).size_full())
+        .image(AvatarImage.new(shape.picture).size_full())
         .fallback(AvatarFallback.new().size_full().items_center().justify_center().p(6).text_size(11).text_color(t.muted).child(shape.picture)))
       .child(div().p(6).child(label))
     : div().id(id).min_w_0().max_w_full().px(12).py(4).rounded(6).border(1).border_color(t.border).bg(t.background).child(label)

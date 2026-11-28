@@ -46,9 +46,12 @@ const withoutImportedBases = (source: string): string =>
       `${indent}type Imported${base} = import("${module}").${base};\n${indent}${head}Imported${base}`
   )
 
+const withAvatarImageFactory = (source: string): string =>
+  source.replace("export const AvatarImage: { new(path: string): Element };", "export const AvatarImage: { new: (path: string) => Element };")
+
 for (const name of ["gpui-kit.d.ts", "herdr.d.ts"]) {
   const text = await Bun.file(`${from}/${name}`).text()
-  const declarations = withoutImportedBases(withoutComments(text))
+  const declarations = withAvatarImageFactory(withoutImportedBases(withoutComments(text)))
   const module = name === "herdr.d.ts" ? `declare module "herdr" {\n${declarations}}\n` : declarations
   await Bun.write(`${import.meta.dir}/../app-types/${version}/${name}`, module)
 }

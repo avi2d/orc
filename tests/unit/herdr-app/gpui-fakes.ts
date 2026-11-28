@@ -184,7 +184,7 @@ void mock.module("gpui-base", () => ({
     nodes.get(element)?.calls.push({ name: "id", args: [id] })
     return element
   } },
-  TextView: { markdown: node }, Avatar: node, AvatarFallback: node, AvatarImage: node,
+  TextView: { markdown: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
   ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
   InputState: { new: () => {
     let typed = ""
