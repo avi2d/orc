@@ -81,7 +81,11 @@ for (const { name, context } of allowanceCases) {
         recommendation: "Retry the allowance check"
       }
       await writeFile(join(worker.fakeBin, "allowance-question.json"), JSON.stringify(ask))
-      await writeConfig(fixture.env, { providers: [loginProvider], models: { implementer: "acme-go/coder-1", fixer: "acme-go/coder-1" } })
+      await writeConfig(fixture.env, {
+        providers: [loginProvider],
+        models: { implementer: "acme-go/coder-1", fixer: "acme-go/coder-1" },
+        heavy: { through: ["env"], limit: "none" }
+      })
       await writeFile(join(fixture.home, "backlog", "projects.json"), JSON.stringify({ projects: [{ name: "orc", checkouts: { linux: fixture.checkout } }] }))
       await fakeQuota(fixture)
       await beatWith(fixture, {
@@ -102,9 +106,10 @@ for (const { name, context } of allowanceCases) {
         recommendation: ask.recommendation
       })
       expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the captain's answer to ask-1")
-      const addArgs = Bun.file(join(fixture.pueue, "add-args"))
+      const queued = Bun.file(join(fixture.pueue, "added-tasks"))
+      const firstRun = `${fixture.home} orc-1 orc 77\n`
       const work = Bun.file(join(worker.fakeBin, "image-work"))
-      expect(await addArgs.exists()).toBe(false)
+      expect(await queued.text()).toBe(firstRun)
       expect(await work.exists()).toBe(false)
 
       await orcOk(fixture, ["backlog", "answer", "orc-1", "ask-1=Retry the allowance check"])
@@ -112,8 +117,8 @@ for (const { name, context } of allowanceCases) {
       const resume = await dispatchCommand(fixture)
       await setQueueStatus(fixture, 78, { Queued: {} })
       expect(await orcOk(fixture, ["beat"])).not.toContain("started orc-1")
-      expect(await addArgs.exists()).toBe(false)
       await runDispatch(fixture, resume)
+      expect(await queued.text()).toBe(firstRun + `${fixture.home} orc-1 orc 78\n`)
       expect(await work.text()).toBe("resumed with answer\n")
     }))
   }, runnerTimeout)
