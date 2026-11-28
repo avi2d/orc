@@ -10,10 +10,10 @@ import { type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents,
 import type { AttentionQueue } from "../../src/guard-attention"
 import { type AgentsActions, type Chosen, type DetailShown, type Keyed, askMerge, detailView, submitSendBack } from "../../src/agents-view"
 import { type ListReading, type Reread, runsColumn } from "../../src/runs-view"
-import { type Merge, mergeCommand, mergedNote, runMerge, watchMerges } from "../../src/agents-merge"
+import { type MergeAttempt, confirmationKey, mergeCommand, mergeShown, mergedNote, refuseBlocked, runMerge, watchMerges, withMerges } from "../../src/agents-merge"
 import { type RunChanges, changesKey } from "../../src/changes"
 import { readChanges } from "../../src/changes-read"
-import { show, type Show, type ShownStep } from "../../src/guard"
+import { show, type Show, type ShownStep } from "../../src/guard-show"
 import { InboxAnswers, threadBoxes } from "../../src/inbox-view"
 import { type Reading, readJson } from "../../src/orc-read"
 import { readRunFacts } from "../../src/run-facts-read"
@@ -60,7 +60,7 @@ export default class OrcAgents extends View {
   changesProblem: string | null = null
   sharedChanges: string | null = null
   changesShown: boolean | null = null
-  merge: Merge | null = null
+  attempts = new Map<string, MergeAttempt>()
   busy = false
   stale = false
   questionsBusy = false
@@ -129,7 +129,7 @@ export default class OrcAgents extends View {
   showCards(cx: Context, reread: Reread | null): void {
     if (this.local === null) return
     const documents = agentsDocuments(this.local, this.questions)
-    this.list = { kind: "ok", cards: documents.cards, reread }
+    this.list = { kind: "ok", cards: withMerges(documents.cards, this.attempts), reread }
     this.agent = documents.agent
     this.answers.sync(cx, documents.cards.flatMap(cardAttention))
   }
@@ -236,27 +236,26 @@ export default class OrcAgents extends View {
     }))
   }
 
-  startMerge(cx: AsyncContext, task: string): void {
-    if (this.merge?.outcome.kind === "merging") return
-    const approval = this.allCards().map(approvalOf).find((item) => item?.task === task)
-    if (approval === undefined || approval === null || this.answers.busy(approval.key)) return
-    this.answers.sent.set(approval.key, { kind: "sending" })
-    this.merge = { task, outcome: { kind: "merging" } }
+  startMerge(cx: AsyncContext, key: string): void {
+    const approval = this.allCards().map(approvalOf).find((item) => item !== null && confirmationKey(item) === key)
+    if (!approval) return
+    const { task, link } = approval
+    const previous = this.attempts.get(link)
+    if (previous !== undefined && previous.kind !== "failed") return
+    if (refuseBlocked(this.attempts, approval)) return
+    this.selectedKey = this.selectedCard()?.key ?? null
+    this.setAttempt(cx, link, { kind: "merging", approval })
+    cx.spawn((spot) => runMerge(task).then((problem) => {
+      this.setAttempt(spot, link, problem === null ? { kind: "merged" } : { kind: "failed", reason: problem })
+      if (problem === null) mergedNote(task)
+      this.refresh(spot)
+    }))
+  }
+
+  setAttempt(cx: Context, link: string, attempt: MergeAttempt): void {
+    this.attempts.set(link, attempt)
+    this.showCards(cx, this.list.kind === "ok" ? this.list.reread : null)
     cx.notify()
-    cx.spawn((spot) =>
-      runMerge(task).then((problem) => {
-        this.merge = problem === null ? null : { task, outcome: { kind: "failed", reason: problem } }
-        if (problem === null) {
-          this.answers.sent.delete(approval.key)
-          this.answers.recorded.add(approval.key)
-          mergedNote(task)
-        } else {
-          this.answers.sent.set(approval.key, { kind: "failed", reason: problem })
-        }
-        this.refresh(spot)
-        spot.notify()
-      })
-    )
   }
 
   visibleCards(): ReadonlyArray<Card> {
@@ -358,7 +357,7 @@ export default class OrcAgents extends View {
       clearFind: (spot) => this.moveSelection(spot, () => this.find.set_value("")),
       retry: (spot) => this.refresh(spot),
       choose: (spot, chosen) => this.choose(spot, chosen),
-      askMerge: (asked, approval) => askMerge(approval, `${thisView}.${mergeCommand}${asked.id}`)
+      askMerge: (_asked, approval) => { if (!refuseBlocked(this.attempts, approval)) askMerge(approval, `${thisView}.${mergeCommand}${confirmationKey(approval)}`) }
     }
     return h_flex().id("root").size_full().bg(t.surface).text_size(13).text_color(t.foreground)
       .child(runsColumn(t, {
@@ -376,7 +375,7 @@ export default class OrcAgents extends View {
     return {
       reading: card === null ? null : this.currentSteps(card),
       target: this.target(),
-      merge: card === null ? null : this.merge?.task === card.id ? this.merge.outcome : null,
+      ...mergeShown(this.attempts, card),
       step,
       thread: threadShown(t, card, act, this),
       back: { review: this.review, sent: card !== null && this.sent?.of === card.key ? this.sent.reading : null, send: (cx) => this.sendBack(cx) },

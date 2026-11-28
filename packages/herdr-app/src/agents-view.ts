@@ -3,12 +3,12 @@ import { type InputState, type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
 import { monospace } from "./fonts"
-import { type Card, type StepTab, approvalOf, lastTab, prNumber, sendBackArgs, stepTabs } from "./agents"
+import { type Card, type StepTab, approvalOf, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
 import { type ChecksSummary, logLines } from "./checks"
 import { checksView } from "./checks-view"
 import type { RunsActions } from "./runs-view"
-import type { Show, ShownStep } from "./guard"
+import type { Show, ShownStep } from "./guard-show"
 import type { InboxApproval } from "./inbox"
 import { type AlertShown, alert, button, card as kitCard, fieldWithButton, statusDot, tab } from "./kit"
 import { linkedCardText, linkedText } from "./links-view"
@@ -72,7 +72,7 @@ const tabRow = (t: Palette, card: Card, reading: Reading<Show> | null, target: C
 const openOnGitHub = (t: Palette, link: string): Element =>
   button(t, "open-pr", "Open on GitHub", "secondary", 32, (cx) => cx.open_url(link))
 
-const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: MergeOutcome | null, act: AgentsActions): Element => {
+const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: MergeOutcome | null, blocked: string | null, act: AgentsActions): Element => {
   const merging = merge?.kind === "merging"
   const shown = approvalShown(merge, card.merge)
   return kitCard(t).p(12).gap(8)
@@ -80,7 +80,8 @@ const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: Mer
     .child(linkedCardText(`approve-${card.key}`, approval.link))
     .child(h_flex().pt(4).gap(8).justify_end()
       .child(openOnGitHub(t, approval.link))
-      .child(button(t, "approve-merge", shown.button, "primary", 32, merging ? null : () => act.askMerge(card, approval))))
+      .child(button(t, "approve-merge", shown.button, "primary", 32, merging || blocked !== null ? null : () => act.askMerge(card, approval))))
+    .children(blocked === null ? [] : [div().id("merge-blocked").text_size(12).text_color(t.muted).child(blocked)])
     .children(shown.notice === null ? [] : [alert(t, "merge-notice", { tone: "error", title: "The merge stopped", body: shown.notice })])
 }
 
@@ -113,7 +114,7 @@ const sendBackBody = (t: Palette, card: Card, back: SendBackShown, withLink: boo
 const approveTab = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): Element => {
   const approval = approvalOf(card)
   return v_flex().id("approve").flex_1().min_h_0().overflow_y_scrollbar().p(20).gap(12)
-    .children(approval === null ? [] : [approveBody(t, card, approval, shown.merge, act)])
+    .children(approval === null ? [] : [approveBody(t, card, approval, shown.merge, shown.mergeBlocked, act)])
     .children(sendBackBody(t, card, shown.back, approval === null))
 }
 
@@ -137,6 +138,7 @@ export interface DetailShown {
   readonly reading: Reading<Show> | null
   readonly target: Chosen | null
   readonly merge: MergeOutcome | null
+  readonly mergeBlocked: string | null
   readonly step: ShownStep | null
   readonly thread: ReadonlyArray<Element>
   readonly back: SendBackShown
@@ -155,20 +157,40 @@ export interface DetailShown {
   readonly flipCheck: (check: string, cx: Context) => void
 }
 
-const stepBody = (t: Palette, card: Card, runId: string, step: ShownStep, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+const stepBody = (t: Palette, card: Card, runId: string, prLink: string | null, step: ShownStep, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+  const output = (): Element => step.withoutLog
+    ? stepResult(t, step.name, recordedStatus(step.status, card.standing.status), prLink)
+    : logBody(t, shown.log, shown.logScroll)
   if (step.name === "checks") {
     return [div().flex_1().min_h_0().pt(12).child(checksView(t, shown.summary, { of: `${runId}/${step.id.toString()}`, flipped: shown.checks, flip: shown.flipCheck }, shown.checksScroll, () => logBody(t, shown.log, shown.logScroll)))]
   }
   if (opensTurns(step)) {
     const asked = step.status === "running" ? askedLine(t, card, act) : []
-    if (shown.turns.kind === "ok" && shown.turns.value.length === 0) return [...asked, logBody(t, shown.log, shown.logScroll)]
+    if (shown.turns.kind === "ok" && shown.turns.value.length === 0) return [...asked, output()]
     return [...asked,
       div().flex_1().min_h_0().child(turnsView(t, shown.turns, { thinking: shown.thinking, calls: shown.calls }, {
         toggleThinking: (turn, cx) => shown.flipThinking(turn, cx),
         toggleCall: (call, cx) => shown.flipCall(call, cx)
       }, shown.turnsScroll, { reading: "Reading the step's Pi session", empty: "No turn yet. Pi writes its session after its first reply." }))]
   }
-  return [logBody(t, shown.log, shown.logScroll)]
+  return [output()]
+}
+
+const stepResult = (t: Palette, name: string, status: ShownStep["status"], prLink: string | null): Element => {
+  const label = name === "pr" ? "Pull request step" : "Step"
+  const title = `${label} ${status}`
+  switch (status) {
+    case "passed":
+      return v_flex().p(20).gap(8)
+        .child(alert(t, "step-passed", { tone: "success", title }))
+        .children(name !== "pr" || prLink === null ? [] : [linkedText("pr-link", prLink)])
+    case "failed":
+      return note(t, "step-failed", { tone: "error", title })
+    case "running":
+      return note(t, "step-running", { tone: "info", title })
+    case "skipped":
+      return note(t, "step-skipped", { tone: "neutral", title })
+  }
 }
 
 const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
@@ -181,7 +203,7 @@ const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
     const settled = card.standing.status === "Failed" || card.standing.status === "Done"
     return [note(t, "no-step", { tone: "neutral", title: settled ? "This run ended before it recorded a step" : "No step has started yet" })]
   }
-  return stepBody(t, card, card.runId, step, shown, act)
+  return stepBody(t, card, card.runId, reading.value.prLink, step, shown, act)
 }
 
 const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {

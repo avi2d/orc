@@ -264,7 +264,7 @@ export interface Step {
   readonly status: typeof stepStatuses[number]
 }
 
-const step: Guard<Step> = (value, at) => {
+export const step: Guard<Step> = (value, at) => {
   const record = fields(value, at)
   if (record.kind === "refused") return record
   const id = number(record.value, "id", at)
@@ -276,29 +276,6 @@ const step: Guard<Step> = (value, at) => {
   const status = oneOf(record.value, "status", at, stepStatuses)
   if (status.kind === "refused") return status
   return ok({ id: id.value, name: name.value, attempt: attempt.value, status: status.value })
-}
-
-export interface ShownStep extends Step {
-  readonly model: string | null
-  readonly thinking: string | null
-  readonly piSessionFile: string | null
-  readonly from: string | null
-}
-
-const shownStep: Guard<ShownStep> = (value, at) => {
-  const brief = step(value, at)
-  if (brief.kind === "refused") return brief
-  const record = fields(value, at)
-  if (record.kind === "refused") return record
-  const model = nullableString(record.value, "model", at)
-  if (model.kind === "refused") return model
-  const thinking = nullableString(record.value, "thinking", at)
-  if (thinking.kind === "refused") return thinking
-  const piSessionFile = nullableString(record.value, "piSessionFile", at)
-  if (piSessionFile.kind === "refused") return piSessionFile
-  const from = nullableString(record.value, "from", at)
-  if (from.kind === "refused") return from
-  return ok({ ...brief.value, model: model.value, thinking: thinking.value, piSessionFile: piSessionFile.value, from: from.value })
 }
 
 const runStatuses = ["running", "succeeded", "failed", "stopped"] as const
@@ -349,32 +326,6 @@ const run: Guard<Run> = (value, at) => {
 export interface Runs {
   readonly schema: "orc.runs.v1"
   readonly runs: ReadonlyArray<Run>
-}
-
-export interface Show {
-  readonly schema: "orc.show.v1"
-  readonly taskFile: string
-  readonly started: string | null
-  readonly ended: string | null
-  readonly steps: ReadonlyArray<ShownStep>
-}
-
-export const show: Guard<Show> = (value, at) => {
-  const record = fields(value, at)
-  if (record.kind === "refused") return record
-  const schema = literal(record.value, "schema", at, "orc.show.v1")
-  if (schema.kind === "refused") return schema
-  const steps = arrayOf(record.value, "steps", at, shownStep)
-  if (steps.kind === "refused") return steps
-  const runFields = fields(record.value["run"], child(at, "run"))
-  if (runFields.kind === "refused") return runFields
-  const taskFile = string(runFields.value, "taskFile", child(at, "run"))
-  if (taskFile.kind === "refused") return taskFile
-  const started = absentOrString(runFields.value, "started", child(at, "run"))
-  if (started.kind === "refused") return started
-  const ended = absentOrString(runFields.value, "ended", child(at, "run"))
-  if (ended.kind === "refused") return ended
-  return ok({ schema: schema.value, taskFile: taskFile.value, started: started.value, ended: ended.value, steps: steps.value })
 }
 
 export const runsHead = (value: unknown, at: string): Guarded<{ schema: "orc.runs.v1"; record: Fields }> => {

@@ -207,7 +207,7 @@ test.each([
   const runId = "20261126-090000-aaaaaa"
   const agents = new OrcAgents()
   agents.list = { kind: "ok", cards: [{ ...queued, key: runId, runId, standing: { status: "Failed" } }], reread: null }
-  const step = { id: 1, name, attempt: 1, status: "failed", model: "claude-opus-5-5", thinking: "high", piSessionFile: file, from: null }
+  const step = { id: 1, name, attempt: 1, status: "failed", model: "claude-opus-5-5", thinking: "high", piSessionFile: file, from: null, evidence: [{ direction: "out", kind: "log" }] }
   documents.set(`orc show ${runId} --json`, { schema: "orc.show.v1", run: { taskFile: "task.md" }, steps: [step] })
   const error = "Agent could not start: provider unavailable"
   documents.set(`orc log ${runId} 1`, error)

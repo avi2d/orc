@@ -10,6 +10,12 @@ import { click, cx, documents, executed, find, nodes, spawned, typeIn } from "./
 const wordsOf = (element: object | string): ReadonlyArray<string> =>
   typeof element === "string" ? [element] : (nodes.get(element)?.kids ?? []).flatMap(wordsOf)
 
+const hrefsOf = (element: object | string): ReadonlyArray<unknown> => {
+  const made = typeof element === "string" ? undefined : nodes.get(element)
+  if (made === undefined) return []
+  return [...made.calls.filter((call) => call.name === "href").map((call) => call.args[0]), ...made.kids.flatMap(hrefsOf)]
+}
+
 const idle = () => ({ cancel: () => undefined, is_done: () => true })
 const idleCx = Object.assign(class extends cx {}, { spawn: idle, timer: { ...cx.timer, every: idle } })
 
@@ -22,6 +28,74 @@ const done = (id: string, title: string): Card => ({
   key: id, id, title, project: "garden", known: true, kind: "ship", delivery: null,
   standing: { status: "Done" }, where: "PR ready", runId: id, checkout: null,
   sendBack: id, openPr: "https://github.com/example/garden/pull/8"
+})
+
+const prLink = "https://github.com/example/garden/pull/8"
+
+test.each([
+  { where: "Completed", status: "passed", link: prLink, endReason: null, output: false, title: "Pull request step passed" },
+  { where: "Sent back", status: "passed", link: prLink, endReason: null, output: false, title: "Pull request step passed" },
+  { where: "Failed", status: "failed", link: null, endReason: "Push refused", output: false, title: "Pull request step failed" },
+  { where: "Missing file", status: "passed", link: prLink, endReason: null, output: true, title: "Could not read the step's output" }
+])("the PR tab does not mistake an unlogged result for a missing output file ($where)", async ({ where, status, link, endReason, output, title }) => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  agents.refresh = () => undefined
+  const card = done("garden-1", "Plant herbs")
+  agents.list = { kind: "ok", cards: [{
+    ...card, where, standing: { status: status === "failed" ? "Failed" : "Done" },
+    openPr: where === "Completed" ? link : null
+  }], reread: null }
+  const command = "orc show garden-1 --json"
+  const step = { id: 2, name: "pr", attempt: 1, status, model: null, thinking: null, piSessionFile: null, from: null,
+    evidence: [{ direction: "in", kind: "pr-body" }, ...(output ? [{ direction: "out", kind: "log" }] : [])] }
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "task.md", prLink: link, endReason }, steps: [step] })
+  try {
+    await agents.readSelectedRun()
+    click(find(agents.render(), "tab-step-2"))
+    executed.length = 0
+    await agents.readSelectedRun()
+    const rendered = agents.render()
+    const words = wordsOf(rendered)
+    expect(words).toContain(title)
+    if (output) expect(executed).toContain("orc log garden-1 2")
+    else {
+      expect(executed).not.toContain("orc log garden-1 2")
+      if (link !== null) {
+        expect(words).toContain(link)
+        expect(hrefsOf(rendered)).toContain(link)
+      }
+      if (endReason !== null) expect(words).not.toContain(endReason)
+    }
+  } finally {
+    documents.delete(command)
+  }
+})
+
+test.each([
+  { name: "review", status: "running", reason: null, session: null, title: "Step running" },
+  { name: "no-mistakes", status: "running", reason: null, session: null, title: "Step running" },
+  { name: "review", status: "failed", reason: "The run failed during delivery", session: null, title: "Step failed" },
+  { name: "no-mistakes", status: "failed", reason: "The run failed during delivery", session: null, title: "Step failed" },
+  { name: "review", status: "failed", reason: "The run failed during delivery", session: "/work/review.jsonl", title: "Step failed" }
+])("the $status $name tab does not attribute the run reason to the step or read a nonexistent log ($session)", async ({ name, status, reason, session, title }) => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  const card = done("garden-1", "Plant herbs")
+  agents.list = { kind: "ok", cards: [{ ...card, standing: { status: status === "failed" ? "Failed" : "Running" } }], reread: null }
+  const command = "orc show garden-1 --json"
+  const step = { id: 2, name, attempt: 1, status, model: null, thinking: null, piSessionFile: session, from: null, evidence: [] }
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "task.md", endReason: reason }, steps: [step] })
+  try {
+    executed.length = 0
+    await agents.readSelectedRun()
+    const words = wordsOf(agents.render())
+    expect(words).toContain(title)
+    if (reason !== null) expect(words).not.toContain(reason)
+    expect(executed).not.toContain("orc log garden-1 2")
+  } finally {
+    documents.delete(command)
+  }
 })
 
 test.each([true, false])("Find does not carry another run's draft or Changes into the result (draft: %s)", async (drafting) => {

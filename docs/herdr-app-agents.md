@@ -62,9 +62,11 @@ A run opens on the tab that needs you:
 | Done otherwise | the last step |
 
 [Pi](https://pi.dev) steps show a card for each reply.
-If a Pi step has no replies yet, it shows its log.
+If a Pi step has no replies yet, it shows its log when it keeps one.
 Checks steps show one row per check, as [Read a Checks step](herdr-app.md#read-a-checks-step) describes.
-Other steps show their log.
+Other steps show their log when they keep one.
+Without a log or Pi replies, the tab shows the recorded step status.
+A passed **PR** step shows the pull request link.
 
 ![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](images/herdr-agents-thread.png)
 
@@ -97,7 +99,14 @@ To merge the PR:
 1. Confirm the dialog.
 
 The App runs `orc merge <task> --basis captain-word`.
-While it runs, the button names the stage Orc records in the task file.
+
+### Watch a merge
+
+While it runs, the task's row sits under **Running**, reads **Merging** where the model sits, and shows no time.
+The button names the stage Orc records in the task file.
+The App runs one merge at a time.
+While another PR merges, the button is disabled with the reason beneath it, and a confirmation made before that merge started shows a warning and runs nothing.
+When the merge ends, the row reads Done without waiting for the next reread.
 When the PR is behind main, the button reads **Updating from main** and then **Checks running**.
 If the command fails, the error appears under the button.
 If the update conflicts, **Merge conflict with main** appears there instead of the error.

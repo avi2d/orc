@@ -1,4 +1,5 @@
 import { mock } from "bun:test"
+import type { OverlaySpec } from "herdr"
 import type { AsyncContext, Context, FocusHandle } from "gpui-kit"
 import type { AgentsDocuments } from "../../../packages/herdr-app/src/agents-read"
 import type { InboxDocuments } from "../../../packages/herdr-app/src/inbox-read"
@@ -214,7 +215,13 @@ void mock.module("gpui-base", () => ({
   } }
 }))
 
-const reply = (line: string): Promise<{ code: number; stdout: string; stderr: string }> => {
+export type ExecReply = { code: number; stdout: string; stderr: string }
+export const notices: Array<{ title: string; body?: string; level?: string }> = []
+export const execReplies = new Map<string, Promise<ExecReply>>()
+
+const reply = (line: string): Promise<ExecReply> => {
+  const pending = execReplies.get(line)
+  if (pending !== undefined) return pending
   const document = documents.get(line)
   if (document === undefined) return Promise.resolve({ code: 1, stdout: "", stderr: `Unexpected command: ${line}` })
   return Promise.resolve({ code: 0, stdout: JSON.stringify(document), stderr: "" })
@@ -237,6 +244,17 @@ const installedColors: Readonly<Record<string, Record<string, string>>> = {
   Graphite: graphite, Paper: paper, "Auto (light)": dawn, "Auto (dark)": dusk
 }
 
+export const dialog = {
+  overlay: null as OverlaySpec | null,
+  receive: (_command: string): void => { throw new Error("No command listener") },
+  confirm(mod: string): void {
+    const command = this.overlay?.props?.["command"]
+    if (this.overlay?.mod !== "confirm" || typeof command !== "object" || command === null || !("name" in command) ||
+        typeof command.name !== "string" || !command.name.startsWith(mod + ".")) throw new Error("No confirmation for " + mod)
+    this.receive(command.name.slice(mod.length + 1))
+  }
+}
+
 void mock.module("herdr", () => ({
   run: (name: string, args: unknown) => ran.push({ name, args }),
   readTextFile: (file: string) => Promise.resolve(sessionFiles.get(file) ?? null),
@@ -246,7 +264,8 @@ void mock.module("herdr", () => ({
     return line === "orc attention --json" && stalledAttention.pending !== null ? stalledAttention.pending : reply(line)
   },
   shared: (key: string) => sharedValues.get(key) ?? null, setShared: (key: string, value: unknown) => { sharedValues.set(key, value) }, layout: () => null, theme: () => installedColors[resolvedTheme.name ?? String(appSettings["theme"])] ?? {},
-  settings: () => appSettings, openOverlay: () => undefined, nextCommand: () => undefined, notify: () => undefined,
+  settings: () => appSettings, openOverlay: (spec: OverlaySpec) => { dialog.overlay = spec },
+  nextCommand: () => new Promise<string>((resolve) => { dialog.receive = resolve }), notify: (notice: { title: string; body?: string; level?: string }) => { notices.push(notice) },
   themes: () => [{ name: "graphite", light: false, colors: graphite }, { name: "paper", light: true, colors: paper }]
 }))
 

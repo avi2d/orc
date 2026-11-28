@@ -1,4 +1,5 @@
-import type { Backlog, Run, Runs, ShownStep, Step, Task } from "./guard"
+import type { Backlog, Run, Runs, Step, Task } from "./guard"
+import type { ShownStep } from "./guard-show"
 import { type InboxAnswer, type InboxApproval, type InboxItem, waitsOnLabel } from "./inbox"
 import { sentBackLabel } from "./approval-stage"
 import { whoLabel } from "./thread"
@@ -13,7 +14,8 @@ export const railLabel = (card: Pick<Card, "id" | "runId">): string => {
 
 export type Standing =
   | { readonly status: "Awaiting you"; readonly waiting: { readonly on: "answer"; readonly items: ReadonlyArray<InboxAnswer> } | { readonly on: "approval"; readonly item: InboxApproval } }
-  | { readonly status: Exclude<CardStatus, "Awaiting you"> }
+  | { readonly status: "Running"; readonly merging?: InboxApproval }
+  | { readonly status: Exclude<CardStatus, "Awaiting you" | "Running"> }
 
 export interface Card {
   readonly key: string
@@ -268,7 +270,7 @@ export const buildCards = (runs: Runs, backlog: Backlog, items: ReadonlyArray<In
   const byBranch = new Map(backlog.tasks.flatMap((task) => taskBranches(task).map((branch) => [branch, task] as const)))
   const input: CardsInput = {
     byBranch,
-    merged: new Set(backlog.merged),
+    merged: new Set([...backlog.merged, ...backlog.tasks.filter((task) => task.status === "closed" && task.merge?.stage === "merged").map((task) => task.id)]),
     newest: newestRun(runs),
     waitingRuns: waitingRunByTask(runs, byBranch),
     answers: answersByTask(items),
@@ -295,7 +297,8 @@ export const cardAnswers = (card: Pick<Card, "standing"> | null): ReadonlyArray<
   card?.standing.status === "Awaiting you" && card.standing.waiting.on === "answer" ? card.standing.waiting.items : []
 
 export const approvalOf = (card: Pick<Card, "standing"> | null): InboxApproval | null =>
-  card?.standing.status === "Awaiting you" && card.standing.waiting.on === "approval" ? card.standing.waiting.item : null
+  card?.standing.status === "Running" ? card.standing.merging ?? null
+    : card?.standing.status === "Awaiting you" && card.standing.waiting.on === "approval" ? card.standing.waiting.item : null
 
 export const cardAttention = (card: Pick<Card, "standing">): ReadonlyArray<InboxItem> => {
   const approval = approvalOf(card)
@@ -361,7 +364,7 @@ const stepsToCome = (steps: ReadonlyArray<Step>, kind: string | null, delivery: 
 }
 
 export const goesOn = (standing: Standing): boolean =>
-  standing.status === "Running" || standing.status === "Queued" || (standing.status === "Awaiting you" && standing.waiting.on === "answer")
+  (standing.status === "Running" && standing.merging === undefined) || standing.status === "Queued" || (standing.status === "Awaiting you" && standing.waiting.on === "answer")
 
 export const stepTabs = (standing: Standing, steps: ReadonlyArray<ListedStep>, kind: string | null = null, delivery: string | null = null): ReadonlyArray<StepTab> => {
   const ordered = [...steps.filter((step) => step.from !== null), ...steps.filter((step) => step.from === null)]
