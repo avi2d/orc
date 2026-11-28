@@ -3,7 +3,7 @@ import { readTextFile } from "herdr"
 import { opensTurns } from "./run-agent"
 import type { Keyed } from "./agents-view"
 import { type ChecksSummary, checkIndexFile, checksSummary, logLines, parseCheckIndex } from "./checks"
-import type { ShownStep } from "./guard"
+import type { ShownStep } from "./guard-show"
 import { type Reading, readText } from "./orc-read"
 import { type Turn, sessionTurns } from "./turns"
 
@@ -22,12 +22,12 @@ export class StepOutput {
     if (opensTurns(step)) {
       return this.readTurns(of, step.piSessionFile).then(() => {
         const turns = this.turns
-        if (turns?.of === of && turns.reading.kind === "ok" && turns.reading.value.length === 0) {
+        if (!step.withoutLog && turns?.of === of && turns.reading.kind === "ok" && turns.reading.value.length === 0) {
           return this.readLog(of, runId, step.id).then(() => undefined)
         }
       })
     }
-    return this.readLog(of, runId, step.id).then(() => undefined)
+    return step.withoutLog ? Promise.resolve() : this.readLog(of, runId, step.id).then(() => undefined)
   }
 
   private readSummary(of: string, runId: string, step: ShownStep, taskFile: string): Promise<void> {

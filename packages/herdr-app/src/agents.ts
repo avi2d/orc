@@ -1,4 +1,5 @@
-import type { Backlog, Run, Runs, ShownStep, Step, Task } from "./guard"
+import type { Backlog, Run, Runs, Step, Task } from "./guard"
+import type { ShownStep } from "./guard-show"
 import { type InboxAnswer, type InboxApproval, type InboxItem, waitsOnLabel } from "./inbox"
 import { sentBackLabel } from "./approval-stage"
 import { whoLabel } from "./thread"

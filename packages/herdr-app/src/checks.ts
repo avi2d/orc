@@ -1,4 +1,5 @@
-import { type Guard, type Guarded, type ShownStep, arrayOf, fields, guardJson, number, ok, refused, string } from "./guard"
+import { type Guard, type Guarded, arrayOf, fields, guardJson, number, ok, refused, string } from "./guard"
+import type { ShownStep } from "./guard-show"
 
 interface FailedTest {
   readonly name: string

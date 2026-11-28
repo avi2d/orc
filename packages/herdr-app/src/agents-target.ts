@@ -1,6 +1,6 @@
 import { type Card, approvalOf, lastTab, recordedStatus } from "./agents"
 import type { Chosen } from "./agents-view"
-import type { ShownStep } from "./guard"
+import type { ShownStep } from "./guard-show"
 
 const openingStep = (card: Card, steps: ReadonlyArray<ShownStep>): Chosen | null => {
   const failed = card.standing.status === "Failed" ? steps.filter((step) => recordedStatus(step.status, card.standing.status) === "failed").at(-1) : undefined

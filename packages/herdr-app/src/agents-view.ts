@@ -3,12 +3,12 @@ import { type InputState, type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
 import { monospace } from "./fonts"
-import { type Card, type StepTab, approvalOf, lastTab, prNumber, sendBackArgs, stepTabs } from "./agents"
+import { type Card, type StepTab, approvalOf, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
 import { type ChecksSummary, logLines } from "./checks"
 import { checksView } from "./checks-view"
 import type { RunsActions } from "./runs-view"
-import type { Show, ShownStep } from "./guard"
+import type { Show, ShownStep } from "./guard-show"
 import type { InboxApproval } from "./inbox"
 import { type AlertShown, alert, button, card as kitCard, fieldWithButton, statusDot, tab } from "./kit"
 import { linkedCardText, linkedText } from "./links-view"
@@ -157,20 +157,40 @@ export interface DetailShown {
   readonly flipCheck: (check: string, cx: Context) => void
 }
 
-const stepBody = (t: Palette, card: Card, runId: string, step: ShownStep, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+const stepBody = (t: Palette, card: Card, runId: string, prLink: string | null, step: ShownStep, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+  const output = (): Element => step.withoutLog
+    ? stepResult(t, step.name, recordedStatus(step.status, card.standing.status), prLink)
+    : logBody(t, shown.log, shown.logScroll)
   if (step.name === "checks") {
     return [div().flex_1().min_h_0().pt(12).child(checksView(t, shown.summary, { of: `${runId}/${step.id.toString()}`, flipped: shown.checks, flip: shown.flipCheck }, shown.checksScroll, () => logBody(t, shown.log, shown.logScroll)))]
   }
   if (opensTurns(step)) {
     const asked = step.status === "running" ? askedLine(t, card, act) : []
-    if (shown.turns.kind === "ok" && shown.turns.value.length === 0) return [...asked, logBody(t, shown.log, shown.logScroll)]
+    if (shown.turns.kind === "ok" && shown.turns.value.length === 0) return [...asked, output()]
     return [...asked,
       div().flex_1().min_h_0().child(turnsView(t, shown.turns, { thinking: shown.thinking, calls: shown.calls }, {
         toggleThinking: (turn, cx) => shown.flipThinking(turn, cx),
         toggleCall: (call, cx) => shown.flipCall(call, cx)
       }, shown.turnsScroll, { reading: "Reading the step's Pi session", empty: "No turn yet. Pi writes its session after its first reply." }))]
   }
-  return [logBody(t, shown.log, shown.logScroll)]
+  return [output()]
+}
+
+const stepResult = (t: Palette, name: string, status: ShownStep["status"], prLink: string | null): Element => {
+  const label = name === "pr" ? "Pull request step" : "Step"
+  const title = `${label} ${status}`
+  switch (status) {
+    case "passed":
+      return v_flex().p(20).gap(8)
+        .child(alert(t, "step-passed", { tone: "success", title }))
+        .children(name !== "pr" || prLink === null ? [] : [linkedText("pr-link", prLink)])
+    case "failed":
+      return note(t, "step-failed", { tone: "error", title })
+    case "running":
+      return note(t, "step-running", { tone: "info", title })
+    case "skipped":
+      return note(t, "step-skipped", { tone: "neutral", title })
+  }
 }
 
 const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
@@ -183,7 +203,7 @@ const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
     const settled = card.standing.status === "Failed" || card.standing.status === "Done"
     return [note(t, "no-step", { tone: "neutral", title: settled ? "This run ended before it recorded a step" : "No step has started yet" })]
   }
-  return stepBody(t, card, card.runId, step, shown, act)
+  return stepBody(t, card, card.runId, reading.value.prLink, step, shown, act)
 }
 
 const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {

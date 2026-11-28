@@ -1,4 +1,4 @@
-import type { Show, ShownStep } from "./guard"
+import type { Show, ShownStep } from "./guard-show"
 
 export interface StepAgent {
   readonly model: string
