@@ -62,6 +62,25 @@ test("Escape closes an open sample project menu first instead of leaving the gal
   }
 })
 
+test("the Gallery Project selector uses the occluding popup instead of putting the options in the specimen flow", async () => {
+  const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
+  const gallery = new DesignSystem()
+  gallery.init({}, cx)
+  try {
+    press(gallery, "choose-selectTrigger")
+    press(gallery, "select-trigger.24")
+    const popup = find(gallery.render(), "select-trigger.24-popup")
+    const trigger = popup?.kids[0]
+    const content = popup?.kids[1]
+    expect(trigger === undefined ? null : find(trigger, "select-trigger.24")).not.toBeNull()
+    expect(content === undefined ? null : find(content, "select-trigger.24-project-menu")).not.toBeNull()
+    expect(popup?.calls).toContainEqual({ name: "anchor", args: ["top_left"] })
+    expect(popup?.calls).toContainEqual({ name: "content", args: [content] })
+  } finally {
+    gallery.close(cx)
+  }
+})
+
 test("picking a sample project stays in the gallery instead of filtering runs or running an Orc command", async () => {
   const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
   const gallery = new DesignSystem()

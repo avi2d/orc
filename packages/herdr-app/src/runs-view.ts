@@ -2,7 +2,7 @@ import { type Context, type Element, div } from "gpui-kit"
 import { type InputState, h_flex, v_flex } from "gpui-base"
 import { type Card, type CardStatus, type Filter, cardStatuses, filterCards, railLabel, unfoldedCards } from "./agents"
 import { type RowFacts, rowFacts } from "./agent-row"
-import { type AlertAction, type AlertShown, alert, button, field, groupRow, listRowHeight, menuPanel, runRow, selectTrigger, statusDot } from "./kit"
+import { type AlertAction, type AlertShown, alert, button, field, groupRow, listRowHeight, menuPanel, runRow, selectPopup, selectTrigger, statusDot } from "./kit"
 import type { palette } from "./palette"
 import type { RunFacts } from "./run-agent"
 import { projectMenu, runsHeader } from "./run-menus"
@@ -66,13 +66,11 @@ interface ListBody {
 
 const listWidth = runsHeader.width
 const railWidth = 112
-const { menuWidth, controlHeight, selectorWidth, foldWidth } = runsHeader
+const { controlHeight, selectorWidth, foldWidth } = runsHeader
 const headerPadding = runsHeader.padding
 const headerTop = runsHeader.top
 const headerGap = runsHeader.gap
 const panelBorder = 1
-const menuLeft = listWidth - panelBorder - headerPadding - foldWidth - headerGap - menuWidth
-const menuTop = headerTop + controlHeight + 4
 
 const findWords = (shown: RunsShown): string => shown.find.value().trim()
 
@@ -138,11 +136,14 @@ const notesView = (t: Palette, notes: ReadonlyArray<Note>): ReadonlyArray<Elemen
 const attentionView = (t: Palette, shown: RunsShown): ReadonlyArray<Element> =>
   shown.agentAttention === undefined ? [] : [v_flex().id("agent-attention-scroll").flex_none().max_h(320).overflow_y_scroll().px(12).py(8).border_t(1).border_color(t.border).children(shown.agentAttention())]
 
-const menuList = (t: Palette, all: ReadonlyArray<Card>, filter: Filter, act: RunsActions): Element => {
-  const menu = projectMenu(all, filter)
-  return div().absolute().top(menuTop).left(menuLeft).w(menuWidth)
-    .child(menuPanel(t, "filter-project", menu.choices, (choice) => choice === menu.chosen,
-      (choice, cx) => act.setFilter(cx, choice.value), (cx) => act.openMenu(cx, false)))
+const projectSelector = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown, act: RunsActions): Element => {
+  const menu = projectMenu(all, shown.filter)
+  const trigger = selectTrigger(t, "filter-project", menu.chosen.name, controlHeight, selectorWidth, (cx) => act.openMenu(cx, !shown.menuOpen))
+  const panel = shown.menuOpen
+    ? menuPanel(t, "filter-project", menu.choices, (choice) => choice === menu.chosen,
+      (choice, cx) => act.setFilter(cx, choice.value), (cx) => act.openMenu(cx, false))
+    : null
+  return selectPopup("filter-project-popup", trigger, panel, "top_right")
 }
 
 const titleRow = 28
@@ -150,7 +151,7 @@ const titleRow = 28
 const header = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown, act: RunsActions): Element =>
   h_flex().px(headerPadding).pt(headerTop).pb(8).gap(headerGap).items_center().border_b(1).border_color(t.border)
     .child(field(t, shown.find, controlHeight))
-    .child(selectTrigger(t, "filter-project", projectMenu(all, shown.filter).chosen.name, controlHeight, selectorWidth, (cx) => act.openMenu(cx, !shown.menuOpen)))
+    .child(projectSelector(t, all, shown, act))
     .child(button(t, "fold", "«", "ghost", 24, act.toggleFold).w(foldWidth))
 
 const rail = (t: Palette, shown: RunsShown, act: RunsActions): Element => {
@@ -169,10 +170,9 @@ export const runsColumn = (t: Palette, shown: RunsShown, act: RunsActions): Elem
   if (shown.folded) return rail(t, shown, act)
   const all = shown.list.kind === "ok" ? shown.list.cards : []
   const body = listBody(shown, act)
-  return v_flex().relative().w(listWidth).h_full().flex_shrink_0().bg(t.chrome).border_r(panelBorder).border_color(t.border)
+  return v_flex().w(listWidth).h_full().flex_shrink_0().bg(t.chrome).border_r(panelBorder).border_color(t.border)
     .child(header(t, all, shown, act))
     .children(notesView(t, body.notes))
     .child(uniformRows("cards", body.rows.map(shownRow(shown)), rowKey, (row) => listRow(t, shown, row), { x: 6, y: 6 }, pickRow(act)))
     .children(attentionView(t, shown))
-    .children(shown.menuOpen ? [menuList(t, all, shown.filter, act)] : [])
 }

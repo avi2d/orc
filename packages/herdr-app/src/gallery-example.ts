@@ -2,7 +2,7 @@ import { type Context, type Element, div } from "gpui-kit"
 import { Button, InputState, h_flex, v_flex } from "gpui-base"
 import { visibleGalleryRows } from "./gallery-selection"
 import type { GalleryStory } from "./gallery-stories"
-import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./kit"
+import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectPopup, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./kit"
 import { linkedText } from "./links-view"
 import type { LinkPalette } from "./palette"
 import type { Palette } from "./palette-values"
@@ -79,14 +79,14 @@ export class GalleryExample {
       this.selectOpen = !open
       cx.notify()
     })
-    const menu = menuPanel(t, `${story.id}-project`, projects, (choice) => choice.name === label, (choice, cx) => {
-      this.selectedProject = choice.name
-      this.selectOpen = false
-      this.record(`Sample project: ${choice.name}`, cx)
-    }, (cx) => { this.dismissSelect(cx) })
-    return v_flex().gap(4).items_start()
-      .child(trigger)
-      .children(open ? [div().w(runsHeader.menuWidth).max_w_full().child(menu)] : [])
+    const menu = open
+      ? menuPanel(t, `${story.id}-project`, projects, (choice) => choice.name === label, (choice, cx) => {
+        this.selectedProject = choice.name
+        this.selectOpen = false
+        this.record(`Sample project: ${choice.name}`, cx)
+      }, (cx) => { this.dismissSelect(cx) })
+      : null
+    return selectPopup(`${story.id}-popup`, trigger, menu, "top_left")
   }
 
   private rows(t: Palette, story: Extract<GalleryStory, { component: "uniformRows" }>): Element {

@@ -20,9 +20,9 @@ const elementFor = (made: Node): object => {
   const element: object = new Proxy({}, {
     get: (_target, name) => (...args: ReadonlyArray<unknown>) => {
       if (name === "track_focus") return elementFor({ calls: [...made.calls, { name, args }], kids: [...made.kids] })
-      const kids: ReadonlyArray<unknown> = name === "child" ? [args[0]] : name === "children" && Array.isArray(args[0]) ? args[0] : []
-      if (name === "child" || name === "children") made.kids.push(...kids.filter(isKid))
-      else made.calls.push({ name: String(name), args })
+      const kids: ReadonlyArray<unknown> = name === "child" || name === "content" ? [args[0]] : name === "children" && Array.isArray(args[0]) ? args[0] : []
+      made.kids.push(...kids.filter(isKid))
+      if (name !== "child" && name !== "children") made.calls.push({ name: String(name), args })
       return element
     }
   })
@@ -192,6 +192,7 @@ void mock.module("gpui-base", () => ({
     nodes.get(element)?.calls.push({ name: "id", args: [id] })
     return element
   } },
+  Popup: { new: (id: string | number, trigger: object) => elementFor({ calls: [{ name: "id", args: [id] }, { name: "trigger", args: [trigger] }], kids: [trigger] }) },
   TextView: { markdown: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
   ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
   InputState: { new: () => {

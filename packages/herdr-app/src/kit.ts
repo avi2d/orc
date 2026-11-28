@@ -1,5 +1,5 @@
 import { type Color, type Context, type Element, div, image, svg } from "gpui-kit"
-import { Button, Input, type InputState, h_flex, v_flex } from "gpui-base"
+import { Button, Input, type InputState, Popup, h_flex, v_flex } from "gpui-base"
 import type { CardStatus } from "./agents"
 import { alertColors, dotColour, tw, zinc } from "./kit-colors"
 import type { Palette } from "./palette-values"
@@ -95,14 +95,18 @@ export const selectTrigger = (t: Palette, id: string, label: string, size: Contr
     .on_mouse_down("left", (_event, cx) => press(cx))
     .child(div().flex_1().min_w_0().truncate().child(label)).child(div().text_color(t.muted).child("▾"))
 
+export const selectPopup = (id: string, trigger: Element, menu: Element | null, anchor: "top_left" | "top_right"): Element => {
+  const popup = Popup.new(id, trigger).flex_none().anchor(anchor)
+  return menu === null ? popup : popup.content(menu)
+}
+
 export interface MenuChoice {
   readonly name: string
   readonly count: number
 }
 
 export const menuPanel = <A extends MenuChoice>(t: Palette, id: string, choices: ReadonlyArray<A>, chosen: (choice: A) => boolean, pick: (choice: A, cx: Context) => void, dismiss: Press): Element =>
-  v_flex().id(`${id}-menu`).w_full().max_h(320).overflow_y_scrollbar()
-    .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
+  v_flex().id(`${id}-menu`).w(200).max_h(320).overflow_y_scrollbar()
     .on_mouse_down_out((_event, cx) => dismiss(cx))
     .p(4).gap(2).rounded(12).border(1).border_color(t.border).bg(t.raised).shadow_md()
     .children(choices.map((choice) => {
