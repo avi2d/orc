@@ -61,12 +61,14 @@ Each component page shows all its variants.
    Those choices preview Orc colours only.
    Use test App instances that already use each theme for [Check control states](#check-control-states).
 
-In **Thread entries**, scroll through the plain activity, waiting hold, open question, failed reply, delivered answer, and withdrawn question.
+Use the story ID, theme name, and preview width in each capture's filename.
+
+## Check the thread entries
+
+In the gallery's **Thread entries** page, scroll through the plain activity, waiting hold, open question, failed reply, delivered answer, and withdrawn question.
 Check that each entry shows its own content and that no entry shows another entry's text.
 Choose option B in the open question.
 Check that the pictured option draws, with a filename fallback when there is no image, and that only this variant shows the choice receipt.
-
-Use the story ID, theme name, and preview width in each capture's filename.
 
 ## Check control states
 
