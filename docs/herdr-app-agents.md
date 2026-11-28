@@ -66,7 +66,7 @@ If a Pi step has no replies yet, it shows its log when it keeps one.
 Checks steps show one row per check, as [Read a Checks step](herdr-app.md#read-a-checks-step) describes.
 Other steps show their log when they keep one.
 Without a log or Pi replies, the tab shows the recorded step status.
-A passed **PR** step shows the pull request link, and a failed step shows the run's failure reason when recorded.
+A passed **PR** step shows the pull request link.
 
 ![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](images/herdr-agents-thread.png)
 

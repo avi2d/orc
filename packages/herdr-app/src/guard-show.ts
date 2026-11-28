@@ -37,7 +37,6 @@ const shownStep: Guard<ShownStep> = (value, at) => {
 export interface Show {
   readonly schema: "orc.show.v1"
   readonly prLink: string | null
-  readonly endReason: string | null
   readonly taskFile: string
   readonly started: string | null
   readonly ended: string | null
@@ -61,7 +60,5 @@ export const show: Guard<Show> = (value, at) => {
   if (ended.kind === "refused") return ended
   const prLink = absentOrString(runFields.value, "prLink", child(at, "run"))
   if (prLink.kind === "refused") return prLink
-  const endReason = absentOrString(runFields.value, "endReason", child(at, "run"))
-  if (endReason.kind === "refused") return endReason
-  return ok({ schema: schema.value, taskFile: taskFile.value, started: started.value, ended: ended.value, steps: steps.value, prLink: prLink.value, endReason: endReason.value })
+  return ok({ schema: schema.value, taskFile: taskFile.value, started: started.value, ended: ended.value, steps: steps.value, prLink: prLink.value })
 }
