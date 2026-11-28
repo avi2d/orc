@@ -72,7 +72,7 @@ const tabRow = (t: Palette, card: Card, reading: Reading<Show> | null, target: C
 const openOnGitHub = (t: Palette, link: string): Element =>
   button(t, "open-pr", "Open on GitHub", "secondary", 32, (cx) => cx.open_url(link))
 
-const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: MergeOutcome | null, act: AgentsActions): Element => {
+const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: MergeOutcome | null, blocked: string | null, act: AgentsActions): Element => {
   const merging = merge?.kind === "merging"
   const shown = approvalShown(merge, card.merge)
   return kitCard().p(12).gap(8)
@@ -80,7 +80,8 @@ const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: Mer
     .child(linkedCardText(`approve-${card.key}`, approval.link))
     .child(h_flex().pt(4).gap(8).justify_end()
       .child(openOnGitHub(t, approval.link))
-      .child(button(t, "approve-merge", shown.button, "primary", 32, merging ? null : () => act.askMerge(card, approval))))
+      .child(button(t, "approve-merge", shown.button, "primary", 32, merging || blocked !== null ? null : () => act.askMerge(card, approval))))
+    .children(blocked === null ? [] : [div().id("merge-blocked").text_size(12).text_color(t.muted).child(blocked)])
     .children(shown.notice === null ? [] : [alert(t, "merge-notice", { tone: "error", title: "The merge stopped", body: shown.notice })])
 }
 
@@ -113,7 +114,7 @@ const sendBackBody = (t: Palette, card: Card, back: SendBackShown, withLink: boo
 const approveTab = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): Element => {
   const approval = approvalOf(card)
   return v_flex().id("approve").flex_1().min_h_0().overflow_y_scrollbar().p(20).gap(12)
-    .children(approval === null ? [] : [approveBody(t, card, approval, shown.merge, act)])
+    .children(approval === null ? [] : [approveBody(t, card, approval, shown.merge, shown.mergeBlocked, act)])
     .children(sendBackBody(t, card, shown.back, approval === null))
 }
 
@@ -137,6 +138,7 @@ export interface DetailShown {
   readonly reading: Reading<Show> | null
   readonly target: Chosen | null
   readonly merge: MergeOutcome | null
+  readonly mergeBlocked: string | null
   readonly step: ShownStep | null
   readonly thread: ReadonlyArray<Element>
   readonly back: SendBackShown
