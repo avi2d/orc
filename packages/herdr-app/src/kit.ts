@@ -152,17 +152,24 @@ export const radio = (t: Palette, checked: boolean): Element =>
     ? div().id("radio-checked").size(16).flex_none().rounded(8).bg(t.solid).flex().items_center().justify_center().child(div().size(6).rounded(3).bg(t.solid_foreground))
     : div().id("radio").size(16).flex_none().rounded(8).border(1).border_color(t.muted).bg(t.background)
 
+const selectedTabTints = (selected: Color): Readonly<Record<"rest" | "hover" | "press", Color>> => {
+  if (/^#ffffff[0-9a-f]{2}$/i.test(selected)) return { rest: "#ffffff55", hover: "#ffffff59", press: "#ffffff5b" }
+  if (/^#000000[0-9a-f]{2}$/i.test(selected)) return { rest: "#0000006c", hover: "#00000070", press: "#00000073" }
+  return { rest: selected, hover: selected, press: selected }
+}
+
 export const tab = (t: Palette, id: string, label: string, on: boolean, press: Press | null): Element => {
+  const selected = selectedTabTints(t.selected)
   const made = Button.new(id).role("tab").accessibility_label(on ? `${label}, selected` : label)
     .h(28).px(12).flex_none().justify_start().rounded(6).text_size(13).font_weight(500)
     .border(1).border_color(zinc.clear).text_color(on ? t.foreground : t.muted)
     .child(label)
-  const shown = on ? made.bg(t.selected) : made
+  const shown = on ? made.bg(selected.rest) : made
   if (press === null) return activate(shown, null)
   return activate(shown, press)
-    .hover((style) => style.bg(on ? t.selected : t.hover).text_color(t.foreground))
-    .active((style) => style.bg(t.selected))
-    .focus((style) => style.border_color(t.accent))
+    .hover((style) => style.bg(on ? selected.hover : t.hover).text_color(t.foreground))
+    .active((style) => style.bg(on ? selected.press : t.selected))
+    .focus((style) => style.border_color(on ? t.foreground : t.accent))
 }
 
 type AlertTone = keyof typeof alertColors

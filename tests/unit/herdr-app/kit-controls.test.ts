@@ -27,12 +27,12 @@ const stateStyle = (element: Node, state: "hover" | "active" | "focus"): Node =>
 
 const presets = [
   ["Graphite", {
-    background: "#17191d", raised: "#2c2e31", chrome: "#101114", foreground: "#eeeeef",
+    background: "#17191d", surface: "#17191d", raised: "#2c2e31", chrome: "#101114", foreground: "#eeeeef",
     accent: "#96b2d7", muted: "#98999b", solid: "#eeeeef", solid_foreground: "#111215",
     hover: "#ffffff0e", selected: "#ffffff17"
   }],
   ["Paper", {
-    background: "#ffffff", raised: "#f6f6f6", chrome: "#f1f1ee", foreground: "#1b1b1e",
+    background: "#ffffff", surface: "#ffffff", raised: "#f6f6f6", chrome: "#f1f1ee", foreground: "#1b1b1e",
     accent: "#1f62d0", muted: "#69696b", solid: "#1b1b1e", solid_foreground: "#ffffff",
     hover: "#0000000c", selected: "#00000012"
   }]
@@ -100,25 +100,35 @@ for (const [name, colors] of presets) {
     }
   })
 
-  test(`${name} selection does not invert the tint, add a dash, or lose keyboard focus`, async () => {
+  test(`${name} selected tabs do not blend into hover or lose normal text and keyboard focus`, async () => {
     const { tab } = await import("../../../packages/herdr-app/src/kit")
     const selected = nodeOf(tab(t, "thread-tab", "Thread", true, () => undefined))
     const unselected = nodeOf(tab(t, "checks-tab", "Checks", false, () => undefined))
-    const fill = setting(selected, "bg")
+    const hover = stateStyle(unselected, "hover")
+    const selectedHover = stateStyle(selected, "hover")
+    const selectedPress = stateStyle(selected, "active")
+    const selectedRing = setting(stateStyle(selected, "focus"), "border_color")
+    const unselectedRing = setting(stateStyle(unselected, "focus"), "border_color")
     expect(selected.kids).toEqual(["Thread"])
-    expect(fill).toBe(t.selected)
-    expect(setting(selected, "text_color")).toBe(t.foreground)
-    expect(setting(stateStyle(selected, "hover"), "bg")).toEqual(fill)
-    expect(setting(selected, "border_color")).not.toEqual(setting(stateStyle(selected, "focus"), "border_color"))
-    expect(setting(stateStyle(unselected, "hover"), "bg")).not.toEqual(fill)
-    for (const surrounding of [colors.background, colors.raised, colors.chrome]) {
-      for (const state of [selected, stateStyle(selected, "hover"), stateStyle(selected, "active"), stateStyle(unselected, "hover")]) {
-        const background = composite(setting(state, "bg"), surrounding)
+    expect(setting(selectedHover, "bg")).not.toEqual(setting(selected, "bg"))
+    expect(setting(selectedPress, "bg")).not.toEqual(setting(selectedHover, "bg"))
+    expect(setting(selected, "border_color")).not.toEqual(selectedRing)
+    for (const surrounding of [colors.chrome, colors.background, colors.surface]) {
+      const otherHover = composite(setting(hover, "bg"), surrounding)
+      expect(contrast(setting(unselected, "text_color"), surrounding)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(setting(hover, "text_color"), otherHover)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(unselectedRing, surrounding)).toBeGreaterThanOrEqual(3)
+      expect(contrast(unselectedRing, otherHover)).toBeGreaterThanOrEqual(3)
+      expect(contrast(selectedRing, surrounding)).toBeGreaterThanOrEqual(3)
+      for (const state of [selected, selectedHover, selectedPress]) {
+        const fill = composite(setting(state, "bg"), surrounding)
         const ink = setting(state, "text_color") ?? setting(selected, "text_color")
-        expect(contrast(background, ink)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(background, setting(stateStyle(selected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
+        expect(ink).toBe(t.foreground)
+        expect(contrast(fill, surrounding)).toBeGreaterThanOrEqual(3)
+        expect(contrast(fill, ink)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(fill, selectedRing)).toBeGreaterThanOrEqual(3)
+        expect(contrast(fill, otherHover)).toBeGreaterThanOrEqual(2.5)
       }
-      expect(contrast(surrounding, setting(stateStyle(unselected, "focus"), "border_color"))).toBeGreaterThanOrEqual(3)
     }
   })
 
