@@ -27,9 +27,9 @@ const done = (id: string, title: string): Card => ({
 const prLink = "https://github.com/example/garden/pull/8"
 
 test.each([
-  { where: "Completed", status: "passed", link: prLink, endReason: null, output: false, title: "PR opened" },
-  { where: "Sent back", status: "passed", link: prLink, endReason: null, output: false, title: "PR opened" },
-  { where: "Failed", status: "failed", link: null, endReason: "Push refused", output: false, title: "PR step failed" },
+  { where: "Completed", status: "passed", link: prLink, endReason: null, output: false, title: "Pull request step passed" },
+  { where: "Sent back", status: "passed", link: prLink, endReason: null, output: false, title: "Pull request step passed" },
+  { where: "Failed", status: "failed", link: null, endReason: "Push refused", output: false, title: "Pull request step failed" },
   { where: "Missing file", status: "passed", link: prLink, endReason: null, output: true, title: "Could not read the step's output" }
 ])("the PR tab does not mistake an unlogged result for a missing output file ($where)", async ({ where, status, link, endReason, output, title }) => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
@@ -56,6 +56,30 @@ test.each([
       expect(executed).not.toContain("orc log garden-1 2")
       expect(words).toContain(link ?? endReason)
     }
+  } finally {
+    documents.delete(command)
+  }
+})
+
+test.each([
+  { name: "review", status: "running", reason: null, title: "Step running" },
+  { name: "no-mistakes", status: "running", reason: null, title: "Step running" },
+  { name: "review", status: "failed", reason: "Reviewer unavailable", title: "Step failed" }
+])("the $status $name tab does not replace the recorded status with a log read error", async ({ name, status, reason, title }) => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  const card = done("garden-1", "Plant herbs")
+  agents.list = { kind: "ok", cards: [{ ...card, standing: { status: status === "failed" ? "Failed" : "Running" } }], reread: null }
+  const command = "orc show garden-1 --json"
+  const step = { id: 2, name, attempt: 1, status, model: null, thinking: null, piSessionFile: null, from: null, evidence: [] }
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "task.md", endReason: reason }, steps: [step] })
+  try {
+    executed.length = 0
+    await agents.readSelectedRun()
+    const words = wordsOf(agents.render())
+    expect(words).toContain(title)
+    if (reason !== null) expect(words).toContain(reason)
+    expect(executed).not.toContain("orc log garden-1 2")
   } finally {
     documents.delete(command)
   }

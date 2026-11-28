@@ -18,17 +18,16 @@ export class StepOutput {
   private turnsText: string | null = null
 
   read(of: string, runId: string, step: ShownStep, taskFile: string): Promise<void> {
-    if (step.prWithoutLog) return Promise.resolve()
     if (step.name === "checks") return this.readSummary(of, runId, step, taskFile)
     if (opensTurns(step)) {
       return this.readTurns(of, step.piSessionFile).then(() => {
         const turns = this.turns
-        if (turns?.of === of && turns.reading.kind === "ok" && turns.reading.value.length === 0) {
+        if (!step.withoutLog && turns?.of === of && turns.reading.kind === "ok" && turns.reading.value.length === 0) {
           return this.readLog(of, runId, step.id).then(() => undefined)
         }
       })
     }
-    return this.readLog(of, runId, step.id).then(() => undefined)
+    return step.withoutLog ? Promise.resolve() : this.readLog(of, runId, step.id).then(() => undefined)
   }
 
   private readSummary(of: string, runId: string, step: ShownStep, taskFile: string): Promise<void> {

@@ -155,34 +155,39 @@ export interface DetailShown {
   readonly flipCheck: (check: string, cx: Context) => void
 }
 
-const stepBody = (t: Palette, card: Card, runId: string, step: ShownStep, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+const stepBody = (t: Palette, card: Card, runId: string, run: Show, step: ShownStep, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+  const output = (): Element => step.withoutLog
+    ? stepResult(t, step.name, recordedStatus(step.status, card.standing.status), run)
+    : logBody(t, shown.log, shown.logScroll)
   if (step.name === "checks") {
     return [div().flex_1().min_h_0().pt(12).child(checksView(t, shown.summary, { of: `${runId}/${step.id.toString()}`, flipped: shown.checks, flip: shown.flipCheck }, shown.checksScroll, () => logBody(t, shown.log, shown.logScroll)))]
   }
   if (opensTurns(step)) {
     const asked = step.status === "running" ? askedLine(t, card, act) : []
-    if (shown.turns.kind === "ok" && shown.turns.value.length === 0) return [...asked, logBody(t, shown.log, shown.logScroll)]
+    if (shown.turns.kind === "ok" && shown.turns.value.length === 0) return [...asked, output()]
     return [...asked,
       div().flex_1().min_h_0().child(turnsView(t, shown.turns, { thinking: shown.thinking, calls: shown.calls }, {
         toggleThinking: (turn, cx) => shown.flipThinking(turn, cx),
         toggleCall: (call, cx) => shown.flipCall(call, cx)
       }, shown.turnsScroll, { reading: "Reading the step's Pi session", empty: "No turn yet. Pi writes its session after its first reply." }))]
   }
-  return [logBody(t, shown.log, shown.logScroll)]
+  return [output()]
 }
 
-const prResult = (t: Palette, status: ShownStep["status"], run: Pick<Show, "prLink" | "endReason">): Element => {
+const stepResult = (t: Palette, name: string, status: ShownStep["status"], run: Pick<Show, "prLink" | "endReason">): Element => {
+  const label = name === "pr" ? "Pull request step" : "Step"
+  const title = `${label} ${status}`
   switch (status) {
     case "passed":
       return v_flex().p(20).gap(8)
-        .child(alert(t, "pr-passed", { tone: "success", title: run.prLink === null ? "PR step passed" : "PR opened" }))
-        .children(run.prLink === null ? [] : [linkedText("pr-link", run.prLink)])
+        .child(alert(t, "step-passed", { tone: "success", title }))
+        .children(name !== "pr" || run.prLink === null ? [] : [linkedText("pr-link", run.prLink)])
     case "failed":
-      return note(t, "pr-failed", { tone: "error", title: "PR step failed", ...(run.endReason === null ? {} : { body: run.endReason }) })
+      return note(t, "step-failed", { tone: "error", title, ...(run.endReason === null ? {} : { body: run.endReason }) })
     case "running":
-      return note(t, "pr-running", { tone: "info", title: "Opening the PR" })
+      return note(t, "step-running", { tone: "info", title })
     case "skipped":
-      return note(t, "pr-skipped", { tone: "neutral", title: "PR step skipped" })
+      return note(t, "step-skipped", { tone: "neutral", title })
   }
 }
 
@@ -196,8 +201,7 @@ const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
     const settled = card.standing.status === "Failed" || card.standing.status === "Done"
     return [note(t, "no-step", { tone: "neutral", title: settled ? "This run ended before it recorded a step" : "No step has started yet" })]
   }
-  if (step.prWithoutLog) return [prResult(t, recordedStatus(step.status, card.standing.status), reading.value)]
-  return stepBody(t, card, card.runId, step, shown, act)
+  return stepBody(t, card, card.runId, reading.value, step, shown, act)
 }
 
 const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {

@@ -7,7 +7,7 @@ const logEvidence: Guard<boolean> = (value, at) => {
 }
 
 export interface ShownStep extends Step {
-  readonly prWithoutLog?: true
+  readonly withoutLog?: true
   readonly model: string | null
   readonly thinking: string | null
   readonly piSessionFile: string | null
@@ -28,10 +28,10 @@ const shownStep: Guard<ShownStep> = (value, at) => {
   const from = nullableString(record.value, "from", at)
   if (from.kind === "refused") return from
   const details = { ...brief.value, model: model.value, thinking: thinking.value, piSessionFile: piSessionFile.value, from: from.value }
-  if (details.name !== "pr") return ok(details)
+  if (details.name === "implement" || details.name === "fix" || details.name === "checks") return ok(details)
   const evidence = arrayOf(record.value, "evidence", at, logEvidence)
   if (evidence.kind === "refused") return evidence
-  return ok(evidence.value.includes(true) ? details : { ...details, prWithoutLog: true })
+  return ok(evidence.value.includes(true) ? details : { ...details, withoutLog: true })
 }
 
 export interface Show {
