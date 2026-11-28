@@ -8,9 +8,9 @@ const command = "orc merge garden-8 --basis captain-word"
 const words = (el: object | string): ReadonlyArray<string> =>
   typeof el === "string" ? [el] : (nodes.get(el)?.kids ?? []).flatMap(words)
 
-const openAgents = async () => {
+const openAgents = async (recorded?: { stage: "merged" }) => {
   documents.set("orc backlog --json", { schema: "orc.backlog.v1", tasks: [{
-    ...openTask(task), status: "closed", prState: "open", started: null, outcome: "done", pr: link, report: null, closedAt: at
+    ...openTask(task), merge: recorded, status: "closed", prState: "open", started: null, outcome: "done", pr: link, report: null, closedAt: at
   }] })
   documents.set("orc runs --json --local", { schema: "orc.runs.v1", runs: [{
     id: "run-1", project: "garden", branch: "orc/garden-8", status: "succeeded", prLink: link, title: "Herb bed",
@@ -19,6 +19,8 @@ const openAgents = async () => {
   documents.set("orc attention --json", { schema: "orc.attention.v1", items: [{
     id: "ready", kind: "pr-ready", task, text: "Merge?", owner: "user", asked: at, ageSeconds: 0, overdue: false
   }] })
+  documents.set("orc show run-1 --json", { schema: "orc.show.v1", run: { taskFile: "herb-bed.md" }, steps: [] })
+  documents.set("orc backlog thread garden-8 --json", { schema: "orc.thread.v1", task, entries: [] })
   const { default: Agents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const agents = new Agents()
   agents.init(null, Object.assign(class extends cx {}, { timer: {
@@ -63,6 +65,14 @@ test("a confirmed merge does not leave the run awaiting approval during the requ
   expect(words(merged)).toContain("Merged PR #8")
   expect(find(merged, "approve-merge")).toBeNull()
   expect(find(merged, "send-back")).toBeNull()
+})
+
+test("reopening Agents does not offer approval over a recorded merge while the beat still reports open", async () => {
+  const agents = await openAgents({ stage: "merged" })
+  const view = agents.render()
+  expect(words(view)).toContain("Done (1)")
+  expect(words(view)).toContain("Merged PR #8")
+  expect(find(view, "approve-merge")).toBeNull()
 })
 
 test("a rejected merge does not leave the run pending or prevent a second confirmation", async () => {

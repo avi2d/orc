@@ -1,12 +1,29 @@
 import { type AsyncContext } from "gpui-kit"
 import { exec, nextCommand, notify } from "herdr"
 import { type MergeOutcome } from "./approval-stage"
+import { type Card, prNumber } from "./agents"
+import type { InboxApproval } from "./inbox"
 import { exitReason } from "./orc-read"
 import { mergeArgv } from "./task"
 
-export interface Merge {
-  readonly task: string
-  readonly outcome: MergeOutcome
+export type MergeAttempt =
+  | { readonly kind: "merging"; readonly approval: InboxApproval }
+  | Extract<MergeOutcome, { kind: "failed" }>
+  | { readonly kind: "merged" }
+
+export const confirmationKey = (approval: InboxApproval): string =>
+  `${encodeURIComponent(approval.task)}:${encodeURIComponent(approval.link)}`
+
+export const mergeCard = (card: Card, attempts: ReadonlyMap<string, MergeAttempt>): Card => {
+  if (card.openPr === null) return card
+  const attempt = attempts.get(card.openPr)
+  if (attempt?.kind === "merged") {
+    return { ...card, standing: { status: "Done" }, where: `Merged ${prNumber(card.openPr)}`, openPr: null, sendBack: null }
+  }
+  if (attempt?.kind === "merging" && attempt.approval.task === card.id) {
+    return { ...card, standing: { status: "Running", merging: attempt.approval }, where: `Merging ${prNumber(card.openPr)}`, sendBack: null }
+  }
+  return card
 }
 
 export const mergeCommand = "merge:"
