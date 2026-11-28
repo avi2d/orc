@@ -46,7 +46,7 @@ test("the Paper preview in a dark App draws Paper's link colours instead of the 
   try {
     gallery.init({}, cx)
     press(gallery, "gallery-theme-paper")
-    press(gallery, "choose-linked-text.wrapped")
+    press(gallery, "choose-linkedText")
     const link = linkWithText(gallery.render(), url)
     if (link === null) throw new Error("Missing wrapped sample link")
     expect({ rest: argument(link, "text_color"), hover: argument(hovered(link), "text_color") }).toEqual(paperLinks)

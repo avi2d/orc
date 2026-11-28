@@ -41,15 +41,21 @@ The gallery fills the App as its own `orc-design-system` layout.
 It reads host theme values and uses sample data for all actions.
 To return, select **Back to Orc**, press Escape, or run `"$SCRATCH_APP_BIN" do layout.switch --name orc`.
 
-1. Search **Examples** for `button.32.primary`, select `button.32.primary.enabled`, press the button, and check for a receipt.
-   Select `button.32.primary.disabled` and check that it produces no receipt.
-1. Search for `field-with-button.ready`.
-   Change the sample answer, press Enter, and check that the receipt contains the new text.
-   Use **Reset example** to restore the starting answer and clear the receipt.
-1. Open `rows.grouped`.
+Search in **Examples** by component name or variant ID.
+Each component page shows all its variants.
+
+1. Open **Buttons**.
+   In `button.32.primary.enabled`, press the button and check for a receipt.
+   On the same page, check that `button.32.primary.disabled` produces no receipt.
+1. Open **Input with button** and edit `field-with-button.ready`.
+   Press Enter and check that the receipt contains the new text.
+   Open another component and come back to check that your edit is still there.
+   Use **Reset example** to restore the starting answer and clear the receipt for this variant only.
+1. In **Run list**, find `rows.grouped`.
    Fold the first group and check that its run hides while the other group still scrolls.
-1. Open `select-trigger.24`, open the project menu, and check that Escape closes the menu before it leaves the gallery.
-1. Compare `thread.delivered` and `linked-text.wrapped` with **Full width** and **320 px preview** selected.
+1. In **Project selector**, open the menu in `select-trigger.24`.
+   Check that Escape closes the menu before it leaves the gallery.
+1. Compare `thread.delivered` in **Thread entries** and `linked-text.wrapped` in **Links** at **Full width** and **320 px preview**.
    The sample link should show its destination in the gallery without opening a browser.
 1. Capture **Colours** and the examples in the active theme, then with **Graphite** and **Paper** selected.
    Those choices preview Orc colours only.

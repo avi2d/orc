@@ -11,7 +11,7 @@ test("switching gallery pages does not show the other page's receipt or clear it
   const gallery = new DesignSystem()
   gallery.init({}, cx)
   try {
-    press(gallery, "choose-button.32.primary.enabled")
+    press(gallery, "choose-button")
     press(gallery, "button.32.primary.enabled")
     expect(shows(gallery.render(), "Example button pressed.")).toBe(true)
     press(gallery, "gallery-page-2")
@@ -49,11 +49,11 @@ test("Escape closes an open sample project menu first instead of leaving the gal
   const before = ran.length
   try {
     gallery.init({}, cx)
-    press(gallery, "choose-select-trigger.24")
+    press(gallery, "choose-selectTrigger")
     press(gallery, "select-trigger.24")
-    expect(find(gallery.render(), "gallery-project-menu")).not.toBeNull()
+    expect(find(gallery.render(), "select-trigger.24-project-menu")).not.toBeNull()
     pressKey(gallery, "escape")
-    expect(find(gallery.render(), "gallery-project-menu")).toBeNull()
+    expect(find(gallery.render(), "select-trigger.24-project-menu")).toBeNull()
     expect(ran.slice(before)).toEqual([])
     pressKey(gallery, "escape")
     expect(ran.slice(before)).toEqual([toOrc])
@@ -68,12 +68,12 @@ test("picking a sample project stays in the gallery instead of filtering runs or
   const commands = { ran: ran.length, executed: executed.length }
   try {
     gallery.init({}, cx)
-    press(gallery, "choose-select-trigger.24")
+    press(gallery, "choose-selectTrigger")
     press(gallery, "select-trigger.24")
-    press(gallery, "gallery-project-garden")
+    press(gallery, "select-trigger.24-project-garden")
     const shown = gallery.render()
     expect(shows(shown, "Sample project: garden")).toBe(true)
-    expect(find(shown, "gallery-project-menu")).toBeNull()
+    expect(find(shown, "select-trigger.24-project-menu")).toBeNull()
     expect({ ran: ran.length, executed: executed.length }).toEqual(commands)
   } finally {
     gallery.close(cx)
@@ -85,10 +85,46 @@ test("pressing the open sample project trigger closes its menu instead of reopen
   const gallery = new DesignSystem()
   try {
     gallery.init({}, cx)
-    press(gallery, "choose-select-trigger.24")
+    press(gallery, "choose-selectTrigger")
     press(gallery, "select-trigger.24")
     press(gallery, "select-trigger.24")
-    expect(find(gallery.render(), "gallery-project-menu")).toBeNull()
+    expect(find(gallery.render(), "select-trigger.24-project-menu")).toBeNull()
+  } finally {
+    gallery.close(cx)
+  }
+})
+
+test("the Buttons page shows enabled and disabled variants together instead of a separate page per variant", async () => {
+  const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
+  const gallery = new DesignSystem()
+  try {
+    gallery.init({}, cx)
+    press(gallery, "choose-button")
+    const shown = gallery.render()
+    expect(find(shown, "choose-button.32.primary.enabled")).toBeNull()
+    expect(find(shown, "button.32.primary.enabled")).not.toBeNull()
+    expect(find(shown, "button.32.primary.disabled")).not.toBeNull()
+    expect(find(shown, "button.24.secondary.enabled")).not.toBeNull()
+  } finally {
+    gallery.close(cx)
+  }
+})
+
+test("resetting one input variant does not clear a receipt from another variant on the same page", async () => {
+  const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
+  const gallery = new DesignSystem()
+  try {
+    gallery.init({}, cx)
+    press(gallery, "choose-fieldWithButton")
+    press(gallery, "field-with-button.empty")
+    press(gallery, "field-with-button.ready")
+    const empty = "No sample answer to send."
+    const ready = "Sample answer: Use the native gallery."
+    expect(shows(gallery.render(), empty)).toBe(true)
+    expect(shows(gallery.render(), ready)).toBe(true)
+    press(gallery, "reset-field-with-button.empty")
+    expect(shows(gallery.render(), empty)).toBe(false)
+    expect(shows(gallery.render(), ready)).toBe(true)
   } finally {
     gallery.close(cx)
   }

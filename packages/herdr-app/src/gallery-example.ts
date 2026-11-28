@@ -79,7 +79,7 @@ export class GalleryExample {
       this.selectOpen = !open
       cx.notify()
     })
-    const menu = menuPanel(t, "gallery-project", projects, (choice) => choice.name === label, (choice, cx) => {
+    const menu = menuPanel(t, `${story.id}-project`, projects, (choice) => choice.name === label, (choice, cx) => {
       this.selectedProject = choice.name
       this.selectOpen = false
       this.record(`Sample project: ${choice.name}`, cx)
@@ -108,15 +108,16 @@ export class GalleryExample {
   }
 
   private thread(t: Palette, links: LinkPalette, story: Extract<GalleryStory, { component: "threadEntry" }>): Element {
+    const card = { ...story.card, key: story.id }
     const send = this.sendAction(story)
-    if (send === null) return threadEntry(t, story.card, readOnlyThread, links)
+    if (send === null) return threadEntry(t, card, readOnlyThread, links)
     const reply = story.reply
     const controls: ThreadControls = {
       option: (_card, option, shown) => shown.cursor_pointer().on_click((_event, cx) => this.record(`Sample option: ${option.text}`, cx)),
-      reply: () => [fieldWithButton(this.input, button(t, "gallery-thread-send", "Send", "primary", 32, send))],
+      reply: () => [fieldWithButton(this.input, button(t, `${story.id}-send`, "Send", "primary", 32, send))],
       failure: () => reply.kind === "failed" ? [div().text_color(t.blocked).whitespace_normal().child(reply.reason)] : []
     }
-    return threadEntry(t, story.card, controls, links)
+    return threadEntry(t, card, controls, links)
   }
 
   render(t: Palette, links: LinkPalette, story: GalleryStory): Element {

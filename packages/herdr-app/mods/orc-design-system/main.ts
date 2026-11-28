@@ -3,8 +3,8 @@ import { InputState, h_flex, v_flex } from "gpui-base"
 import { run, themes } from "herdr"
 import { monospace } from "../../src/fonts"
 import { GalleryExample } from "../../src/gallery-example"
-import { findGalleryStories } from "../../src/gallery-selection"
-import { type GalleryStory, galleryControlHeights, galleryStories } from "../../src/gallery-stories"
+import { type GalleryComponent, findGalleryComponents, galleryComponents } from "../../src/gallery-selection"
+import { type GalleryStory, galleryControlHeights } from "../../src/gallery-stories"
 import { button, field, tab } from "../../src/kit"
 import { alertColors, dotColour, tw, zinc } from "../../src/kit-colors"
 import { type Palette, resolvePalette } from "../../src/palette-values"
@@ -35,15 +35,8 @@ const leaveGallery = (): void => {
   run("layout.switch", { name: "orc" })
 }
 
-const catalogEntry = (t: Palette, story: GalleryStory, chosen: boolean, choose: (cx: Context) => void): Element =>
-  h_flex().id(`choose-${story.id}`).h(28).flex_none().px(8).gap(6).items_center().rounded(6).cursor_pointer()
-    .when(chosen, (row) => row.bg(t.selected))
-    .hover((style) => style.bg(chosen ? t.selected : zinc.s2))
-    .tooltip(story.id)
-    .accessibility_label(`${story.component}: ${story.label}`)
-    .on_click((_event, cx) => choose(cx))
-    .child(div().flex_none().text_size(12).text_color(t.muted).child(story.component))
-    .child(div().flex_1().min_w_0().truncate().text_color(t.foreground).child(story.label))
+const catalogEntry = (t: Palette, page: GalleryComponent, chosen: boolean, choose: (cx: Context) => void): Element =>
+  tab(t, `choose-${page.component}`, page.label, chosen, choose).w_full().justify_start()
 
 const swatchSet = (t: Palette, label: string, values: ReadonlyArray<readonly [string, Color]>): Element =>
   v_flex().gap(8).child(heading(label)).child(h_flex().flex_wrap().gap(8).children(values.map(([name, value]) =>
@@ -84,9 +77,9 @@ export default class OrcDesignSystem extends View {
   private preview: Preview = "active"
   private narrow = false
   private pressedHeight: ControlHeight | null = null
-  private story: GalleryStory = galleryStories[0]
-  private readonly search = InputState.new({ placeholder: "Find an example" })
-  private readonly fixture = new GalleryExample()
+  private component: GalleryComponent = galleryComponents[0]
+  private readonly search = InputState.new({ placeholder: "Find a component" })
+  private readonly fixtures = new Map<string, GalleryExample>()
   private readonly presetThemes = new Map<Preset, Shown>()
   private focusHandle: FocusHandle | null = null
 
@@ -99,16 +92,33 @@ export default class OrcDesignSystem extends View {
       if (preset !== undefined) this.presetThemes.set(name, { colours: resolvePalette(preset.colors), links: linksOn(preset.colors["background"]) })
     }
     this.search.on("change", (_event, changed) => changed.notify())
-    this.fixture.input.on("submit", (_event, submitted) => {
-      if (this.page === "Examples") this.fixture.submit(this.story, submitted)
-    })
-    this.fixture.reset(this.story, cx)
+    this.prepare(this.component, cx)
   }
 
   override close(_cx: AsyncContext): void {
     this.search.release()
-    this.fixture.input.release()
+    for (const fixture of this.fixtures.values()) fixture.input.release()
+    this.fixtures.clear()
     this.focusHandle?.release()
+  }
+
+  private prepare(page: GalleryComponent, cx: Context): void {
+    for (const story of page.stories) {
+      if (this.fixtures.has(story.id)) continue
+      const fixture = new GalleryExample()
+      fixture.reset(story, cx)
+      fixture.input.on("submit", (_event, submitted) => {
+        if (this.page === "Examples" && page === this.component) fixture.submit(story, submitted)
+      })
+      this.fixtures.set(story.id, fixture)
+    }
+  }
+
+  private dismissSelect(cx: Context): boolean {
+    for (const story of this.component.stories) {
+      if (this.fixtures.get(story.id)?.dismissSelect(cx) === true) return true
+    }
+    return false
   }
 
   private toolbar(t: Palette): Element {
@@ -124,31 +134,41 @@ export default class OrcDesignSystem extends View {
   }
 
   private catalog(t: Palette): Element {
-    const matches = findGalleryStories(this.search.value())
+    const matches = findGalleryComponents(this.search.value())
     return v_flex().id("gallery-sidebar").w(240).flex_none().h_full().min_h_0().gap(8).p(10).bg(t.chrome).border_r(1).border_color(t.border)
       .child(h_flex().h(32).flex_none().child(field(this.search, 32)))
       .child(v_flex().id("gallery-catalog").flex_1().min_h_0().overflow_y_scrollbar().gap(2)
-        .children(matches.length === 0 ? [muted(t, "No examples match your search.")] : matches.map((story) =>
-          catalogEntry(t, story, story.id === this.story.id, (cx) => {
-            if (this.story.id === story.id) return
-            this.story = story
-            this.fixture.reset(story, cx)
+        .children(matches.length === 0 ? [muted(t, "No components match your search.")] : matches.map((page) =>
+          catalogEntry(t, page, page === this.component, (cx) => {
+            if (page === this.component) return
+            this.dismissSelect(cx)
+            this.prepare(page, cx)
+            this.component = page
+            cx.notify()
           }))))
   }
 
-  private example(t: Palette, links: LinkPalette): Element {
-    const story = this.story
-    const frame = v_flex().id("gallery-specimen").items_start().p(12).gap(8).bg(t.surface)
+  private specimen(t: Palette, links: LinkPalette, story: GalleryStory, fixture: GalleryExample): Element {
+    const frame = v_flex().id(`specimen-${story.id}`).items_start().p(12).gap(8).bg(t.surface)
       .rounded(8).border(1).border_color(t.border).overflow_x_scrollbar()
-      .child(this.fixture.render(t, links, story))
-    const tools = h_flex().gap(16).flex_wrap()
-      .child(h_flex().gap(4).children(widths.map((width) =>
-        tab(t, width.id, width.label, this.narrow === width.narrow, (cx) => { this.narrow = width.narrow; cx.notify() }))))
-      .child(button(t, "gallery-reset", "Reset example", "secondary", 24, (cx) => this.fixture.reset(story, cx)))
-    return v_flex().id("gallery-example").flex_1().min_w_0().h_full().min_h_0().overflow_y_scrollbar().p(12).gap(8)
-      .child(heading(story.label)).child(muted(t, story.id)).child(tools)
+      .child(fixture.render(t, links, story))
+    return v_flex().gap(6).flex_none().min_w_0()
+      .child(h_flex().items_center().gap(8)
+        .child(div().flex_1().min_w_0().child(heading(story.label)).child(muted(t, story.id)))
+        .child(button(t, `reset-${story.id}`, "Reset example", "ghost", 24, (cx) => fixture.reset(story, cx))))
       .child(this.narrow ? frame.w(previewWidth).max_w_full() : frame.w_full())
-      .children(this.fixture.receipt === null ? [] : [div().id("gallery-receipt").text_color(t.muted).whitespace_normal().child(this.fixture.receipt)])
+      .children(fixture.receipt === null ? [] : [muted(t, fixture.receipt)])
+  }
+
+  private examples(t: Palette, links: LinkPalette): Element {
+    return v_flex().id("gallery-example").flex_1().min_w_0().h_full().min_h_0().overflow_y_scrollbar().p(12).gap(16)
+      .child(heading(this.component.label))
+      .child(h_flex().gap(4).flex_wrap().children(widths.map((width) =>
+        tab(t, width.id, width.label, this.narrow === width.narrow, (cx) => { this.narrow = width.narrow; cx.notify() }))))
+      .children(this.component.stories.flatMap((story) => {
+        const fixture = this.fixtures.get(story.id)
+        return fixture === undefined ? [] : [this.specimen(t, links, story, fixture)]
+      }))
   }
 
   render(): Element {
@@ -156,7 +176,7 @@ export default class OrcDesignSystem extends View {
     const t = preset?.colours ?? palette()
     const links = preset?.links ?? linkPalette("theme")
     const content = this.page === "Examples"
-      ? h_flex().flex_1().min_h_0().min_w_0().items_start().child(this.catalog(t)).child(this.example(t, links))
+      ? h_flex().flex_1().min_h_0().min_w_0().items_start().child(this.catalog(t)).child(this.examples(t, links))
       : v_flex().id("gallery-reference").flex_1().min_h_0().overflow_y_scrollbar().p(12)
         .child(this.page === "Colours" ? colours(t, links) : typeAndSpacing(t, this.pressedHeight, (height, cx) => {
           this.pressedHeight = height
@@ -167,7 +187,7 @@ export default class OrcDesignSystem extends View {
     return focused
       .on_key_down((event, cx) => {
         if (event.key !== "escape") return
-        if (!this.fixture.dismissSelect(cx)) leaveGallery()
+        if (this.page !== "Examples" || !this.dismissSelect(cx)) leaveGallery()
         cx.stop_propagation()
       })
       .child(h_flex().flex_none().gap(8).px(12).py(10).items_center().bg(t.chrome)
