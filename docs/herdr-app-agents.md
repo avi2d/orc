@@ -64,6 +64,7 @@ A run opens on the tab that needs you:
 [Pi](https://pi.dev) steps show a card for each reply.
 If a Pi step has no replies yet, it shows its log.
 Checks steps show one row per check, as [Read a Checks step](herdr-app.md#read-a-checks-step) describes.
+When a **PR** step keeps no log, its tab shows the step's status and the recorded PR link if it passed, or the run's failure reason if it failed.
 Other steps show their log.
 
 ![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](images/herdr-agents-thread.png)

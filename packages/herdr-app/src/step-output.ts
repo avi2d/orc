@@ -18,6 +18,7 @@ export class StepOutput {
   private turnsText: string | null = null
 
   read(of: string, runId: string, step: ShownStep, taskFile: string): Promise<void> {
+    if (step.prWithoutLog) return Promise.resolve()
     if (step.name === "checks") return this.readSummary(of, runId, step, taskFile)
     if (opensTurns(step)) {
       return this.readTurns(of, step.piSessionFile).then(() => {

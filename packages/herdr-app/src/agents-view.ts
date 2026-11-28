@@ -3,7 +3,7 @@ import { type InputState, type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
 import { monospace } from "./fonts"
-import { type Card, type StepTab, approvalOf, lastTab, prNumber, sendBackArgs, stepTabs } from "./agents"
+import { type Card, type StepTab, approvalOf, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
 import { type ChecksSummary, logLines } from "./checks"
 import { checksView } from "./checks-view"
@@ -171,6 +171,21 @@ const stepBody = (t: Palette, card: Card, runId: string, step: ShownStep, shown:
   return [logBody(t, shown.log, shown.logScroll)]
 }
 
+const prResult = (t: Palette, status: ShownStep["status"], run: Pick<Show, "prLink" | "endReason">): Element => {
+  switch (status) {
+    case "passed":
+      return v_flex().p(20).gap(8)
+        .child(alert(t, "pr-passed", { tone: "success", title: run.prLink === null ? "PR step passed" : "PR opened" }))
+        .children(run.prLink === null ? [] : [linkedText("pr-link", run.prLink)])
+    case "failed":
+      return note(t, "pr-failed", { tone: "error", title: "PR step failed", ...(run.endReason === null ? {} : { body: run.endReason }) })
+    case "running":
+      return note(t, "pr-running", { tone: "info", title: "Opening the PR" })
+    case "skipped":
+      return note(t, "pr-skipped", { tone: "neutral", title: "PR step skipped" })
+  }
+}
+
 const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
   const reading = shown.reading
   if (card.runId === null || reading === null) return [note(t, "no-run", { tone: "neutral", title: "The task has not started a run yet" })]
@@ -181,6 +196,7 @@ const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
     const settled = card.standing.status === "Failed" || card.standing.status === "Done"
     return [note(t, "no-step", { tone: "neutral", title: settled ? "This run ended before it recorded a step" : "No step has started yet" })]
   }
+  if (step.prWithoutLog) return [prResult(t, recordedStatus(step.status, card.standing.status), reading.value)]
   return stepBody(t, card, card.runId, step, shown, act)
 }
 

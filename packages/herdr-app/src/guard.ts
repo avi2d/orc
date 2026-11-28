@@ -278,7 +278,14 @@ const step: Guard<Step> = (value, at) => {
   return ok({ id: id.value, name: name.value, attempt: attempt.value, status: status.value })
 }
 
+const logEvidence: Guard<boolean> = (value, at) => {
+  const record = fields(value, at)
+  if (record.kind === "refused") return record
+  return pair(record.value, at, "direction", "kind", (direction, kind) => direction === "out" && kind !== "session")
+}
+
 export interface ShownStep extends Step {
+  readonly prWithoutLog?: true
   readonly model: string | null
   readonly thinking: string | null
   readonly piSessionFile: string | null
@@ -298,7 +305,11 @@ const shownStep: Guard<ShownStep> = (value, at) => {
   if (piSessionFile.kind === "refused") return piSessionFile
   const from = nullableString(record.value, "from", at)
   if (from.kind === "refused") return from
-  return ok({ ...brief.value, model: model.value, thinking: thinking.value, piSessionFile: piSessionFile.value, from: from.value })
+  const details = { ...brief.value, model: model.value, thinking: thinking.value, piSessionFile: piSessionFile.value, from: from.value }
+  if (details.name !== "pr" || details.piSessionFile !== null) return ok(details)
+  const evidence = arrayOf(record.value, "evidence", at, logEvidence)
+  if (evidence.kind === "refused") return evidence
+  return ok(evidence.value.includes(true) ? details : { ...details, prWithoutLog: true })
 }
 
 const runStatuses = ["running", "succeeded", "failed", "stopped"] as const
@@ -353,6 +364,8 @@ export interface Runs {
 
 export interface Show {
   readonly schema: "orc.show.v1"
+  readonly prLink: string | null
+  readonly endReason: string | null
   readonly taskFile: string
   readonly started: string | null
   readonly ended: string | null
@@ -374,7 +387,11 @@ export const show: Guard<Show> = (value, at) => {
   if (started.kind === "refused") return started
   const ended = absentOrString(runFields.value, "ended", child(at, "run"))
   if (ended.kind === "refused") return ended
-  return ok({ schema: schema.value, taskFile: taskFile.value, started: started.value, ended: ended.value, steps: steps.value })
+  const prLink = absentOrString(runFields.value, "prLink", child(at, "run"))
+  if (prLink.kind === "refused") return prLink
+  const endReason = absentOrString(runFields.value, "endReason", child(at, "run"))
+  if (endReason.kind === "refused") return endReason
+  return ok({ schema: schema.value, taskFile: taskFile.value, started: started.value, ended: ended.value, steps: steps.value, prLink: prLink.value, endReason: endReason.value })
 }
 
 export const runsHead = (value: unknown, at: string): Guarded<{ schema: "orc.runs.v1"; record: Fields }> => {

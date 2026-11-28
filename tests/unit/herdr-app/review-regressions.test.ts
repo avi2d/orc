@@ -24,6 +24,43 @@ const done = (id: string, title: string): Card => ({
   sendBack: id, openPr: "https://github.com/example/garden/pull/8"
 })
 
+const prLink = "https://github.com/example/garden/pull/8"
+
+test.each([
+  { where: "Completed", status: "passed", link: prLink, endReason: null, output: false, title: "PR opened" },
+  { where: "Sent back", status: "passed", link: prLink, endReason: null, output: false, title: "PR opened" },
+  { where: "Failed", status: "failed", link: null, endReason: "Push refused", output: false, title: "PR step failed" },
+  { where: "Missing file", status: "passed", link: prLink, endReason: null, output: true, title: "Could not read the step's output" }
+])("the PR tab does not mistake an unlogged result for a missing output file ($where)", async ({ where, status, link, endReason, output, title }) => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  agents.refresh = () => undefined
+  const card = done("garden-1", "Plant herbs")
+  agents.list = { kind: "ok", cards: [{
+    ...card, where, standing: { status: status === "failed" ? "Failed" : "Done" },
+    openPr: where === "Completed" ? link : null
+  }], reread: null }
+  const command = "orc show garden-1 --json"
+  const step = { id: 2, name: "pr", attempt: 1, status, model: null, thinking: null, piSessionFile: null, from: null,
+    evidence: [{ direction: "in", kind: "pr-body" }, ...(output ? [{ direction: "out", kind: "log" }] : [])] }
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "task.md", prLink: link, endReason }, steps: [step] })
+  try {
+    await agents.readSelectedRun()
+    click(find(agents.render(), "tab-step-2"))
+    executed.length = 0
+    await agents.readSelectedRun()
+    const words = wordsOf(agents.render())
+    expect(words).toContain(title)
+    if (output) expect(executed).toContain("orc log garden-1 2")
+    else {
+      expect(executed).not.toContain("orc log garden-1 2")
+      expect(words).toContain(link ?? endReason)
+    }
+  } finally {
+    documents.delete(command)
+  }
+})
+
 test.each([true, false])("Find does not carry another run's draft or Changes into the result (draft: %s)", async (drafting) => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const agents = new OrcAgents()
