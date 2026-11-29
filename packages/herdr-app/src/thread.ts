@@ -113,7 +113,7 @@ const questionReply = (line: ThreadLine, settled: ReadonlySet<string>): AnswerTa
 
 const currentBareHold = (events: ReadonlyArray<KeyedLine>, hold: TaskDetail["hold"]): string | undefined =>
   hold !== null && hold.answer === null && hold.questions.length === 0
-    ? events.findLast(({ line }) => line.kind === "hold" && line.at === hold.at)?.key
+    ? events.filter(({ line }) => line.kind === "hold" && line.at === hold.at).at(-1)?.key
     : undefined
 
 export interface DecidedLine {
