@@ -23,3 +23,28 @@ test("answering an attention item writes owner attribution instead of leaving th
     })
   })
 }, runnerTimeout)
+
+test("the attention answer help example closes the run-died item instead of pointing to a missing id", async () => {
+  await withFixture(async (fixture) => {
+    const id = "orc-9.run-died.2026-11-20T12_00_00_000Z"
+    const dir = join(fixture.home, "backlog", "attention")
+    const file = join(dir, id + ".json")
+    await mkdir(dir, { recursive: true })
+    await writeFile(file, JSON.stringify({
+      kind: "run-died",
+      task: "orc-9",
+      text: "The run stopped",
+      asked: "2026-11-20T12:00:00.000Z",
+      owner: "user",
+      state: { kind: "open" }
+    }))
+    const help = await orcOk(fixture, ["attention", "answer", "--help"])
+    const example = help.split("\n").map((line) => line.trim()).find((line) => line.startsWith("orc attention answer "))
+    if (example === undefined) {
+      throw new Error("orc attention answer --help prints no example")
+    }
+    expect(await orcOk(fixture, example.split(/\s+/).slice(1))).toBe("answered " + id + "\n")
+    const stored: unknown = JSON.parse(await readFile(file, "utf8"))
+    expect(stored).toMatchObject({ state: { kind: "closed" } })
+  })
+}, runnerTimeout)
