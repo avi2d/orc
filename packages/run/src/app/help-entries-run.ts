@@ -33,7 +33,7 @@ export const runHelp: HelpEntry = {
 }
 
 export const runsHelp: HelpEntry = {
-  usage: ["orc runs [--json [--local]]", "orc runs cleanup [--apply]"],
+  usage: ["orc runs [--json [--local]]", "orc runs cleanup"],
   summary: "List recent runs with their status and PR",
   about: "Lists the recent runs this home recorded, newest first, with each run's project, branch, status and PR.",
   options: [

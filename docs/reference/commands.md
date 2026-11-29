@@ -117,7 +117,7 @@ Examples:
 
 ```text
 Usage: orc runs [--json [--local]]
-       orc runs cleanup [--apply]
+       orc runs cleanup
 
 Lists the recent runs this home recorded, newest first, with each run's project,
 branch, status and PR.
