@@ -131,10 +131,12 @@ export interface ThreadDecisions {
   readonly agent: ReadonlyArray<AgentDecidedLine>
 }
 
-const decidedLine = ({ line, key }: KeyedLine): DecidedLine => {
+const lineWhat = (line: ThreadLine): string => {
   const question = line.id === null ? null : questionIdOf(line.id)
-  return { key, what: question === null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${question}`, words: line.text }
+  return question === null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${question}`
 }
+
+const decidedLine = ({ line, key }: KeyedLine): DecidedLine => ({ key, what: lineWhat(line), words: line.text })
 
 export const threadDecisions = (thread: Thread): ThreadDecisions => {
   const events = keyedLines(thread)
@@ -160,11 +162,10 @@ export const threadCards = (thread: Thread, task: TaskDetail, waitsOn: ReadonlyA
   const held = open ? currentBareHold(events, task.hold) : undefined
   return events.map(({ key, line }) => {
     const isQuestion = line.kind === "question"
-    const question = isQuestion && line.id !== null ? questionIdOf(line.id) : null
     return {
       key,
       line,
-      what: question === null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${question}`,
+      what: lineWhat(line),
       ask: isQuestion ? askText(line.text) : null,
       questionKey: !isQuestion && line.id !== null ? questions.get(line.id) ?? null : null,
       reply: !open ? null : key === held ? waitsOn.length === 0 ? { kind: "hold" } : null : questionReply(line, settled),

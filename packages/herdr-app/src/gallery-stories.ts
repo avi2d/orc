@@ -59,7 +59,7 @@ const card = (key: string, line: ThreadLine, what: string, questionKey: string |
 })
 
 const question = {
-  ...card("gallery-question", entry("worker", "question", "Which gallery should open first?"), "Question"),
+  ...card("gallery-question", entry("worker", "question", "Which gallery should open first?"), "Question gallery"),
   ask: { question: "Which gallery should open first?", context: "The sample runs without live tasks.", options: optionExamples }
 } satisfies ThreadCard
 
@@ -122,13 +122,13 @@ export const galleryStories: ReadonlyArray<GalleryStory> = [
   { id: "thread.reply-failed", label: "Failed reply", component: "threadEntry", cards: [question], reply: { kind: "failed", reason: "Could not send the sample answer." } },
   { id: "thread.delivered", label: "Delivered answer and follow-up", component: "threadEntry", cards: [
     question,
-    card("gallery-answer", reply, "Answer", question.key),
-    card("gallery-delivery", entry("beat", "delivered", "handed to the run that asked"), "Delivered", question.key),
-    card("gallery-follow-up", entry("worker", "note", "The example is ready."), "Note", question.key)
+    card("gallery-answer", reply, "Answer gallery", question.key),
+    card("gallery-delivery", entry("beat", "delivered", "handed to the run that asked"), "Delivered gallery", question.key),
+    card("gallery-follow-up", entry("worker", "note", "The example is ready."), "Note gallery", question.key)
   ], reply: { kind: "read-only" } },
   { id: "thread.withdrawn", label: "Withdrawn question", component: "threadEntry", cards: [
     question,
-    card("gallery-withdrawal", entry("worker", "withdrawn", "The question no longer needs an answer."), "Withdrawn", question.key)
+    card("gallery-withdrawal", entry("worker", "withdrawn", "The question no longer needs an answer."), "Withdrawn gallery", question.key)
   ], reply: { kind: "read-only" } },
   { id: "thread.decisions", label: "Owner and agent decisions", component: "threadDecided", thread: {
     task: "garden-42", entries: [reply, entry("decider", "decision", "The sample must leave real tasks alone."), entry("decider", "answer", "Use fixture data.")]
