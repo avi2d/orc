@@ -115,7 +115,7 @@ export class GalleryExample {
       reply: () => [fieldWithButton(t, this.input, button(t, `${story.id}-send`, "Send", "primary", 32, send))],
       failure: () => reply.kind === "failed" ? [div().text_color(t.blocked).whitespace_normal().child(reply.reason)] : []
     }
-    return v_flex().gap(6).children(story.cards.map((card) => threadEntry(t, { ...card, key: `${story.id}-${card.key}` }, controls, links)))
+    return v_flex().gap(6).children(story.cards.map((entry) => threadEntry(t, { ...entry, key: `${story.id}-${entry.key}` }, controls, links)))
   }
 
   render(t: Palette, links: LinkPalette, story: GalleryStory): Element {
