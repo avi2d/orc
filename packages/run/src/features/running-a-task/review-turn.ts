@@ -3,7 +3,7 @@ import { finalReplyText, type AgentFile } from "../../entities/agent/index"
 import { runGit } from "../../shared/process/index"
 import type { HistoryRun } from "./run-record"
 import { OrcRunError } from "../../shared/lib/index"
-import type { AgentRunResult, SandboxOps } from "./run-ops"
+import type { AgentRun, AgentRunResult, SandboxOps } from "./run-ops"
 import { pathRulesSection, projectPathRules } from "./review-path-rules"
 import { decodeOrcReviewFindings, RecordedReview, ReviewFindings, type ReviewFinding, type ReviewOutcome, type ReviewAtHeadOutcome } from "./review-outcome"
 
@@ -95,20 +95,25 @@ export const runReviewTurn = (
     let prompt = first
     let resumeSession: string | null = null
     let problem = ""
+    let sessionFile: string | undefined
+    const onSession: AgentRun["onSession"] = (file) => Effect.sync(() => { sessionFile = file })
+    const withSession = (outcome: ReviewOutcome): ReviewOutcome =>
+      sessionFile === undefined ? outcome : { ...outcome, sessionFile }
     for (let answer = 1; answer <= maxReviewAnswers; answer += 1) {
-      const result: Result.Result<AgentRunResult, OrcRunError> = yield* runAgent({ agent: { ...reviewer, tools: readOnlyTools }, prompt, logFile: "review-" + answer.toString() + ".log", resumeSession, withoutAsks: true, onSession: () => Effect.void }).pipe(Effect.result)
+      const result: Result.Result<AgentRunResult, OrcRunError> = yield* runAgent({ agent: { ...reviewer, tools: readOnlyTools }, prompt, logFile: "review-" + answer.toString() + ".log", resumeSession, withoutAsks: true, onSession }).pipe(Effect.result)
       if (Result.isFailure(result)) {
-        return { status: "failed", reason: result.failure.message }
+        return withSession({ status: "failed", reason: result.failure.message })
       }
+      sessionFile = result.success.sessionFile ?? sessionFile
       const findings = readFindings(yield* readReply(run, result.success.sessionFile), mode)
       if (Result.isSuccess(findings)) {
-        return yield* recordReview(run, findings.success, attempt)
+        return withSession(yield* recordReview(run, findings.success, attempt))
       }
       problem = findings.failure
       resumeSession = result.success.sessionFile ?? resumeSession
       prompt = resumeSession === null ? first + "\n" + rerunPrompt(problem) : rerunPrompt(problem)
     }
-    return { status: "failed", reason: "the reviewer gave " + maxReviewAnswers.toString() + " answers orc could not read, the last because " + problem }
+    return withSession({ status: "failed", reason: "the reviewer gave " + maxReviewAnswers.toString() + " answers orc could not read, the last because " + problem })
   })
 
 export const reviewAtHead = (
@@ -131,7 +136,8 @@ export const reviewAtHead = (
       : yield* runReviewTurn(run, runAgent, reviewer)
     if (outcome.status === "passed" && head !== "") {
       const file = run.path.join(run.runDir, checkpointFileName)
-      yield* run.fs.writeFileString(file, JSON.stringify({ head, outcome }) + "\n").pipe(Effect.result)
+      const { status, findings, file: reviewFile } = outcome
+      yield* run.fs.writeFileString(file, JSON.stringify({ head, outcome: { status, findings, file: reviewFile } }) + "\n").pipe(Effect.result)
     }
     return { ...outcome, reusedFrom }
   })

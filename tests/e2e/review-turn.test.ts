@@ -9,6 +9,7 @@ import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { reviewSentence, runReviewTurn } from "../../packages/run/src/features/running-a-task/review-turn"
 import type { ReviewOutcome } from "../../packages/run/src/features/running-a-task/review-outcome"
 import type { AgentRun, SandboxOps } from "../../packages/run/src/features/running-a-task/run-ops"
+import { OrcRunError } from "../../packages/run/src/shared/lib/index"
 
 const reviewer: AgentFile = {
   kind: "reviewer",
@@ -65,12 +66,13 @@ interface ReviewSetup {
   readonly mode: "direct-PR" | "orc"
   readonly changed: string
   readonly config: string | null
+  readonly agentFailure?: "after-session"
 }
 
 const directPr: ReviewSetup = { branch: "orc/test", mode: "direct-PR", changed: "a.txt", config: null }
 
 const review = async (replies: ReadonlyArray<string>, setup: Partial<ReviewSetup> = {}): Promise<{ readonly outcome: ReviewOutcome; readonly runs: ReadonlyArray<AgentRun>; readonly runDir: string; readonly sessionDir: string; readonly saved: string | null; readonly diff: string | null }> => {
-  const { branch, mode, changed, config } = { ...directPr, ...setup }
+  const { branch, mode, changed, config, agentFailure } = { ...directPr, ...setup }
   const runDir = await mkdtemp(join(tmpdir(), "orc-review-"))
   const repo = await repoWithChange(changed)
   const worktreeDir = await mkdtemp(join(tmpdir(), "orc-review-worktree-"))
@@ -81,11 +83,14 @@ const review = async (replies: ReadonlyArray<string>, setup: Partial<ReviewSetup
     const runs: Array<AgentRun> = []
     const sessionDir = join(runDir, "session")
     await mkdir(sessionDir, { recursive: true })
+    const runAgent: SandboxOps["runAgent"] = agentFailure === "after-session"
+      ? (run) => run.onSession(join(runDir, "interrupted.jsonl")).pipe(Effect.andThen(Effect.fail(new OrcRunError({ message: "the reviewer stopped" }))))
+      : stubAgent(runDir, replies, runs)
     const outcome = await Effect.runPromise(Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-      return yield* runReviewTurn({ fs, path, runDir, piSessionDir: sessionDir, spawner, git: gitBin, projectDir: repo.dir, worktreeDir, branch }, stubAgent(runDir, replies, runs), reviewer, mode)
+      return yield* runReviewTurn({ fs, path, runDir, piSessionDir: sessionDir, spawner, git: gitBin, projectDir: repo.dir, worktreeDir, branch }, runAgent, reviewer, mode)
     }).pipe(Effect.provide(BunServices.layer)))
     const saved = await readFile(join(runDir, "review.json"), "utf8").catch(() => null)
     const diff = await readFile(join(sessionDir, "diff.md"), "utf8").catch(() => null)
@@ -104,7 +109,7 @@ describe("the direct-PR review turn decodes the reviewer's findings", () => {
     )
   })
 
-  test("a readable first answer records its findings in review.json instead of asking again", async () => {
+  test("a readable first answer records the findings and keeps the reviewer session instead of dropping it", async () => {
     const { outcome, runs, runDir, sessionDir, saved, diff } = await review([JSON.stringify([finding])])
     expect(runs).toHaveLength(1)
     expect(runs[0]?.agent.kind).toBe("reviewer")
@@ -112,25 +117,30 @@ describe("the direct-PR review turn decodes the reviewer's findings", () => {
     expect(runs[0]?.prompt).toContain("The task sits in " + join(sessionDir, "task.md") + ".")
     expect(runs[0]?.prompt).toContain("The branch diff sits in " + join(sessionDir, "diff.md") + ".")
     expect(diff).toContain("+change")
-    expect(outcome).toEqual({ status: "passed", findings: [finding], file: join(runDir, "review.json") })
+    expect(outcome).toEqual({ status: "passed", findings: [finding], file: join(runDir, "review.json"), sessionFile: join(runDir, "review-1.jsonl") })
     expect(JSON.parse(saved ?? "null")).toEqual([finding])
   })
 
-  test("an unreadable answer gets one rerun on the same session, and the readable second answer passes", async () => {
-    const { outcome, runs, saved } = await review(["No findings JSON here.", "[]"])
+  test("a readable second answer records the final session rather than the first one", async () => {
+    const { outcome, runs, runDir, saved } = await review(["No findings JSON here.", "[]"])
     expect(runs).toHaveLength(2)
     expect(runs[1]?.resumeSession).toEndWith("review-1.jsonl")
     expect(runs[1]?.prompt).toContain("orc could not read your findings")
-    expect(outcome).toMatchObject({ status: "passed", findings: [] })
+    expect(outcome).toMatchObject({ status: "passed", findings: [], sessionFile: join(runDir, "review-2.jsonl") })
     expect(saved).toBe("[]\n")
   })
 
-  test("two unreadable answers fail the step instead of passing it as an empty review", async () => {
-    const { outcome, runs, saved } = await review(["[{\"id\": \"x\"}]", "Still no JSON."])
+  test("an unreadable final answer fails the step without dropping the session", async () => {
+    const { outcome, runs, runDir, saved } = await review(["[{\"id\": \"x\"}]", "Still no JSON."])
     expect(runs).toHaveLength(2)
-    expect(outcome.status).toBe("failed")
+    expect(outcome).toMatchObject({ status: "failed", sessionFile: join(runDir, "review-2.jsonl") })
     expect(outcome).not.toHaveProperty("findings")
     expect(saved).toBeNull()
+  })
+
+  test("an agent error after opening a session does not hide the announced path", async () => {
+    const { outcome, runDir } = await review([], { agentFailure: "after-session" })
+    expect(outcome).toEqual({ status: "failed", reason: "the reviewer stopped", sessionFile: join(runDir, "interrupted.jsonl") })
   })
 
   test("a missing branch fails the review before the reviewer runs instead of reviewing blind", async () => {
