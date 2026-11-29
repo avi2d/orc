@@ -29,15 +29,16 @@ const fixture = async (home: string, cwd = home) => {
   const pueue = join(home, "bin", "pueue")
   const jobs = join(home, "jobs.json")
   await put(jobs, '{"tasks":{}}')
-  await put(pueue, '#!/bin/sh\n[ "$*" = "status --json" ] || exit 9\ncat "$CLEANUP_JOBS"\n', 0o755)
-  return async (...args: ReadonlyArray<string>) => {
+  await put(pueue, '#!/bin/sh\ncase "$*" in\n  "status --json") cat "$CLEANUP_JOBS" ;;\n  "group --json") echo \'{"orc":{}}\' ;;\n  add\\ *) echo 7 ;;\n  *) exit 9 ;;\nesac\n', 0o755)
+  const spawn = async (args: ReadonlyArray<string>, input: string | null) => {
     const proc = Bun.spawn([process.execPath, bundlePath, ...args], {
-      cwd, stdout: "pipe", stderr: "pipe",
+      cwd, stdout: "pipe", stderr: "pipe", stdin: input === null ? "ignore" : new TextEncoder().encode(input),
       env: { ...process.env, HOME: home, ORC_HOME: home, CLEANUP_JOBS: jobs, PATH: dirname(pueue) + ":" + (process.env.PATH ?? "") }
     })
     const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
     return { out, err, code }
   }
+  return Object.assign((...args: ReadonlyArray<string>) => spawn(args, null), { withInput: (input: string, ...args: ReadonlyArray<string>) => spawn(args, input) })
 }
 
 const git = (cwd: string, ...args: ReadonlyArray<string>): string => {
@@ -167,25 +168,49 @@ test("cleanup refuses a live queue before deleting an archive", async () => {
   })
 }, 60_000)
 
-const openTask = (home: string, folder: "new" | "taken"): string => join(home, "backlog", folder, "kelp-12.md")
+const prUrl = "https://github.com/example/kelp/pull/12"
 
-const taskText = [
+const claimedFront = [
   "---", "id: 'kelp-12'", "title: 'Do the thing'", "project: 'kelp'", "machine: null", "depends_on: []", "beat: 'beat-1'", "taken_for: 'linux'",
-  "account: 'main'", "taken_at: '2026-10-27T10:01:00.000Z'", "created: '2026-10-27T10:00:00.000Z'", "---", "# Do the thing", ""
-].join("\n")
+  "account: 'main'", "taken_at: '2026-10-27T10:01:00.000Z'", "created: '2026-10-27T10:00:00.000Z'"
+]
 
-for (const [folder, held] of [["new", "a held pr-ready task"], ["taken", "a parked run"]] as const) {
-  test("cleanup keeps the answer, run row, sessions, copy and branch of " + held + " instead of deleting state the task still needs", async () => {
+const taskFiles = {
+  taken: [...claimedFront, "---", "# Do the thing", ""].join("\n"),
+  closed: [
+    ...claimedFront, "started_at: '2026-10-27T10:02:00.000Z'", "outcome: 'done'", "reason: 'finished'", "closed_at: '2026-10-27T11:00:00.000Z'",
+    "pr: '" + prUrl + "'", "---", "# Do the thing", ""
+  ].join("\n")
+}
+
+const seedTask = async (home: string, folder: keyof typeof taskFiles, prState: "open" | "merged" | null): Promise<string> => {
+  await put(join(home, "backlog", folder, "kelp-12.md"), taskFiles[folder])
+  if (prState !== null) {
+    await put(join(home, "backlog", "pr-state", "kelp-12.json"), JSON.stringify({ pr: prUrl, state: prState }))
+  }
+  const answer = join(home, "backlog", "attention", "kelp-12.pr-ready.abc123.json")
+  await put(answer, JSON.stringify({ ...item, kind: "pr-ready", state: { kind: "closed", answer: { words: "Hold", at: stamp, decider: "owner" } } }))
+  return answer
+}
+
+const resumeRequest = (repo: string): string =>
+  JSON.stringify({ task: "kelp-12", checkout: repo, provider: "acme", body: "# Do the thing\n", branch, resumeRun: runId })
+
+const liveTasks = [
+  { folder: "taken", status: "stopped", prState: null, held: "a parked run" },
+  { folder: "closed", status: "succeeded", prState: "open", held: "a closed task whose held PR is still open" }
+] as const
+
+for (const { folder, status, prState, held } of liveTasks) {
+  test("cleanup keeps the answer, run row, sessions, copy and branch of " + held + " so its run still resumes, instead of deleting state the task still needs", async () => {
     await withHome(async (home) => {
       const { repo, copy } = await projectWithCopy(home)
       const orc = await fixture(home, repo)
       expect((await orc("runs")).code).toBe(0)
-      seedRun(home, repo, copy, "stopped")
-      await put(openTask(home, folder), taskText)
+      seedRun(home, repo, copy, status)
+      const answer = await seedTask(home, folder, prState)
       const session = join(home, "runs", runId, "sessions", "session.jsonl")
-      const answer = join(home, "backlog", "attention", "kelp-12.pr-ready.json")
       await put(session)
-      await put(answer, JSON.stringify({ ...item, kind: "pr-ready", state: { kind: "closed", answer: { words: "Merge", at: stamp, decider: "owner" } } }))
       const preview = await orc("runs", "cleanup")
       expect(preview.code).toBe(0)
       expect(preview.out).not.toContain("Would delete")
@@ -195,11 +220,32 @@ for (const [folder, held] of [["new", "a held pr-ready task"], ["taken", "a park
       for (const file of [session, answer, join(copy, ".git")]) {
         expect(await Bun.file(file).exists()).toBe(true)
       }
-      expect(historyRows(home)).toEqual([{ id: runId, status: "stopped" }])
+      expect(historyRows(home)).toEqual([{ id: runId, status }])
       expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main\n" + branch)
+      const resumed = await orc.withInput(resumeRequest(repo), "runner", "queue")
+      expect(resumed.err).toBe("")
+      expect(resumed.code).toBe(0)
+      expect(resumed.out).toContain("queued kelp-12 as pueue task 7")
     })
   }, 60_000)
 }
+
+test("cleanup removes the Inbox answer, run row, copy and branch of a closed task once its PR merged, instead of keeping every closed task with a PR", async () => {
+  await withHome(async (home) => {
+    const { repo, copy } = await projectWithCopy(home)
+    const orc = await fixture(home, repo)
+    expect((await orc("runs")).code).toBe(0)
+    seedRun(home, repo, copy)
+    const answer = await seedTask(home, "closed", "merged")
+    const applied = await orc("runs", "cleanup", "--apply")
+    expect(applied.err).toBe("")
+    expect(applied.code).toBe(0)
+    expect(await Bun.file(answer).exists()).toBe(false)
+    await expect(lstat(copy)).rejects.toMatchObject({ code: "ENOENT" })
+    expect(historyRows(home)).toEqual([])
+    expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main")
+  })
+}, 60_000)
 
 test("cleanup removes a copy that holds only ignored files instead of refusing the whole cleanup", async () => {
   await withHome(async (home) => {
