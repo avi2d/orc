@@ -1,4 +1,5 @@
-export { cleanupCopies, removeRunCopy } from "./copy-cleanup"
+export { cleanupCopies, copyKey, removeRunCopy } from "./copy-cleanup"
+export type { KeptCopy } from "./copy-cleanup"
 export {
   parseRefuseMarkers,
   openCheckout,

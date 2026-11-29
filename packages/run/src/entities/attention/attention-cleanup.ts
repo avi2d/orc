@@ -4,7 +4,7 @@ import { attentionFolder, fileSuffix, readExistingItem, withItemClaim } from "./
 
 const itemIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 
-export const decidedItems = Effect.fnUntraced(function*(root: string) {
+export const decidedItems = Effect.fnUntraced(function*(root: string, keptTasks: ReadonlySet<string>) {
   const folder = attentionFolder(root)
   const fs = yield* FileSystem.FileSystem
   const decided: Array<{ readonly id: string; readonly file: string; readonly before: string }> = []
@@ -19,7 +19,7 @@ export const decidedItems = Effect.fnUntraced(function*(root: string) {
     )
     if (info?.type !== "File") continue
     const existing = yield* readExistingItem(root, id)
-    if (existing !== null && existing.item.state.kind !== "open") {
+    if (existing !== null && existing.item.state.kind !== "open" && !keptTasks.has(existing.item.task)) {
       decided.push({ id, file, before: existing.before })
     }
   }

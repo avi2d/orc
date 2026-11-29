@@ -1,4 +1,4 @@
-export { deleteTerminalRuns, withCleanupHistory } from "./history-cleanup"
+export { deleteTerminalRuns, stopStaleRuns, withCleanupHistory } from "./history-cleanup"
 export { EvidenceDirectionSchema, type EvidenceInput, formatHistoryError, historyFailure, insertEvidence, insertRun, insertSignal, insertStep, openDatabase, orcHomeDir, recordEvidence, recordRun, recordScore, recordSignal, recordStep, RUN_HISTORY_SCHEMA_VERSION, type RunRecord, RUNS_JSON_SCHEMA, RunStatusSchema, ScoreValueSchema, SHOW_JSON_SCHEMA, type SignalInput, sqlite, SqliteFailure, type StepInput, StepStatusSchema } from "./run-history"
 export { listAllRuns, listRuns, markRunStopped, runById, runColumns, RunSqlRowSchema, sessionIdFromFile, stepIdFor, StepSqlRowSchema, stoppedEndReason, toFileUrl, updateRun, updateStep } from "./run-history-read"
 export { decodeRefusalsJson, distinctRefusals, encodeRefusalsJson, formatRefusalsTable, type GateRefusal, readRefusals, refusalSignalName, refusalsIn, refusalsJson, refusalValue } from "./gate-refusals"

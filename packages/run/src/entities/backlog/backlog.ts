@@ -4,7 +4,7 @@ import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Parked, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { BacklogError, backlogPaths, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
+import { BacklogError, backlogPaths, grabbedTaskId, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
 export { TaskId }
@@ -60,6 +60,18 @@ const readTasks = (
   )
 
 export const listTasks = (root: string): ReturnType<typeof readTasks> => readTasks(root)
+
+const notClosedFolders = ["new", "taken"] as const satisfies ReadonlyArray<TaskFolder>
+
+export const notClosedTaskIds = (root: string): Effect.Effect<ReadonlySet<string>, BacklogError, FileSystem.FileSystem> =>
+  Effect.gen(function*() {
+    const paths = backlogPaths(root)
+    const names = yield* Effect.forEach(notClosedFolders, (folder) => readNames(paths.folder(folder)))
+    return new Set(names.flat().flatMap((name) => {
+      const id = taskFilePattern.test(name) ? name.slice(0, -".md".length) : grabbedTaskId(name)
+      return id === null ? [] : [id]
+    }))
+  })
 
 // An old task-<n> id names no project, so its task file says which project it counts for.
 const reserveId = (root: string, project: string): Effect.Effect<string, BacklogError, FileSystem.FileSystem> =>

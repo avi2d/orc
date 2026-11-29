@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite"
-import { Console, Effect, FileSystem, Option, Path, Predicate } from "effect"
+import { Console, DateTime, Effect, FileSystem, Option, Path, Predicate } from "effect"
 import { decidedItems, deleteDecidedItem } from "../../entities/attention/index"
-import { backlogRoot } from "../../entities/backlog/index"
-import { deleteTerminalRuns, historyFailure, listAllRuns, withCleanupHistory } from "../../entities/run-history/index"
-import { cleanupCopies, removeRunCopy } from "../../entities/task-copy/index"
+import { backlogRoot, notClosedTaskIds, taskOfBranch } from "../../entities/backlog/index"
+import { deleteTerminalRuns, historyFailure, listAllRuns, stopStaleRuns, withCleanupHistory } from "../../entities/run-history/index"
+import { cleanupCopies, copyKey, removeRunCopy } from "../../entities/task-copy/index"
 import { OrcRunError, withRunActivity } from "../../shared/lib/index"
 import { decodeJson, orcGroup, pueue, PueueState } from "../../shared/process/index"
 import { fileInfo, ownedFolder, removeEmptyArchive, runFolders, safeRunId } from "./run-folders"
@@ -22,22 +22,34 @@ const requireIdleQueue = Effect.fnUntraced(function*() {
 })
 
 const planCleanup = Effect.fnUntraced(function*(home: string, cwd: string, db: Database | null) {
+  const path = yield* Path.Path
   const runs = db === null ? [] : yield* listAllRuns(db).pipe(Effect.mapError((error) => historyFailure("read", error)))
-  const running = runs.find(({ status }) => status === "running")
-  if (running !== undefined) return yield* refuse("run " + running.id + " is still running")
   const invalid = runs.find(({ id }) => !safeRunId(id))
   if (invalid !== undefined) return yield* refuse("invalid run ID: " + JSON.stringify(invalid.id))
   const root = backlogRoot(home)
-  const attention = (yield* ownedFolder(root)) && (yield* ownedFolder(root + "/attention")) ? yield* decidedItems(root) : []
-  const folders = yield* runFolders(home, runs, cwd)
-  const copies = yield* cleanupCopies(home, cwd, runs)
-  return { runs, attention, folders, copies }
+  const backlog = yield* ownedFolder(root)
+  const notClosed = backlog ? yield* notClosedTaskIds(root) : new Set<string>()
+  const attention = backlog && (yield* ownedFolder(root + "/attention")) ? yield* decidedItems(root, notClosed) : []
+  const forNotClosedTask = (branch: string): boolean => {
+    const task = taskOfBranch(branch)
+    return task !== null && notClosed.has(task)
+  }
+  const protectedPaths = [cwd, ...runs.map(({ project }) => project)].filter((dir) => path.isAbsolute(dir))
+  const candidates = runs.filter(({ branch }) => !forNotClosedTask(branch))
+  const copies = yield* cleanupCopies(home, candidates, new Set(protectedPaths))
+  const keptCopies = new Set(copies.kept.map(({ project, branch }) => copyKey(project, branch)))
+  const removable = candidates.filter(({ project, branch }) => !keptCopies.has(copyKey(project, branch)))
+  const removed = new Set(removable.map(({ id }) => id))
+  const kept = new Set(runs.flatMap(({ id }) => removed.has(id) ? [] : [id]))
+  const folders = yield* runFolders(home, removed, kept, protectedPaths)
+  return { runs: removable, attention, folders, copies: copies.removals, keptCopies: copies.kept }
 })
 
 const clean = Effect.fnUntraced(function*(home: string, cwd: string, apply: boolean, db: Database | null) {
   const plan = yield* planCleanup(home, cwd, db)
+  const stale = plan.runs.flatMap(({ id, status }) => status === "running" ? [id] : [])
   const targets = [
-    ...plan.runs.map(({ id }) => "Run record: " + JSON.stringify(id)),
+    ...plan.runs.map(({ id, status }) => (status === "running" ? "Stale running run record: " : "Run record: ") + JSON.stringify(id)),
     ...plan.folders.runs.map((dir) => "Run folder: " + JSON.stringify(dir)),
     ...plan.folders.emptyArchives.map((dir) => "Empty archive after removing run folders: " + JSON.stringify(dir)),
     ...plan.attention.map(({ file }) => "Decided Inbox item: " + JSON.stringify(file)),
@@ -46,8 +58,12 @@ const clean = Effect.fnUntraced(function*(home: string, cwd: string, apply: bool
       "Local branch: " + JSON.stringify(branch) + " at " + tip + " in " + JSON.stringify(project)
     ])
   ]
+  const kept = plan.keptCopies.map(({ dir, reason }) => "Worktree " + JSON.stringify(dir) + " and its run records, because it " + reason)
+  if (kept.length > 0) {
+    yield* Console.log(["Keeping:", ...kept].join("\n"))
+  }
   if (targets.length === 0) {
-    yield* Console.log("No Orc history or worktrees to clean up.")
+    yield* Console.log(kept.length === 0 ? "No Orc history or worktrees to clean up." : "Nothing else to clean up.")
     return
   }
   yield* requireIdleQueue()
@@ -57,6 +73,9 @@ const clean = Effect.fnUntraced(function*(home: string, cwd: string, apply: bool
     return
   }
   const fs = yield* FileSystem.FileSystem
+  if (db !== null && stale.length > 0) {
+    yield* stopStaleRuns(db, stale, DateTime.formatIso(yield* DateTime.now))
+  }
   yield* Effect.forEach(plan.copies, removeRunCopy, { discard: true })
   yield* Effect.forEach(plan.attention, (item) => deleteDecidedItem(backlogRoot(home), item), { discard: true })
   yield* Effect.forEach(plan.folders.runs, (dir) => fs.remove(dir, { recursive: true }), { discard: true })
@@ -86,7 +105,9 @@ export const cleanupRuns = Effect.fnUntraced(function*(home: string, cwd: string
   }
   const realHome = yield* fs.realPath(home)
   const realCwd = yield* fs.realPath(cwd)
-  const cleanup = cleanHistory(realHome, realCwd, apply)
+  const cleanup = cleanHistory(realHome, realCwd, apply).pipe(
+    Effect.catchTag("BacklogError", (error) => Effect.fail(refuse(error.detail)))
+  )
   if (!apply) return yield* cleanup
   const locked = yield* withRunActivity(realHome, "exclusive", cleanup)
   if (Option.isNone(locked)) {

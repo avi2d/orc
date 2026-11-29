@@ -1,7 +1,6 @@
 import { Effect, FileSystem, Path } from "effect"
 import { rmdir } from "node:fs/promises"
 import { isRunId, OrcRunError } from "../../shared/lib/index"
-import type { RunRecord } from "../../entities/run-history/index"
 
 const datedArchive = /^runs-\d{8}$/
 const generatedRunId = /^\d{8}-\d{6}-[a-f0-9]{6}$/
@@ -47,14 +46,17 @@ const runDirectories = Effect.fnUntraced(function*(
   return found
 })
 
-export const runFolders = Effect.fnUntraced(function*(home: string, runs: ReadonlyArray<RunRecord>, cwd: string) {
+export const runFolders = Effect.fnUntraced(function*(
+  home: string,
+  removed: ReadonlySet<string>,
+  kept: ReadonlySet<string>,
+  protectedPaths: ReadonlyArray<string>
+) {
   const path = yield* Path.Path
   const fs = yield* FileSystem.FileSystem
-  const protectedPaths = [cwd, ...runs.map(({ project }) => project)].filter(path.isAbsolute)
-  const ids = new Set(runs.map(({ id }) => id))
   const current = path.join(home, "runs")
   const active = (yield* ownedFolder(current))
-    ? yield* runDirectories(current, yield* fs.readDirectory(current), (id) => ids.has(id), protectedPaths)
+    ? yield* runDirectories(current, yield* fs.readDirectory(current), (id) => removed.has(id), protectedPaths)
     : []
   const archive = path.join(home, "archive")
   if (!(yield* ownedFolder(archive))) return { runs: active, emptyArchives: [] }
@@ -63,7 +65,7 @@ export const runFolders = Effect.fnUntraced(function*(home: string, runs: Readon
     const folder = path.join(archive, date)
     if (!(yield* ownedFolder(folder))) return { runs: [], emptyArchives: [] }
     const names = yield* fs.readDirectory(folder)
-    const runs = yield* runDirectories(folder, names, (id) => ids.has(id) || generatedRunId.test(id), protectedPaths)
+    const runs = yield* runDirectories(folder, names, (id) => !kept.has(id) && (removed.has(id) || generatedRunId.test(id)), protectedPaths)
     if (runs.length !== names.length) return { runs, emptyArchives: [] }
     yield* keepCheckouts(folder, protectedPaths)
     return { runs, emptyArchives: [folder] }

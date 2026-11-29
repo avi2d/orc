@@ -25,6 +25,12 @@ export const withCleanupHistory = <A, E, R>(
     (db) => Effect.sync(() => db.close())
   )
 
+export const stopStaleRuns = (db: Database, ids: ReadonlyArray<string>, at: string): Effect.Effect<void, OrcRunError> =>
+  sqlite(() => db.transaction(() => {
+    const stop = db.query("UPDATE runs SET status = 'stopped', ended = COALESCE(ended, ?), end_reason = COALESCE(end_reason, 'orc runs cleanup found no live run') WHERE id = ? AND status = 'running'")
+    for (const id of ids) stop.run(at, id)
+  }).immediate()).pipe(Effect.mapError((error) => historyFailure("update", error)))
+
 const childTables = ["evidence", "signals", "scores"] as const
 
 export const deleteTerminalRuns = (db: Database, ids: ReadonlyArray<string>): Effect.Effect<void, OrcRunError> =>

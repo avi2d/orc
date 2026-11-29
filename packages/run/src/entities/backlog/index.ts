@@ -20,6 +20,7 @@ export {
   ensureBacklog,
   readNames,
   listTasks,
+  notClosedTaskIds,
   addTask,
   claimTask,
   claimUnheld,

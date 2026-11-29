@@ -186,6 +186,8 @@ const grabOwner = (name: string): { readonly id: string; readonly pid: number; r
   return grab === null ? null : { id: grab[1], pid: Number(grab[2]), start: grab[3] }
 }
 
+export const grabbedTaskId = (name: string): string | null => grabOwner(name)?.id ?? null
+
 const grabOwnerAlive = (owner: { readonly pid: number; readonly start: string | undefined }): Effect.Effect<boolean, never, FileSystem.FileSystem> =>
   Effect.flatMap(ownerAlive(owner.pid), (alive) => {
     if (!alive || owner.start === undefined) {

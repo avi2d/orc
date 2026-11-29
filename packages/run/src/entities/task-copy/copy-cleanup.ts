@@ -10,6 +10,13 @@ interface RunCopy {
   readonly worktree: string | null
 }
 
+export interface KeptCopy {
+  readonly project: string
+  readonly branch: string
+  readonly dir: string
+  readonly reason: string
+}
+
 interface Removal {
   readonly project: string
   readonly branch: string
@@ -48,17 +55,18 @@ const localTip = Effect.fnUntraced(function*(project: string, branch: string) {
   return result.exitCode === 1 ? null : result.stdout.trim()
 })
 
+const keep = (dir: string, reason: string) => ({ kind: "keep", dir, reason }) as const
+
 const removableCopy = Effect.fnUntraced(function*(project: string, branch: string, expected: string, protectedPaths: ReadonlySet<string>) {
   const path = yield* Path.Path
   const fs = yield* FileSystem.FileSystem
   const listed = yield* listedWorktrees(project)
   const checkedOut = listed.filter((entry) => entry.ref === "refs/heads/" + branch)
   const copy = listed.find((entry) => entry.dir === expected)
-  if (copy === undefined) return checkedOut.length === 0 ? { kind: "branch" } as const : { kind: "keep" } as const
-  if (checkedOut.length !== 1 || checkedOut[0] !== copy || copy.primary || protectedPaths.has(copy.dir)) {
-    return { kind: "keep" } as const
-  }
-  if (copy.locked) return yield* refuse("worktree is locked: " + copy.dir)
+  if (copy === undefined) return checkedOut.length === 0 ? { kind: "branch" } as const : { kind: "skip" } as const
+  if (copy.primary || protectedPaths.has(copy.dir)) return keep(copy.dir, "is a base checkout or the working directory")
+  if (checkedOut.length !== 1 || checkedOut[0] !== copy) return keep(copy.dir, "is not the one checkout of " + branch)
+  if (copy.locked) return keep(copy.dir, "is locked")
   const real = yield* fs.realPath(copy.dir).pipe(
     Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null))
   )
@@ -70,24 +78,28 @@ const removableCopy = Effect.fnUntraced(function*(project: string, branch: strin
   if (real !== copy.dir || [...protectedPaths].some((dir) => dir.startsWith(copy.dir + path.sep))) {
     return yield* refuse("worktree is a link or contains a protected checkout: " + copy.dir)
   }
-  const status = yield* gitIn(copy.dir, ["status", "--porcelain", "--untracked-files=all", "--ignored"])
-  if (status.stdout !== "") return yield* refuse("worktree has uncommitted or ignored files: " + copy.dir)
+  const status = yield* gitIn(copy.dir, ["status", "--porcelain", "--untracked-files=all"])
+  if (status.stdout !== "") return keep(copy.dir, "has uncommitted changes or untracked files")
   return { kind: "copy", dir: copy.dir } as const
 })
 
 const orcBranch = /^orc\/[A-Za-z0-9][A-Za-z0-9_.\/-]*$/
 
-export const cleanupCopies = Effect.fnUntraced(function*(home: string, cwd: string, runs: ReadonlyArray<RunCopy>) {
+export const copyKey = (project: string, branch: string): string => JSON.stringify([project, branch])
+
+export const cleanupCopies = Effect.fnUntraced(function*(home: string, runs: ReadonlyArray<RunCopy>, protectedPaths: ReadonlySet<string>) {
   const path = yield* Path.Path
   const fs = yield* FileSystem.FileSystem
-  const protectedPaths = new Set([cwd, ...runs.map(({ project }) => project)])
-  const removals = new Map<string, Removal>()
+  const seen = new Set<string>()
+  const removals: Array<Removal> = []
+  const kept: Array<KeptCopy> = []
   for (const { project, branch, worktree } of runs) {
-    if (worktree === null || !path.isAbsolute(project) || !orcBranch.test(branch)) continue
+    if (!path.isAbsolute(project) || !orcBranch.test(branch)) continue
     const expected = taskCopyDir(path, home, project, branch)
-    if (expected !== worktree || !expected.startsWith(path.join(home, "worktrees") + path.sep)) continue
-    const key = JSON.stringify([project, branch])
-    if (removals.has(key)) continue
+    if ((worktree !== null && worktree !== expected) || !expected.startsWith(path.join(home, "worktrees") + path.sep)) continue
+    const key = copyKey(project, branch)
+    if (seen.has(key)) continue
+    seen.add(key)
     const real = yield* fs.realPath(project).pipe(
       Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null))
     )
@@ -97,11 +109,13 @@ export const cleanupCopies = Effect.fnUntraced(function*(home: string, cwd: stri
     const tip = yield* localTip(project, branch)
     if (tip === null) continue
     const target = yield* removableCopy(project, branch, expected, protectedPaths)
-    if (target.kind !== "keep") {
-      removals.set(key, { project, branch, tip, expected, worktree: target.kind === "copy" ? target.dir : null })
+    if (target.kind === "keep") {
+      kept.push({ project, branch, dir: target.dir, reason: target.reason })
+    } else if (target.kind !== "skip") {
+      removals.push({ project, branch, tip, expected, worktree: target.kind === "copy" ? target.dir : null })
     }
   }
-  return [...removals.values()]
+  return { removals, kept }
 })
 
 export const removeRunCopy = Effect.fnUntraced(function*(removal: Removal) {
@@ -109,8 +123,8 @@ export const removeRunCopy = Effect.fnUntraced(function*(removal: Removal) {
     return yield* refuse("local branch changed; run cleanup again: " + removal.branch + " in " + removal.project)
   }
   const current = yield* removableCopy(removal.project, removal.branch, removal.expected, new Set([removal.project]))
-  if (current.kind === "keep" || (current.kind === "copy" ? current.dir : null) !== removal.worktree) {
-    return yield* refuse("worktree registration changed; run cleanup again: " + removal.expected)
+  if (current.kind === "keep" || current.kind === "skip" || (current.kind === "copy" ? current.dir : null) !== removal.worktree) {
+    return yield* refuse("worktree changed; run cleanup again: " + removal.expected)
   }
   if (current.kind === "copy") {
     yield* gitIn(removal.project, ["worktree", "remove", "--", current.dir])
