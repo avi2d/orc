@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { chmod, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
@@ -229,6 +229,27 @@ for (const { folder, status, prState, held } of liveTasks) {
     })
   }, 60_000)
 }
+
+test("cleanup keeps an open PR's hold and run while its closed task is grabbed for a rewrite", async () => {
+  await withHome(async (home) => {
+    const orc = await fixture(home)
+    expect((await orc("runs")).code).toBe(0)
+    seedRun(home, home, null)
+    const answer = await seedTask(home, "closed", "open")
+    const closed = join(home, "backlog", "closed")
+    const grabbed = join(closed, ".kelp-12.grab-" + process.pid + "-" + crypto.randomUUID() + ".tmp")
+    await rename(join(closed, "kelp-12.md"), grabbed)
+    const session = join(home, "runs", runId, "sessions", "session.jsonl")
+    await put(session)
+    const applied = await orc("runs", "cleanup", "--apply")
+    expect(applied.err).toBe("")
+    expect(applied.code).toBe(0)
+    expect(historyRows(home)).toEqual([{ id: runId, status: "succeeded" }])
+    for (const file of [answer, session, grabbed]) {
+      expect(await Bun.file(file).exists()).toBe(true)
+    }
+  })
+}, 60_000)
 
 test("cleanup removes the Inbox answer, run row, copy and branch of a closed task once its PR merged, instead of keeping every closed task with a PR", async () => {
   await withHome(async (home) => {
