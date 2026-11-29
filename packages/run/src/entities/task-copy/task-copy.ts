@@ -28,7 +28,7 @@ const parseWorktreeList = (porcelain: string): ReadonlyArray<ListedCopy> =>
   })
 
 // Two checkouts can share a folder name, so the real path's hash keeps their copies apart.
-const taskCopyDir = (path: Path.Path, home: string, realProjectDir: string, branch: string): string =>
+export const taskCopyDir = (path: Path.Path, home: string, realProjectDir: string, branch: string): string =>
   path.join(home, "worktrees", path.basename(realProjectDir) + "-" + new Bun.CryptoHasher("sha256").update(realProjectDir).digest("hex").slice(0, 8), branch)
 
 const gitOrRefuse = (spawner: Spawner, git: string, args: ReadonlyArray<string>, cwd: string, action: string) =>

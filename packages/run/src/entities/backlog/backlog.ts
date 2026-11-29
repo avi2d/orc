@@ -4,7 +4,7 @@ import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Parked, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { BacklogError, backlogPaths, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
+import { BacklogError, backlogPaths, grabbedTaskId, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
 export { TaskId }
@@ -29,6 +29,9 @@ export const ensureBacklog = (root: string): Effect.Effect<void, BacklogError, F
 const byCreated = (left: TaskRecord, right: TaskRecord): number =>
   left.spec.created.localeCompare(right.spec.created) || left.spec.id.localeCompare(right.spec.id, "en", { numeric: true })
 
+const readNamedTask = (file: string, folder: TaskFolder) =>
+  Effect.flatMap(readIfPresent(file), (text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text))
+
 // A beat may move a listed file to the next folder before it is read, so a vanished file is skipped rather than failed.
 const readFolder = (
   root: string,
@@ -38,10 +41,8 @@ const readFolder = (
   Effect.gen(function*() {
     const paths = backlogPaths(root)
     const names = named === undefined ? yield* readNames(paths.folder(folder)) : [named]
-    const records = yield* Effect.forEach(names.filter((name) => taskFilePattern.test(name)), (name) => {
-      const file = paths.folder(folder) + "/" + name
-      return Effect.flatMap(readIfPresent(file), (text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text))
-    }, { concurrency: 8 })
+    const records = yield* Effect.forEach(names.filter((name) => taskFilePattern.test(name)),
+      (name) => readNamedTask(paths.folder(folder) + "/" + name, folder), { concurrency: 8 })
     return records.filter((record) => record !== null)
   })
 
@@ -60,6 +61,36 @@ const readTasks = (
   )
 
 export const listTasks = (root: string): ReturnType<typeof readTasks> => readTasks(root)
+
+const notClosedFolders = ["new", "taken"] as const satisfies ReadonlyArray<TaskFolder>
+
+export const notClosedTaskIds = (root: string): Effect.Effect<ReadonlySet<string>, BacklogError, FileSystem.FileSystem> =>
+  Effect.gen(function*() {
+    const paths = backlogPaths(root)
+    const names = yield* Effect.forEach(notClosedFolders, (folder) => readNames(paths.folder(folder)))
+    return new Set(names.flat().flatMap((name) => {
+      const id = taskFilePattern.test(name) ? name.slice(0, -".md".length) : grabbedTaskId(name)
+      return id === null ? [] : [id]
+    }))
+  })
+
+export const closedTasksForCleanup = Effect.fnUntraced(function*(root: string) {
+  const folder = backlogPaths(root).folder("closed")
+  const names = yield* readNames(folder)
+  const unsettledIds = names.flatMap((name) => {
+    const id = grabbedTaskId(name)
+    return id === null ? [] : [id]
+  })
+  const tasks: Array<TaskRecord> = []
+  for (const name of names.filter((entry) => taskFilePattern.test(entry))) {
+    const task = yield* readNamedTask(folder + "/" + name, "closed").pipe(
+      Effect.catchTag("TaskFileError", (error) => Effect.fail(new BacklogError({ detail: "cannot read " + error.file + ": " + error.detail })))
+    )
+    if (task === null) unsettledIds.push(name.slice(0, -".md".length))
+    else tasks.push(task)
+  }
+  return { tasks, unsettledIds }
+})
 
 // An old task-<n> id names no project, so its task file says which project it counts for.
 const reserveId = (root: string, project: string): Effect.Effect<string, BacklogError, FileSystem.FileSystem> =>

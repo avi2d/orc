@@ -44,6 +44,10 @@ The Agents tab and orc-dash read with `--local`, so they show only this machine'
 Each run's `worktree` is the checkout the run works in: the task copy for a ship run, the project checkout for a report run.
 Runs recorded before these facts show each as `null`.
 
+## Local cleanup
+
+To delete finished run history, decided Inbox items, and Orc worktrees on this host, follow [Cleaning up](./cleaning-up.md).
+
 ## Inspect one run
 
 To see one run step by step, run `orc show <run-id>`.

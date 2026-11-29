@@ -161,7 +161,7 @@ test("a different red check after the first send-back is sent back once, not sen
   })
 }, runnerTimeout)
 
-test("a task sent back twice restarts its run on orc/<id> with both reviews as answers, instead of starting fresh or keeping only the last", async () => {
+test("a task sent back twice after cleanup resumes its original run with both reviews instead of starting fresh", async () => {
   await withFixture(async (fixture) => {
     await fakeQuota(fixture)
     await captureRunQueue(fixture)
@@ -180,6 +180,7 @@ test("a task sent back twice restarts its run on orc/<id> with both reviews as a
     await orcOk(fixture, ["beat"])
     expect(await readFile(join(fixture.home, "backlog", "closed", "orc-1.md"), "utf8")).toContain("pr: \"" + prUrl + "\"")
     await stubOpenPr(fixture)
+    expect(await orcOk(fixture, ["runs", "cleanup", "--apply"])).toBe("No Orc history or worktrees to clean up.\n")
     expect(await orcOk(fixture, ["backlog", "send-back", "orc-1", "rename", "the", "flag"])).toBe(
       "sent orc-1 back, so the next beat resumes run origin-run on orc/orc-1 with the review and its push updates " + prUrl + "\n"
     )

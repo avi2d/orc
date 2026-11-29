@@ -117,9 +117,14 @@ Examples:
 
 ```text
 Usage: orc runs [--json [--local]]
+       orc runs cleanup
 
 Lists the recent runs this home recorded, newest first, with each run's project,
 branch, status and PR.
+
+Subcommands:
+  cleanup  Preview or delete finished run history, decided Inbox items, and Orc
+           worktrees
 
 Options:
   --json   Print the runs as an orc.runs.v1 JSON document.
@@ -128,7 +133,35 @@ Options:
 Examples:
   orc runs
   orc runs --json
+
+Run orc runs <subcommand> --help for one subcommand.
 ```
+
+#### orc runs cleanup
+
+```text
+Usage: orc runs cleanup [--apply]
+
+Lists what would be deleted from this Orc home. Includes finished and stale
+running run records and their folders, archived run folders, decided Inbox
+items, and recorded Orc worktrees and their local runner branches. It keeps what
+belongs to a task that is not closed in the backlog or whose pull request is not
+recorded as merged or closed, and keeps a worktree with uncommitted changes or
+untracked files together with its run records. The preview and --apply refuse
+while a run, a queue submission, or another cleanup is active in this Orc home,
+or while a job in the orc pueue group is not done. It leaves open Inbox items,
+base checkouts, task ID reservations, remote branches, and pueue records alone.
+
+Options:
+  --apply  Delete the listed records, directories, and local branches. Without
+           this flag, nothing is deleted.
+
+Examples:
+  orc runs cleanup
+  orc runs cleanup --apply
+```
+
+[Cleaning up](../run/cleaning-up.md) says what this command deletes and what it keeps.
 
 ### orc show
 

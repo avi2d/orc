@@ -9,7 +9,7 @@ import { addTask, type TaskRecord } from "../../../packages/run/src/entities/bac
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
 import { readBeatWaits } from "../../../packages/run/src/widgets/beat/beat-waits"
 import { backlogJson, type BacklogView } from "../../../packages/run/src/widgets/beat/board"
-import { taskPrState } from "../../../packages/run/src/widgets/beat/task-events"
+import { taskPrState } from "../../../packages/run/src/entities/events/index"
 import type { DispatchConfig, Project } from "../../../packages/run/src/shared/config/dispatch-config"
 import { quietSources } from "../../lib/beat-sources"
 

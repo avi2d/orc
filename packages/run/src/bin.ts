@@ -8,6 +8,7 @@ import { Config, Console, Effect, Schema } from "effect"
 import packageJson from "../package.json" with { type: "json" }
 import { appHomeDir, bundledAppDir, formatAppInstall, herdrAppSourceDir, installApp, readyBundledApp } from "./features/installing-the-app/index"
 import { type OrcArgs, parseArgs } from "./app/args"
+import { cleanupRuns } from "./features/cleaning-runs/index"
 import { runChat } from "./features/chat/index"
 import { type AccountName, signIn } from "./features/signing-in/index"
 import { encodeUpdateJson, formatUpdate, releasesUrl, runUpdate } from "./features/updating-orc/index"
@@ -282,6 +283,12 @@ const program = Effect.gen(function*() {
     }
     case "ListRuns": {
       return yield* printRuns(args)
+    }
+    case "CleanupRuns": {
+      return yield* cleanupRuns(orcHomeDir(Bun.env.ORC_HOME), process.cwd(), args.apply).pipe(
+        Effect.provide(BunServices.layer),
+        Effect.tapError((error) => Console.error(error.message))
+      )
     }
     case "ListRefusals": {
       return yield* printRefusals(args)

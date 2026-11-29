@@ -9,6 +9,7 @@ export type OrcArgs =
   | { readonly kind: "PrintHelp"; readonly words: ReadonlyArray<string> }
   | { readonly kind: "NoCommand" }
   | { readonly kind: "ListRuns"; readonly json: boolean; readonly local: boolean }
+  | { readonly kind: "CleanupRuns"; readonly apply: boolean }
   | { readonly kind: "ListRefusals"; readonly json: boolean }
   | { readonly kind: "ListMetrics"; readonly json: boolean }
   | { readonly kind: "ShowRun"; readonly id: string; readonly json: boolean }
@@ -78,7 +79,14 @@ const parseJsonListArgs = (rest: readonly string[], kind: "ListRefusals" | "List
   }
   return { kind, json: true }
 }
+const parseCleanupArgs = (rest: readonly string[]): OrcArgs => {
+  if (rest.length === 0) return { kind: "CleanupRuns", apply: false }
+  if (rest.length === 1 && rest[0] === "--apply") return { kind: "CleanupRuns", apply: true }
+  return { kind: "UsageError", detail: "orc runs cleanup takes only --apply" }
+}
+
 const parseRunsArgs = (rest: readonly string[]): OrcArgs => {
+  if (rest[0] === "cleanup") return parseCleanupArgs(rest.slice(1))
   if (rest.length === 0) {
     return { kind: "ListRuns", json: false, local: false }
   }

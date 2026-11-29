@@ -33,7 +33,7 @@ export const runHelp: HelpEntry = {
 }
 
 export const runsHelp: HelpEntry = {
-  usage: ["orc runs [--json [--local]]"],
+  usage: ["orc runs [--json [--local]]", "orc runs cleanup"],
   summary: "List recent runs with their status and PR",
   about: "Lists the recent runs this home recorded, newest first, with each run's project, branch, status and PR.",
   options: [
@@ -41,6 +41,14 @@ export const runsHelp: HelpEntry = {
     { flag: "--local", meaning: "With --json, read only this machine's runs." }
   ],
   examples: ["orc runs", "orc runs --json"]
+}
+
+export const runsCleanupHelp: HelpEntry = {
+  usage: ["orc runs cleanup [--apply]"],
+  summary: "Preview or delete finished run history, decided Inbox items, and Orc worktrees",
+  about: "Lists what would be deleted from this Orc home. Includes finished and stale running run records and their folders, archived run folders, decided Inbox items, and recorded Orc worktrees and their local runner branches. It keeps what belongs to a task that is not closed in the backlog or whose pull request is not recorded as merged or closed, and keeps a worktree with uncommitted changes or untracked files together with its run records. The preview and --apply refuse while a run, a queue submission, or another cleanup is active in this Orc home, or while a job in the orc pueue group is not done. It leaves open Inbox items, base checkouts, task ID reservations, remote branches, and pueue records alone.",
+  options: [{ flag: "--apply", meaning: "Delete the listed records, directories, and local branches. Without this flag, nothing is deleted." }],
+  examples: ["orc runs cleanup", "orc runs cleanup --apply"]
 }
 
 export const showHelp: HelpEntry = {
