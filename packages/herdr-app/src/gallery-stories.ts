@@ -28,7 +28,7 @@ type Example =
   | { readonly component: "alert"; readonly shown: AlertExample }
   | { readonly component: "uniformRows"; readonly rows: ReadonlyArray<GalleryRow> }
   | { readonly component: "linkedText"; readonly text: string }
-  | { readonly component: "threadEntry"; readonly card: ThreadCard; readonly reply: ThreadReply }
+  | { readonly component: "threadEntry"; readonly cards: ReadonlyArray<ThreadCard>; readonly reply: ThreadReply }
   | { readonly component: "threadDecided"; readonly thread: Thread }
 
 export type GalleryStory = Example & { readonly id: string; readonly label: string }
@@ -54,12 +54,12 @@ const optionExamples = [
 const entry = (who: ThreadLine["who"], kind: ThreadLine["kind"], text: string): ThreadLine =>
   ({ who, kind, text, at: null, id: "garden-42.gallery.asked" })
 
-const card = (key: string, line: ThreadLine, what: string): ThreadCard => ({
-  key, line, what, ask: null, answers: [], delivered: false, notes: [], reply: null, waitsOn: []
+const card = (key: string, line: ThreadLine, what: string, questionKey: string | null = null): ThreadCard => ({
+  key, line, what, ask: null, questionKey, reply: null, waitsOn: []
 })
 
 const question = {
-  ...card("gallery-question", entry("worker", "question", "Which gallery should open first?"), "Question"),
+  ...card("gallery-question", entry("worker", "question", "Which gallery should open first?"), "Question gallery"),
   ask: { question: "Which gallery should open first?", context: "The sample runs without live tasks.", options: optionExamples }
 } satisfies ThreadCard
 
@@ -116,12 +116,20 @@ export const galleryStories: ReadonlyArray<GalleryStory> = [
   { id: "rows.empty", label: "No list rows", component: "uniformRows", rows: [] },
   { id: "linked-text.plain", label: "Without a link", component: "linkedText", text: "The run passed." },
   { id: "linked-text.wrapped", label: "Long link with punctuation", component: "linkedText", text: `Read ${longLink}: the checks passed.\nSee the next line for the result.` },
-  { id: "thread.note", label: "Plain activity", component: "threadEntry", card: card("gallery-note", entry("worker", "note", "The light surface is ready to review."), "Note"), reply: { kind: "read-only" } },
-  { id: "thread.hold", label: "Waiting to answer", component: "threadEntry", card: { ...card("gallery-hold", entry("worker", "hold", "Waiting to compare light and dark."), "Hold"), waitsOn: ["garden-43"] }, reply: { kind: "read-only" } },
-  { id: "thread.question", label: "Open question and options", component: "threadEntry", card: question, reply: { kind: "ready" } },
-  { id: "thread.reply-failed", label: "Failed reply", component: "threadEntry", card: question, reply: { kind: "failed", reason: "Could not send the sample answer." } },
-  { id: "thread.delivered", label: "Delivered answer and follow-up", component: "threadEntry", card: { ...question, answers: [reply], delivered: true, notes: [entry("worker", "note", "The example is ready.")] }, reply: { kind: "read-only" } },
-  { id: "thread.withdrawn", label: "Withdrawn question", component: "threadEntry", card: { ...question, notes: [entry("worker", "withdrawn", "The question no longer needs an answer.")] }, reply: { kind: "read-only" } },
+  { id: "thread.note", label: "Plain activity", component: "threadEntry", cards: [card("gallery-note", entry("worker", "note", "The light surface is ready to review."), "Note")], reply: { kind: "read-only" } },
+  { id: "thread.hold", label: "Waiting to answer", component: "threadEntry", cards: [{ ...card("gallery-hold", entry("worker", "hold", "Waiting to compare light and dark."), "Hold"), waitsOn: ["garden-43"] }], reply: { kind: "read-only" } },
+  { id: "thread.question", label: "Open question and options", component: "threadEntry", cards: [question], reply: { kind: "ready" } },
+  { id: "thread.reply-failed", label: "Failed reply", component: "threadEntry", cards: [question], reply: { kind: "failed", reason: "Could not send the sample answer." } },
+  { id: "thread.delivered", label: "Delivered answer and follow-up", component: "threadEntry", cards: [
+    question,
+    card("gallery-answer", reply, "Answer gallery", question.key),
+    card("gallery-delivery", entry("beat", "delivered", "handed to the run that asked"), "Delivered gallery", question.key),
+    card("gallery-follow-up", entry("worker", "note", "The example is ready."), "Note gallery", question.key)
+  ], reply: { kind: "read-only" } },
+  { id: "thread.withdrawn", label: "Withdrawn question", component: "threadEntry", cards: [
+    question,
+    card("gallery-withdrawal", entry("worker", "withdrawn", "The question no longer needs an answer."), "Withdrawn gallery", question.key)
+  ], reply: { kind: "read-only" } },
   { id: "thread.decisions", label: "Owner and agent decisions", component: "threadDecided", thread: {
     task: "garden-42", entries: [reply, entry("decider", "decision", "The sample must leave real tasks alone."), entry("decider", "answer", "Use fixture data.")]
   } }

@@ -68,7 +68,7 @@ test("thread links drawn for a Paper surface in a dark App use Paper's link colo
   const { linkPalette, linksOn, palette } = await import("../../../packages/herdr-app/src/palette")
   const url = "https://example.invalid/garden/notes/pull/42"
   const line = { who: "worker", kind: "note", text: `See ${url}.`, at: null, id: "garden-42.gallery.asked" } as const
-  const card = { key: "note", line, what: "Note", ask: null, answers: [], delivered: false, notes: [line], reply: null, waitsOn: [] }
+  const card = { key: "note", line, what: "Note", ask: null, questionKey: null, reply: null, waitsOn: [] }
   const decided = { who: "user", kind: "answer", text: `Use ${url}.`, at: null, id: "garden-42.gallery.asked" } as const
   const previousTheme = appSettings["theme"]
   try {

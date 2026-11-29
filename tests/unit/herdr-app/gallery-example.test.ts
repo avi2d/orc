@@ -40,7 +40,7 @@ test("moving between plain and pictured thread variants draws new content instea
     ["thread.question", "B) Review a native screenshot."],
     ["thread.hold", "Waiting to compare light and dark."],
     ["thread.reply-failed", "Could not send the sample answer."],
-    ["thread.delivered", "· Delivered"],
+    ["thread.delivered", "handed to the run that asked"],
     ["thread.withdrawn", "The question no longer needs an answer."]
   ] as const
   try {

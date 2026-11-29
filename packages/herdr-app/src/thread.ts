@@ -35,9 +35,7 @@ export interface ThreadCard {
   readonly line: ThreadLine
   readonly what: string
   readonly ask: AskText | null
-  readonly answers: ReadonlyArray<ThreadLine>
-  readonly delivered: boolean
-  readonly notes: ReadonlyArray<ThreadLine>
+  readonly questionKey: string | null
   readonly reply: AnswerTarget | null
   readonly waitsOn: ReadonlyArray<string>
 }
@@ -48,8 +46,6 @@ const kindLabels: Readonly<Record<ThreadLine["kind"], string>> = {
 }
 
 export const whoLabel = (line: Pick<ThreadLine, "who">): string => whoLabels[line.who]
-
-export const lineLabel = (line: ThreadLine): string => kindLabels[line.kind]
 
 export type OptionShape = { readonly kind: "tile"; readonly picture: string } | { readonly kind: "button" }
 
@@ -87,28 +83,38 @@ const questionIdOf = (id: string): string | null => {
   return parts.length === 3 ? parts[1] ?? null : null
 }
 
-const answerable = (line: ThreadLine): boolean => line.who === "user" || line.who === "worker"
-
-const follow = (card: ThreadCard, line: ThreadLine): ThreadCard => {
-  if (line.kind === "answer") return { ...card, answers: [...card.answers, line], reply: null }
-  if (line.kind === "delivered") return { ...card, delivered: true }
-  return { ...card, notes: [...card.notes, line], reply: line.kind === "withdrawn" ? null : card.reply }
+interface KeyedLine {
+  readonly key: string
+  readonly line: ThreadLine
 }
 
-const followedCard = (line: ThreadLine, questions: ReadonlyMap<string, number>, lastHold: number): number | undefined => {
-  if (line.kind === "question") return undefined
-  if (line.id !== null) return questions.get(line.id)
-  return line.kind === "answer" && lastHold !== -1 ? lastHold : undefined
+const keyedLines = (thread: Thread): ReadonlyArray<KeyedLine> => {
+  const occurrences = new Map<string, number>()
+  return thread.entries.map((line, index) => {
+    const base = line.kind === "question" && line.id !== null ? `question-${line.id}`
+      : line.kind === "hold" && line.at !== null ? `hold-${line.at}` : `event-${index}`
+    const occurrence = occurrences.get(base) ?? 0
+    occurrences.set(base, occurrence + 1)
+    return { line, key: occurrence === 0 ? base : `duplicate-${occurrence}-${base}` }
+  })
 }
 
-const startCard = (line: ThreadLine, index: number, open: boolean): ThreadCard => {
-  const asked = line.kind === "question" ? line.id : null
-  const question = asked === null ? null : questionIdOf(asked)
-  const reply = open && question !== null && answerable(line) ? { kind: "question" as const, id: question } : null
-  const key = asked === null ? `${line.kind}-${line.at ?? index}` : `question-${asked}`
-  const what = question === null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${question}`
-  return { key, line, what, ask: line.kind === "question" ? askText(line.text) : null, answers: [], delivered: false, notes: [], reply, waitsOn: [] }
+const questionKeys = (events: ReadonlyArray<KeyedLine>): ReadonlyMap<string, string> =>
+  new Map(events.flatMap(({ key, line }) => line.kind === "question" && line.id !== null ? [[line.id, key]] : []))
+
+const settledQuestionIds = (thread: Thread): ReadonlySet<string> =>
+  new Set(thread.entries.flatMap((line) => (line.kind === "answer" || line.kind === "withdrawn") && line.id !== null ? [line.id] : []))
+
+const questionReply = (line: ThreadLine, settled: ReadonlySet<string>): AnswerTarget | null => {
+  if (line.kind !== "question" || line.id === null || settled.has(line.id) || (line.who !== "user" && line.who !== "worker")) return null
+  const id = questionIdOf(line.id)
+  return id === null ? null : { kind: "question", id }
 }
+
+const currentBareHold = (events: ReadonlyArray<KeyedLine>, hold: TaskDetail["hold"]): string | undefined =>
+  hold !== null && hold.answer === null && hold.questions.length === 0
+    ? events.filter(({ line }) => line.kind === "hold" && line.at === hold.at).at(-1)?.key
+    : undefined
 
 export interface DecidedLine {
   readonly key: string
@@ -125,45 +131,45 @@ export interface ThreadDecisions {
   readonly agent: ReadonlyArray<AgentDecidedLine>
 }
 
-const decidedLine = (line: ThreadLine, index: number): DecidedLine => {
+const lineWhat = (line: ThreadLine): string => {
   const question = line.id === null ? null : questionIdOf(line.id)
-  return { key: `${line.kind}-${index}`, what: question === null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${question}`, words: line.text }
+  return question === null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${question}`
 }
 
+const decidedLine = ({ line, key }: KeyedLine): DecidedLine => ({ key, what: lineWhat(line), words: line.text })
+
 export const threadDecisions = (thread: Thread): ThreadDecisions => {
-  const indexed = thread.entries.map((line, index) => ({ line, index }))
+  const events = keyedLines(thread)
   const isAgentDecision = (line: ThreadLine): boolean => line.kind === "decision" && line.who === "decider"
-  const agentAnswers = indexed.filter(({ line }) => line.kind === "answer" && line.who === "decider")
+  const agentAnswers = events.filter(({ line }) => line.kind === "answer" && line.who === "decider")
   const answered = new Set(agentAnswers.map(({ line }) => line.id))
   const basisOf = (answer: ThreadLine): string =>
     thread.entries.filter((line) => isAgentDecision(line) && line.id !== null && line.id === answer.id).at(-1)?.text ?? "Not recorded"
   return {
-    owner: indexed.filter(({ line }) => line.kind === "answer" && line.who === "user").map(({ line, index }) => decidedLine(line, index)),
+    owner: events.filter(({ line }) => line.kind === "answer" && line.who === "user").map(decidedLine),
     agent: [
-      ...agentAnswers.map(({ line, index }) => ({ ...decidedLine(line, index), basis: basisOf(line) })),
-      ...indexed.filter(({ line }) => isAgentDecision(line) && !answered.has(line.id)).map(({ line, index }) => ({ ...decidedLine(line, index), basis: null }))
+      ...agentAnswers.map((event) => ({ ...decidedLine(event), basis: basisOf(event.line) })),
+      ...events.filter(({ line }) => isAgentDecision(line) && !answered.has(line.id)).map((event) => ({ ...decidedLine(event), basis: null }))
     ]
   }
 }
 
 export const threadCards = (thread: Thread, task: TaskDetail, waitsOn: ReadonlyArray<string> = []): ReadonlyArray<ThreadCard> => {
+  const events = keyedLines(thread)
+  const questions = questionKeys(events)
+  const settled = settledQuestionIds(thread)
   const open = task.state.status !== "closed"
-  const cards: Array<ThreadCard> = []
-  const questions = new Map<string, number>()
-  let lastHold = -1
-  for (const [index, line] of thread.entries.entries()) {
-    const followed = followedCard(line, questions, lastHold)
-    if (followed !== undefined) {
-      cards[followed] = follow(cards[followed], line)
-    } else {
-      if (line.kind === "question" && line.id !== null) questions.set(line.id, cards.length)
-      if (line.kind === "hold") lastHold = cards.length
-      cards.push(startCard(line, index, open))
+  const held = open ? currentBareHold(events, task.hold) : undefined
+  return events.map(({ key, line }) => {
+    const isQuestion = line.kind === "question"
+    return {
+      key,
+      line,
+      what: lineWhat(line),
+      ask: isQuestion ? askText(line.text) : null,
+      questionKey: !isQuestion && line.id !== null ? questions.get(line.id) ?? null : null,
+      reply: !open ? null : key === held ? waitsOn.length === 0 ? { kind: "hold" } : null : questionReply(line, settled),
+      waitsOn: key === held ? waitsOn : []
     }
-  }
-  const hold = task.hold
-  if (open && lastHold !== -1 && hold !== null && hold.answer === null && hold.questions.length === 0) {
-    cards[lastHold] = waitsOn.length === 0 ? { ...cards[lastHold], reply: { kind: "hold" } } : { ...cards[lastHold], waitsOn }
-  }
-  return cards
+  })
 }

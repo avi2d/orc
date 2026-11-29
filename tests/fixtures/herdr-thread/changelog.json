@@ -1,0 +1,27 @@
+{
+  "schema": "orc.thread.v1",
+  "task": "garden-1",
+  "entries": [
+    {
+      "at": "2026-11-20T14:58:00.000Z",
+      "who": "worker",
+      "kind": "question",
+      "id": "garden-1.changelog-not-updated.2026-11-20T14_58_00_000Z",
+      "text": "Change `CHANGELOG.md`?\n- Accept\n- Edit by hand"
+    },
+    {
+      "at": "2026-11-20T15:01:00.000Z",
+      "who": "decider",
+      "kind": "decision",
+      "id": "garden-1.changelog-not-updated.2026-11-20T14_58_00_000Z",
+      "text": "escalated: Release needs the captain."
+    },
+    {
+      "at": "2026-11-20T17:27:00.000Z",
+      "who": "user",
+      "kind": "answer",
+      "id": "garden-1.changelog-not-updated.2026-11-20T14_58_00_000Z",
+      "text": "Owner 2026-11-20: Accept."
+    }
+  ]
+}
