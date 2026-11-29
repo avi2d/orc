@@ -1,10 +1,44 @@
 import { describe, expect, test } from "bun:test"
-import { rm, writeFile } from "node:fs/promises"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { insertSignal, insertStep, openDatabase, recordRun } from "../../packages/run/src/entities/run-history/index"
+import { backlogTaskOne, refuseOnQuestions, startOnLinux } from "./parked-helpers"
 import { binPath, fakeQuota, mainToken, orcOk, queuedArgs, runnerTimeout, withFixture, type Fixture } from "./runner-helpers"
+
+test("a timed-out image allowance question parks with its structured choices instead of dropping them from backlog JSON", async () => {
+  await withFixture(async (fixture) => {
+    const question = {
+      id: "ask-1",
+      text: "The weekly image allowance is 12 percent. How should this task proceed?",
+      blocks: true,
+      options: [
+        { text: "Retry the allowance check", outcome: "The worker checks the remaining allowance again" },
+        { text: "Use existing images", outcome: "The worker continues without generating images" }
+      ],
+      recommendation: "Retry the allowance check"
+    }
+    await startOnLinux(fixture)
+    await refuseOnQuestions(fixture, [question], "implement")
+    expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1 for the captain's answer to ask-1")
+    expect(await backlogTaskOne(fixture)).toMatchObject({
+      id: "orc-1",
+      status: "new",
+      parked: { branch: "orc/orc-1", questions: [{ ...question, answer: null }] }
+    })
+
+    expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the captain's answer to ask-1")
+    const dispatches = async () => (await readFile(join(fixture.pueue, "added-tasks"), "utf8")).trimEnd().split("\n")
+      .filter((line) => line.startsWith(fixture.home + " orc-1 orc "))
+    expect(await dispatches()).toEqual([fixture.home + " orc-1 orc 77"])
+
+    await orcOk(fixture, ["backlog", "answer", "orc-1", "ask-1=Retry the allowance check"])
+    expect(await orcOk(fixture, ["beat"])).toContain("started orc-1")
+    expect(await queuedArgs(fixture)).toEqual(expect.arrayContaining(["--answer", "ask-1=Retry the allowance check"]))
+    expect(await dispatches()).toEqual([fixture.home + " orc-1 orc 77", fixture.home + " orc-1 orc 78"])
+  })
+}, runnerTimeout)
 
 describe("an ask-user finding parks as a question", () => {
   test("an unanswered ask-user finding parks with its text and resumes with its answer instead of closing failed", async () => {
