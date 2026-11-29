@@ -37,7 +37,9 @@ A worktree that holds only ignored files, such as build output, is removed with 
 ## What cleanup keeps
 
 Cleanup keeps everything that belongs to a task in `backlog/new` or `backlog/taken`.
-That covers its decided Inbox items, its run rows, its run folders and sessions, its worktree and its local branch, so a held PR can still be answered and a parked run can still resume.
+It does the same for a task in `backlog/closed` whose pull request Orc has not recorded as merged or closed.
+That covers the task's decided Inbox items, its run rows, its run folders and sessions, its worktree and its local branch.
+So a held PR stays held, and a parked or sent-back run can still resume.
 
 Cleanup keeps a worktree, its local branch, and the run rows and folders of its branch when the worktree has uncommitted changes or untracked files.
 It does the same when Git has locked the worktree, when the worktree is on another branch, or when it is a base checkout or the working directory.

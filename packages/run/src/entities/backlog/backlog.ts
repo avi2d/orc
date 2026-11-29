@@ -73,6 +73,11 @@ export const notClosedTaskIds = (root: string): Effect.Effect<ReadonlySet<string
     }))
   })
 
+export const listClosedTasks = (root: string): Effect.Effect<ReadonlyArray<TaskRecord>, BacklogError, FileSystem.FileSystem> =>
+  readFolder(root, "closed").pipe(
+    Effect.catchTag("TaskFileError", (error) => Effect.fail(new BacklogError({ detail: "cannot read " + error.file + ": " + error.detail })))
+  )
+
 // An old task-<n> id names no project, so its task file says which project it counts for.
 const reserveId = (root: string, project: string): Effect.Effect<string, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {

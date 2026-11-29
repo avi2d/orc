@@ -145,11 +145,12 @@ Usage: orc runs cleanup [--apply]
 Lists what would be deleted from this Orc home. Includes finished and stale
 running run records and their folders, archived run folders, decided Inbox
 items, and recorded Orc worktrees and their local runner branches. It keeps what
-belongs to a task that is not closed in the backlog, and keeps a worktree with
-uncommitted changes or untracked files together with its run records. Orc
-refuses cleanup while a run is active or a job in the orc pueue group is not
-done. It leaves open Inbox items, base checkouts, task ID reservations, remote
-branches, and pueue records alone.
+belongs to a task that is not closed in the backlog or whose pull request is not
+recorded as merged or closed, and keeps a worktree with uncommitted changes or
+untracked files together with its run records. Orc refuses cleanup while a run
+is active or a job in the orc pueue group is not done. It leaves open Inbox
+items, base checkouts, task ID reservations, remote branches, and pueue records
+alone.
 
 Options:
   --apply  Delete the listed records, directories, and local branches. Without

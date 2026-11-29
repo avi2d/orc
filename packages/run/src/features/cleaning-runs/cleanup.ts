@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite"
 import { Console, DateTime, Effect, FileSystem, Option, Path, Predicate } from "effect"
 import { decidedItems, deleteDecidedItem } from "../../entities/attention/index"
-import { backlogRoot, notClosedTaskIds, taskOfBranch } from "../../entities/backlog/index"
+import { backlogRoot, listClosedTasks, notClosedTaskIds, taskOfBranch, taskPr } from "../../entities/backlog/index"
+import { readPrState } from "../../entities/events/index"
 import { deleteTerminalRuns, historyFailure, listAllRuns, stopStaleRuns, withCleanupHistory } from "../../entities/run-history/index"
 import { cleanupCopies, copyKey, removeRunCopy } from "../../entities/task-copy/index"
 import { OrcRunError, withRunActivity } from "../../shared/lib/index"
@@ -21,6 +22,17 @@ const requireIdleQueue = Effect.fnUntraced(function*() {
   }
 })
 
+const liveTaskIds = Effect.fnUntraced(function*(root: string) {
+  const notClosed = yield* notClosedTaskIds(root)
+  const openPrs = yield* Effect.forEach(yield* listClosedTasks(root), (task) => {
+    const pr = taskPr(task)
+    return pr === null
+      ? Effect.succeed<ReadonlyArray<string>>([])
+      : Effect.map(readPrState(root, task.spec.id, pr), (state) => state === "merged" || state === "closed" ? [] : [task.spec.id])
+  })
+  return new Set([...notClosed, ...openPrs.flat()])
+})
+
 const planCleanup = Effect.fnUntraced(function*(home: string, cwd: string, db: Database | null) {
   const path = yield* Path.Path
   const runs = db === null ? [] : yield* listAllRuns(db).pipe(Effect.mapError((error) => historyFailure("read", error)))
@@ -28,14 +40,14 @@ const planCleanup = Effect.fnUntraced(function*(home: string, cwd: string, db: D
   if (invalid !== undefined) return yield* refuse("invalid run ID: " + JSON.stringify(invalid.id))
   const root = backlogRoot(home)
   const backlog = yield* ownedFolder(root)
-  const notClosed = backlog ? yield* notClosedTaskIds(root) : new Set<string>()
-  const attention = backlog && (yield* ownedFolder(root + "/attention")) ? yield* decidedItems(root, notClosed) : []
-  const forNotClosedTask = (branch: string): boolean => {
+  const live = backlog ? yield* liveTaskIds(root) : new Set<string>()
+  const attention = backlog && (yield* ownedFolder(root + "/attention")) ? yield* decidedItems(root, live) : []
+  const forLiveTask = (branch: string): boolean => {
     const task = taskOfBranch(branch)
-    return task !== null && notClosed.has(task)
+    return task !== null && live.has(task)
   }
   const protectedPaths = [cwd, ...runs.map(({ project }) => project)].filter((dir) => path.isAbsolute(dir))
-  const candidates = runs.filter(({ branch }) => !forNotClosedTask(branch))
+  const candidates = runs.filter(({ branch }) => !forLiveTask(branch))
   const copies = yield* cleanupCopies(home, candidates, new Set(protectedPaths))
   const keptCopies = new Set(copies.kept.map(({ project, branch }) => copyKey(project, branch)))
   const removable = candidates.filter(({ project, branch }) => !keptCopies.has(copyKey(project, branch)))
