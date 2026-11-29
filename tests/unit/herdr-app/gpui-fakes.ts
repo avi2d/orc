@@ -1,6 +1,6 @@
 import { mock } from "bun:test"
 import type { OverlaySpec } from "herdr"
-import type { AsyncContext, Context, FocusHandle } from "gpui-kit"
+import type { AsyncContext, Context, FocusHandle, ScrollWheelEvent } from "gpui-kit"
 import type { AgentsDocuments } from "../../../packages/herdr-app/src/agents-read"
 import type { InboxDocuments } from "../../../packages/herdr-app/src/inbox-read"
 import fixture from "../../fixtures/attention/herdr-app.json"
@@ -133,6 +133,36 @@ export const click = (element: Node | null): void => {
 }
 
 const listIds = new WeakMap<Node, unknown>()
+
+const scrollAreaId = (made: Node): string | undefined => {
+  if (!made.calls.some((call) => call.name === "overflow_y_scrollbar" || call.name === "overflow_y_scroll")) return undefined
+  const id = made.calls.find((call) => call.name === "id")?.args[0]
+  if (typeof id !== "string") throw new Error("Scroll area without an id")
+  return id
+}
+
+const wheelStopped = (made: Node, event: Pick<ScrollWheelEvent, "bounds" | "delta" | "delta_lines">): boolean => {
+  const before = stopped.length
+  for (const call of made.calls) {
+    const handler = call.args[0]
+    if (call.name === "on_scroll_wheel" && typeof handler === "function") handler(event, cx)
+  }
+  return stopped.length !== before
+}
+
+export const verticalWheelTargets = (element: object, target: string, event: Pick<ScrollWheelEvent, "bounds" | "delta" | "delta_lines">): ReadonlyArray<string> => {
+  const under = paths(element).find((path) => path.at(-1)?.calls.some((call) => call.name === "id" && call.args[0] === target))
+  if (under === undefined) throw new Error(`No element ${target}`)
+  const reached: Array<string> = []
+  for (const made of [...under].reverse()) {
+    const list = listIds.get(made)
+    if (typeof list === "string") reached.push(list)
+    const area = scrollAreaId(made)
+    if (area !== undefined) reached.push(area)
+    if (wheelStopped(made, event)) break
+  }
+  return reached
+}
 
 const typeInto = new WeakMap<object, (text: string) => void>()
 const inputEvents = new WeakMap<object, (event: string) => void>()

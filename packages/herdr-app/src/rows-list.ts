@@ -1,5 +1,6 @@
 import { type Context, type Element, div, uniform_list } from "gpui-kit"
 import { Scrollbar, v_flex } from "gpui-base"
+import { listRowHeight } from "./kit"
 
 interface RowInset {
   readonly x: number
@@ -14,6 +15,11 @@ export const uniformRows = <A>(id: string, rows: ReadonlyArray<A>, keyOf: (row: 
     rows.slice(range.start, range.end).map((row) => v_flex().w_full().min_w_0().px(inset.x).child(renderRow(row)))).size_full()
   const byKey = new Map(rows.map((row) => [keyOf(row), row]))
   return div().flex_1().min_h_0().relative().py(inset.y)
+    .on_scroll_wheel((event, cx) => {
+      if (rows.length === 0 || (event.delta.y === 0 && (event.delta_lines?.y ?? 0) === 0)) return
+      const contentHeight = rows.length * listRowHeight + 2 * inset.y
+      if (event.bounds === undefined || contentHeight > event.bounds.height) cx.stop_propagation()
+    })
     .child(drawn.on_item_click((key, cx) => { const row = byKey.get(key); if (row !== undefined) pick(row, cx) }))
     .child(Scrollbar.vertical(id).viewport_from_layout().absolute().inset_0())
 }
