@@ -65,8 +65,8 @@ describe("orc backlog thread", () => {
     }
     const note = { at: "2026-11-02T10:25:00.000Z", who: "captain", text: "the upload server is slow today" }
     expect(threadEntries(task, [item], [note])).toEqual([
-      { at: "2026-11-02T09:00:00.000Z", who: "user", kind: "hold", id: null, text: "Wait for the merge" },
-      { at: "2026-11-02T09:10:00.000Z", who: "user", kind: "answer", id: null, text: "Merged" },
+      { at: "2026-11-02T09:00:00.000Z", who: "user", kind: "hold", id: null, holdId: "hold-1", text: "Wait for the merge" },
+      { at: "2026-11-02T09:10:00.000Z", who: "user", kind: "answer", id: null, holdId: "hold-1", text: "Merged" },
       { at: asked, who: "worker", kind: "question", id: item.id, text: "How many retries?" },
       { at: "2026-11-02T10:25:00.000Z", who: "user", kind: "note", id: null, text: "the upload server is slow today" },
       { at: decided, who: "decider", kind: "decision", id: item.id, text: "answered: the intent says twice, quoting task orc-1: \"Retry a failed upload twice, then give up.\"" },
