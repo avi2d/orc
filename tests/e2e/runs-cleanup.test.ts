@@ -251,22 +251,27 @@ test("cleanup keeps an open PR's hold and run while its closed task is grabbed f
   })
 }, 60_000)
 
-test("cleanup removes the Inbox answer, run row, copy and branch of a closed task once its PR merged, instead of keeping every closed task with a PR", async () => {
-  await withHome(async (home) => {
-    const { repo, copy } = await projectWithCopy(home)
-    const orc = await fixture(home, repo)
-    expect((await orc("runs")).code).toBe(0)
-    seedRun(home, repo, copy)
-    const answer = await seedTask(home, "closed", "merged")
-    const applied = await orc("runs", "cleanup", "--apply")
-    expect(applied.err).toBe("")
-    expect(applied.code).toBe(0)
-    expect(await Bun.file(answer).exists()).toBe(false)
-    await expect(lstat(copy)).rejects.toMatchObject({ code: "ENOENT" })
-    expect(historyRows(home)).toEqual([])
-    expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main")
-  })
-}, 60_000)
+for (const recordedIn of ["the PR state file", "a merge event with a stale open PR state file"] as const) {
+  test("cleanup removes run history, the hold, and the copy when a merge is recorded in " + recordedIn + ", instead of keeping the task live", async () => {
+    await withHome(async (home) => {
+      const { repo, copy } = await projectWithCopy(home)
+      const orc = await fixture(home, repo)
+      expect((await orc("runs")).code).toBe(0)
+      seedRun(home, repo, copy)
+      const answer = await seedTask(home, "closed", recordedIn === "the PR state file" ? "merged" : "open")
+      if (recordedIn !== "the PR state file") {
+        await put(join(home, "backlog", "events", "kelp-12.merged.json"), JSON.stringify({ at: stamp, text: "PR merged" }))
+      }
+      const applied = await orc("runs", "cleanup", "--apply")
+      expect(applied.err).toBe("")
+      expect(applied.code).toBe(0)
+      expect(await Bun.file(answer).exists()).toBe(false)
+      await expect(lstat(copy)).rejects.toMatchObject({ code: "ENOENT" })
+      expect(historyRows(home)).toEqual([])
+      expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main")
+    })
+  }, 60_000)
+}
 
 test("cleanup removes a copy that holds only ignored files instead of refusing the whole cleanup", async () => {
   await withHome(async (home) => {
