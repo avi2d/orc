@@ -120,9 +120,11 @@ test("scrolling a grouped run does not also scroll the examples page or disable 
     gallery.init({}, cx)
     press(gallery, "choose-uniformRows")
     const shown = gallery.render()
-    expect(verticalWheelTargets(shown, "run-1", -26, -1)).toEqual(["rows.grouped"])
-    expect(verticalWheelTargets(shown, "run-1", 7.5)).toEqual(["rows.grouped"])
-    expect(verticalWheelTargets(shown, "reset-rows.grouped", -26, -1)).toEqual(["gallery-example"])
+    const bounds = { x: 0, y: 0, width: 320, height: 198 }
+    const wheel = { bounds, delta: { x: 0, y: -26 }, delta_lines: { x: 0, y: -1 } }
+    expect(verticalWheelTargets(shown, "run-1", wheel)).toEqual(["rows.grouped"])
+    expect(verticalWheelTargets(shown, "run-1", { bounds, delta: { x: 0, y: 7.5 } })).toEqual(["rows.grouped"])
+    expect(verticalWheelTargets(shown, "reset-rows.grouped", wheel)).toEqual(["gallery-example"])
   } finally {
     gallery.close(cx)
   }
