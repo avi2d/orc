@@ -3792,7 +3792,7 @@ declare module "gpui-base" {
   export const ProgressTrack: PartType;
   export const ProgressIndicator: PartType;
   export const Avatar: PartType;
-  export const AvatarImage: { new(path: string): Element };
+  export const AvatarImage: { new: (path: string) => Element };
   export const AvatarFallback: PartType;
   export const Pagination: ComponentType;
   export const Accordion: ComponentType;

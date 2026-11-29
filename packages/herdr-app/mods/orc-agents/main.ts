@@ -1,5 +1,6 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { InputState, h_flex } from "gpui-base"
+import { watchFieldFocus } from "../../src/kit"
 import { layout, run, setShared, shared } from "herdr"
 import { AgentAttentionSection } from "../../src/agent-attention-view"
 import type { AgentAttention } from "../../src/inbox-read"
@@ -73,6 +74,8 @@ export default class OrcAgents extends View {
   agentAttention = new AgentAttentionSection()
 
   override init(_props: unknown, cx: AsyncContext): void {
+    watchFieldFocus(this.find)
+    watchFieldFocus(this.review)
     this.review.on("submit", (_event, submitted) => this.sendBack(submitted))
     this.review.on("change", (_event, changed) => {
       this.selectedKey = this.selectedCard()?.key ?? null
@@ -307,10 +310,6 @@ export default class OrcAgents extends View {
     cx.notify()
   }
 
-  select(cx: Context, key: string): void {
-    this.moveSelection(cx, () => { this.selectedKey = key })
-  }
-
   choose(cx: Context, chosen: Chosen): void {
     const key = this.selectedCard()?.key ?? null
     this.moveSelection(cx, () => {
@@ -350,7 +349,7 @@ export default class OrcAgents extends View {
     const card = this.selectedCard()
     this.shownKey = card?.key ?? null
     const act: AgentsActions = {
-      select: (spot, key) => this.select(spot, key),
+      select: (spot, key) => this.moveSelection(spot, () => { this.selectedKey = key }),
       toggleFold: (spot) => { this.folded = !this.folded; this.menuOpen = false; spot.notify() },
       toggleGroup: (spot, status) => this.moveSelection(spot, () => this.flip(this.foldedGroups, status, spot)),
       setFilter: (spot, filter) => this.moveSelection(spot, () => { this.filter = filter }),

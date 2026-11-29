@@ -1,6 +1,6 @@
 import { mock } from "bun:test"
 import type { OverlaySpec } from "herdr"
-import type { AsyncContext, Context } from "gpui-kit"
+import type { AsyncContext, Context, FocusHandle } from "gpui-kit"
 import type { AgentsDocuments } from "../../../packages/herdr-app/src/agents-read"
 import type { InboxDocuments } from "../../../packages/herdr-app/src/inbox-read"
 import fixture from "../../fixtures/attention/herdr-app.json"
@@ -14,13 +14,15 @@ export const nodes = new WeakMap<object, Node>()
 
 const isKid = (value: unknown): value is object | string => typeof value === "string" || (typeof value === "object" && value !== null)
 
-export const node = (): object => {
-  const made: Node = { calls: [], kids: [] }
+export const node = (): object => elementFor({ calls: [], kids: [] })
+
+const elementFor = (made: Node): object => {
   const element: object = new Proxy({}, {
     get: (_target, name) => (...args: ReadonlyArray<unknown>) => {
-      const kids: ReadonlyArray<unknown> = name === "child" ? [args[0]] : name === "children" && Array.isArray(args[0]) ? args[0] : []
-      if (name === "child" || name === "children") made.kids.push(...kids.filter(isKid))
-      else made.calls.push({ name: String(name), args })
+      if (name === "track_focus") return elementFor({ calls: [...made.calls, { name, args }], kids: [...made.kids] })
+      const kids: ReadonlyArray<unknown> = name === "child" || name === "content" ? [args[0]] : name === "children" && Array.isArray(args[0]) ? args[0] : []
+      made.kids.push(...kids.filter(isKid))
+      if (name !== "child" && name !== "children") made.calls.push({ name: String(name), args })
       return element
     }
   })
@@ -80,6 +82,35 @@ export const executed: Array<string> = []
 export const spawned: Array<Promise<unknown>> = []
 export const ran: Array<{ readonly name: string; readonly args: unknown }> = []
 export const stopped: Array<true> = []
+
+let focused: FocusHandle | null = null
+const focusHandle = (): FocusHandle => {
+  const handle: FocusHandle = {
+    focus: () => { focused = handle },
+    is_focused: () => focused === handle,
+    release: () => {
+      if (focused !== handle) return false
+      focused = null
+      return true
+    }
+  }
+  return handle
+}
+
+export const pressKey = (view: { render(cx: Context): object }, key: string): void => {
+  if (focused === null) return
+  const rendered = paths(view.render(cx))
+  const under = rendered.find((path) => path.at(-1)?.calls.some((call) => call.name === "track_focus" && call.args[0] === focused))
+  if (under === undefined) return
+  for (const made of [...under].reverse()) {
+    const handler = made.calls.find((call) => call.name === "on_key_down")?.args[0]
+    if (typeof handler !== "function") continue
+    const previous = stopped.length
+    handler({ key }, cx)
+    if (stopped.length !== previous) return
+  }
+}
+
 const unused = (): never => { throw new Error("Unexpected App context call") }
 const idleTask = () => ({ cancel: () => undefined, is_done: () => true })
 class IdleEntity {
@@ -92,7 +123,7 @@ export const cx: Context = Object.assign(IdleEntity, {
     return idleTask()
   },
   bind_keys: unused, propagate: unused, phase: unused, theme: unused, open_url: unused,
-  read_from_clipboard: unused, write_to_clipboard: unused, focus_handle: unused, sleep: () => Promise.resolve(),
+  read_from_clipboard: unused, write_to_clipboard: unused, focus_handle: focusHandle, sleep: () => Promise.resolve(),
   timer: { after: unused, every: unused }
 }) satisfies Context
 
@@ -104,6 +135,13 @@ export const click = (element: Node | null): void => {
 const listIds = new WeakMap<Node, unknown>()
 
 const typeInto = new WeakMap<object, (text: string) => void>()
+const inputEvents = new WeakMap<object, (event: string) => void>()
+
+export const emitInput = (input: object, event: "focus" | "blur" | "submit"): void => {
+  const emit = inputEvents.get(input)
+  if (emit === undefined) throw new Error("No input state")
+  emit(event)
+}
 
 export const typeIn = (box: object | undefined, text: string): void => {
   const type = box === undefined ? undefined : typeInto.get(box)
@@ -148,18 +186,31 @@ export const pressRow = (element: object, listId: string, key: string): void => 
 
 void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image: node, svg: node }))
 void mock.module("gpui-base", () => ({
-  h_flex: node, v_flex: node, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() }, TextView: { markdown: node }, Avatar: node, AvatarFallback: node, AvatarImage: node,
+  h_flex: node, v_flex: node, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },
+  Button: { new: (id: string | number) => {
+    const element = node()
+    nodes.get(element)?.calls.push({ name: "id", args: [id] })
+    return element
+  } },
+  Popup: { new: (id: string | number, trigger: object) => elementFor({ calls: [{ name: "id", args: [id] }, { name: "trigger", args: [trigger] }], kids: [trigger] }) },
+  TextView: { markdown: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
   ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
   InputState: { new: () => {
     let typed = ""
-    const changed: Array<(event: object, cx: Context) => void> = []
+    const handlers = new Map<string, Array<(event: object, cx: Context) => void>>()
     const on = (event: string, handler: (event: object, cx: Context) => void) => {
-      if (event === "change") changed.push(handler)
+      const list = handlers.get(event)
+      if (list === undefined) handlers.set(event, [handler])
+      else list.push(handler)
     }
-    const state = { value: () => typed, set_value: (text: string) => { typed = text }, on, focus: () => undefined, release: () => undefined }
+    const emit = (event: string) => {
+      for (const handler of handlers.get(event) ?? []) handler({}, cx)
+    }
+    const state = { value: () => typed, set_value: (text: string) => { typed = text }, on, focus: () => emit("focus"), release: () => undefined }
+    inputEvents.set(state, emit)
     typeInto.set(state, (text) => {
       typed = text
-      for (const handler of changed) handler({}, cx)
+      emit("change")
     })
     return state
   } }
@@ -215,7 +266,8 @@ void mock.module("herdr", () => ({
   },
   shared: (key: string) => sharedValues.get(key) ?? null, setShared: (key: string, value: unknown) => { sharedValues.set(key, value) }, layout: () => null, theme: () => installedColors[resolvedTheme.name ?? String(appSettings["theme"])] ?? {},
   settings: () => appSettings, openOverlay: (spec: OverlaySpec) => { dialog.overlay = spec },
-  nextCommand: () => new Promise<string>((resolve) => { dialog.receive = resolve }), notify: (notice: { title: string; body?: string; level?: string }) => { notices.push(notice) }
+  nextCommand: () => new Promise<string>((resolve) => { dialog.receive = resolve }), notify: (notice: { title: string; body?: string; level?: string }) => { notices.push(notice) },
+  themes: () => [{ name: "graphite", light: false, colors: graphite }, { name: "paper", light: true, colors: paper }]
 }))
 
 interface OpenTask {

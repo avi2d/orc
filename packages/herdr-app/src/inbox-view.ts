@@ -1,7 +1,7 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
 import { type Sent, failureLine, optionView, section, sendOrc } from "./ask-view"
-import { button, card, fieldWithButton, kbd, radio, zinc } from "./kit"
+import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./kit"
 import { type InboxApproval, type InboxItem, choice, inboxArgv, optionByNumber } from "./inbox"
 import { linkedCardText } from "./links-view"
 import type { palette } from "./palette"
@@ -90,7 +90,7 @@ export class InboxAnswers {
     let added = false
     for (const item of items) {
       if (this.boxes.has(item.key) || !needsAnswerBox(item)) continue
-      const box = InputState.new({ placeholder: this.look.placeholder })
+      const box = watchFieldFocus(InputState.new({ placeholder: this.look.placeholder }))
       box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, item))
       if (this.look.pick === "fill") box.on("change", (_event, changeCx) => this.typedIn(changeCx, item.key))
       this.boxes.set(item.key, box)
@@ -192,16 +192,16 @@ export class InboxAnswers {
     const id = `option-${item.key}-${option.letter}`
     const outcome = option.outcome ?? "No outcome recorded"
     const row = h_flex().id(id).gap(10).items_start().px(8).py(6).rounded(6).min_w_0()
-      .child(div().h(20).flex().items_center().child(radio(checked)))
+      .child(div().h(20).flex().items_center().child(radio(t, checked)))
       .child(v_flex().flex_1().min_w_0().gap(2)
         .child(h_flex().gap(8).items_center()
-          .child(linkedCardText(`${id}-text`, option.text).text_size(13).font_weight(500).text_color(checked ? t.foreground : zinc.muted).whitespace_normal())
+          .child(linkedCardText(`${id}-text`, option.text).text_size(13).font_weight(500).text_color(checked ? t.foreground : t.muted).whitespace_normal())
           .children(option.text === item.recommendation ? [div().text_size(12).text_color(t.muted).child("Recommended")] : []))
         .child(linkedCardText(`${id}-outcome`, outcome).text_size(12).text_color(t.muted).whitespace_normal())
-        .children(option.picture === null ? [] : [linkedCardText(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.dim).whitespace_normal()]))
+        .children(option.picture === null ? [] : [linkedCardText(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.muted).whitespace_normal()]))
       .children(index < keyedOptions ? [kbd(t, String(index + 1))] : [])
     return enabled
-      ? row.cursor_pointer().hover((style) => style.bg(zinc.s2)).on_click((_event, cx) => this.pick(cx, item, option, askMerge))
+      ? row.cursor_pointer().hover((style) => style.bg(t.background)).on_click((_event, cx) => this.pick(cx, item, option, askMerge))
       : row.opacity(0.5)
   }
 
@@ -214,14 +214,14 @@ export class InboxAnswers {
     const writing = this.writing.get(item.key)
     return [
       ...(writing === undefined ? [] : [div().text_size(12).text_color(t.muted).child(writing.label)]),
-      fieldWithButton(box, button(t, `send-${item.key}`, "Send", "primary", 32, (cx) => this.answerFromBox(cx, item)))
+      fieldWithButton(t, box, button(t, `send-${item.key}`, "Send", "primary", 32, (cx) => this.answerFromBox(cx, item)))
     ]
   }
 
   askCard(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
     const ask = item.ask
     const asked = [`${whoLabel(item)} ${askVerb[item.kind]}`, ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
-    return card().id(`ask-${item.key}`).p(12).gap(8).min_w_0().flex_shrink_0()
+    return card(t).id(`ask-${item.key}`).p(12).gap(8).min_w_0().flex_shrink_0()
       .child(h_flex().gap(8).text_size(12).flex_wrap()
         .child(div().text_color(t.muted).child(asked))
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))
@@ -256,12 +256,12 @@ export class InboxAnswers {
     const box = this.boxes.get(item.key)
     if (box === undefined) return []
     return [section(t, this.writing.get(item.key)?.label ?? "Your answer",
-      fieldWithButton(box, button(t, `send-${item.key}`, "Send", "primary", 32, (cx) => this.answerFromBox(cx, item))))]
+      fieldWithButton(t, box, button(t, `send-${item.key}`, "Send", "primary", 32, (cx) => this.answerFromBox(cx, item))))]
   }
 
   item(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
     const ask = item.ask
-    return card().id(`item-${item.key}`).gap(6).p(12).min_w_0().flex_shrink_0()
+    return card(t).id(`item-${item.key}`).gap(6).p(12).min_w_0().flex_shrink_0()
       .child(h_flex().gap(8).flex_wrap()
         .child(div().font_semibold().child(item.task))
         .child(linkedCardText(`title-${item.key}`, item.title).min_w_0().text_color(t.muted).whitespace_normal()))

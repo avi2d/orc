@@ -179,12 +179,13 @@ const checkLinkContrast = (link: Node, surfaces: ReadonlyArray<string>): void =>
   expect(contrast(colorOf(focus, "text_color"), colorOf(focus, "bg"))).toBeGreaterThanOrEqual(4.5)
 }
 
-test("keeps dark cards readable in a light app and never uses the theme's status colours for links", async () => {
+test("draws a card on the theme's raised surface with links readable on it, never the theme's status colours or the dark link on a light card", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   const { linkedText } = await import("../../../packages/herdr-app/src/links-view")
   const { palette } = await import("../../../packages/herdr-app/src/palette")
   const answers = new InboxAnswers(() => undefined)
-  for (const themeName of ["Graphite", "Paper"]) {
+  const cardLinks = { Graphite: "#74ade8", Paper: "#00458f" }
+  for (const themeName of ["Graphite", "Paper"] as const) {
     appSettings["theme"] = themeName
     try {
       const t = palette()
@@ -196,10 +197,10 @@ test("keeps dark cards readable in a light app and never uses the theme's status
       const cardLink = nativeLinks(card).find((link) => argument(link, "href") === job)
       if (cardNode === undefined || cardLink === undefined) throw new Error("Missing report card or job link")
       const cardSurface = colorOf(cardNode, "bg")
-      expect(cardSurface).toBe("#1f1f22")
+      expect(cardSurface).toBe(t.raised)
       checkLinkContrast(cardLink, [cardSurface])
       checkLinkContrast(themedLink, [t.background, t.surface, t.chrome, t.raised])
-      expect(colorOf(cardLink, "text_color")).toBe("#74ade8")
+      expect(colorOf(cardLink, "text_color")).toBe(cardLinks[themeName])
       for (const link of [themedLink, cardLink]) {
         expect(statusColors).not.toContain(colorOf(link, "text_color"))
         expect(link.calls.map(({ name }) => name)).toContain("underline")
@@ -257,7 +258,7 @@ const linksOnSurfaces = (element: object | string, surface: string | null): Read
   return [...here, ...view.kids.flatMap((kid) => linksOnSurfaces(kid, shown))]
 }
 
-test("keeps failed test names and error lines readable on the surface each sits on in a light app instead of the light link on the dark card", async () => {
+test("keeps failed test names and error lines readable on the surface each sits on in a light app instead of the dark link on the light card", async () => {
   const { checksView } = await import("../../../packages/herdr-app/src/checks-view")
   const { palette } = await import("../../../packages/herdr-app/src/palette")
   const { ScrollHandle } = await import("gpui-base")
@@ -273,7 +274,7 @@ test("keeps failed test names and error lines readable on the surface each sits 
     const view = checksView(t, { kind: "ok", value: [check] }, shown, ScrollHandle.new(), () => div())
     const links = linksOnSurfaces(view, null)
     expect(links.map(({ link }) => argument(link, "href"))).toEqual([job, otherJob])
-    expect(links.map(({ surface }) => surface)).toEqual(["#1f1f22", t.chrome])
+    expect(links.map(({ surface }) => surface)).toEqual(["#f6f6f6", t.chrome])
     for (const { link, surface } of links) {
       if (surface === null) throw new Error("Missing link surface")
       checkLinkContrast(link, [surface])
