@@ -14,18 +14,21 @@ export const statusDot = (status: CardStatus): Element =>
 
 type IconName = "circle-check" | "circle-x" | "circle-alert" | "circle-dashed" | "spinner"
 
-// Herdr App ships the spinner and circle-check with its workspace-chrome mod, and the Lucide icons it lacks ship with this mod.
-const iconPaths: Readonly<Record<IconName, string>> = {
-  spinner: "mods/workspace-chrome/spinner.svg",
+const iconPaths: Readonly<Record<Exclude<IconName, "spinner">, string>> = {
   "circle-check": "mods/workspace-chrome/circle-check.svg",
   "circle-x": "mods/orc-agents/icons/circle-x.svg",
   "circle-alert": "mods/orc-agents/icons/circle-alert.svg",
   "circle-dashed": "mods/orc-agents/icons/circle-dashed.svg"
 }
 
+const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
 const icon = (name: IconName, size: number, colour: Color): Element => {
-  const drawn = svg(iconPaths[name]).size(size).flex_none().text_color(colour)
-  return name === "spinner" ? drawn.spin(900) : drawn
+  if (name === "spinner") {
+    return div().size(size).flex_none().flex().items_center().justify_center()
+      .child(div().text_size(12).text_color(colour).child("⠋").frames(spinnerFrames, 90))
+  }
+  return svg(iconPaths[name]).size(size).flex_none().text_color(colour)
 }
 
 export type Vendor = "claude" | "openai"
