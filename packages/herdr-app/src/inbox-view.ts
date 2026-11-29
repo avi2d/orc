@@ -1,12 +1,14 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
+import { activityRow, richBody } from "./activity-kit"
 import { type Sent, failureLine, optionView, section, sendOrc } from "./ask-view"
 import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./kit"
 import { type InboxApproval, type InboxItem, choice, inboxArgv, optionByNumber } from "./inbox"
 import { linkedCardText } from "./links-view"
 import type { palette } from "./palette"
 import { shortTime } from "./task"
-import { type AskOption, whoLabel } from "./thread"
+import { type AskOption, type ThreadCard, whoLabel } from "./thread"
+import { type JumpTo, threadMeta } from "./thread-view"
 
 type Palette = ReturnType<typeof palette>
 
@@ -36,14 +38,15 @@ const inboxBoxes: AnswerBoxes = { placeholder: "Write an answer", pick: "send" }
 
 export const threadBoxes: AnswerBoxes = { placeholder: "Or write your own answer", pick: "fill" }
 
-const askVerb: Readonly<Record<InboxItem["kind"], string>> = {
-  question: "asks", decision: "asks for a decision", hold: "holds the task", pr: "asks to merge", event: "reports"
-}
-
 const keyedOptions = 9
 
 const needsAnswerBox = (item: InboxItem): boolean =>
   item.action.kind !== "merge" && item.action.kind !== "unavailable"
+
+export interface ThreadAskHistory {
+  readonly entry: ThreadCard
+  readonly jump: JumpTo
+}
 
 export class InboxAnswers {
   readonly boxes = new Map<string, InputState>()
@@ -91,7 +94,10 @@ export class InboxAnswers {
     for (const item of items) {
       if (this.boxes.has(item.key) || !needsAnswerBox(item)) continue
       const box = watchFieldFocus(InputState.new({ placeholder: this.look.placeholder }))
-      box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, item))
+      box.on("submit", (_event, submitCx) => {
+        const current = this.items.get(item.key)
+        if (current !== undefined) this.answerFromBox(submitCx, current)
+      })
       if (this.look.pick === "fill") box.on("change", (_event, changeCx) => this.typedIn(changeCx, item.key))
       this.boxes.set(item.key, box)
       added = true
@@ -212,28 +218,32 @@ export class InboxAnswers {
     const box = this.boxes.get(item.key)
     if (box === undefined) return []
     const writing = this.writing.get(item.key)
+    const label = this.sent.get(item.key)?.kind === "failed" ? "Retry" : "Send"
     return [
       ...(writing === undefined ? [] : [div().text_size(12).text_color(t.muted).child(writing.label)]),
-      fieldWithButton(t, box, button(t, `send-${item.key}`, "Send", "primary", 32, (cx) => this.answerFromBox(cx, item)))
+      fieldWithButton(t, box, button(t, `send-${item.key}`, label, "primary", 32, (cx) => this.answerFromBox(cx, item)))
     ]
   }
 
-  askCard(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
-    const ask = item.ask
-    const asked = [`${whoLabel(item)} ${askVerb[item.kind]}`, ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
-    return card(t).id(`ask-${item.key}`).p(12).gap(8).min_w_0().flex_shrink_0()
-      .child(h_flex().gap(8).text_size(12).flex_wrap()
-        .child(div().text_color(t.muted).child(asked))
-        .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))
-      .child(linkedCardText(`ask-question-${item.key}`, ask.question).font_weight(600).whitespace_normal())
-      .children(ask.context === null ? [] : [linkedCardText(`ask-context-${item.key}`, ask.context).whitespace_normal()])
-      .child(ask.options.length === 0 ? div().text_size(12).text_color(t.muted).child("No options recorded")
-        : v_flex().gap(2).children(ask.options.map((option, index) => this.optionRow(t, item, option, index, askMerge))))
-      .children(item.recommendation === null || ask.options.some((option) => option.text === item.recommendation) ? []
-        : [linkedCardText(`ask-recommendation-${item.key}`, `Recommended: ${item.recommendation}`).text_size(12).text_color(t.muted).whitespace_normal()])
-      .children(item.action.kind !== "event" ? [] : [div().text_size(12).text_color(t.muted).whitespace_normal().child("An answer records your choice. It does not run the command in the outcome.")])
-      .children(this.askActions(t, item))
-      .children(failureLine(t, this.sent.get(item.key)))
+  askCard(t: Palette, item: InboxItem, askMerge: AskMerge, history?: ThreadAskHistory): Element {
+    const { options } = item.ask
+    const entry = history?.entry
+    const body = entry?.ask ?? (entry === undefined ? item.ask : { question: entry.line.text, context: null })
+    const meta = history === undefined ? {
+      who: whoLabel(item), what: inboxKind[item.kind],
+      time: item.asked === null ? null : { label: shortTime(item.asked), full: item.asked }
+    } : threadMeta(history.entry, history.jump)
+    return activityRow(t, entry === undefined ? `ask-${item.key}` : `entry-${entry.key}`, meta, [
+      ...(item.overdueSeconds === undefined ? [] : [div().text_size(12).text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]),
+      richBody(t, `ask-question-${item.key}`, body.question),
+      ...(body.context === null ? [] : [richBody(t, `ask-context-${item.key}`, body.context)]),
+      ...(options.length === 0 ? [] : [v_flex().gap(2).children(options.map((option, index) => this.optionRow(t, item, option, index, askMerge)))]),
+      ...(item.recommendation === null || options.some((option) => option.text === item.recommendation) ? []
+        : [linkedCardText(`ask-recommendation-${item.key}`, `Recommended: ${item.recommendation}`).text_size(12).text_color(t.muted).whitespace_normal()]),
+      ...(item.action.kind !== "event" ? [] : [div().text_size(12).text_color(t.muted).whitespace_normal().child("An answer records your choice. It does not run the command in the outcome.")]),
+      ...this.askActions(t, item),
+      ...failureLine(t, this.sent.get(item.key))
+    ], !this.recorded.has(item.key) && item.action.kind !== "unavailable")
   }
 
   option(t: Palette, item: InboxItem, option: AskOption, askMerge: AskMerge): Element {

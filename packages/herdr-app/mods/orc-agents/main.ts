@@ -23,6 +23,7 @@ import { thread } from "../../src/task-guard"
 import type { Thread } from "../../src/thread"
 import { targetOf } from "../../src/agents-target"
 import { threadShown } from "../../src/agents-thread"
+import { ThreadNavigation } from "../../src/thread-view"
 import { activeChild, agentsOpenKey, openAsk, viewsStack } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
@@ -51,6 +52,7 @@ export default class OrcAgents extends View {
   foldedGroups = new Set<CardStatus>()
   steps: Keyed<Show> | null = null
   told: Keyed<Thread> | null = null
+  threadNavigation = new ThreadNavigation()
   output = new StepOutput()
   openThinking = new Set<string>()
   openCalls = new Set<string>()
@@ -303,6 +305,7 @@ export default class OrcAgents extends View {
       this.chosen = null
       this.changesProblem = null
       this.told = null
+      this.threadNavigation.reset()
       this.shareChanges(null)
       this.review.set_value("")
     }
@@ -378,6 +381,7 @@ export default class OrcAgents extends View {
       ...mergeShown(this.attempts, card),
       step,
       thread: threadShown(t, card, act, this),
+      threadScroll: this.threadNavigation.scroll,
       back: { review: this.review, sent: card !== null && this.sent?.of === card.key ? this.sent.reading : null, send: (cx) => this.sendBack(cx) },
       changesProblem: this.changesProblem,
       turns: readingOf(this.output.turns, of),

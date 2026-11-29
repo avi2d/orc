@@ -72,13 +72,24 @@ A passed **PR** step shows the pull request link.
 
 ### Answer a run's question
 
-The **Thread** tab shows the task's thread, then the open question of the run.
+The **Thread** tab keeps the task's activity in time order.
+The live Inbox question has its answer box on the matching entry.
+If Orc has not recorded a matching entry, look under **Open asks**.
+Select **View question** to jump from an answer or a decision to its question.
+Expand **Decisions** to find owner and agent decisions.
+
 Each option shows its outcome and its number, and the recommended option says **Recommended**.
 
 1. Select an option, or type its number into the empty answer box.
    Its text fills the box, and the option is marked.
 1. Change the words if you need to, or type your own answer.
 1. Press Enter or select **Send**.
+
+If sending fails, your answer stays in the box.
+Select **Retry** to send it again.
+**Answer recorded** means Orc saved the answer.
+A **Delivered** entry means Orc handed the answer to the run.
+A withdrawn question stays in the Thread without an answer box.
 
 When the step that asked is running, its tab names the question with **Open in Thread**.
 

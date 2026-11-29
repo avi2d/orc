@@ -32,12 +32,16 @@ The panel keeps its state when you switch tabs.
 
 | Tab | What it shows |
 | --- | --- |
-| Thread | Questions, answers, decisions, and notes in time order, then the answers again under **Decided by the owner** and **Decided by the agent**, each agent answer with its basis or `Not recorded` |
+| Thread | The task's questions, answers, decisions, and notes in time order |
 | Description | The task body |
 | Info | The account, run, and branch, then `Waits for reviewer` with the reason a parked task waits for a reviewer with room, then the PR, dependencies, times, priority, and assets |
 
-Select an answer option, or type an answer and select Send.
-The panel shows an error if the answer command fails.
+Thread groups activity by local date and renders Markdown in each entry.
+Select **View question** or **View hold** to jump to the related entry when Orc recorded the link.
+Expand **Decisions** to jump to an owner or agent decision and see the agent's basis, or `Not recorded`.
+
+Select an answer option to send it, or type an answer and select **Send**.
+If the answer command fails, the panel shows the error and keeps what you typed so you can try again.
 A run event question has no answer box.
 A hold without questions on a task that waits on other tasks has no answer box and reads **Waits on** and their IDs.
 Select **Open run** to open the newest of this task's runs that this machine recorded, in Agents.

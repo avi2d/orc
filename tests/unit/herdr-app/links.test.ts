@@ -104,9 +104,8 @@ test("passes exact report URLs to the native open action instead of plain text o
   const { palette } = await import("../../../packages/herdr-app/src/palette")
   const answers = new InboxAnswers(() => undefined)
   const t = palette()
-  for (const view of [answers.item(t, inboxReport, () => undefined), answers.askCard(t, inboxReport, () => undefined)]) {
-    expect(nativeLinks(view).map((link) => argument(link, "href"))).toEqual([pull, pull, job, otherJob, run])
-  }
+  const view = answers.item(t, inboxReport, () => undefined)
+  expect(nativeLinks(view).map((link) => argument(link, "href"))).toEqual([pull, pull, job, otherJob, run])
 })
 
 const clickThrough = (link: Node, parent: Node): void => {
@@ -192,7 +191,7 @@ test("draws a card on the theme's raised surface with links readable on it, neve
       const statusColors = [t.working, t.blocked, t.done]
       const themedLink = nativeLinks(linkedText("job", job)).at(0)
       if (themedLink === undefined) throw new Error("Missing themed job link")
-      const card = answers.askCard(t, inboxReport, () => undefined)
+      const card = answers.item(t, inboxReport, () => undefined)
       const cardNode = nodes.get(card)
       const cardLink = nativeLinks(card).find((link) => argument(link, "href") === job)
       if (cardNode === undefined || cardLink === undefined) throw new Error("Missing report card or job link")

@@ -9,6 +9,7 @@ export interface ThreadLine {
   readonly kind: typeof threadKinds[number]
   readonly id: string | null
   readonly text: string
+  readonly holdId?: string
 }
 
 export interface Thread {
@@ -36,6 +37,7 @@ export interface ThreadCard {
   readonly what: string
   readonly ask: AskText | null
   readonly questionKey: string | null
+  readonly holdKey?: string
   readonly reply: AnswerTarget | null
   readonly waitsOn: ReadonlyArray<string>
 }
@@ -92,7 +94,7 @@ const keyedLines = (thread: Thread): ReadonlyArray<KeyedLine> => {
   const occurrences = new Map<string, number>()
   return thread.entries.map((line, index) => {
     const base = line.kind === "question" && line.id !== null ? `question-${line.id}`
-      : line.kind === "hold" && line.at !== null ? `hold-${line.at}` : `event-${index}`
+      : line.kind === "hold" ? line.holdId ?? (line.at === null ? `event-${index}` : `hold-${line.at}`) : `event-${index}`
     const occurrence = occurrences.get(base) ?? 0
     occurrences.set(base, occurrence + 1)
     return { line, key: occurrence === 0 ? base : `duplicate-${occurrence}-${base}` }
@@ -133,7 +135,8 @@ export interface ThreadDecisions {
 
 const lineWhat = (line: ThreadLine): string => {
   const question = line.id === null ? null : questionIdOf(line.id)
-  return question === null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${question}`
+  const related = question ?? (line.kind === "hold" ? null : line.holdId)
+  return related == null ? kindLabels[line.kind] : `${kindLabels[line.kind]} ${related}`
 }
 
 const decidedLine = ({ line, key }: KeyedLine): DecidedLine => ({ key, what: lineWhat(line), words: line.text })
@@ -154,20 +157,23 @@ export const threadDecisions = (thread: Thread): ThreadDecisions => {
   }
 }
 
-export const threadCards = (thread: Thread, task: TaskDetail, waitsOn: ReadonlyArray<string> = []): ReadonlyArray<ThreadCard> => {
+export const threadCards = (thread: Thread, task: Pick<TaskDetail, "hold" | "state">, waitsOn: ReadonlyArray<string> = []): ReadonlyArray<ThreadCard> => {
   const events = keyedLines(thread)
   const questions = questionKeys(events)
+  const holds = new Map(events.flatMap(({ key, line }) => line.kind === "hold" && line.holdId !== undefined ? [[line.holdId, key]] : []))
   const settled = settledQuestionIds(thread)
   const open = task.state.status !== "closed"
   const held = open ? currentBareHold(events, task.hold) : undefined
   return events.map(({ key, line }) => {
     const isQuestion = line.kind === "question"
+    const holdKey = line.kind === "hold" || line.holdId === undefined ? undefined : holds.get(line.holdId)
     return {
       key,
       line,
       what: lineWhat(line),
       ask: isQuestion ? askText(line.text) : null,
       questionKey: !isQuestion && line.id !== null ? questions.get(line.id) ?? null : null,
+      ...(holdKey === undefined ? {} : { holdKey }),
       reply: !open ? null : key === held ? waitsOn.length === 0 ? { kind: "hold" } : null : questionReply(line, settled),
       waitsOn: key === held ? waitsOn : []
     }

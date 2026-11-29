@@ -64,6 +64,18 @@ const question = {
 } satisfies ThreadCard
 
 const reply = entry("user", "answer", answer)
+const markdownQuestion: ThreadLine = {
+  ...entry("worker", "question", "Review `packages/herdr-app/src/gallery-examples/orchard-runner-with-a-long-project-name/changelog-preview.md`.\n\n- [Read the example](https://example.invalid/garden/notes)\n- Keep the original wording."),
+  at: "2026-11-20T14:58:00Z"
+}
+const galleryTimeline: Thread = {
+  task: "garden-42",
+  entries: [
+    markdownQuestion,
+    { ...entry("decider", "decision", "Escalated: The wording needs the owner."), at: "2026-11-20T15:01:00Z" },
+    { ...reply, at: "2026-11-20T17:27:00Z" }
+  ]
+}
 
 const runs: ReadonlyArray<GalleryRow> = [
   { kind: "group", key: "attention", status: "Awaiting you" },
@@ -130,6 +142,7 @@ export const galleryStories: ReadonlyArray<GalleryStory> = [
     question,
     card("gallery-withdrawal", entry("worker", "withdrawn", "The question no longer needs an answer."), "Withdrawn gallery", question.key)
   ], reply: { kind: "read-only" } },
+  { id: "thread.activity", label: "Chronological activity with Markdown and a question link", component: "threadDecided", thread: galleryTimeline },
   { id: "thread.decisions", label: "Owner and agent decisions", component: "threadDecided", thread: {
     task: "garden-42", entries: [reply, entry("decider", "decision", "The sample must leave real tasks alone."), entry("decider", "answer", "Use fixture data.")]
   } }

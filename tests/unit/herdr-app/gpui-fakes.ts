@@ -193,8 +193,9 @@ void mock.module("gpui-base", () => ({
     return element
   } },
   Popup: { new: (id: string | number, trigger: object) => elementFor({ calls: [{ name: "id", args: [id] }, { name: "trigger", args: [trigger] }], kids: [trigger] }) },
-  TextView: { markdown: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
-  ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
+  TextView: { markdown: (id: string, text: string) => elementFor({ calls: [{ name: "id", args: [id] }], kids: [text] }) },
+  Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
+  ScrollHandle: { new: () => ({ scroll_to_item: () => undefined, release: () => true }) },
   InputState: { new: () => {
     let typed = ""
     const handlers = new Map<string, Array<(event: object, cx: Context) => void>>()

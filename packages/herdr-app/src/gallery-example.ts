@@ -8,7 +8,8 @@ import type { LinkPalette } from "./palette"
 import type { Palette } from "./palette-values"
 import { uniformRows } from "./rows-list"
 import { runsHeader } from "./run-menus"
-import { type ThreadControls, readOnlyThread, threadDecided, threadEntry } from "./thread-view"
+import { threadCards } from "./thread"
+import { type ThreadControls, ThreadNavigation, readOnlyThread, threadEntry, threadTimeline } from "./thread-view"
 
 const projects: ReadonlyArray<MenuChoice> = [
   { name: "All", count: 12 },
@@ -28,6 +29,7 @@ const specimenWidths = {
 export class GalleryExample {
   input = watchFieldFocus(InputState.new({ placeholder: "Write a sample answer" }))
   receipt: string | null = null
+  readonly threadNavigation = new ThreadNavigation()
   selectedTab: boolean | null = null
   checkedRadio: boolean | null = null
   selectedProject: string | null = null
@@ -43,6 +45,7 @@ export class GalleryExample {
     this.selectOpen = false
     this.folded.clear()
     this.selectedRun = null
+    this.threadNavigation.reset()
     this.input.set_value(story.component === "field" || story.component === "fieldWithButton" ? story.value : "")
     cx.notify()
   }
@@ -115,7 +118,9 @@ export class GalleryExample {
       reply: () => [fieldWithButton(t, this.input, button(t, `${story.id}-send`, "Send", "primary", 32, send))],
       failure: () => reply.kind === "failed" ? [div().text_color(t.blocked).whitespace_normal().child(reply.reason)] : []
     }
-    return v_flex().gap(6).children(story.cards.map((entry) => threadEntry(t, { ...entry, key: `${story.id}-${entry.key}` }, controls, links)))
+    return v_flex().gap(6).children(story.cards.map((entry) => threadEntry(t, { ...entry, key: `${story.id}-${entry.key}` }, controls, {
+      links, openLink: (url, cx) => this.record(`Sample link: ${url}`, cx)
+    })))
   }
 
   render(t: Palette, links: LinkPalette, story: GalleryStory): Element {
@@ -159,7 +164,12 @@ export class GalleryExample {
       case "uniformRows": return this.rows(t, story)
       case "linkedText": return linkedText(story.id, story.text, (url, cx) => this.record(`Sample link: ${url}`, cx), links)
       case "threadEntry": return this.thread(t, links, story)
-      case "threadDecided": return v_flex().gap(8).children(threadDecided(t, story.thread, links))
+      case "threadDecided": {
+        const cards = threadCards(story.thread, { hold: null, state: { status: "new" } })
+        return v_flex().id(story.id).max_h(360).gap(4).overflow_y_scrollbar().track_scroll(this.threadNavigation.scroll)
+          .children(threadTimeline(t, story.id, story.thread, cards, this.threadNavigation, (card, jump) =>
+            threadEntry(t, card, readOnlyThread, { jump, links, openLink: (url, cx) => this.record(`Sample link: ${url}`, cx) })))
+      }
     }
   }
 }

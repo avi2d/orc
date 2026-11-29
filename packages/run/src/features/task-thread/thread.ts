@@ -17,6 +17,7 @@ interface ThreadEntry {
   readonly id: string | null
   readonly text: string
   readonly recommendation?: string
+  readonly holdId?: string
 }
 
 interface ThreadJson {
@@ -63,7 +64,7 @@ const holdExchange = (hold: Pick<Hold, "reason" | "until" | "questions" | "answe
   ...hold.questions.map((question) => entry(hold.at, "user", "question", holdQuestionId(generation, question.id), question.text)),
   ...hold.questions.flatMap((question) => question.answer === null ? [] : [entry(question.answer.at, whoDecided(question.answer.decider), "answer", holdQuestionId(generation, question.id), question.answer.words)]),
   ...(hold.answer === null || answeredThroughQuestions(hold.questions) ? [] : [entry(hold.answer.at, whoDecided(hold.answer.decider), "answer", null, hold.answer.words)])
-]
+].map((event) => ({ ...event, holdId: `hold-${generation}` }))
 
 const holdExchanges = (hold: Hold | null): ReadonlyArray<Exchange> =>
   hold === null ? [] : [...(hold.history ?? []).map((past, index) => holdExchange({ ...past, at: past.at ?? null }, index + 1)), holdExchange(hold, (hold.history ?? []).length + 1)]

@@ -549,7 +549,7 @@ test("an agent escalation the owner then answered lists under Decided by the age
   expect(agent).not.toContain("By the pond")
 })
 
-test("the task panel Thread lists an owner answer and an agent answer under their own Decided by headings, with the agent's basis, instead of only in time order", async () => {
+test("the task panel opens separate owner and agent decision links with a basis instead of repeating the answers", async () => {
   const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { taskDetails, thread } = await import("../../../packages/herdr-app/src/task-guard")
@@ -571,11 +571,15 @@ test("the task panel Thread lists an owner answer and an agent answer under thei
   if (told.kind !== "ok") throw new Error(told.reason)
   const panel = new OrcTask()
   panel.reading = { kind: "ok", value: { tasks: tasks.value, runs: [], queued: [], local: [], thread: told } }
-  const body = panel.tabBody(palette(), tasks.value[0], [])
-  const owner = wordsUnder(body, "decided-by-owner")
-  const agent = wordsUnder(body, "decided-by-agent")
-  expect(owner).toEqual(expect.arrayContaining(["Decided by the owner", "Bark mulch"]))
-  expect(owner).not.toContain("Two retries")
-  expect(agent).toEqual(expect.arrayContaining(["Decided by the agent", "Two retries", "answered: The task says to retry twice.", "escalated: The task does not say where the bench goes."]))
-  expect(agent).not.toContain("Bark mulch")
+  const render = () => panel.tabBody(palette(), tasks.value[0], [])
+  expect(wordsUnder(render(), "decided-by-owner")).toEqual([])
+  click(find(render(), "thread-decisions-toggle"))
+  const body = render()
+  expect(wordsUnder(body, "decided-by-owner")).toEqual(["Decided by the owner", "Answer question-1"])
+  expect(wordsUnder(body, "decided-by-agent")).toEqual([
+    "Decided by the agent",
+    "Answer question-2", "Basis: answered: The task says to retry twice.",
+    "Decision question-3", "Basis: escalated: The task does not say where the bench goes."
+  ])
+  expect(wordsOf(body).filter((word) => word === "Bark mulch" || word === "Two retries")).toEqual(["Bark mulch", "Two retries"])
 })

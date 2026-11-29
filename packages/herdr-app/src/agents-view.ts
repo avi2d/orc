@@ -141,6 +141,7 @@ export interface DetailShown {
   readonly mergeBlocked: string | null
   readonly step: ShownStep | null
   readonly thread: ReadonlyArray<Element>
+  readonly threadScroll: ScrollHandle
   readonly back: SendBackShown
   readonly changesProblem: string | null
   readonly turns: Reading<ReadonlyArray<Turn>>
@@ -209,7 +210,7 @@ const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
 const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
   switch (shown.target?.kind) {
     case "thread":
-      return [v_flex().id("thread").flex_1().min_h_0().overflow_y_scrollbar().p(20).gap(12).text_size(13).children(shown.thread)]
+      return [v_flex().id("thread").flex_1().min_h_0().overflow_y_scrollbar().track_scroll(shown.threadScroll).p(16).gap(4).text_size(13).children(shown.thread)]
     case "approve":
       return [approveTab(t, card, shown, act)]
     case "step":

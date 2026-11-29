@@ -196,7 +196,11 @@ const threadLine: Guard<ThreadLine> = (value, at) => {
   const id = nullableString(record.value, "id", at)
   if (id.kind === "refused") return id
   const text = string(record.value, "text", at)
-  return text.kind === "refused" ? text : ok({ at: when.value, who: who.value, kind: kind.value, id: id.value, text: text.value })
+  if (text.kind === "refused") return text
+  const line = { at: when.value, who: who.value, kind: kind.value, id: id.value, text: text.value }
+  if (record.value["holdId"] === undefined) return ok(line)
+  const holdId = string(record.value, "holdId", at)
+  return holdId.kind === "refused" ? holdId : ok({ ...line, holdId: holdId.value })
 }
 
 export const thread: Guard<Thread> = (value, at) => {

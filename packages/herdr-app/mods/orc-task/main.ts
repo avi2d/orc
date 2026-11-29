@@ -3,13 +3,13 @@ import { InputState, TextView, h_flex, v_flex } from "gpui-base"
 import { openOverlay, run, setShared, shared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
-import { field, tab, watchFieldFocus } from "../../src/kit"
+import { alert, button, fieldWithButton, tab, watchFieldFocus } from "../../src/kit"
 import { type Reading, readJson } from "../../src/orc-read"
 import { palette } from "../../src/palette"
 import { type AnswerTarget, type TaskDetail, type TaskRun, answerArgv, descriptionOf, infoRows, mergeArgv, mergeablePr, runToOpen, runsOfTask } from "../../src/task"
 import { taskDetails, taskRuns, taskRunsAndQueue, thread } from "../../src/task-guard"
 import { type Thread, type ThreadCard, threadCards } from "../../src/thread"
-import { type ThreadControls, threadDecided, threadEntry } from "../../src/thread-view"
+import { type ThreadControls, ThreadNavigation, threadEntry, threadTimeline } from "../../src/thread-view"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
 import { agentsOpenKey, selectedTaskKey, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
@@ -42,6 +42,8 @@ export default class OrcTask extends View {
   shownTask: string | null = null
   boxes = new Map<string, InputState>()
   sent = new Map<string, Sent>()
+  recorded = new Set<string>()
+  threadNavigation = new ThreadNavigation()
   merging: string | null = null
 
   load = (): Promise<Reading<TaskDocuments>> => {
@@ -71,10 +73,13 @@ export default class OrcTask extends View {
   }
 
   answer(cx: Context, task: string, key: string, reply: AnswerTarget, words: string, done: () => void): void {
-    if (this.sent.get(key)?.kind === "sending") return
+    if (this.recorded.has(key) || this.sent.get(key)?.kind === "sending") return
     const argv = answerArgv(task, reply, words)
     if (argv === null) return
-    this.orc(cx, key, argv, done)
+    this.orc(cx, key, argv, () => {
+      this.recorded.add(key)
+      done()
+    })
   }
 
   answerFromBox(cx: Context, task: string, card: ThreadCard, reply: AnswerTarget): void {
@@ -117,6 +122,8 @@ export default class OrcTask extends View {
       for (const box of this.boxes.values()) box.release()
       this.boxes.clear()
       this.sent.clear()
+      this.recorded.clear()
+      this.threadNavigation.reset()
       if (id !== null) reloadNow(cx, this)
       changed = true
     }
@@ -179,12 +186,16 @@ export default class OrcTask extends View {
     switch (this.tab) {
       case "Thread": {
         const told = this.reading.kind === "ok" ? this.reading.value.thread : null
-        if (told?.kind === "failed") return body.child(div().text_color(t.blocked).child(told.reason))
+        if (told?.kind === "failed") return body.child(alert(t, "thread-failed", {
+          tone: "error", title: "Could not read the thread", body: told.reason,
+          actions: [{ id: "thread-retry", label: "Retry", press: (cx) => this.reload(cx) }]
+        }))
         const cards = this.cards(task)
         if (cards === null || told?.kind !== "ok") return body.child(div().text_color(t.muted).child("Reading the thread"))
         return cards.length === 0
           ? body.child(div().text_color(t.muted).child(`Nothing is said on ${task.id} yet`))
-          : body.children(cards.map((card) => threadEntry(t, card, this.controls(task.id)))).children(threadDecided(t, told.value))
+          : body.gap(4).track_scroll(this.threadNavigation.scroll).children(threadTimeline(t, task.id, told.value, cards, this.threadNavigation,
+            (card, jump) => threadEntry(t, card, this.controls(task.id), { jump })))
       }
       case "Description": {
         const description = descriptionOf(task.body)
@@ -210,7 +221,7 @@ export default class OrcTask extends View {
     return {
       option: (card, option, shown) => {
         const reply = card.reply
-        if (reply === null || reply.kind !== "question" || this.sent.get(card.key)?.kind === "sending") return shown
+        if (reply === null || reply.kind !== "question" || this.recorded.has(card.key) || this.sent.get(card.key)?.kind === "sending") return shown
         return shown.cursor_pointer().hover((style) => style.bg(palette().hover))
           .on_click((_event, cx) => this.answer(cx, task, card.key, reply, option.text, () => undefined))
       },
@@ -223,9 +234,9 @@ export default class OrcTask extends View {
     const reply = card.reply
     const box = this.boxes.get(card.key)
     if (reply === null || box === undefined) return []
+    if (this.recorded.has(card.key)) return [div().text_color(t.done).child("Answer recorded")]
     const sending = this.sent.get(card.key)?.kind === "sending"
-    return [h_flex().gap(8).items_center()
-      .child(field(t, box, 32, "thread"))
-      .child(actionButton(t, `send-${card.key}`, sending ? "Sending" : "Send", sending, (cx) => this.answerFromBox(cx, task, card, reply)))]
+    return [fieldWithButton(t, box, button(t, `send-${card.key}`, sending ? "Sending" : "Send", "primary", 32,
+      sending ? null : (cx) => this.answerFromBox(cx, task, card, reply)))]
   }
 }
