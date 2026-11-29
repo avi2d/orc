@@ -1,7 +1,7 @@
 import { type BeatAction, type BeatReport, type MachineRoom } from "./beat"
 import type { BeatWaits } from "./beat-waits"
 import { type TaskWait, taskWaiting } from "./beat-place"
-import { type ChildCount, childCount, decisionAnswer, dependencyWaits, fullPrUrl, type TaskKind, type TaskPriority, answersAwaited, type Claim, type DeciderOwns, type Hold, isDeciderAnswer, isHeld, openQuestions, type Parked, ranClosing, taskLandedIn, type SplitMark, type Started, type TaskRecord } from "../../entities/backlog/index"
+import { type ChildCount, childCount, decisionAnswer, dependencyWaits, fullPrUrl, type TaskKind, type TaskPriority, answersAwaited, type Claim, type DeciderOwns, type Hold, isDeciderAnswer, isHeld, openQuestions, type Parked, type ParkedQuestion, ranClosing, taskLandedIn, type SplitMark, type Started, type TaskRecord } from "../../entities/backlog/index"
 import type { Project } from "../../shared/config/index"
 import { describeQuota } from "./quota"
 import type { ChatEvent, PrState } from "../../entities/events/index"
@@ -67,10 +67,16 @@ type TaskJson = {
   readonly retry?: TaskRecord["retry"]
 } & TaskStatusJson
 
+type ParkedQuestionJson = Pick<ParkedQuestion, "id" | "text" | "asked" | "blocks" | "options" | "recommendation"> & {
+  readonly deciderOwns: boolean
+  readonly answer: typeof DecisionAnswer.Type | null
+  readonly overturned?: typeof DecisionAnswer.Type
+}
+
 interface ParkedJson {
   readonly origin?: Parked["origin"]
   readonly branch: string
-  readonly questions: ReadonlyArray<{ readonly id: string; readonly text: string; readonly asked: string; readonly blocks: boolean; readonly deciderOwns: boolean; readonly answer: typeof DecisionAnswer.Type | null; readonly overturned?: typeof DecisionAnswer.Type }>
+  readonly questions: ReadonlyArray<ParkedQuestionJson>
 }
 
 const parkedAnswers = (answer: Parked["questions"][number]["answer"]) => {
@@ -92,6 +98,8 @@ const parkedJson = (task: string, parked: Parked, deciderOwns: DeciderOwns): Par
     asked: question.asked,
     blocks: question.blocks,
     deciderOwns: deciderOwns(task, question),
+    ...(question.options === undefined ? {} : { options: question.options }),
+    ...(question.recommendation === undefined ? {} : { recommendation: question.recommendation }),
     ...parkedAnswers(question.answer)
   }))
 })
