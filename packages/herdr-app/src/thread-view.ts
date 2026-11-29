@@ -5,7 +5,7 @@ import { waitsOnLabel } from "./inbox"
 import { linkedText } from "./links-view"
 import type { LinkPalette, palette } from "./palette"
 import { shortTime } from "./task"
-import { type AgentDecidedLine, type AskOption, type DecidedLine, type Thread, type ThreadCard, type ThreadLine, lineLabel, threadDecisions, whoLabel } from "./thread"
+import { type AgentDecidedLine, type AskOption, type DecidedLine, type Thread, type ThreadCard, type ThreadLine, threadDecisions, whoLabel } from "./thread"
 
 type Palette = ReturnType<typeof palette>
 
@@ -37,21 +37,17 @@ const askBody = (t: Palette, card: ThreadCard, controls: ThreadControls, links: 
   ]
 }
 
-const answerLine = (t: Palette, key: string, line: ThreadLine, delivered: boolean, links: LinkPalette | undefined): Element =>
-  v_flex().gap(4).p(8).rounded(6).bg(t.surface)
-    .child(lineHeader(t, line, "Answer").children(delivered ? [div().text_color(t.done).child("· Delivered")] : []))
-    .child(linkedText(key, line.text, undefined, links))
-
 export const threadEntry = (t: Palette, card: ThreadCard, controls: ThreadControls, links?: LinkPalette): Element => {
-  const answers = card.answers.map((line, index) => answerLine(t, `answer-${card.key}-${index}`, line, card.delivered && index === card.answers.length - 1, links))
-  const shown = v_flex().id(`entry-${card.key}`).gap(6).p(10).rounded(6).bg(t.raised)
-    .child(lineHeader(t, card.line, card.what)).children(askBody(t, card, controls, links)).children(answers)
+  if (card.questionKey !== null) {
+    const row = v_flex().id(`entry-${card.key}`).gap(4).p(8).rounded(6).bg(t.surface)
+    return (card.line.kind === "answer" ? row : row.ml(24).border_l(2).border_color(t.border))
+      .child(lineHeader(t, card.line, card.what)).child(linkedText(`text-${card.key}`, card.line.text, undefined, links))
+  }
+  return v_flex().id(`entry-${card.key}`).gap(6).p(10).rounded(6).bg(t.raised)
+    .child(lineHeader(t, card.line, card.what)).children(askBody(t, card, controls, links))
     .children(controls.reply(card))
     .children(card.waitsOn.length === 0 ? [] : [div().text_color(t.muted).child(waitsOnLabel(card.waitsOn))])
     .children(controls.failure(card))
-  const notes = card.notes.map((line, index) => v_flex().ml(24).gap(4).p(8).rounded(6).border_l(2).border_color(t.border).bg(t.surface)
-    .child(lineHeader(t, line, lineLabel(line))).child(linkedText(`note-${card.key}-${index}`, line.text, undefined, links)))
-  return v_flex().gap(6).child(shown).children(notes)
 }
 
 const decidedGroup = (t: Palette, key: string, heading: string, lines: ReadonlyArray<DecidedLine | AgentDecidedLine>, links: LinkPalette | undefined): Element =>

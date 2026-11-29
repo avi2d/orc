@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { guardJson } from "../../../packages/herdr-app/src/guard"
 import { type TaskDetail, answerArgv } from "../../../packages/herdr-app/src/task"
 import { thread } from "../../../packages/herdr-app/src/task-guard"
-import { type ThreadLine, askText, optionShape, threadCards } from "../../../packages/herdr-app/src/thread"
+import { type ThreadLine, askText, optionShape, threadCards, threadDecisions } from "../../../packages/herdr-app/src/thread"
 
 const started: TaskDetail = {
   id: "orc-16",
@@ -52,19 +52,44 @@ test("answers a clicked worker option through orc backlog answer with the ask id
   expect(reply === null ? null : answerArgv("orc-16", reply, "Wide")).toEqual(["backlog", "answer", "orc-16", "ask-1=Wide"])
 })
 
-test("indents a decider note under its question instead of as its own entry", () => {
+test("links a decision and late answer to the recorded ask instead of the intervening ask with the same short id", () => {
+  const later = line("question", "worker", "orc-16.ask-1.2026-11-13T11_05_00_000Z", "Which tag?", "2026-11-13T11:05:00.000Z")
   const decision = line("decision", "decider", askId, "escalated: needs the captain's eye", "2026-11-13T11:01:00.000Z")
-  const cards = threadCards({ task: "orc-16", entries: [pictureAsk, decision] }, started)
-  expect(cards.map((card) => card.key)).toEqual([`question-${askId}`])
-  expect(cards[0]?.notes).toEqual([decision])
+  const answer = line("answer", "user", askId, "Wide", "2026-11-13T11:10:00.000Z")
+  const cards = threadCards({ task: "orc-16", entries: [pictureAsk, decision, later, answer] }, started)
+  expect(cards.map((card) => [card.line.kind, card.questionKey, card.reply])).toEqual([
+    ["question", null, null],
+    ["decision", `question-${askId}`, null],
+    ["question", null, { kind: "question", id: "ask-1" }],
+    ["answer", `question-${askId}`, null]
+  ])
 })
 
-test("marks an answered question delivered only after the delivered entry instead of on the answer alone", () => {
-  const answer = line("answer", "user", askId, "Wide", "2026-11-13T11:02:00.000Z")
-  const answered = threadCards({ task: "orc-16", entries: [pictureAsk, answer] }, started)[0]
-  expect([answered.answers, answered.delivered, answered.reply]).toEqual([[answer], false, null])
-  const delivered = threadCards({ task: "orc-16", entries: [pictureAsk, answer, line("delivered", "beat", askId, "handed to the run that asked", null)] }, started)[0]
-  expect(delivered.delivered).toBe(true)
+test("keeps tied events, replaced answers, and undated delivery in CLI order instead of sorting or merging them", () => {
+  const at = "2026-11-13T11:02:00.000Z"
+  const decision = line("decision", "decider", askId, "answered: the examples use narrow", at)
+  const first = line("answer", "decider", askId, "Narrow", at)
+  const replacement = line("answer", "user", askId, 'Wide (replaces the agent\'s answer "Narrow")', at)
+  const delivered = line("delivered", "beat", askId, "handed to the run that asked", null)
+  const note = line("note", "worker", null, "The run can continue.", at)
+  const entries = [pictureAsk, decision, first, replacement, delivered, note]
+  const told = guardJson(JSON.stringify({ schema: "orc.thread.v1", task: started.id, entries }), thread)
+  if (told.kind !== "ok") throw new Error(told.reason)
+  const cards = threadCards(told.value, started)
+  expect(cards.map((card) => card.line)).toEqual([pictureAsk, decision, first, replacement, delivered, note])
+  expect(new Set(cards.map((card) => card.key)).size).toBe(6)
+  expect(cards[4]?.questionKey).toBe(`question-${askId}`)
+  expect(cards.every((card) => card.reply === null)).toBe(true)
+
+  const { owner, agent } = threadDecisions(told.value)
+  expect(owner.map(({ key, words }) => [key, words])).toEqual([[cards[3]?.key, replacement.text]])
+  expect(agent.map(({ key, words, basis }) => [key, words, basis])).toEqual([[cards[2]?.key, first.text, decision.text]])
+})
+
+test("keeps a withdrawn question in history without offering a reply", () => {
+  const withdrawal = line("withdrawn", "beat", askId, "No longer needed", "2026-11-13T11:03:00.000Z")
+  const cards = threadCards({ task: "orc-16", entries: [pictureAsk, withdrawal] }, started)
+  expect(cards.map((card) => [card.line.kind, card.reply])).toEqual([["question", null], ["withdrawn", null]])
 })
 
 test("answers a hold question by its id without the hold generation instead of the thread id", () => {
@@ -75,12 +100,24 @@ test("answers a hold question by its id without the hold generation instead of t
 
 test("gives the current hold without questions one box instead of none", () => {
   const held: TaskDetail = { ...started, state: { status: "new" }, hold: { reason: "waits", until: null, at: null, questions: [], answer: null } }
-  expect(threadCards({ task: "orc-16", entries: [line("hold", "user", null, "waits")] }, held).map((card) => card.reply)).toEqual([{ kind: "hold" }])
+  expect(threadCards({ task: "orc-16", entries: [line("hold", "user", null, "waits", null)] }, held).map((card) => card.reply)).toEqual([{ kind: "hold" }])
+})
+
+test("gives the bare hold reply to the hold with the task's timestamp instead of the last hold in the CLI output", () => {
+  const at = "2026-11-13T11:00:00.000Z"
+  const held: TaskDetail = { ...started, state: { status: "new" }, hold: { reason: "waits", until: null, at, questions: [], answer: null } }
+  const current = line("hold", "user", null, "waits", at)
+  const historical = line("hold", "user", null, "waited for review", null)
+  const pastAnswer = line("answer", "user", null, "Review is done", "2026-11-13T11:05:00.000Z")
+  const cards = threadCards({ task: "orc-16", entries: [current, historical, pastAnswer] }, held)
+  expect(cards.map((card) => [card.line.text, card.reply])).toEqual([
+    ["waits", { kind: "hold" }], ["waited for review", null], ["Review is done", null]
+  ])
 })
 
 test("names the awaited child of a bare hold instead of giving it an answer box an answer would not start", () => {
   const held: TaskDetail = { ...started, id: "orc-74", kind: "parent", state: { status: "new" }, hold: { reason: "held until its parked child orc-78 is closed", until: null, at: null, questions: [], answer: null } }
-  const [card] = threadCards({ task: "orc-74", entries: [line("hold", "user", null, "held until its parked child orc-78 is closed")] }, held, ["orc-78"])
+  const [card] = threadCards({ task: "orc-74", entries: [line("hold", "user", null, "held until its parked child orc-78 is closed", null)] }, held, ["orc-78"])
   expect([card.reply, card.waitsOn]).toEqual([null, ["orc-78"]])
 })
 

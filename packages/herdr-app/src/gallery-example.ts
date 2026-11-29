@@ -108,16 +108,14 @@ export class GalleryExample {
   }
 
   private thread(t: Palette, links: LinkPalette, story: Extract<GalleryStory, { component: "threadEntry" }>): Element {
-    const entry = { ...story.card, key: story.id }
     const send = this.sendAction(story)
-    if (send === null) return threadEntry(t, entry, readOnlyThread, links)
     const reply = story.reply
-    const controls: ThreadControls = {
+    const controls: ThreadControls = send === null ? readOnlyThread : {
       option: (_card, option, shown) => shown.cursor_pointer().on_click((_event, cx) => this.record(`Sample option: ${option.text}`, cx)),
       reply: () => [fieldWithButton(t, this.input, button(t, `${story.id}-send`, "Send", "primary", 32, send))],
       failure: () => reply.kind === "failed" ? [div().text_color(t.blocked).whitespace_normal().child(reply.reason)] : []
     }
-    return threadEntry(t, entry, controls, links)
+    return v_flex().gap(6).children(story.cards.map((card) => threadEntry(t, { ...card, key: `${story.id}-${card.key}` }, controls, links)))
   }
 
   render(t: Palette, links: LinkPalette, story: GalleryStory): Element {
