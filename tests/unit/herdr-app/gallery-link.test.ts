@@ -90,6 +90,26 @@ test("non-web Markdown links cannot open files or relative paths instead of reac
   expect(receipts).toEqual([])
 })
 
+test("a Markdown entry with a web address draws Markdown and a keyboard-reachable link row instead of raw text alone", async () => {
+  const { richBody } = await import("../../../packages/herdr-app/src/activity-kit")
+  const { linksOn, palette } = await import("../../../packages/herdr-app/src/palette")
+  const url = "https://example.invalid/garden/notes/pull/42"
+  const t = palette()
+  const receipts: Array<string> = []
+  const drawn = richBody(t, "mixed", `Review **this** [pull request](${url}) and ${url}.`, (opened) => receipts.push(opened), linksOn(t.background))
+  const markdown = nodes.get(drawn)?.kids.map((kid) => typeof kid === "string" ? null : nodes.get(kid)).find((view) => view?.calls.some(({ name }) => name === "on_link_click"))
+  if (markdown === undefined || markdown === null) throw new Error("Missing Markdown body")
+  expect(markdown.kids).toEqual([`Review **this** [pull request](${url}) and ${url}.`])
+  const link = linkWithText(drawn, url)
+  if (link === null) throw new Error("Missing the address link")
+  expect(argument(link, "tab_stop")).toBe(true)
+  click(link)
+  const open = argument(markdown, "on_link_click")
+  if (typeof open !== "function") throw new Error("Missing Markdown link handler")
+  open(url, cx)
+  expect(receipts).toEqual([url, url])
+})
+
 test("Paper Thread entries and timeline links keep Paper colours in a dark App instead of the App colours", async () => {
   const { readOnlyThread, ThreadNavigation, threadEntry, threadTimeline } = await import("../../../packages/herdr-app/src/thread-view")
   const { threadCards } = await import("../../../packages/herdr-app/src/thread")
@@ -116,9 +136,8 @@ test("Paper Thread entries and timeline links keep Paper colours in a dark App i
       const link = linkWithText(element, url)
       if (link === null) throw new Error("Missing Thread link")
       expect({ rest: argument(link, "text_color"), hover: argument(hovered(link), "text_color") }).toEqual({ rest: "#00458f", hover: "#002f66" })
+      expect(link.calls.map(({ name }) => name)).toEqual(expect.arrayContaining(["underline", "cursor_pointer"]))
       expect(argument(link, "tab_stop")).toBe(true)
-      expect(link.calls.some(({ name }) => name === "underline")).toBe(true)
-      expect(link.calls.some(({ name }) => name === "cursor_pointer")).toBe(true)
     }
   } finally {
     appSettings["theme"] = previousTheme

@@ -167,8 +167,8 @@ export class GalleryExample {
       case "threadDecided": {
         const cards = threadCards(story.thread, { hold: null, state: { status: "new" } })
         return v_flex().id(story.id).max_h(360).gap(4).overflow_y_scrollbar().track_scroll(this.threadNavigation.scroll)
-          .children(threadTimeline(t, story.id, story.thread, cards, this.threadNavigation, (card, jump) =>
-            threadEntry(t, card, readOnlyThread, { jump, links, openLink: (url, cx) => this.record(`Sample link: ${url}`, cx) })))
+          .children(threadTimeline(t, story.id, story.thread, cards, this.threadNavigation, (entry, jump) =>
+            threadEntry(t, entry, readOnlyThread, { jump, links, openLink: (url, cx) => this.record(`Sample link: ${url}`, cx) })))
       }
     }
   }

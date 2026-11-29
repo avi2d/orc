@@ -33,7 +33,7 @@ const placeAsks = (history: ReadonlyArray<ThreadCard>, answers: ReadonlyArray<In
   const byEntry = new Map<string, InboxAnswer>()
   const unmatched: Array<InboxAnswer> = []
   for (const item of answers) {
-    const entry = history.findLast((candidate) => belongsTo(candidate, item))
+    const entry = history.filter((candidate) => belongsTo(candidate, item)).at(-1)
     if (entry === undefined) unmatched.push(item)
     else if (!settled.has(entry.key) && !byEntry.has(entry.key)) byEntry.set(entry.key, item)
   }

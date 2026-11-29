@@ -87,9 +87,7 @@ export default class OrcAgents extends View {
     this.refresh(cx)
     cx.spawn((task) => watchMerges(task, (spot, id) => this.startMerge(spot, id)))
     cx.timer.every(everyMs, (tick) => {
-      if (shown()) {
-        this.refresh(tick)
-      }
+      if (shown()) this.refresh(tick)
     })
     // Taking an Open run ask notifies, which the App refuses during render.
     cx.timer.every(150, (tick) => this.openAsked(tick))

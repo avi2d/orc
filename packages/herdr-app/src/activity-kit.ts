@@ -1,18 +1,35 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { TextView, h_flex, v_flex } from "gpui-base"
 import { button, card } from "./kit"
-import { hasLinks } from "./links"
+import { textParts } from "./links"
 import { linkedText } from "./links-view"
 import { type LinkPalette, linksOn } from "./palette"
 import type { Palette } from "./palette-values"
 
 export type OpenActivityLink = (url: string, cx: Context) => void
 
-export const richBody = (t: Palette, id: string, text: string, open?: OpenActivityLink, links?: LinkPalette): Element =>
-  (hasLinks(text)
-    ? linkedText(id, text, open, links ?? linksOn(t.background)).id(id)
-    : TextView.markdown(id, text).selectable(true).scrollable(false).on_link_click(() => undefined))
+const isWebUrl = (url: string): boolean => {
+  const parts = textParts(url)
+  return parts.length === 1 && parts.every((part) => part.opens === url)
+}
+
+const webAddresses = (text: string): ReadonlyArray<string> =>
+  [...new Set(textParts(text).flatMap((part) => part.opens === null ? [] : [part.opens]))]
+
+export const richBody = (t: Palette, id: string, text: string, open?: OpenActivityLink, links?: LinkPalette): Element => {
+  const markdown = TextView.markdown(id, text).selectable(true).scrollable(false)
+    .on_link_click((url, cx) => {
+      if (!isWebUrl(url)) return
+      if (open === undefined) cx.open_url(url)
+      else open(url, cx)
+    })
     .w_full().min_w_0().whitespace_normal().text_size(13).text_color(t.foreground)
+  const addresses = webAddresses(text)
+  if (addresses.length === 0) return markdown
+  const palette = links ?? linksOn(t.background)
+  return v_flex().w_full().min_w_0().gap(4).child(markdown).children(addresses.map((url, index) =>
+    linkedText(`${id}-address-${index}`, url, open, palette).w_full().min_w_0().whitespace_normal().text_size(13)))
+}
 
 interface ActivityRelation {
   readonly label: string

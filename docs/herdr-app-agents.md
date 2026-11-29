@@ -70,8 +70,6 @@ A passed **PR** step shows the pull request link.
 
 ![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](images/herdr-agents-thread.png)
 
-The screenshot does not show the current Thread layout.
-
 ### Read the Thread
 
 The **Thread** tab keeps the task's activity in time order.
