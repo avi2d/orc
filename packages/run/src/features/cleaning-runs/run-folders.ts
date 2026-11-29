@@ -1,6 +1,7 @@
 import { Effect, FileSystem, Path, type PlatformError } from "effect"
-import { rmdir } from "node:fs/promises"
+import type { ChildProcessSpawner } from "effect/process"
 import { isRunId, OrcRunError } from "../../shared/lib/index"
+import { capture } from "../../shared/process/index"
 
 const datedArchive = /^runs-\d{8}$/
 const generatedRunId = /^\d{8}-\d{6}-[a-f0-9]{6}$/
@@ -73,8 +74,12 @@ export const runFolders = Effect.fnUntraced(function*(
   return { runs: [...active, ...archived.flatMap((entry) => entry.runs)], emptyArchives: archived.flatMap((entry) => entry.emptyArchives) }
 })
 
-export const removeEmptyArchive = (folder: string): Effect.Effect<void, OrcRunError> =>
-  Effect.tryPromise({
-    try: () => rmdir(folder),
-    catch: (error) => new OrcRunError({ message: "orc runs cleanup: cannot remove the empty archive " + folder + ": " + String(error) })
-  })
+export const removeEmptyArchive = (folder: string): Effect.Effect<void, OrcRunError, ChildProcessSpawner.ChildProcessSpawner> =>
+  capture(["rmdir", folder], null).pipe(
+    Effect.mapError((error) => new OrcRunError({ message: "orc runs cleanup: cannot remove the empty archive " + folder + ": " + error.detail })),
+    Effect.flatMap((result) =>
+      result.exitCode === 0
+        ? Effect.void
+        : Effect.fail(new OrcRunError({ message: "orc runs cleanup: cannot remove the empty archive " + folder + ": " + result.stderr.trim() }))
+    )
+  )
