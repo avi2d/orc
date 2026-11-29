@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { runDiedExampleId } from "../../entities/attention/index"
 import { mergeBases } from "../../entities/pull-request/index"
 import { taskKinds, taskPriorities } from "../../entities/backlog/index"
 
@@ -50,7 +51,7 @@ export const AnswerInput = Schema.Struct({
 
 export const AttentionAnswerInput = Schema.Struct({
   id: Schema.String.check(Schema.isNonEmpty()).annotate({
-    description: "The id of the open attention item, as orc_attention returns it, such as orc-9.run-died"
+    description: "The id of the open attention item, as orc_attention returns it, such as " + runDiedExampleId
   }),
   words: Schema.String.check(Schema.isNonEmpty()).annotate({ description: "The captain's answer, word for word" })
 })

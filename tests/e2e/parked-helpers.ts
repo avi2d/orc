@@ -3,6 +3,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
+import type { OpenQuestion } from "../../packages/run/src/entities/review-gate/index"
 import { insertSignal, insertStep, openDatabase, recordRun } from "../../packages/run/src/entities/run-history/index"
 import { binPath, fakeQuota, type Fixture, mainToken, orcOk, queuedArgs } from "./runner-helpers"
 
@@ -21,7 +22,7 @@ export const startOnLinux = async (fixture: Fixture): Promise<void> => {
 
 const reviewQuestions = [{ id: "question-4", text: "Which retries are allowed?" }, { id: "question-5", text: "" }]
 
-export const refuseOnQuestions = async (fixture: Fixture, questions: ReadonlyArray<{ readonly id: string; readonly text: string }> = reviewQuestions, stepName = "no-mistakes"): Promise<void> => {
+export const refuseOnQuestions = async (fixture: Fixture, questions: ReadonlyArray<OpenQuestion> = reviewQuestions, stepName = "no-mistakes"): Promise<void> => {
   await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({
     tasks: {
       "77": {

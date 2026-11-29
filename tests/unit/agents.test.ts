@@ -6,6 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, Path } from "effect"
 import {
   agentFileCandidates,
+  buildImplementPrompt,
   bundledAgentFiles,
   parseAgentFile,
   resolveAgentFile,
@@ -159,6 +160,15 @@ describe("resolveAgentFile", () => {
       expect(found.tools).toEqual(["read", "bash", "edit", "write"])
       expect(found.model).toBe("acme/configured")
     }
+  })
+
+  test("the bundled implementer prompt requires a blocking ask instead of letting a worker continue past a skill's stop", async () => {
+    await withDirs(async (root) => {
+      const agent = await resolved("implementer", { projectDir: root, orcHome: root, configModel: { file: join(root, "config.json"), model: "acme/configured" } })
+      if (typeof agent === "string") throw new Error(agent)
+      const prompt = buildImplementPrompt(agent, join(root, "task.md"))
+      expect(prompt).toContain("When a skill tells you to stop and ask or tell the person, call orc_ask with blocks set to true.\nWait for the answer before continuing.")
+    })
   })
 
   test("the bundled files with no configured model are refused instead of running on a built-in model", async () => {
