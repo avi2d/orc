@@ -85,24 +85,22 @@ const lockFailure = (file: string, method: string, cause: unknown): PlatformErro
 type Unlock = () => void
 
 // Success holds the lock until the returned unlock runs, and none means another process holds it.
-type TryLock = (file: string) => Effect.Effect<Option.Option<Unlock>, PlatformError.PlatformError>
+type LockMode = "shared" | "exclusive"
+type TryLock = (file: string, mode: LockMode) => Effect.Effect<Option.Option<Unlock>, PlatformError.PlatformError>
 
-const tryFlock = (fs: FileSystem.FileSystem): TryLock => (file) => Effect.gen(function*() {
+const tryFlock: TryLock = (file, mode) => Effect.suspend(() => {
   const { libc, errno } = loadedLibc ??= loadLibc()
-  yield* fs.chmod(file, 0o600).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void))
-  yield* fs.writeFileString(file, "", { flag: "a", mode: 0o600 })
-  yield* fs.chmod(file, 0o600)
   const fd = libc.symbols.open(Buffer.from(file + "\0"), openFlags)
   if (fd < 0) {
-    return yield* Effect.fail(lockFailure(file, "open", "cannot open lock file"))
+    return Effect.fail(lockFailure(file, "open", "cannot open lock file"))
   }
-  if (libc.symbols.flock(fd, 2 | 4) === 0) {
-    return Option.some<Unlock>(() => { libc.symbols.close(fd) })
+  if (libc.symbols.flock(fd, (mode === "exclusive" ? 2 : 1) | 4) === 0) {
+    return Effect.succeedSome<Unlock>(() => { libc.symbols.close(fd) })
   }
   const address = errno()
   const code = address === null ? -1 : read.i32(address)
   libc.symbols.close(fd)
-  return code === (process.platform === "darwin" ? 35 : 11) ? Option.none<Unlock>() : yield* Effect.fail(lockFailure(file, "flock", "errno " + code))
+  return code === (process.platform === "darwin" ? 35 : 11) ? Effect.succeedNone : Effect.fail(lockFailure(file, "flock", "errno " + code))
 })
 
 const invalidHandle = -1n
@@ -115,14 +113,14 @@ const lockedRange = (): Buffer => {
   return overlapped
 }
 
-const tryLockFileEx: TryLock = (file) => Effect.suspend(() => {
+const tryLockFileEx: TryLock = (file, mode) => Effect.suspend(() => {
   const kernel32 = loadedKernel32 ??= loadKernel32()
   const handle = kernel32.CreateFileW(Buffer.from(file + "\0", "utf16le"), 0xC000_0000, 7, null, 4, 0x80, null)
   if (handle === invalidHandle) {
     return Effect.fail(lockFailure(file, "CreateFileW", "error " + kernel32.GetLastError()))
   }
   const range = lockedRange()
-  if (kernel32.LockFileEx(handle, 2 | 1, 0, 1, 0, range) !== 0) {
+  if (kernel32.LockFileEx(handle, (mode === "exclusive" ? 2 : 0) | 1, 0, 1, 0, range) !== 0) {
     return Effect.succeedSome(() => {
       kernel32.UnlockFileEx(handle, 0, 1, 0, range)
       kernel32.CloseHandle(handle)
@@ -133,20 +131,40 @@ const tryLockFileEx: TryLock = (file) => Effect.suspend(() => {
   return code === errorLockViolation ? Effect.succeedNone : Effect.fail(lockFailure(file, "LockFileEx", "error " + code))
 })
 
+const tryLock: TryLock = (file, mode) => process.platform === "win32" ? tryLockFileEx(file, mode) : tryFlock(file, mode)
+
+const withLock = <A, E, R>(file: string, mode: LockMode, use: Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    tryLock(file, mode),
+    Option.match({ onNone: () => Effect.succeedNone, onSome: () => Effect.asSome(use) }),
+    (held) => Effect.sync(() => { if (Option.isSome(held)) held.value() })
+  )
+
+const openLock = (fs: FileSystem.FileSystem, file: string) => fs.writeFileString(file, "", { flag: "a", mode: 0o600 })
+
 const withKernelLock = <A, E, R>(file: string, use: Effect.Effect<A, E, R>): Effect.Effect<Option.Option<A>, E | PlatformError.PlatformError, R | FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
-    const tryLock = process.platform === "win32" ? tryLockFileEx : tryFlock(fs)
-    return yield* Effect.acquireUseRelease(
-      tryLock(file),
-      Option.match({
-        onNone: () => Effect.succeedNone,
-        onSome: () => fs.writeFileString(file, JSON.stringify({ pid: process.pid, host: hostname(), startedAt: processStartedAt })).pipe(
-          Effect.andThen(Effect.asSome(use))
-        )
-      }),
-      (held) => Effect.sync(() => { if (Option.isSome(held)) held.value() })
-    )
+    if (process.platform !== "win32") {
+      yield* fs.chmod(file, 0o600).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void))
+      yield* openLock(fs, file)
+      yield* fs.chmod(file, 0o600)
+    }
+    const owner = { pid: process.pid, host: hostname(), startedAt: processStartedAt }
+    return yield* withLock(file, "exclusive", fs.writeFileString(file, JSON.stringify(owner)).pipe(Effect.andThen(use)))
+  })
+
+export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effect.Effect<A, E, R>) =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const file = home + "/.run-activity.lock"
+    yield* fs.makeDirectory(home, { recursive: true })
+    const info = yield* fs.lstat(file).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)))
+    if (info !== null && info.type !== "File") {
+      return yield* lockFailure(file, "open", "not a regular file")
+    }
+    yield* openLock(fs, file)
+    return yield* withLock(file, mode, use)
   })
 
 const takeClaim = (fs: FileSystem.FileSystem, file: string, mine: string): Effect.Effect<boolean, PlatformError.PlatformError> =>

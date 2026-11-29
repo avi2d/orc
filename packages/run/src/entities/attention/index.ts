@@ -1,3 +1,4 @@
+export { decidedItems, deleteDecidedItem } from "./attention-cleanup"
 export { decisionText } from "./attention-item"
 export { DecidedEntry, decisionGroups } from "./decision-groups"
 export type { OwnerDecision } from "./decision-groups"

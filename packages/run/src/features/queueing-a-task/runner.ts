@@ -15,7 +15,7 @@ export { refuse }
 
 type QueueToken = typeof QueueTokenRequest.Type
 
-import { newRunId } from "../../shared/lib/index"
+import { newRunId, withRunActivity } from "../../shared/lib/index"
 import { encodeRenewal, encodeSecretJson, RenewRequest, type TokenEncodeError } from "../../entities/token/index"
 
 export type RunnerRequirements = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
@@ -264,7 +264,14 @@ const queueTask = (
   })
 
 export const queueFromText = (text: string, self: Command, home: string): Effect.Effect<string, RunnerError, RunnerRequirements> =>
-  decodeSecret(text, QueueRequest, queueRefusal).pipe(Effect.flatMap((request) => queueTask(request, self, home)))
+  decodeSecret(text, QueueRequest, queueRefusal).pipe(
+    Effect.flatMap((request) => withRunActivity(home, "shared", queueTask(request, self, home))),
+    Effect.catchTag("PlatformError", (error) => refuse("cannot lock the run history: " + error.message)),
+    Effect.flatMap(Option.match({
+      onNone: () => refuse("run cleanup is in progress; queue the task after cleanup finishes"),
+      onSome: Effect.succeed
+    }))
+  )
 
 export const pueueDone = (task: PueueTask): boolean =>
   Option.exists(Schema.decodeUnknownOption(PueueStatus)(task.status), (status) => "Done" in status)

@@ -1,4 +1,4 @@
-import { Console, Effect, FileSystem, Path, type Scope } from "effect"
+import { Console, Effect, FileSystem, Option, Path, type Scope } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import type { Database } from "bun:sqlite"
 import { homedir } from "node:os"
@@ -9,7 +9,7 @@ import type { SandboxKind } from "../../shared/sandbox/index"
 import { defaultToolchainResolver, type ToolchainResolver, withInstallFolders, within } from "../../shared/sandbox/index"
 import { type Checkout, openCheckout, parseRefuseMarkers } from "../../entities/task-copy/index"
 import { formatRefresh, refreshCheckout } from "../../entities/task-copy/index"
-import { OrcRunError } from "../../shared/lib/index"
+import { OrcRunError, withRunActivity } from "../../shared/lib/index"
 import { historyFailure, markRunStopped, openDatabase, openQuestionsForRun, orcHomeDir, stoppedEndReason, updateStep } from "../../entities/run-history/index"
 import { stepsForRun } from "../../entities/run-history/index"
 import { buildResumePlan, resolveSandboxKind, resolveTaskFile } from "./run-resume"
@@ -175,7 +175,7 @@ const piPacing = (idleTimeoutSeconds: number): PiPacing => ({ tickMillis: 60_000
 const removeRunDir = (opened: OpenedRun) => opened.fs.remove(opened.runDir, { recursive: true }).pipe(Effect.result)
 
 // A report run starts Pi on the host in its run folder, outside any task copy, so a nono run would go unsandboxed without saying so.
-export const runReportStep = (
+const runReportStepUnlocked = (
   request: OrcRunRequest,
   kind: ReportKind
 ): Effect.Effect<ReportOutcome, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
@@ -201,7 +201,7 @@ export const runReportStep = (
     )
   }))
 
-export const runAgentStep = (
+const runAgentStepUnlocked = (
   request: AgentStepRequest
 ): Effect.Effect<OrcRunReport, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.scoped(Effect.gen(function*() {
@@ -262,6 +262,21 @@ export const runAgentStep = (
       (db) => Effect.sync(() => db.close())
     )
   }))
+
+const duringRun = <A, R>(request: OrcRunRequest, run: Effect.Effect<A, OrcRunError, R>) =>
+  withRunActivity(orcHomeDir(request.homeDir ?? Bun.env.ORC_HOME), "shared", run).pipe(
+    Effect.catchTag("PlatformError", (error) => refuse("orc: cannot lock the run history: " + error.message)),
+    Effect.flatMap(Option.match({
+      onNone: () => refuse("orc: run cleanup is in progress; start the run after cleanup finishes"),
+      onSome: Effect.succeed
+    }))
+  )
+
+export const runReportStep = (request: OrcRunRequest, kind: ReportKind) =>
+  duringRun(request, runReportStepUnlocked(request, kind))
+
+export const runAgentStep = (request: AgentStepRequest) =>
+  duringRun(request, runAgentStepUnlocked(request))
 
 interface RunEnd {
   readonly report: OrcRunReport
