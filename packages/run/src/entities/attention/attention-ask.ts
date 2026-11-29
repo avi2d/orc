@@ -4,6 +4,8 @@ import type { Asked, AttentionOption } from "./attention-item"
 // The same parts always name one file, so routing an item again opens nothing new.
 export const itemId = (...parts: ReadonlyArray<string>): string => parts.map((part) => part.replace(/[^A-Za-z0-9_-]/g, "_")).join(".")
 
+export const runDiedExampleId = itemId("orc-9", "run-died", "2026-11-20T12:00:00.000Z")
+
 export type Choice = Pick<Asked, "subject" | "options" | "recommendation">
 
 // The recommended option comes first, so an item cannot recommend an option it does not list.
