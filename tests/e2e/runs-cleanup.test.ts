@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { chmod, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
@@ -46,6 +46,29 @@ const git = (cwd: string, ...args: ReadonlyArray<string>): string => {
   return result.stdout.toString().trim()
 }
 
+const copyPath = (home: string, repo: string): string =>
+  join(home, "worktrees", basename(repo) + "-" + new Bun.CryptoHasher("sha256").update(repo).digest("hex").slice(0, 8), branch)
+
+const projectWithCopy = async (home: string): Promise<{ readonly repo: string; readonly copy: string }> => {
+  const repo = join(home, "project")
+  await put(join(repo, ".gitignore"), "build/\n")
+  git(repo, "init", "-q", "-b", "main")
+  git(repo, "add", ".gitignore")
+  git(repo, "-c", "core.hooksPath=/dev/null", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline")
+  const copy = copyPath(home, repo)
+  git(repo, "worktree", "add", "-qb", branch, copy)
+  return { repo, copy }
+}
+
+const historyRows = (home: string): ReadonlyArray<unknown> => {
+  const db = new Database(join(home, "orc.sqlite"), { readonly: true })
+  try {
+    return db.query("SELECT id, status FROM runs").all()
+  } finally {
+    db.close()
+  }
+}
+
 const seedRun = (home: string, project: string, copy: string | null, status = "succeeded"): void => {
   const db = new Database(join(home, "orc.sqlite"))
   try {
@@ -80,8 +103,7 @@ test("cleanup previews without deleting, then removes only Orc history, its copy
     await mkdir(repo)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "-c", "core.hooksPath=/dev/null", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline", "--allow-empty")
-    const key = basename(repo) + "-" + new Bun.CryptoHasher("sha256").update(repo).digest("hex").slice(0, 8)
-    const copy = join(home, "worktrees", key, branch)
+    const copy = copyPath(home, repo)
     const other = join(home, "pool", "other")
     git(repo, "worktree", "add", "-qb", branch, copy)
     git(repo, "worktree", "add", "-qb", "orc/unrelated", other)
@@ -127,7 +149,7 @@ test("cleanup previews without deleting, then removes only Orc history, its copy
   })
 }, 60_000)
 
-test("cleanup refuses a live queue or running row before deleting an archive", async () => {
+test("cleanup refuses a live queue before deleting an archive", async () => {
   await withHome(async (home) => {
     const orc = await fixture(home)
     expect((await orc("runs")).code).toBe(0)
@@ -142,12 +164,116 @@ test("cleanup refuses a live queue or running row before deleting an archive", a
     expect(await Bun.file(jobs).text()).toBe(queued)
     expect(await Bun.file(archive).exists()).toBe(true)
 
-    await put(jobs, '{"tasks":{}}')
+  })
+}, 60_000)
+
+const openTask = (home: string, folder: "new" | "taken"): string => join(home, "backlog", folder, "kelp-12.md")
+
+const taskText = [
+  "---", "id: 'kelp-12'", "title: 'Do the thing'", "project: 'kelp'", "machine: null", "depends_on: []", "beat: 'beat-1'", "taken_for: 'linux'",
+  "account: 'main'", "taken_at: '2026-10-27T10:01:00.000Z'", "created: '2026-10-27T10:00:00.000Z'", "---", "# Do the thing", ""
+].join("\n")
+
+for (const [folder, held] of [["new", "a held pr-ready task"], ["taken", "a parked run"]] as const) {
+  test("cleanup keeps the answer, run row, sessions, copy and branch of " + held + " instead of deleting state the task still needs", async () => {
+    await withHome(async (home) => {
+      const { repo, copy } = await projectWithCopy(home)
+      const orc = await fixture(home, repo)
+      expect((await orc("runs")).code).toBe(0)
+      seedRun(home, repo, copy, "stopped")
+      await put(openTask(home, folder), taskText)
+      const session = join(home, "runs", runId, "sessions", "session.jsonl")
+      const answer = join(home, "backlog", "attention", "kelp-12.pr-ready.json")
+      await put(session)
+      await put(answer, JSON.stringify({ ...item, kind: "pr-ready", state: { kind: "closed", answer: { words: "Merge", at: stamp, decider: "owner" } } }))
+      const preview = await orc("runs", "cleanup")
+      expect(preview.code).toBe(0)
+      expect(preview.out).not.toContain("Would delete")
+      const applied = await orc("runs", "cleanup", "--apply")
+      expect(applied.err).toBe("")
+      expect(applied.code).toBe(0)
+      for (const file of [session, answer, join(copy, ".git")]) {
+        expect(await Bun.file(file).exists()).toBe(true)
+      }
+      expect(historyRows(home)).toEqual([{ id: runId, status: "stopped" }])
+      expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main\n" + branch)
+    })
+  }, 60_000)
+}
+
+test("cleanup removes a copy that holds only ignored files instead of refusing the whole cleanup", async () => {
+  await withHome(async (home) => {
+    const { repo, copy } = await projectWithCopy(home)
+    const orc = await fixture(home, repo)
+    expect((await orc("runs")).code).toBe(0)
+    seedRun(home, repo, copy)
+    await put(join(copy, "build", "out.js"))
+    const applied = await orc("runs", "cleanup", "--apply")
+    expect(applied.err).toBe("")
+    expect(applied.code).toBe(0)
+    await expect(lstat(copy)).rejects.toMatchObject({ code: "ENOENT" })
+    expect(historyRows(home)).toEqual([])
+    expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main")
+  })
+}, 60_000)
+
+for (const recorded of ["recorded", "unrecorded"] as const) {
+  test("cleanup keeps and reports an " + recorded + " copy with uncommitted changes and its run row, and cleans the rest instead of stopping or orphaning the copy", async () => {
+    await withHome(async (home) => {
+      const { repo, copy } = await projectWithCopy(home)
+      const orc = await fixture(home, repo)
+      expect((await orc("runs")).code).toBe(0)
+      seedRun(home, repo, recorded === "recorded" ? copy : null)
+      const draft = join(copy, "draft.md")
+      const archive = join(home, "archive", "runs-20261126", "20261125-162645-1b9a54", "agent-report.md")
+      await put(draft)
+      await put(archive)
+      const preview = await orc("runs", "cleanup")
+      expect(preview.code).toBe(0)
+      expect(preview.out).toContain("Keeping:")
+      expect(preview.out).toContain(copy)
+      const applied = await orc("runs", "cleanup", "--apply")
+      expect(applied.err).toBe("")
+      expect(applied.code).toBe(0)
+      expect(applied.out).toContain(copy)
+      expect(await Bun.file(draft).exists()).toBe(true)
+      expect(await Bun.file(archive).exists()).toBe(false)
+      expect(historyRows(home)).toEqual([{ id: runId, status: "succeeded" }])
+      expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main\n" + branch)
+    })
+  }, 60_000)
+}
+
+test("cleanup stops and removes a stale running row once no run holds the home and the queue is idle, instead of refusing forever", async () => {
+  await withHome(async (home) => {
+    const orc = await fixture(home)
+    expect((await orc("runs")).code).toBe(0)
     seedRun(home, home, null, "running")
-    const running = await orc("runs", "cleanup", "--apply")
-    expect(running.code).not.toBe(0)
-    expect(running.err).toContain(runId)
-    expect(await Bun.file(archive).exists()).toBe(true)
-    expect((await orc("show", runId)).code).toBe(0)
+    const preview = await orc("runs", "cleanup")
+    expect(preview.code).toBe(0)
+    expect(preview.out).toContain("Stale running run record: " + JSON.stringify(runId))
+    expect(historyRows(home)).toEqual([{ id: runId, status: "running" }])
+    const applied = await orc("runs", "cleanup", "--apply")
+    expect(applied.err).toBe("")
+    expect(applied.code).toBe(0)
+    expect(historyRows(home)).toEqual([])
+  })
+}, 60_000)
+
+test("cleanup names an unreadable Inbox folder instead of printing an empty error", async () => {
+  if (process.getuid?.() === 0) return
+  await withHome(async (home) => {
+    const orc = await fixture(home)
+    const folder = join(home, "backlog", "attention")
+    await mkdir(folder, { recursive: true })
+    await chmod(folder, 0o000)
+    try {
+      const result = await orc("runs", "cleanup")
+      expect(result.code).not.toBe(0)
+      expect(result.err).toContain("orc runs cleanup: ")
+      expect(result.err).toContain(folder)
+    } finally {
+      await chmod(folder, 0o755)
+    }
   })
 }, 60_000)
