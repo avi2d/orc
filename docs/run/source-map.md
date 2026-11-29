@@ -238,7 +238,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/entities/backlog/backlog.ts` | The backlog folders, the id reservation and the atomic take of a task |
+| `packages/run/src/entities/backlog/backlog.ts` | The backlog folders, the id reservation, the atomic take of a task and the task IDs cleanup treats as not closed |
 | `packages/run/src/entities/backlog/task-record.ts` | The task file and its frontmatter |
 | `packages/run/src/entities/backlog/task-dependency.ts` | The child counts and the waits on dependencies and merged siblings |
 | `packages/run/src/entities/backlog/split.ts` | The `orc.split.v1` planner document and the parent with vertical slice children it applies |
@@ -257,7 +257,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/events/events.ts` | The chat events under `events/`, their posted marks and the alert fires the backlog lists |
 | `packages/run/src/entities/events/alert-events.ts` | The reading of each `alerts.jsonl` line as one alert fire |
 | `packages/run/src/entities/events/chat-event.ts` | The chat event shape: its key, time and text |
-| `packages/run/src/entities/events/pr-state.ts` | The PR state the beat records under `pr-state/`: its read and write |
+| `packages/run/src/entities/events/pr-state.ts` | The PR state the beat records under `pr-state/`: its read and write, and a task's PR state from its merged and closed events before that file |
 
 ## entities/heavy-queue
 
@@ -355,7 +355,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/lib/toon.ts` | The reading of the TOON output no-mistakes prints |
 | `packages/run/src/shared/lib/table.ts` | The table formatter the runs and refusals listings share |
 | `packages/run/src/shared/lib/run-id.ts` | The new run id from the timestamp and a random part |
-| `packages/run/src/shared/lib/file-claim.ts` | The exclusive claim for a file write shared by processes, which a later process breaks once its owner has exited or an hour has passed |
+| `packages/run/src/shared/lib/file-claim.ts` | The exclusive claim for a file write shared by processes, which a later process breaks once its owner has exited or an hour has passed, and the shared or exclusive run-activity lock that keeps runs and queue submissions out of a cleanup |
 
 ## shared/process
 
