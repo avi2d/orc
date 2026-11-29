@@ -26,7 +26,7 @@ export const decidedItems = Effect.fnUntraced(function*(root: string, keptTasks:
   return decided
 })
 
-export const deleteDecidedItem = (root: string, planned: { readonly id: string; readonly file: string; readonly before: string }) =>
+export const deleteDecidedItem = (root: string, planned: { readonly id: string; readonly file: string; readonly before: string }): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   withItemClaim(root, planned.id, Effect.gen(function*() {
     const current = yield* readExistingItem(root, planned.id)
     if (current === null) return

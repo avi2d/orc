@@ -154,7 +154,7 @@ const withKernelLock = <A, E, R>(file: string, use: Effect.Effect<A, E, R>): Eff
     return yield* withLock(file, "exclusive", fs.writeFileString(file, JSON.stringify(owner)).pipe(Effect.andThen(use)))
   })
 
-export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effect.Effect<A, E, R>) =>
+export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effect.Effect<A, E, R>): Effect.Effect<Option.Option<A>, E | PlatformError.PlatformError, R | FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const file = home + "/.run-activity.lock"

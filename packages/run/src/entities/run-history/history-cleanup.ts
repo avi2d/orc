@@ -35,14 +35,19 @@ const childTables = ["evidence", "signals", "scores"] as const
 
 export const deleteTerminalRuns = (db: Database, ids: ReadonlyArray<string>): Effect.Effect<void, OrcRunError> =>
   sqlite(() => db.transaction(() => {
-    const assertTerminal = db.query("SELECT id FROM runs WHERE id = ? AND status IN ('succeeded', 'failed', 'stopped')")
+    const isTerminal = db.query("SELECT id FROM runs WHERE id = ? AND status IN ('succeeded', 'failed', 'stopped')")
+    const live = ids.find((id) => isTerminal.get(id) === null)
+    if (live !== undefined) return live
     const deleteSteps = db.query("DELETE FROM steps WHERE run_id = ?")
     const deleteRuns = db.query("DELETE FROM runs WHERE id = ?")
     const deleteChildren = childTables.map((table) => db.query("DELETE FROM " + table + " WHERE step_id IN (SELECT id FROM steps WHERE run_id = ?)"))
     for (const id of ids) {
-      if (assertTerminal.get(id) === null) throw new Error("run " + id + " is no longer a terminal run")
       for (const query of deleteChildren) query.run(id)
       deleteSteps.run(id)
       deleteRuns.run(id)
     }
-  }).immediate()).pipe(Effect.mapError((error) => historyFailure("clean", error)))
+    return null
+  }).immediate()).pipe(
+    Effect.mapError((error) => historyFailure("clean", error)),
+    Effect.flatMap((live) => live === null ? Effect.void : Effect.fail(historyFailure("clean", new Error("run " + live + " is no longer a terminal run"))))
+  )

@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Path, type PlatformError } from "effect"
 import { rmdir } from "node:fs/promises"
 import { isRunId, OrcRunError } from "../../shared/lib/index"
 
@@ -7,7 +7,7 @@ const generatedRunId = /^\d{8}-\d{6}-[a-f0-9]{6}$/
 
 export const safeRunId = (id: string): boolean => isRunId(id) && id !== "." && id !== ".."
 
-export const fileInfo = (file: string) =>
+export const fileInfo = (file: string): Effect.Effect<FileSystem.File.Info | null, PlatformError.PlatformError, FileSystem.FileSystem> =>
   FileSystem.FileSystem.use((fs) => fs.lstat(file)).pipe(
     Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null))
   )
@@ -73,7 +73,7 @@ export const runFolders = Effect.fnUntraced(function*(
   return { runs: [...active, ...archived.flatMap((entry) => entry.runs)], emptyArchives: archived.flatMap((entry) => entry.emptyArchives) }
 })
 
-export const removeEmptyArchive = (folder: string) =>
+export const removeEmptyArchive = (folder: string): Effect.Effect<void, OrcRunError> =>
   Effect.tryPromise({
     try: () => rmdir(folder),
     catch: (error) => new OrcRunError({ message: "orc runs cleanup: cannot remove the empty archive " + folder + ": " + String(error) })

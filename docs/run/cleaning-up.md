@@ -30,7 +30,7 @@ The preview and `--apply` hold the Orc home, so no run is active while they read
 The preview lists a row that still reads `running` as a stale running run record.
 `--apply` marks that row `stopped` and deletes it.
 
-Orc removes a worktree only when Git lists it at Orc's copy path for the run's recorded `orc/` branch.
+Orc removes a worktree only when [Git](https://git-scm.com) lists it at Orc's copy path for the run's recorded `orc/` branch.
 A run recorded without a worktree gets the same check at that path.
 Orc deletes that local branch too, even if the worktree is already gone.
 A worktree that holds only ignored files, such as build output, is removed with them.
@@ -51,6 +51,6 @@ It leaves base checkouts, other tools' worktrees, remote refs, and pull requests
 
 ## When cleanup refuses
 
-If pueue cannot confirm that all jobs in the shared `orc` group are done, Orc refuses cleanup.
+If [pueue](https://github.com/Nukesor/pueue) cannot confirm that all jobs in the shared `orc` group are done, Orc refuses cleanup.
 Orc reads the job daemon's records but never deletes them.
 The preview and `--apply` also refuse while a run, a queue submission, or another cleanup is active in the Orc home.

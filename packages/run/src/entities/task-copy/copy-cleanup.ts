@@ -10,7 +10,7 @@ interface RunCopy {
   readonly worktree: string | null
 }
 
-export interface KeptCopy {
+interface KeptCopy {
   readonly project: string
   readonly branch: string
   readonly dir: string
@@ -40,7 +40,7 @@ const listedWorktrees = Effect.fnUntraced(function*(project: string) {
   const result = yield* gitIn(project, ["worktree", "list", "--porcelain", "-z"])
   return result.stdout.split("\0\0").flatMap((entry, index) => {
     const [worktree, ...fields] = entry.split("\0")
-    if (worktree?.startsWith("worktree ") !== true) return []
+    if (!worktree.startsWith("worktree ")) return []
     return [{
       dir: worktree.slice("worktree ".length),
       ref: fields.find((line) => line.startsWith("branch "))?.slice("branch ".length),
@@ -83,29 +83,40 @@ const removableCopy = Effect.fnUntraced(function*(project: string, branch: strin
   return { kind: "copy", dir: copy.dir } as const
 })
 
-const orcBranch = /^orc\/[A-Za-z0-9][A-Za-z0-9_.\/-]*$/
+const orcBranch = /^orc\/[A-Za-z0-9][A-Za-z0-9_./-]*$/
 
 export const copyKey = (project: string, branch: string): string => JSON.stringify([project, branch])
 
+const recordedCopyDir = (path: Path.Path, home: string, run: RunCopy): string | null => {
+  if (!path.isAbsolute(run.project) || !orcBranch.test(run.branch)) return null
+  const expected = taskCopyDir(path, home, run.project, run.branch)
+  const underHome = expected.startsWith(path.join(home, "worktrees") + path.sep)
+  return underHome && (run.worktree === null || run.worktree === expected) ? expected : null
+}
+
+const isGitToplevel = Effect.fnUntraced(function*(project: string) {
+  const fs = yield* FileSystem.FileSystem
+  const real = yield* fs.realPath(project).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null))
+  )
+  if (real !== project) return false
+  const top = yield* gitIn(project, ["rev-parse", "--show-toplevel"], [0, 128])
+  return top.exitCode === 0 && top.stdout.trimEnd() === project
+})
+
 export const cleanupCopies = Effect.fnUntraced(function*(home: string, runs: ReadonlyArray<RunCopy>, protectedPaths: ReadonlySet<string>) {
   const path = yield* Path.Path
-  const fs = yield* FileSystem.FileSystem
   const seen = new Set<string>()
   const removals: Array<Removal> = []
   const kept: Array<KeptCopy> = []
-  for (const { project, branch, worktree } of runs) {
-    if (!path.isAbsolute(project) || !orcBranch.test(branch)) continue
-    const expected = taskCopyDir(path, home, project, branch)
-    if ((worktree !== null && worktree !== expected) || !expected.startsWith(path.join(home, "worktrees") + path.sep)) continue
+  for (const run of runs) {
+    const { project, branch } = run
+    const expected = recordedCopyDir(path, home, run)
+    if (expected === null) continue
     const key = copyKey(project, branch)
     if (seen.has(key)) continue
     seen.add(key)
-    const real = yield* fs.realPath(project).pipe(
-      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null))
-    )
-    if (real !== project) continue
-    const top = yield* gitIn(project, ["rev-parse", "--show-toplevel"], [0, 128])
-    if (top.exitCode !== 0 || top.stdout.trimEnd() !== project) continue
+    if (!(yield* isGitToplevel(project))) continue
     const tip = yield* localTip(project, branch)
     if (tip === null) continue
     const target = yield* removableCopy(project, branch, expected, protectedPaths)

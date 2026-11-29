@@ -272,10 +272,10 @@ const duringRun = <A, R>(request: OrcRunRequest, run: Effect.Effect<A, OrcRunErr
     }))
   )
 
-export const runReportStep = (request: OrcRunRequest, kind: ReportKind) =>
+export const runReportStep = (request: OrcRunRequest, kind: ReportKind): Effect.Effect<ReportOutcome, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
   duringRun(request, runReportStepUnlocked(request, kind))
 
-export const runAgentStep = (request: AgentStepRequest) =>
+export const runAgentStep = (request: AgentStepRequest): Effect.Effect<OrcRunReport, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
   duringRun(request, runAgentStepUnlocked(request))
 
 interface RunEnd {

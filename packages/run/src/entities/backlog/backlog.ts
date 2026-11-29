@@ -82,7 +82,7 @@ export const closedTasksForCleanup = Effect.fnUntraced(function*(root: string) {
     return id === null ? [] : [id]
   })
   const tasks: Array<TaskRecord> = []
-  for (const name of names.filter((name) => taskFilePattern.test(name))) {
+  for (const name of names.filter((entry) => taskFilePattern.test(entry))) {
     const task = yield* readNamedTask(folder + "/" + name, "closed").pipe(
       Effect.catchTag("TaskFileError", (error) => Effect.fail(new BacklogError({ detail: "cannot read " + error.file + ": " + error.detail })))
     )

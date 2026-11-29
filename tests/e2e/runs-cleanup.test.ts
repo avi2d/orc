@@ -20,6 +20,9 @@ const withHome = async (use: (home: string) => Promise<void>): Promise<void> => 
   }
 }
 
+const lstatCode = (file: string): Promise<unknown> =>
+  lstat(file).then(() => undefined, (error: unknown) => (error instanceof Error && "code" in error ? error.code : undefined))
+
 const put = async (file: string, text = "keep", mode = 0o644) => {
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, text, { mode })
@@ -136,7 +139,7 @@ test("cleanup previews without deleting, then removes only Orc history, its copy
     const applied = await orc("runs", "cleanup", "--apply")
     expect(applied.err).toBe("")
     expect(applied.code).toBe(0)
-    await expect(lstat(dirname(dirname(archive)))).rejects.toMatchObject({ code: "ENOENT" })
+    expect(await lstatCode(dirname(dirname(archive)))).toBe("ENOENT")
     for (const file of [log, archive, decided, join(copy, ".git")]) {
       expect(await Bun.file(file).exists()).toBe(false)
     }
@@ -196,6 +199,13 @@ const seedTask = async (home: string, folder: keyof typeof taskFiles, prState: "
 const resumeRequest = (repo: string): string =>
   JSON.stringify({ task: "kelp-12", checkout: repo, provider: "acme", body: "# Do the thing\n", branch, resumeRun: runId })
 
+const initialised = async (home: string) => {
+  const { repo, copy } = await projectWithCopy(home)
+  const orc = await fixture(home, repo)
+  expect((await orc("runs")).code).toBe(0)
+  return { repo, copy, orc }
+}
+
 const liveTasks = [
   { folder: "taken", status: "stopped", prState: null, held: "a parked run" },
   { folder: "closed", status: "succeeded", prState: "open", held: "a closed task whose held PR is still open" }
@@ -204,9 +214,7 @@ const liveTasks = [
 for (const { folder, status, prState, held } of liveTasks) {
   test("cleanup keeps the answer, run row, sessions, copy and branch of " + held + " so its run still resumes, instead of deleting state the task still needs", async () => {
     await withHome(async (home) => {
-      const { repo, copy } = await projectWithCopy(home)
-      const orc = await fixture(home, repo)
-      expect((await orc("runs")).code).toBe(0)
+      const { repo, copy, orc } = await initialised(home)
       seedRun(home, repo, copy, status)
       const answer = await seedTask(home, folder, prState)
       const session = join(home, "runs", runId, "sessions", "session.jsonl")
@@ -254,9 +262,7 @@ test("cleanup keeps an open PR's hold and run while its closed task is grabbed f
 for (const recordedIn of ["the PR state file", "a merge event with a stale open PR state file"] as const) {
   test("cleanup removes run history, the hold, and the copy when a merge is recorded in " + recordedIn + ", instead of keeping the task live", async () => {
     await withHome(async (home) => {
-      const { repo, copy } = await projectWithCopy(home)
-      const orc = await fixture(home, repo)
-      expect((await orc("runs")).code).toBe(0)
+      const { repo, copy, orc } = await initialised(home)
       seedRun(home, repo, copy)
       const answer = await seedTask(home, "closed", recordedIn === "the PR state file" ? "merged" : "open")
       if (recordedIn !== "the PR state file") {
@@ -266,7 +272,7 @@ for (const recordedIn of ["the PR state file", "a merge event with a stale open 
       expect(applied.err).toBe("")
       expect(applied.code).toBe(0)
       expect(await Bun.file(answer).exists()).toBe(false)
-      await expect(lstat(copy)).rejects.toMatchObject({ code: "ENOENT" })
+      expect(await lstatCode(copy)).toBe("ENOENT")
       expect(historyRows(home)).toEqual([])
       expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main")
     })
@@ -275,15 +281,13 @@ for (const recordedIn of ["the PR state file", "a merge event with a stale open 
 
 test("cleanup removes a copy that holds only ignored files instead of refusing the whole cleanup", async () => {
   await withHome(async (home) => {
-    const { repo, copy } = await projectWithCopy(home)
-    const orc = await fixture(home, repo)
-    expect((await orc("runs")).code).toBe(0)
+    const { repo, copy, orc } = await initialised(home)
     seedRun(home, repo, copy)
     await put(join(copy, "build", "out.js"))
     const applied = await orc("runs", "cleanup", "--apply")
     expect(applied.err).toBe("")
     expect(applied.code).toBe(0)
-    await expect(lstat(copy)).rejects.toMatchObject({ code: "ENOENT" })
+    expect(await lstatCode(copy)).toBe("ENOENT")
     expect(historyRows(home)).toEqual([])
     expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main")
   })
@@ -292,9 +296,7 @@ test("cleanup removes a copy that holds only ignored files instead of refusing t
 for (const recorded of ["recorded", "unrecorded"] as const) {
   test("cleanup keeps and reports an " + recorded + " copy with uncommitted changes and its run row, and cleans the rest instead of stopping or orphaning the copy", async () => {
     await withHome(async (home) => {
-      const { repo, copy } = await projectWithCopy(home)
-      const orc = await fixture(home, repo)
-      expect((await orc("runs")).code).toBe(0)
+      const { repo, copy, orc } = await initialised(home)
       seedRun(home, repo, recorded === "recorded" ? copy : null)
       const draft = join(copy, "draft.md")
       const archive = join(home, "archive", "runs-20261126", "20261125-162645-1b9a54", "agent-report.md")
