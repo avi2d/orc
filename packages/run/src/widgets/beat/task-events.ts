@@ -41,21 +41,6 @@ const prEvent = (task: TaskRecord, pr: string, view: PullRequestView, at: string
   return { key: task.spec.id + ".pr-ready", at, text: named(task) + " PR ready: " + pr + ", checks green: " + greenChecks(view).join(", ") }
 }
 
-export const taskPrState = (root: string, task: TaskRecord): Effect.Effect<PrState | null, BacklogError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const pr = taskPr(task)
-    if (pr === null) {
-      return null
-    }
-    if (yield* eventRecorded(root, task.spec.id + ".merged")) {
-      return "merged"
-    }
-    if (yield* eventRecorded(root, task.spec.id + ".pr-closed")) {
-      return "closed"
-    }
-    return yield* readPrState(root, task.spec.id, pr)
-  })
-
 const readPrViewRaw = (pr: string, read: ReadPullRequest) =>
   read(pr).pipe(Effect.result, Effect.timeoutOrElse({ duration: Duration.seconds(prSeconds), orElse: () => Effect.succeed(Result.fail(new BacklogError({ detail: "cannot read " + pr + ": the read timed out after " + prSeconds + " seconds" }))) }))
 

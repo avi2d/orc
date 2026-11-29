@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Schema } from "effect"
-import { BacklogError, platformFailure, readIfPresent, scratchName, writeAtomic } from "../backlog/index"
+import { BacklogError, platformFailure, readIfPresent, scratchName, taskPr, type TaskRecord, writeAtomic } from "../backlog/index"
+import { eventRecorded } from "./events"
 
 const PrState = Schema.Literals(["open", "closed", "merged"])
 export type PrState = typeof PrState.Type
@@ -14,6 +15,21 @@ export const readPrState = (root: string, id: string, pr: string): Effect.Effect
       Effect.mapError((error) => new BacklogError({ detail: file + " holds no PR state orc reads: " + error.message }))
     )
     return reading.pr === pr ? reading.state : null
+  })
+
+export const taskPrState = (root: string, task: TaskRecord): Effect.Effect<PrState | null, BacklogError, FileSystem.FileSystem> =>
+  Effect.gen(function*() {
+    const pr = taskPr(task)
+    if (pr === null) {
+      return null
+    }
+    if (yield* eventRecorded(root, task.spec.id + ".merged")) {
+      return "merged"
+    }
+    if (yield* eventRecorded(root, task.spec.id + ".pr-closed")) {
+      return "closed"
+    }
+    return yield* readPrState(root, task.spec.id, pr)
   })
 
 export const writePrState = (root: string, id: string, pr: string, state: PrState): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>

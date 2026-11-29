@@ -192,7 +192,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/features/cleaning-runs/cleanup.ts` | The `orc runs cleanup` plan, its preview and `--apply`, and what it keeps for a task that is not closed |
+| `packages/run/src/features/cleaning-runs/cleanup.ts` | The `orc runs cleanup` plan, its preview and `--apply`, and what it keeps for a task that is not closed or still has an open pull request |
 | `packages/run/src/features/cleaning-runs/run-folders.ts` | The run folders and dated archives cleanup deletes, and the checkouts it refuses to delete |
 
 ## features/updating-orc

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite"
 import { Console, DateTime, Effect, FileSystem, Option, Path, Predicate } from "effect"
 import { decidedItems, deleteDecidedItem } from "../../entities/attention/index"
 import { backlogRoot, closedTasksForCleanup, notClosedTaskIds, taskOfBranch, taskPr } from "../../entities/backlog/index"
-import { readPrState } from "../../entities/events/index"
+import { taskPrState } from "../../entities/events/index"
 import { deleteTerminalRuns, historyFailure, listAllRuns, stopStaleRuns, withCleanupHistory } from "../../entities/run-history/index"
 import { cleanupCopies, copyKey, removeRunCopy } from "../../entities/task-copy/index"
 import { OrcRunError, withRunActivity } from "../../shared/lib/index"
@@ -29,7 +29,7 @@ const liveTaskIds = Effect.fnUntraced(function*(root: string) {
     const pr = taskPr(task)
     return pr === null
       ? Effect.succeed<ReadonlyArray<string>>([])
-      : Effect.map(readPrState(root, task.spec.id, pr), (state) => state === "merged" || state === "closed" ? [] : [task.spec.id])
+      : Effect.map(taskPrState(root, task), (state) => state === "merged" || state === "closed" ? [] : [task.spec.id])
   })
   const notClosed = yield* notClosedTaskIds(root)
   return new Set([...closed.unsettledIds, ...notClosed, ...openPrs.flat()])
