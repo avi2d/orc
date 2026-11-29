@@ -9,14 +9,14 @@ A worker that loads the `generate-assets` skill can make raster images as part o
 
 The `design` category in [dispatch rules](dispatch-rules.md) can select a worker model for a task that asks for images.
 The category does not change the task kind, and Orc does not start a second worker for images.
-The task's Pi session must be able to load `generate-assets`.
+The task's [Pi](https://pi.dev) session must be able to load `generate-assets`.
 The skill describes its own dependencies and how it reads the image allowance.
 The bundled implementer prompt restricts writes to the repository.
 A skill setup that needs to write outside the repository requires a [custom implementer prompt](running-a-task.md#model-and-worktree-details).
 
 ## Low or unreadable allowance
 
-The skill checks the remaining Codex weekly allowance before generating an image.
+The skill checks the remaining [Codex](https://github.com/openai/codex) weekly allowance before generating an image.
 If it reads less than 20 percent remaining, the worker stops and reports the number.
 If it cannot get a reading, the worker stops and asks how to proceed.
 In both cases, the bundled implementer prompt tells the worker to call `orc_ask` with `blocks` set to true and wait for the answer.
