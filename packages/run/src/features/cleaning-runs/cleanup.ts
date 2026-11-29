@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite"
 import { Console, DateTime, Effect, FileSystem, Option, Path, Predicate } from "effect"
 import { decidedItems, deleteDecidedItem } from "../../entities/attention/index"
-import { backlogRoot, listClosedTasks, notClosedTaskIds, taskOfBranch, taskPr } from "../../entities/backlog/index"
+import { backlogRoot, closedTasksForCleanup, notClosedTaskIds, taskOfBranch, taskPr } from "../../entities/backlog/index"
 import { readPrState } from "../../entities/events/index"
 import { deleteTerminalRuns, historyFailure, listAllRuns, stopStaleRuns, withCleanupHistory } from "../../entities/run-history/index"
 import { cleanupCopies, copyKey, removeRunCopy } from "../../entities/task-copy/index"
@@ -23,14 +23,16 @@ const requireIdleQueue = Effect.fnUntraced(function*() {
 })
 
 const liveTaskIds = Effect.fnUntraced(function*(root: string) {
-  const notClosed = yield* notClosedTaskIds(root)
-  const openPrs = yield* Effect.forEach(yield* listClosedTasks(root), (task) => {
+  // Send-back moves a task out of closed, so listing closed last can miss it in both places.
+  const closed = yield* closedTasksForCleanup(root)
+  const openPrs = yield* Effect.forEach(closed.tasks, (task) => {
     const pr = taskPr(task)
     return pr === null
       ? Effect.succeed<ReadonlyArray<string>>([])
       : Effect.map(readPrState(root, task.spec.id, pr), (state) => state === "merged" || state === "closed" ? [] : [task.spec.id])
   })
-  return new Set([...notClosed, ...openPrs.flat()])
+  const notClosed = yield* notClosedTaskIds(root)
+  return new Set([...closed.unsettledIds, ...notClosed, ...openPrs.flat()])
 })
 
 const planCleanup = Effect.fnUntraced(function*(home: string, cwd: string, db: Database | null) {

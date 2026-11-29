@@ -21,7 +21,7 @@ export {
   readNames,
   listTasks,
   notClosedTaskIds,
-  listClosedTasks,
+  closedTasksForCleanup,
   addTask,
   claimTask,
   claimUnheld,

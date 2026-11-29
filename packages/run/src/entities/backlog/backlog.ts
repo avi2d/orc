@@ -29,6 +29,9 @@ export const ensureBacklog = (root: string): Effect.Effect<void, BacklogError, F
 const byCreated = (left: TaskRecord, right: TaskRecord): number =>
   left.spec.created.localeCompare(right.spec.created) || left.spec.id.localeCompare(right.spec.id, "en", { numeric: true })
 
+const readNamedTask = (file: string, folder: TaskFolder) =>
+  Effect.flatMap(readIfPresent(file), (text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text))
+
 // A beat may move a listed file to the next folder before it is read, so a vanished file is skipped rather than failed.
 const readFolder = (
   root: string,
@@ -38,10 +41,8 @@ const readFolder = (
   Effect.gen(function*() {
     const paths = backlogPaths(root)
     const names = named === undefined ? yield* readNames(paths.folder(folder)) : [named]
-    const records = yield* Effect.forEach(names.filter((name) => taskFilePattern.test(name)), (name) => {
-      const file = paths.folder(folder) + "/" + name
-      return Effect.flatMap(readIfPresent(file), (text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text))
-    }, { concurrency: 8 })
+    const records = yield* Effect.forEach(names.filter((name) => taskFilePattern.test(name)),
+      (name) => readNamedTask(paths.folder(folder) + "/" + name, folder), { concurrency: 8 })
     return records.filter((record) => record !== null)
   })
 
@@ -73,10 +74,23 @@ export const notClosedTaskIds = (root: string): Effect.Effect<ReadonlySet<string
     }))
   })
 
-export const listClosedTasks = (root: string): Effect.Effect<ReadonlyArray<TaskRecord>, BacklogError, FileSystem.FileSystem> =>
-  readFolder(root, "closed").pipe(
-    Effect.catchTag("TaskFileError", (error) => Effect.fail(new BacklogError({ detail: "cannot read " + error.file + ": " + error.detail })))
-  )
+export const closedTasksForCleanup = Effect.fnUntraced(function*(root: string) {
+  const folder = backlogPaths(root).folder("closed")
+  const names = yield* readNames(folder)
+  const unsettledIds = names.flatMap((name) => {
+    const id = grabbedTaskId(name)
+    return id === null ? [] : [id]
+  })
+  const tasks: Array<TaskRecord> = []
+  for (const name of names.filter((name) => taskFilePattern.test(name))) {
+    const task = yield* readNamedTask(folder + "/" + name, "closed").pipe(
+      Effect.catchTag("TaskFileError", (error) => Effect.fail(new BacklogError({ detail: "cannot read " + error.file + ": " + error.detail })))
+    )
+    if (task === null) unsettledIds.push(name.slice(0, -".md".length))
+    else tasks.push(task)
+  }
+  return { tasks, unsettledIds }
+})
 
 // An old task-<n> id names no project, so its task file says which project it counts for.
 const reserveId = (root: string, project: string): Effect.Effect<string, BacklogError, FileSystem.FileSystem> =>
