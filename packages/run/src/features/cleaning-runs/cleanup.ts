@@ -122,7 +122,6 @@ export const cleanupRuns = Effect.fnUntraced(function*(home: string, cwd: string
   const cleanup = cleanHistory(realHome, realCwd, apply).pipe(
     Effect.catchTag("BacklogError", (error) => Effect.fail(refuse(error.detail)))
   )
-  if (!apply) return yield* cleanup
   const locked = yield* withRunActivity(realHome, "exclusive", cleanup)
   if (Option.isNone(locked)) {
     return yield* refuse("a run, queue submission, or another cleanup is active in this Orc home")

@@ -26,8 +26,9 @@ It deletes each of those runs' folders and the run folders with Orc IDs in `arch
 It deletes a dated archive directory if nothing else remains in it.
 It deletes closed and withdrawn Inbox items.
 
+The preview and `--apply` hold the Orc home, so no run is active while they read the run rows.
 The preview lists a row that still reads `running` as a stale running run record.
-`--apply` marks that row `stopped` and deletes it, because no run can hold the Orc home while cleanup holds it.
+`--apply` marks that row `stopped` and deletes it.
 
 Orc removes a worktree only when Git lists it at Orc's copy path for the run's recorded `orc/` branch.
 A run recorded without a worktree gets the same check at that path.
@@ -52,4 +53,4 @@ It leaves base checkouts, other tools' worktrees, remote refs, and pull requests
 
 If pueue cannot confirm that all jobs in the shared `orc` group are done, Orc refuses cleanup.
 Orc reads the job daemon's records but never deletes them.
-`--apply` also refuses while a run, a queue submission, or another cleanup is active in the Orc home.
+The preview and `--apply` also refuse while a run, a queue submission, or another cleanup is active in the Orc home.
