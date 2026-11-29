@@ -143,6 +143,7 @@ const reference = [
   page("Adding tasks from a chat", "/run/chat"),
   page("Merging a task's PR", "/run/merging-a-tasks-pr"),
   page("Seeing runs", "/run/seeing-runs"),
+  page("Cleaning up", "/run/cleaning-up"),
   page("What the no-mistakes fork adds", "/run/no-mistakes-fork"),
   page("Updating orc", "/run/updating-orc"),
   page("Release assets", "/run/release-assets"),

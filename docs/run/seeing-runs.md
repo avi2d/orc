@@ -46,27 +46,7 @@ Runs recorded before these facts show each as `null`.
 
 ## Local cleanup
 
-`orc runs cleanup` lists what Orc would delete from the current `ORC_HOME` on this host.
-`orc runs cleanup --apply` lists and deletes those items.
-Keep any logs, reports, or commits you need before you apply the cleanup.
-A local branch can hold commits that are not on a remote.
-
-Cleanup deletes terminal run rows and their steps, evidence, signals, and scores.
-It deletes each recorded run folder and the run folders with Orc IDs in `archive/runs-YYYYMMDD`.
-It deletes a dated archive directory if nothing else remains in it.
-It deletes closed and withdrawn Inbox items, not open items.
-It keeps the backlog and its task ID reservations.
-
-Orc removes a worktree only when a run record and Git agree that it is in Orc's worktree layout on the recorded `orc/` branch.
-Orc can delete that local branch even if the worktree is already gone.
-A matching worktree with uncommitted or ignored files, or one that Git has locked, stops cleanup.
-Orc leaves base checkouts, other tools' worktrees, remote refs, and pull requests alone.
-
-Pause dispatch before cleanup and let local runs finish.
-If pueue cannot confirm that all jobs in the shared `orc` group are done, Orc refuses cleanup.
-Orc reads the job daemon's records but never deletes them.
-If deletion fails partway through, the earlier deletions are not undone.
-Run the preview again to see what remains.
+To delete finished run history, decided Inbox items, and Orc worktrees on this host, follow [Cleaning up](./cleaning-up.md).
 
 ## Inspect one run
 

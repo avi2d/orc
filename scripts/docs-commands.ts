@@ -66,8 +66,17 @@ const subcommandsOf = (help: string): ReadonlyArray<string> => {
 
 const fence = "```"
 
+const guides: ReadonlyMap<string, { readonly title: string; readonly link: string }> = new Map([
+  ["runs cleanup", { title: "Cleaning up", link: "../run/cleaning-up.md" }]
+])
+
+const guideLines = (words: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const guide = guides.get(words.join(" "))
+  return guide === undefined ? [] : ["[" + guide.title + "](" + guide.link + ") says what this command deletes and what it keeps.", ""]
+}
+
 const section = (level: string, words: ReadonlyArray<string>, help: string): string =>
-  [level + " orc " + words.join(" "), "", fence + "text", help, fence, ""].join("\n")
+  [level + " orc " + words.join(" "), "", fence + "text", help, fence, "", ...guideLines(words)].join("\n")
 
 const commandSections = (command: string): Effect.Effect<string, CommandsPageError> =>
   Effect.gen(function*() {

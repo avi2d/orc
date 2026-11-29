@@ -17,6 +17,7 @@ Each page below documents one part of the orc command.
 - [Granting toolchain folders to the sandbox](./toolchain-folders.md)
 - [How orc runs Pi](./how-orc-runs-pi.md)
 - [Seeing runs](./seeing-runs.md)
+- [Cleaning up](./cleaning-up.md)
 - [The backlog and the beat](./backlog-and-beat.md)
 - [Parked runs](./parked-runs.md)
 - [The attention queue](./attention-queue.md)

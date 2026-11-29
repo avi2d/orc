@@ -188,6 +188,13 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/seeing-runs/other-machines.ts` | The other dispatch machines’ runs `orc runs --json` adds, and the `machines` it names for those that fail |
 | `packages/run/src/features/seeing-runs/machine-versions.ts` | The `orc version --json` and `orc machines --json` reading of each dispatch machine's slots, `pinnedOnly` setting and version, and the error for a machine that does not answer |
 
+## features/cleaning-runs
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/features/cleaning-runs/cleanup.ts` | The `orc runs cleanup` plan, its preview and `--apply`, and what it keeps for a task that is not closed |
+| `packages/run/src/features/cleaning-runs/run-folders.ts` | The run folders and dated archives cleanup deletes, and the checkouts it refuses to delete |
+
 ## features/updating-orc
 
 | Path | What it holds |
@@ -219,6 +226,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/attention/pull-request-retry.ts` | The one rerun of a red PR's failed Actions jobs, before the `check-red` item |
 | `packages/run/src/entities/attention/failing-command.ts` | The `failing-command` items of running runs whose command keeps failing |
 | `packages/run/src/entities/attention/update-result.ts` | The update lines and the `update-failed` items for dispatch machines |
+| `packages/run/src/entities/attention/attention-cleanup.ts` | The decided items `orc runs cleanup` deletes and the check that each is unchanged before it goes |
 
 ## entities/orc-update
 
@@ -308,6 +316,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/run-history/run-history.ts` | The records home, the [SQLite](https://sqlite.org) run history and `orc runs` |
 | `packages/run/src/entities/run-history/gate-refusals.ts` | The gate and rule parse from a failed check’s output, the `refusal` history signals and `orc refusals` |
 | `packages/run/src/entities/run-history/history-resume.ts` | The resume reads from the run history: the latest run for a branch, its steps, its check rounds and its fixes |
+| `packages/run/src/entities/run-history/history-cleanup.ts` | The cleanup's history handle, the stop of stale running rows and the deletion of finished runs with their steps |
 
 ## entities/task-copy
 
@@ -317,6 +326,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/task-copy/worktree-excludes.ts` | The registered worktrees inside a checkout that its clean check leaves out |
 | `packages/run/src/entities/task-copy/task-copy.ts` | The task copy under `$ORC_HOME/worktrees`, keyed by the project folder's name, a hash of its real path and the branch, its reuse and removal, and the agent's git identity |
 | `packages/run/src/entities/task-copy/refresh.ts` | The fast-forward of the checkout's default branch when a run starts |
+| `packages/run/src/entities/task-copy/copy-cleanup.ts` | The task copies and local branches cleanup removes, and the copies it keeps with their reason |
 
 ## entities/token
 
