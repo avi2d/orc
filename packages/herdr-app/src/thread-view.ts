@@ -5,7 +5,7 @@ import { optionView, section } from "./ask-view"
 import { waitsOnLabel } from "./inbox"
 import { button } from "./kit"
 import { linkedText } from "./links-view"
-import type { LinkPalette, palette } from "./palette"
+import { type LinkPalette, linksOn, type palette } from "./palette"
 import { shortTime } from "./task"
 import { type AgentDecidedLine, type AskOption, type DecidedLine, type Thread, type ThreadCard, threadDecisions, whoLabel } from "./thread"
 
@@ -45,25 +45,26 @@ export const threadMeta = (card: ThreadCard, jump: JumpTo | undefined): Activity
   }
 }
 
-const askBody = (t: Palette, card: ThreadCard, controls: ThreadControls, look: ThreadLook): ReadonlyArray<Element> => {
+const askBody = (t: Palette, card: ThreadCard, controls: ThreadControls, look: ThreadLook, links: LinkPalette): ReadonlyArray<Element> => {
   const ask = card.ask
-  const body = (id: string, words: string) => richBody(t, `${id}-${card.key}`, words, look.openLink)
+  const body = (id: string, words: string) => richBody(t, `${id}-${card.key}`, words, look.openLink, links)
   if (ask === null) return [body("text", card.line.text)]
   const evidence = ask.options.filter((option) => option.picture !== null)
   return [
     body("question-text", ask.question),
     ...(ask.context === null ? [] : [section(t, "Context", body("context", ask.context))]),
     ...(ask.options.length === 0 ? [] : [section(t, "Options", h_flex().flex_wrap().gap(8).children(ask.options.map((option) =>
-      optionView(t, `option-${card.key}-${option.letter}`, option, (shown) => controls.option(card, option, shown), look.links, look.openLink))))]),
+      optionView(t, `option-${card.key}-${option.letter}`, option, (shown) => controls.option(card, option, shown), look.links ?? linksOn(t.background), look.openLink))))]),
     ...(evidence.length === 0 ? [] : [section(t, "Evidence", v_flex().gap(4).text_color(t.muted).children(evidence.map((option) =>
-      linkedText(`picture-${card.key}-${option.letter}`, `${option.letter}) ${option.picture}`, look.openLink, look.links).whitespace_normal())))])
+      linkedText(`picture-${card.key}-${option.letter}`, `${option.letter}) ${option.picture}`, look.openLink, links).whitespace_normal())))])
   ]
 }
 
 export const threadEntry = (t: Palette, card: ThreadCard, controls: ThreadControls, look: ThreadLook = {}): Element => {
   const reply = controls.reply(card)
+  const links = look.links ?? linksOn(reply.length > 0 ? t.raised : t.background)
   return activityRow(t, `entry-${card.key}`, threadMeta(card, look.jump), [
-    ...askBody(t, card, controls, look),
+    ...askBody(t, card, controls, look, links),
     ...reply,
     ...(card.waitsOn.length === 0 ? [] : [div().text_color(t.muted).child(waitsOnLabel(card.waitsOn))]),
     ...controls.failure(card)

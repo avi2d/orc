@@ -70,13 +70,18 @@ A passed **PR** step shows the pull request link.
 
 ![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](images/herdr-agents-thread.png)
 
-### Answer a run's question
+The screenshot does not show the current Thread layout.
+
+### Read the Thread
 
 The **Thread** tab keeps the task's activity in time order.
 The live Inbox question has its answer box on the matching entry.
 If Orc has not recorded a matching entry, look under **Open asks**.
 Select **View question** to jump from an answer or a decision to its question.
 Expand **Decisions** to find owner and agent decisions.
+The Board task panel shows the recorded activity in the same order.
+
+### Answer a run's question
 
 Each option shows its outcome and its number, and the recommended option says **Recommended**.
 

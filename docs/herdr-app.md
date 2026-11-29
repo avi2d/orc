@@ -61,8 +61,7 @@ The Inbox outlines the recommended option.
 If Orc did not record options, the card shows the original text and says **No options recorded**.
 An overdue card shows how long it has waited.
 The Agents tab also shows the question in the run's **Thread**.
-The Board task panel and Agents show the recorded activity in the same order, with Markdown and links to related entries.
-Expand **Decisions** to jump to an owner or agent decision without reading the full Thread.
+For Thread navigation, see [Read the Thread](herdr-app-agents.md#read-the-thread).
 
 To answer a question, a decision, a hold or an event:
 

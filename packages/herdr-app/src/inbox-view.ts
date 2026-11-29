@@ -5,7 +5,7 @@ import { type Sent, failureLine, optionView, section, sendOrc } from "./ask-view
 import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./kit"
 import { type InboxApproval, type InboxItem, choice, inboxArgv, optionByNumber } from "./inbox"
 import { linkedCardText } from "./links-view"
-import type { palette } from "./palette"
+import { linksOn, type palette } from "./palette"
 import { shortTime } from "./task"
 import { type AskOption, type ThreadCard, whoLabel } from "./thread"
 import { type JumpTo, threadMeta } from "./thread-view"
@@ -227,6 +227,8 @@ export class InboxAnswers {
 
   askCard(t: Palette, item: InboxItem, askMerge: AskMerge, history?: ThreadAskHistory): Element {
     const { options } = item.ask
+    const actionable = !this.recorded.has(item.key) && item.action.kind !== "unavailable"
+    const links = linksOn(actionable ? t.raised : t.background)
     const entry = history?.entry
     const body = entry?.ask ?? (entry === undefined ? item.ask : { question: entry.line.text, context: null })
     const meta = history === undefined ? {
@@ -235,15 +237,16 @@ export class InboxAnswers {
     } : threadMeta(history.entry, history.jump)
     return activityRow(t, entry === undefined ? `ask-${item.key}` : `entry-${entry.key}`, meta, [
       ...(item.overdueSeconds === undefined ? [] : [div().text_size(12).text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]),
-      richBody(t, `ask-question-${item.key}`, body.question),
-      ...(body.context === null ? [] : [richBody(t, `ask-context-${item.key}`, body.context)]),
-      ...(options.length === 0 ? [] : [v_flex().gap(2).children(options.map((option, index) => this.optionRow(t, item, option, index, askMerge)))]),
+      richBody(t, `ask-question-${item.key}`, body.question, undefined, links),
+      ...(body.context === null ? [] : [richBody(t, `ask-context-${item.key}`, body.context, undefined, links)]),
+      options.length === 0 ? div().text_color(t.muted).child("No options recorded")
+        : v_flex().gap(2).children(options.map((option, index) => this.optionRow(t, item, option, index, askMerge))),
       ...(item.recommendation === null || options.some((option) => option.text === item.recommendation) ? []
         : [linkedCardText(`ask-recommendation-${item.key}`, `Recommended: ${item.recommendation}`).text_size(12).text_color(t.muted).whitespace_normal()]),
       ...(item.action.kind !== "event" ? [] : [div().text_size(12).text_color(t.muted).whitespace_normal().child("An answer records your choice. It does not run the command in the outcome.")]),
       ...this.askActions(t, item),
       ...failureLine(t, this.sent.get(item.key))
-    ], !this.recorded.has(item.key) && item.action.kind !== "unavailable")
+    ], actionable)
   }
 
   option(t: Palette, item: InboxItem, option: AskOption, askMerge: AskMerge): Element {

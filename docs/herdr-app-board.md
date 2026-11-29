@@ -26,6 +26,8 @@ Click inside a lane before using the arrow keys, Page Up, Page Down, Home, or En
 
 ![Task panel showing a held example task with one answered and one open question](images/herdr-task-held.png)
 
+The screenshot does not show the current Thread layout.
+
 Select a card to open its task panel.
 Select it again, press Escape, or select ✕ to close the panel.
 The panel keeps its state when you switch tabs.
@@ -36,7 +38,9 @@ The panel keeps its state when you switch tabs.
 | Description | The task body |
 | Info | The account, run, and branch, then `Waits for reviewer` with the reason a parked task waits for a reviewer with room, then the PR, dependencies, times, priority, and assets |
 
-Thread groups activity by local date and renders Markdown in each entry.
+Thread groups activity by local date.
+Entries without web links render Markdown.
+Entries with web links keep the original text and make each address an underlined link.
 Select **View question** or **View hold** to jump to the related entry when Orc recorded the link.
 Expand **Decisions** to jump to an owner or agent decision and see the agent's basis, or `Not recorded`.
 

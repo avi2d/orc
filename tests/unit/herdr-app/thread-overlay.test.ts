@@ -119,3 +119,21 @@ test("the collapsed decision index jumps to the event instead of repeating its a
   click(find(opened, `entry-${answer.key}-related`))
   expect(jumped).toEqual([4, 2])
 })
+
+test("asks without options say No options recorded in both the Thread overlay and Open asks instead of omitting the state", async () => {
+  const { div } = await import("gpui-kit")
+  const { InboxAnswers, threadBoxes } = await import("../../../packages/herdr-app/src/inbox-view")
+  const { threadShown } = await import("../../../packages/herdr-app/src/agents-thread")
+  const { ThreadNavigation } = await import("../../../packages/herdr-app/src/thread-view")
+  const answers = new InboxAnswers(() => undefined, threadBoxes)
+  const item = { ...live, ask: { ...live.ask, options: [] } }
+  answers.sync(cx, [item])
+  const active = (await fixtureThread()).entries.filter((entry) => entry.kind !== "answer")
+  for (const entries of [active, []]) {
+    const shown = div().children(threadShown(resolvePalette({}), { ...card, standing: { status: "Awaiting you", waiting: { on: "answer", items: [item] } } }, {
+      askMerge: () => undefined, retry: () => undefined
+    }, { answers, local: { details: [task] }, told: { of: task.id, reading: { kind: "ok", value: { task: task.id, entries } } }, threadNavigation: new ThreadNavigation() }))
+    expect(wordsOf(shown).filter((word) => word === "No options recorded")).toEqual(["No options recorded"])
+    expect(find(shown, `send-${askKey}`)).not.toBeNull()
+  }
+})

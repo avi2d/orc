@@ -104,8 +104,9 @@ test("passes exact report URLs to the native open action instead of plain text o
   const { palette } = await import("../../../packages/herdr-app/src/palette")
   const answers = new InboxAnswers(() => undefined)
   const t = palette()
-  const view = answers.item(t, inboxReport, () => undefined)
-  expect(nativeLinks(view).map((link) => argument(link, "href"))).toEqual([pull, pull, job, otherJob, run])
+  for (const view of [answers.item(t, inboxReport, () => undefined), answers.askCard(t, inboxReport, () => undefined)]) {
+    expect(nativeLinks(view).map((link) => argument(link, "href"))).toEqual([pull, pull, job, otherJob, run])
+  }
 })
 
 const clickThrough = (link: Node, parent: Node): void => {
@@ -191,20 +192,21 @@ test("draws a card on the theme's raised surface with links readable on it, neve
       const statusColors = [t.working, t.blocked, t.done]
       const themedLink = nativeLinks(linkedText("job", job)).at(0)
       if (themedLink === undefined) throw new Error("Missing themed job link")
-      const card = answers.item(t, inboxReport, () => undefined)
-      const cardNode = nodes.get(card)
-      const cardLink = nativeLinks(card).find((link) => argument(link, "href") === job)
-      if (cardNode === undefined || cardLink === undefined) throw new Error("Missing report card or job link")
-      const cardSurface = colorOf(cardNode, "bg")
-      expect(cardSurface).toBe(t.raised)
-      checkLinkContrast(cardLink, [cardSurface])
-      checkLinkContrast(themedLink, [t.background, t.surface, t.chrome, t.raised])
-      expect(colorOf(cardLink, "text_color")).toBe(cardLinks[themeName])
-      for (const link of [themedLink, cardLink]) {
-        expect(statusColors).not.toContain(colorOf(link, "text_color"))
-        expect(link.calls.map(({ name }) => name)).toContain("underline")
-        expect(link.calls.map(({ name }) => name)).toContain("cursor_pointer")
-        expect(argument(link, "tab_stop")).toBe(true)
+      for (const card of [answers.item(t, inboxReport, () => undefined), answers.askCard(t, inboxReport, () => undefined)]) {
+        const cardNode = nodes.get(card)
+        const cardLink = nativeLinks(card).find((link) => argument(link, "href") === job)
+        if (cardNode === undefined || cardLink === undefined) throw new Error("Missing report card or job link")
+        const cardSurface = colorOf(cardNode, "bg")
+        expect(cardSurface).toBe(t.raised)
+        checkLinkContrast(cardLink, [cardSurface])
+        checkLinkContrast(themedLink, [t.background, t.surface, t.chrome, t.raised])
+        expect(colorOf(cardLink, "text_color")).toBe(cardLinks[themeName])
+        for (const link of [themedLink, cardLink]) {
+          expect(statusColors).not.toContain(colorOf(link, "text_color"))
+          expect(link.calls.map(({ name }) => name)).toContain("underline")
+          expect(link.calls.map(({ name }) => name)).toContain("cursor_pointer")
+          expect(argument(link, "tab_stop")).toBe(true)
+        }
       }
     } finally {
       appSettings["theme"] = "Graphite"
@@ -333,4 +335,38 @@ test("wraps a sentence with a link word by word instead of splitting it into blo
     "Done ", "by ", "a ", "firstmate ", "worker ", "in ", `${link}; `, "held ", "until ", "its ", "parked ", "child ", "orc-78 ", "is ", "closed, ", "then ", "dropped"
   ])
   expect(words[6]).toEqual([{ text: link, opens: link }, { text: "; ", opens: null }])
+})
+
+test("Thread body links stay keyboard reachable and readable on both row surfaces instead of relying on unstyled Markdown links", async () => {
+  const { div } = await import("gpui-kit")
+  const { readOnlyThread, threadEntry } = await import("../../../packages/herdr-app/src/thread-view")
+  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { threadCards } = await import("../../../packages/herdr-app/src/thread")
+  const previousTheme = appSettings["theme"]
+  try {
+    for (const theme of ["Graphite", "Paper"]) {
+      appSettings["theme"] = theme
+      const t = palette()
+      const thread = { task: "garden-42", entries: [
+        { who: "worker", kind: "note", text: `Review ${job}.`, at: null, id: null },
+        { who: "user", kind: "answer", text: `Use ${job}.`, at: null, id: null },
+        { who: "decider", kind: "decision", text: `Inspect ${job}.`, at: null, id: null },
+        { who: "worker", kind: "question", text: `Review ${pull}?\nContext: Checks ${job}.`, at: null, id: "hold-1/R1" }
+      ] } as const
+      for (const actionable of [false, true]) {
+        const controls = actionable ? { ...readOnlyThread, reply: () => [div().child("Answer")] } : readOnlyThread
+        const cards = threadCards(thread, { hold: null, state: { status: "new" } })
+        const links = cards.flatMap((card) => nativeLinks(threadEntry(t, card, controls)))
+        expect(links.map((link) => argument(link, "href"))).toEqual([job, job, job, pull, job])
+        for (const link of links) {
+          checkLinkContrast(link, [actionable ? t.raised : t.background])
+          expect(argument(link, "tab_stop")).toBe(true)
+          expect(link.calls.some(({ name }) => name === "underline")).toBe(true)
+          expect(link.calls.some(({ name }) => name === "cursor_pointer")).toBe(true)
+        }
+      }
+    }
+  } finally {
+    appSettings["theme"] = previousTheme
+  }
 })

@@ -133,16 +133,24 @@ export default class OrcTask extends View {
   }
 
   makeBoxes(task: TaskDetail): boolean {
-    let made = false
-    for (const card of this.cards(task) ?? []) {
+    const cards = this.cards(task)
+    if (cards === null) return false
+    const replying = new Set(cards.filter((card) => card.reply !== null).map((card) => card.key))
+    let changed = false
+    for (const key of this.recorded) {
+      if (replying.has(key)) continue
+      this.recorded.delete(key)
+      changed = true
+    }
+    for (const card of cards) {
       const reply = card.reply
       if (reply === null || this.boxes.has(card.key)) continue
       const box = watchFieldFocus(InputState.new({ placeholder: reply.kind === "hold" ? "Answer the hold" : `Answer ${reply.id}` }))
       box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, task.id, card, reply))
       this.boxes.set(card.key, box)
-      made = true
+      changed = true
     }
-    return made
+    return changed
   }
 
   render(): Element {

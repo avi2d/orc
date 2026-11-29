@@ -1,18 +1,18 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { TextView, h_flex, v_flex } from "gpui-base"
 import { button, card } from "./kit"
+import { hasLinks } from "./links"
+import { linkedText } from "./links-view"
+import { type LinkPalette, linksOn } from "./palette"
 import type { Palette } from "./palette-values"
 
 export type OpenActivityLink = (url: string, cx: Context) => void
 
-const absoluteWebLink = /^https?:\/\/[^/\\?#\s]+[^\s]*$/i
-
-export const richBody = (t: Palette, id: string, text: string, open: OpenActivityLink = (url, cx) => cx.open_url(url)): Element =>
-  TextView.markdown(id, text).w_full().min_w_0().whitespace_normal().text_size(13).text_color(t.foreground)
-    .selectable(true).scrollable(false)
-    .on_link_click((url, cx) => {
-      if (absoluteWebLink.test(url)) open(url, cx)
-    })
+export const richBody = (t: Palette, id: string, text: string, open?: OpenActivityLink, links?: LinkPalette): Element =>
+  (hasLinks(text)
+    ? linkedText(id, text, open, links ?? linksOn(t.background)).id(id)
+    : TextView.markdown(id, text).selectable(true).scrollable(false).on_link_click(() => undefined))
+    .w_full().min_w_0().whitespace_normal().text_size(13).text_color(t.foreground)
 
 interface ActivityRelation {
   readonly label: string

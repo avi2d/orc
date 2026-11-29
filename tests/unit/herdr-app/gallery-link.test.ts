@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { type Node, appSettings, click, cx, find, node, nodes, press } from "./gpui-fakes"
+import { type Node, appSettings, click, cx, node, nodes, press } from "./gpui-fakes"
 
 const linkWithText = (element: object | string, text: string): Node | null => {
   if (typeof element === "string") return null
@@ -63,22 +63,64 @@ test("the Paper preview in a dark App draws Paper's link colours instead of the 
   }
 })
 
-test("the gallery activity link reports its web destination without opening a browser or a file URL", async () => {
+test("the gallery activity link reports its exact web destination instead of opening a browser", async () => {
   const { GalleryExample } = await import("../../../packages/herdr-app/src/gallery-example")
   const { galleryStories } = await import("../../../packages/herdr-app/src/gallery-stories")
   const { linkPalette, palette } = await import("../../../packages/herdr-app/src/palette")
   const story = galleryStories.find((sample) => sample.id === "thread.activity")
   if (story?.component !== "threadDecided") throw new Error("Missing Thread activity story")
-  const question = story.thread.entries.find((line) => line.kind === "question")
-  if (question?.id == null) throw new Error("Missing sample question")
   const fixture = new GalleryExample()
   const drawn = fixture.render(palette(), linkPalette("theme"), story)
-  const body = find(drawn, `question-text-question-${question.id}`)
-  if (body === null) throw new Error("Missing the native Markdown body")
-  const open = argument(body, "on_link_click")
-  if (typeof open !== "function") throw new Error("Missing the native link handler")
-  open("file:///tmp/notes.md", cx)
-  expect(fixture.receipt).toBeNull()
-  open("https://example.invalid/garden/notes", cx)
+  const link = linkWithText(drawn, "https://example.invalid/garden/notes")
+  if (link === null) throw new Error("Missing the activity link")
+  click(link)
   expect(fixture.receipt).toBe("Sample link: https://example.invalid/garden/notes")
+})
+
+test("non-web Markdown links cannot open files or relative paths instead of reaching the link action", async () => {
+  const { richBody } = await import("../../../packages/herdr-app/src/activity-kit")
+  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const receipts: Array<string> = []
+  const drawn = richBody(palette(), "non-web", "[Local notes](file:///tmp/notes.md) and [Relative](notes.md)", (url) => receipts.push(url))
+  const body = nodes.get(drawn)
+  if (body === undefined) throw new Error("Missing Markdown body")
+  const open = argument(body, "on_link_click")
+  if (typeof open !== "function") throw new Error("Missing Markdown link handler")
+  for (const url of ["file:///tmp/notes.md", "notes.md"]) open(url, cx)
+  expect(receipts).toEqual([])
+})
+
+test("Paper Thread entries and timeline links keep Paper colours in a dark App instead of the App colours", async () => {
+  const { readOnlyThread, ThreadNavigation, threadEntry, threadTimeline } = await import("../../../packages/herdr-app/src/thread-view")
+  const { threadCards } = await import("../../../packages/herdr-app/src/thread")
+  const { linksOn, palette } = await import("../../../packages/herdr-app/src/palette")
+  const { div } = await import("gpui-kit")
+  const url = "https://example.invalid/garden/notes/pull/42"
+  const previousTheme = appSettings["theme"]
+  try {
+    appSettings["theme"] = "Paper"
+    const t = palette()
+    const links = linksOn(t.background)
+    appSettings["theme"] = "Graphite"
+    const thread = { task: "garden-42", entries: [
+      { who: "worker", kind: "note", text: `See ${url}.`, at: null, id: null },
+      { who: "user", kind: "answer", text: `Use ${url}.`, at: null, id: null }
+    ] } as const
+    const cards = threadCards(thread, { hold: null, state: { status: "new" } })
+    const look = { links }
+    const drawn = [
+      ...cards.map((card) => threadEntry(t, card, readOnlyThread, look)),
+      div().children(threadTimeline(t, thread.task, thread, cards, new ThreadNavigation(), (card) => threadEntry(t, card, readOnlyThread, look)))
+    ]
+    for (const element of drawn) {
+      const link = linkWithText(element, url)
+      if (link === null) throw new Error("Missing Thread link")
+      expect({ rest: argument(link, "text_color"), hover: argument(hovered(link), "text_color") }).toEqual({ rest: "#00458f", hover: "#002f66" })
+      expect(argument(link, "tab_stop")).toBe(true)
+      expect(link.calls.some(({ name }) => name === "underline")).toBe(true)
+      expect(link.calls.some(({ name }) => name === "cursor_pointer")).toBe(true)
+    }
+  } finally {
+    appSettings["theme"] = previousTheme
+  }
 })
