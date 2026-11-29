@@ -134,6 +134,29 @@ export const click = (element: Node | null): void => {
 
 const listIds = new WeakMap<Node, unknown>()
 
+export const verticalWheelTargets = (element: object, target: string, pixels: number, lines?: number): ReadonlyArray<string> => {
+  const under = paths(element).find((path) => path.at(-1)?.calls.some((call) => call.name === "id" && call.args[0] === target))
+  if (under === undefined) throw new Error(`No element ${target}`)
+  const reached: Array<string> = []
+  const event = { delta: { x: 0, y: pixels }, ...(lines === undefined ? {} : { delta_lines: { x: 0, y: lines } }) }
+  for (const made of [...under].reverse()) {
+    const list = listIds.get(made)
+    if (typeof list === "string") reached.push(list)
+    if (made.calls.some((call) => call.name === "overflow_y_scrollbar" || call.name === "overflow_y_scroll")) {
+      const id = made.calls.find((call) => call.name === "id")?.args[0]
+      if (typeof id !== "string") throw new Error("Scroll area without an id")
+      reached.push(id)
+    }
+    const before = stopped.length
+    for (const call of made.calls) {
+      const handler = call.args[0]
+      if (call.name === "on_scroll_wheel" && typeof handler === "function") handler(event, cx)
+    }
+    if (stopped.length !== before) break
+  }
+  return reached
+}
+
 const typeInto = new WeakMap<object, (text: string) => void>()
 const inputEvents = new WeakMap<object, (event: string) => void>()
 

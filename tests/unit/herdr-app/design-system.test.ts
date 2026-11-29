@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { cx, executed, find, nodes, press, pressKey, ran } from "./gpui-fakes"
+import { cx, executed, find, nodes, press, pressKey, ran, verticalWheelTargets } from "./gpui-fakes"
 
 const shows = (element: object | string, text: string): boolean =>
   typeof element === "string" ? element === text : nodes.get(element)?.kids.some((kid) => shows(kid, text)) === true
@@ -108,6 +108,21 @@ test("pressing the open sample project trigger closes its menu instead of reopen
     press(gallery, "select-trigger.24")
     press(gallery, "select-trigger.24")
     expect(find(gallery.render(), "select-trigger.24-project-menu")).toBeNull()
+  } finally {
+    gallery.close(cx)
+  }
+})
+
+test("scrolling a grouped run does not also scroll the examples page or disable scrolling beside the list", async () => {
+  const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
+  const gallery = new DesignSystem()
+  try {
+    gallery.init({}, cx)
+    press(gallery, "choose-uniformRows")
+    const shown = gallery.render()
+    expect(verticalWheelTargets(shown, "run-1", -26, -1)).toEqual(["rows.grouped"])
+    expect(verticalWheelTargets(shown, "run-1", 7.5)).toEqual(["rows.grouped"])
+    expect(verticalWheelTargets(shown, "reset-rows.grouped", -26, -1)).toEqual(["gallery-example"])
   } finally {
     gallery.close(cx)
   }
