@@ -70,21 +70,19 @@ export default defineConfig({
     "packages/run/scripts/bundle.ts": bundleTests,
     "tests/e2e/bundle.ts": ["tests/e2e/e2e-bundle.test.ts"],
   },
-  workflows: {
-    extraTestJobs: [
-      {
-        name: "sandbox-live",
-        env: { ORC_NONO_E2E: "1" },
-        setup: [
-          "curl -fsSL -o nono.deb https://github.com/nolabs-ai/nono/releases/download/v0.80.0/nono-cli_0.80.0_amd64.deb",
-          "sha256sum --check .github/nono.sha256",
-          "sudo dpkg -i nono.deb",
-          "npm install --global @earendil-works/pi-coding-agent@1.6.0",
-        ],
-        run: "bun test ./tests/e2e/nono.test.ts ./tests/live",
-      },
-    ],
-  },
+  extraTestJobs: [
+    {
+      name: "sandbox-live",
+      env: { ORC_NONO_E2E: "1" },
+      setup: [
+        "curl -fsSL -o nono.deb https://github.com/nolabs-ai/nono/releases/download/v0.80.0/nono-cli_0.80.0_amd64.deb",
+        "sha256sum --check .github/nono.sha256",
+        "sudo dpkg -i nono.deb",
+        "npm install --global @earendil-works/pi-coding-agent@1.6.0",
+      ],
+      run: "bun test ./tests/e2e/nono.test.ts ./tests/live",
+    },
+  ],
   releaseAssets: true,
   testTierShards: { e2e: 2 },
   testFileTimings: {
