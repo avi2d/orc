@@ -46,6 +46,7 @@ Click an underlined link in any tab to open it in your browser.
 
 Select **Design system** in the Orc top bar to see Orc's colours and components with sample data.
 In **Examples**, open a component to try all its variants on one page.
+**shadcn components** shows Orc's copies of the shadcn components, one tab each, with a button that opens the shadcn original.
 To open the gallery directly, run `herdr-app do layout.switch --name orc-design-system`.
 To return, select **Back to Orc**, press Escape, or run `herdr-app do layout.switch --name orc`.
 

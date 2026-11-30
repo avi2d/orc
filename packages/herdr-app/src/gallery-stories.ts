@@ -2,11 +2,21 @@ import type { CardStatus } from "./agents"
 import type { AlertShown, ButtonLook, CheckState, ControlSize, RunRowShown, Vendor } from "./kit"
 import type { AskOption, Thread, ThreadCard, ThreadLine } from "./thread"
 
+const novaSpecimens = [
+  "select", "button-group", "kbd", "separator", "badge", "avatar", "progress", "label", "input", "textarea",
+  "input-group", "field", "radio-group", "tabs", "card", "alert", "empty", "item", "table", "attachment",
+  "typography", "spinner", "scroll-area", "resizable", "sidebar", "popover", "tooltip", "dropdown-menu", "alert-dialog", "sheet", "drawer"
+] as const
+export type NovaSpecimen = typeof novaSpecimens[number]
+export const isNovaSpecimen = (value: string): value is NovaSpecimen => novaSpecimens.some(part => part === value)
+
 type AlertExample = Omit<AlertShown, "actions"> & { readonly actions?: ReadonlyArray<string> }
 
 export type GalleryRow =
   | { readonly kind: "group"; readonly key: string; readonly status: CardStatus }
   | { readonly kind: "run"; readonly key: string } & RunRowShown
+
+export type ConversationSpecimen = "trace" | "questionnaire" | "message" | "codeBlock" | "button" | "collapsible"
 
 type ThreadReply =
   | { readonly kind: "read-only" }
@@ -14,6 +24,7 @@ type ThreadReply =
   | { readonly kind: "failed"; readonly reason: string }
 
 type Example =
+  | { readonly component: "conversation"; readonly specimen: ConversationSpecimen | NovaSpecimen }
   | { readonly component: "button"; readonly look: ButtonLook; readonly size: ControlSize; readonly disabled: boolean }
   | { readonly component: "field"; readonly size: ControlSize; readonly value: string }
   | { readonly component: "fieldWithButton"; readonly value: string; readonly action: "send" | "sending" }
@@ -78,6 +89,13 @@ const runs: ReadonlyArray<GalleryRow> = [
 
 export const galleryStories: ReadonlyArray<GalleryStory> = [
   ...buttonStories,
+  ...novaSpecimens.map(specimen => ({ id: `nova.${specimen}`, label: specimen, component: "conversation" as const, specimen })),
+  { id: "conversation.button", label: "Button", component: "conversation", specimen: "button" },
+  { id: "conversation.collapsible", label: "Collapsible", component: "conversation", specimen: "collapsible" },
+  { id: "conversation.trace", label: "Trace", component: "conversation", specimen: "trace" },
+  { id: "conversation.pick", label: "Questionnaire", component: "conversation", specimen: "questionnaire" },
+  { id: "conversation.message", label: "Message", component: "conversation", specimen: "message" },
+  { id: "conversation.code", label: "Code Block", component: "conversation", specimen: "codeBlock" },
   { id: "field.24.empty", label: "24 px empty", component: "field", size: 24, value: "" },
   { id: "field.24.typed", label: "24 px typed", component: "field", size: 24, value: "Garden" },
   { id: "field.32.empty", label: "32 px empty", component: "field", size: 32, value: "" },
@@ -130,7 +148,7 @@ export const galleryStories: ReadonlyArray<GalleryStory> = [
     question,
     card("gallery-withdrawal", entry("worker", "withdrawn", "The question no longer needs an answer."), "Withdrawn gallery", question.key)
   ], reply: { kind: "read-only" } },
-  { id: "thread.decisions", label: "Owner and agent decisions", component: "threadDecided", thread: {
+  { id: "thread.decisions", label: "Decision authorship", component: "threadDecided", thread: {
     task: "garden-42", entries: [reply, entry("decider", "decision", "The sample must leave real tasks alone."), entry("decider", "answer", "Use fixture data.")]
   } }
 ]

@@ -7,11 +7,14 @@ import type { InboxAnswers } from "./inbox-view"
 import { alert } from "./kit"
 import type { palette } from "./palette"
 import { type Thread, threadCards } from "./thread"
-import { readOnlyThread, threadDecided, threadEntry } from "./thread-view"
+import { threadRow } from "./thread-row"
+import { whoLabel } from "./thread"
+import type { ThreadTimeline } from "./thread-timeline"
 
 type Palette = ReturnType<typeof palette>
 
 interface ThreadSources {
+  readonly timeline: ThreadTimeline
   readonly answers: InboxAnswers
   readonly local: LocalAgents | null
   readonly told: Keyed<Thread> | null
@@ -20,7 +23,8 @@ interface ThreadSources {
 export const threadShown = (t: Palette, card: Card | null, act: AgentsActions, from: ThreadSources): ReadonlyArray<Element> => {
   if (card === null) return []
   const answers = cardAnswers(card)
-  const asked = answers.map((item) => from.answers.askCard(t, item, (approval) => act.askMerge(card, approval)))
+  const asked = answers.map((item) => threadRow(t, whoLabel(item), item.who === "user" ? "user-round" : "bot",
+    from.answers.askCard(t, item, (approval) => act.askMerge(card, approval))))
   const task = from.local?.details.find((detail) => detail.id === card.id)
   if (task === undefined) {
     return [alert(t, "thread-none", { tone: "neutral", title: "This run has no task in the backlog", body: "A thread belongs to a backlog task, so this run has none." }), ...asked]
@@ -42,9 +46,8 @@ export const threadShown = (t: Palette, card: Card | null, act: AgentsActions, f
       return reply?.kind === "hold" ? target.kind === "hold"
         : reply?.kind === "question" && target.kind === "question" && reply.id === target.id
     }))
-  const decided = threadDecided(t, told.value)
-  if (asked.length === 0 && history.length === 0 && decided.length === 0) {
+  if (asked.length === 0 && history.length === 0) {
     return [alert(t, "thread-empty", { tone: "neutral", title: "No thread yet", body: "Questions, answers and notes on this task show here." })]
   }
-  return [...history.map((entry) => threadEntry(t, entry, readOnlyThread)), ...decided, ...asked]
+  return [...from.timeline.rows(t, task.id, history), ...asked]
 }

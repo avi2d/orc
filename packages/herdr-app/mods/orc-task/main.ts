@@ -9,7 +9,8 @@ import { palette } from "../../src/palette"
 import { type AnswerTarget, type TaskDetail, type TaskRun, answerArgv, descriptionOf, infoRows, mergeArgv, mergeablePr, runToOpen, runsOfTask } from "../../src/task"
 import { taskDetails, taskRuns, taskRunsAndQueue, thread } from "../../src/task-guard"
 import { type Thread, type ThreadCard, threadCards } from "../../src/thread"
-import { type ThreadControls, threadDecided, threadEntry } from "../../src/thread-view"
+import { ThreadTimeline, type ThreadActions } from "../../src/thread-timeline"
+import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
 import { agentsOpenKey, selectedTaskKey, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
@@ -40,6 +41,7 @@ export default class OrcTask extends View {
   selectSeq = 0
   tab: Tab = "Thread"
   shownTask: string | null = null
+  timeline = new ThreadTimeline()
   boxes = new Map<string, InputState>()
   sent = new Map<string, Sent>()
   merging: string | null = null
@@ -115,6 +117,7 @@ export default class OrcTask extends View {
       this.shownTask = id
       this.tab = "Thread"
       for (const box of this.boxes.values()) box.release()
+      this.timeline = new ThreadTimeline()
       this.boxes.clear()
       this.sent.clear()
       if (id !== null) reloadNow(cx, this)
@@ -130,7 +133,8 @@ export default class OrcTask extends View {
     for (const card of this.cards(task) ?? []) {
       const reply = card.reply
       if (reply === null || this.boxes.has(card.key)) continue
-      const box = watchFieldFocus(InputState.new({ placeholder: reply.kind === "hold" ? "Answer the hold" : `Answer ${reply.id}` }))
+      const box = watchFieldFocus(InputState.new({ placeholder: reply.kind === "question" ? `Answer ${reply.id}` : "Answer the hold" }))
+      box.on("change", (_event, changeCx) => changeCx.notify())
       box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, task.id, card, reply))
       this.boxes.set(card.key, box)
       made = true
@@ -181,10 +185,10 @@ export default class OrcTask extends View {
         const told = this.reading.kind === "ok" ? this.reading.value.thread : null
         if (told?.kind === "failed") return body.child(div().text_color(t.blocked).child(told.reason))
         const cards = this.cards(task)
-        if (cards === null || told?.kind !== "ok") return body.child(div().text_color(t.muted).child("Reading the thread"))
+        if (cards === null || told?.kind !== "ok") return body.child(h_flex().gap(8).child(novaSpinner(t.foreground, 16)).child("Reading the thread"))
         return cards.length === 0
           ? body.child(div().text_color(t.muted).child(`Nothing is said on ${task.id} yet`))
-          : body.children(cards.map((card) => threadEntry(t, card, this.controls(task.id)))).children(threadDecided(t, told.value))
+          : body.child(v_flex().w_full().max_w(720).self_center().gap(16).children(this.timeline.rows(t, task.id, cards, this.controls(task.id))))
       }
       case "Description": {
         const description = descriptionOf(task.body)
@@ -206,14 +210,12 @@ export default class OrcTask extends View {
     return actionButton(t, "merge", "Merge", this.sent.get("merge")?.kind === "sending", () => this.askMerge(task))
   }
 
-  controls(task: string): ThreadControls {
+  controls(task: string): ThreadActions {
     return {
-      option: (card, option, shown) => {
-        const reply = card.reply
-        if (reply === null || reply.kind !== "question" || this.sent.get(card.key)?.kind === "sending") return shown
-        return shown.cursor_pointer().hover((style) => style.bg(palette().hover))
-          .on_click((_event, cx) => this.answer(cx, task, card.key, reply, option.text, () => undefined))
-      },
+      draft: card => this.boxes.get(card.key)?.value(),
+      choose: (card, words, cx) => { this.boxes.get(card.key)?.set_value(words); cx.notify() },
+      submit: (card, cx) => { if (card.reply !== null) this.answerFromBox(cx, task, card, card.reply) },
+      sent: card => this.sent.get(card.key),
       reply: (card) => this.replyBox(palette(), task, card),
       failure: (card) => failureLine(palette(), this.sent.get(card.key))
     }

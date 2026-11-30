@@ -76,6 +76,7 @@ export default class OrcDesignSystem extends View {
   private page: Page = "Examples"
   private preview: Preview = "active"
   private narrow = false
+  private story: string | null = null
   private pressedHeight: ControlHeight | null = null
   private component: GalleryComponent = galleryComponents[0]
   private readonly search = InputState.new({ placeholder: "Find a component" })
@@ -98,7 +99,7 @@ export default class OrcDesignSystem extends View {
 
   override close(_cx: AsyncContext): void {
     this.search.release()
-    for (const fixture of this.fixtures.values()) fixture.input.release()
+    for (const fixture of this.fixtures.values()) fixture.close()
     this.fixtures.clear()
     this.focusHandle?.release()
   }
@@ -117,6 +118,7 @@ export default class OrcDesignSystem extends View {
 
   private dismissSelect(cx: Context): boolean {
     for (const story of this.component.stories) {
+      if (this.component.component === "conversation" && story.id !== (this.story ?? this.component.stories[0].id)) continue
       if (this.fixtures.get(story.id)?.dismissSelect(cx) === true) return true
     }
     return false
@@ -144,6 +146,7 @@ export default class OrcDesignSystem extends View {
             if (page === this.component) return
             this.dismissSelect(cx)
             this.prepare(page, cx)
+            this.story = null
             this.component = page
             cx.notify()
           }))))
@@ -166,7 +169,13 @@ export default class OrcDesignSystem extends View {
       .child(heading(this.component.label))
       .child(h_flex().gap(4).flex_wrap().children(widths.map((width) =>
         tab(t, width.id, width.label, this.narrow === width.narrow, (cx) => { this.narrow = width.narrow; cx.notify() }))))
-      .children(this.component.stories.flatMap((story) => {
+      .children(this.component.component === "conversation" ? [
+        h_flex().gap(4).flex_wrap().children(this.component.stories.map((entry) =>
+          tab(t, `gallery-case-${entry.id}`, entry.label, entry.id === (this.story ?? this.component.stories[0].id),
+            (cx) => { this.story = entry.id; cx.notify() })))
+      ] : [])
+      .children(this.component.stories.filter((entry) => this.component.component !== "conversation"
+        || entry.id === (this.story ?? this.component.stories[0].id)).flatMap((story) => {
         const fixture = this.fixtures.get(story.id)
         return fixture === undefined ? [] : [this.specimen(t, links, story, fixture)]
       }))

@@ -17,6 +17,7 @@ export const findGalleryStories = (query: string): ReadonlyArray<GalleryStory> =
 type Component = GalleryStory["component"]
 
 const componentLabels = {
+  conversation: "shadcn components",
   button: "Buttons",
   field: "Inputs",
   fieldWithButton: "Input with button",

@@ -2,6 +2,10 @@ import { type Color, type Context, type Element, div, image, svg } from "gpui-ki
 import { Button, Input, type InputState, Popup, h_flex, v_flex } from "gpui-base"
 import type { CardStatus } from "./agents"
 import { alertColors, dotColour, tw, zinc } from "./kit-colors"
+import { novaSelectMenu, novaSelectTrigger } from "./nova-select"
+import { novaSpinner } from "./nova-spinner"
+import { novaKbd } from "./nova-kbd"
+import { colorMode } from "./palette"
 import type { Palette } from "./palette-values"
 
 type Press = (cx: Context) => void
@@ -21,13 +25,8 @@ const iconPaths: Readonly<Record<Exclude<IconName, "spinner">, string>> = {
   "circle-dashed": "mods/orc-agents/icons/circle-dashed.svg"
 }
 
-const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
-
 const icon = (name: IconName, size: number, colour: Color): Element => {
-  if (name === "spinner") {
-    return div().size(size).flex_none().flex().items_center().justify_center()
-      .child(div().text_size(12).text_color(colour).child("⠋").frames(spinnerFrames, 90))
-  }
+  if (name === "spinner") return novaSpinner(colour, size)
   return svg(iconPaths[name]).size(size).flex_none().text_color(colour)
 }
 
@@ -92,11 +91,7 @@ export const fieldWithButton = (t: Palette, state: InputState, action: Element):
   h_flex().gap(8).items_center().min_w_0().child(field(t, state, 32)).child(action)
 
 export const selectTrigger = (t: Palette, id: string, label: string, size: ControlSize, width: number, press: Press): Element =>
-  h_flex().id(id).w(width).h(size).px(size === 32 ? 12 : 10).flex_none().items_center().gap(6).rounded(8).bg(t.raised)
-    .border(1).border_color(t.muted).text_size(size === 32 ? 13 : 12).text_color(t.foreground)
-    .cursor_pointer().hover((style) => style.bg(t.background).border_color(t.foreground))
-    .on_mouse_down("left", (_event, cx) => press(cx))
-    .child(div().flex_1().min_w_0().truncate().child(label)).child(div().text_color(t.muted).child("▾"))
+  novaSelectTrigger(colorMode(t.background), id, label, size, width, press)
 
 export const selectPopup = (id: string, trigger: Element, menu: Element | null, anchor: "top_left" | "top_right"): Element => {
   const popup = Popup.new(id, trigger).flex_none().anchor(anchor)
@@ -109,18 +104,7 @@ export interface MenuChoice {
 }
 
 export const menuPanel = <A extends MenuChoice>(t: Palette, id: string, choices: ReadonlyArray<A>, chosen: (choice: A) => boolean, pick: (choice: A, cx: Context) => void, dismiss: Press): Element =>
-  v_flex().id(`${id}-menu`).w(200).max_h(320).overflow_y_scrollbar()
-    .on_mouse_down_out((_event, cx) => dismiss(cx))
-    .p(4).gap(2).rounded(12).border(1).border_color(t.border).bg(t.raised).shadow_md()
-    .children(choices.map((choice) => {
-      const isChosen = chosen(choice)
-      const row = h_flex().id(`${id}-${choice.name}`).h(28).px(8).gap(8).items_center().rounded(8).justify_between().cursor_pointer()
-        .text_color(isChosen ? t.solid_foreground : t.foreground)
-        .on_click((_event, cx) => pick(choice, cx))
-        .child(div().min_w_0().truncate().child(choice.name))
-        .child(div().flex_shrink_0().text_color(isChosen ? t.solid_foreground : t.muted).child(choice.count.toString()))
-      return isChosen ? row.bg(t.solid) : row.hover((style) => style.bg(t.background))
-    }))
+  novaSelectMenu(colorMode(t.background), id, 200, choices, choice => choice.name, chosen, pick, dismiss, choice => choice.count)
 
 export const listRowHeight = 26
 
@@ -150,9 +134,7 @@ export const runRow = (t: Palette, id: string, shown: RunRowShown, selected: boo
 
 export const card = (t: Palette): Element => v_flex().rounded(12).border(1).border_color(t.border).bg(t.raised).text_color(t.foreground)
 
-export const kbd = (t: Palette, key: string): Element =>
-  div().h(20).min_w(20).px(4).flex_none().flex().items_center().justify_center().rounded(4)
-    .border(1).border_color(t.border).bg(t.background).text_size(12).font_weight(500).text_color(t.foreground).child(key)
+export const kbd = (t: Palette, key: string): Element => novaKbd(colorMode(t.background), key)
 
 export const radio = (t: Palette, checked: boolean): Element =>
   checked

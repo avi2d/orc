@@ -126,6 +126,21 @@ test("gives a closed task no answer box instead of one that always fails", () =>
   expect(threadCards({ task: "orc-16", entries: [pictureAsk] }, closed).map((card) => card.reply)).toEqual([null])
 })
 
+test("decision prompts retain context and answer links without offering a new reply action", () => {
+  const task: TaskDetail = { ...started, kind: "decision", title: "Which layout?", body: "# Which layout?\nContext: Two drafts are ready.\nA) Wide\nB) Narrow" }
+  for (const answered of [false, true]) {
+    const entries = answered ? [line("answer", "user", task.id, "Wide")] : []
+    const cards = threadCards({ task: task.id, entries }, task)
+    expect(cards[0]?.ask).toEqual({
+      question: "Which layout?",
+      context: "Two drafts are ready.",
+      options: [{ letter: "A", text: "Wide", picture: null }, { letter: "B", text: "Narrow", picture: null }]
+    })
+    expect(cards.every(card => card.reply === null)).toBe(true)
+    if (answered) expect(cards[1]?.questionKey).toBe(cards[0]?.key)
+  }
+})
+
 test("refuses a thread entry of an unknown kind instead of showing it as plain text", () => {
   const text = JSON.stringify({ schema: "orc.thread.v1", task: "orc-16", entries: [{ at: null, who: "beat", kind: "shout", id: null, text: "x" }] })
   expect(guardJson(text, thread)).toEqual({ kind: "refused", reason: "entries[0].kind is \"shout\", not \"hold\" or \"question\" or \"decision\" or \"answer\" or \"delivered\" or \"withdrawn\" or \"note\"" })

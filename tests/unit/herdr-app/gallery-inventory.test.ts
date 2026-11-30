@@ -56,7 +56,7 @@ test("the gallery catalog does not omit a component or reuse an example address"
   const ids = galleryStories.map((story) => story.id)
   expect(new Set(ids).size).toBe(ids.length)
   expect(new Set(galleryStories.map((story) => story.component))).toEqual(new Set([
-    "alert", "button", "card", "checkIcon", "field", "fieldWithButton", "kbd", "linkedText",
+    "alert", "button", "card", "checkIcon", "conversation", "field", "fieldWithButton", "kbd", "linkedText",
     "radio", "selectTrigger", "statusDot", "tab", "threadDecided", "threadEntry", "uniformRows", "vendorLogo"
   ]))
 })

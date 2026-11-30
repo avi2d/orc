@@ -32,11 +32,11 @@ The panel keeps its state when you switch tabs.
 
 | Tab | What it shows |
 | --- | --- |
-| Thread | Questions, answers, decisions, and notes in time order, then the answers again under **Decided by the owner** and **Decided by the agent**, each agent answer with its basis or `Not recorded` |
+| Thread | Questions, answers, decisions, and notes in time order, each beside a person avatar for you or a robot avatar for the agent. A settled pick folds to one line, **You chose: …** or **Chose: …**, and opens to the question, context and options it was answered with. A closing **Decision record** folds the answers again under **You chose** and **Chose**, each agent answer with its basis or `Not recorded` |
 | Description | The task body |
 | Info | The account, run, and branch, then `Waits for reviewer` with the reason a parked task waits for a reviewer with room, then the PR, dependencies, times, priority, and assets |
 
-Select an answer option, or type an answer and select Send.
+Select an answer option and select **Submit**, or open **Write a different answer**, type an answer and select Send.
 The panel shows an error if the answer command fails.
 A run event question has no answer box.
 A hold without questions on a task that waits on other tasks has no answer box and reads **Waits on** and their IDs.

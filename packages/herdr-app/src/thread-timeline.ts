@@ -1,0 +1,108 @@
+import { div, type Context, type Element } from "gpui-kit"
+import { v_flex } from "gpui-base"
+import { optionView, type Sent } from "./ask-view"
+import { questionnaire, trace, type PickControls, type PickQuestion } from "./conversation-kit"
+import { waitsOnLabel } from "./inbox"
+import { linkedText } from "./links-view"
+import { novaSpinner } from "./nova-spinner"
+import type { Palette } from "./palette-values"
+import { threadRow } from "./thread-row"
+import { whoLabel, type AskText, type ThreadCard } from "./thread"
+import { threadDecided, type ThreadControls } from "./thread-view"
+
+export interface ThreadActions extends Pick<ThreadControls, "reply" | "failure"> {
+  readonly draft: (card: ThreadCard) => string | undefined
+  readonly choose: (card: ThreadCard, words: string, cx: Context) => void
+  readonly submit: (card: ThreadCard, cx: Context) => void
+  readonly sent: (card: ThreadCard) => Sent | undefined
+}
+
+const original = (t: Palette, id: string, ask: AskText): PickQuestion => ({
+  title: linkedText(`${id}-title`, ask.question),
+  description: ask.context === null ? null : linkedText(`${id}-context`, ask.context),
+  choices: ask.options.map(option => option.picture === null
+    ? linkedText(`${id}-choice-${option.letter}`, option.text)
+    : optionView(t, `${id}-choice-${option.letter}`, option, element => element))
+})
+
+const selectedChoice = (ask: AskText, words: string): number | null => {
+  const selected = ask.options.findIndex(option => option.text === words)
+  return selected < 0 ? null : selected
+}
+
+const selectedAnswer = (ask: AskText, words: string): number | null =>
+  selectedChoice(ask, words) ?? selectedChoice(ask, words.replace(/ \(attribution inferred\)$/, ""))
+
+const displayAnswers = (cards: readonly ThreadCard[]): readonly ThreadCard[] => {
+  const prior = new Map<string, ThreadCard["line"]>()
+  return cards.map(card => {
+    const { line } = card
+    if (line.kind !== "answer" || line.id === null) return card
+    const previous = prior.get(line.id)
+    prior.set(line.id, line)
+    if (previous === undefined) return card
+    const author = previous.who === "user" ? "owner" : "agent"
+    const suffix = ` (replaces the ${author}'s answer ${JSON.stringify(previous.text)})`
+    return line.text.endsWith(suffix)
+      ? { ...card, line: { ...line, text: line.text.slice(0, -suffix.length) } }
+      : card
+  })
+}
+
+export class ThreadTimeline {
+  private readonly expanded = new Set<string>()
+
+  private disclosure(t: Palette, id: string, title: string, body: () => Element): Element {
+    return trace(t, id, title, this.expanded.has(id), cx => {
+      if (this.expanded.has(id)) this.expanded.delete(id)
+      else this.expanded.add(id)
+      cx.notify()
+    }, body)
+  }
+
+  rows(t: Palette, task: string, history: readonly ThreadCard[], actions?: ThreadActions): Element[] {
+    const cards = displayAnswers(history)
+    const questions = new Map(cards.flatMap(card => card.ask === null ? [] : [[card.key, card.ask] as const]))
+    const answered = new Set(cards.flatMap(({ line, questionKey }) => line.kind === "answer" && questionKey !== null ? [questionKey] : []))
+    const rows = cards.filter(card => !answered.has(card.key)).map(card => {
+      const id = `${task}-${card.key}`
+      const { line } = card
+      const source = line.kind === "answer" && card.questionKey !== null ? questions.get(card.questionKey) : undefined
+      const body = source === undefined ? this.entry(t, id, card, actions) : this.disclosure(t, id,
+        `${line.who === "user" ? "You chose" : "Chose"}: ${line.text}`,
+        () => questionnaire(t, id, original(t, id, source), { mode: "review", selected: selectedAnswer(source, line.text) }))
+      return threadRow(t, whoLabel(line), line.who === "user" ? "user-round" : "bot", body)
+    })
+    const decisions = threadDecided(t, { task, entries: cards.map(card => card.line) })
+    if (decisions.length > 0) rows.push(this.disclosure(t, `${task}-decided`, "Decision record",
+      () => v_flex().gap(8).children(decisions)))
+    return rows
+  }
+
+  private question(t: Palette, id: string, card: ThreadCard, ask: AskText, actions?: ThreadActions): Element {
+    const draft = actions?.draft(card)
+    const controls: PickControls = actions !== undefined && card.reply !== null && draft !== undefined && ask.options.length > 0 ? {
+      mode: "answer", selected: selectedChoice(ask, draft),
+      select: (i, cx) => actions.choose(card, ask.options[i].text, cx),
+      submit: actions.sent(card)?.kind === "sending" ? null : cx => actions.submit(card, cx)
+    } : { mode: "review", selected: null }
+    return questionnaire(t, id, original(t, id, ask), controls)
+  }
+
+  private entry(t: Palette, id: string, card: ThreadCard, actions?: ThreadActions): Element {
+    const { ask } = card
+    const form = v_flex().w_full().min_w_0().gap(8)
+    if (ask === null) form.child(linkedText(id, card.line.text))
+    else form.child(this.question(t, id, card, ask, actions))
+    if (actions !== undefined && card.reply !== null) {
+      const reply = actions.reply(card)
+      if (ask !== null && ask.options.length > 0 && reply.length > 0) {
+        form.child(this.disclosure(t, `${id}-write`, "Write a different answer", () => v_flex().children(reply)))
+      } else form.children(reply)
+      if (actions.sent(card)?.kind === "sending") form.child(novaSpinner(t.foreground, 16))
+      form.children(actions.failure(card))
+    }
+    if (card.waitsOn.length > 0) form.child(div().text_color(t.muted).child(waitsOnLabel(card.waitsOn)))
+    return form
+  }
+}

@@ -63,6 +63,12 @@ Each component page shows all its variants.
 
 Use the story ID, theme name, and preview width in each capture's filename.
 
+## Check the shadcn components
+
+Open **shadcn components** in the gallery and choose the **select** tab.
+Check that its list is open, press Escape, and check that the list closes before the gallery does.
+Repeat on the **popover**, **dropdown-menu**, **tooltip**, **alert-dialog**, **sheet** and **drawer** tabs, using **Reset example** to reopen each.
+
 ## Check the thread entries
 
 In the gallery's **Thread entries** page, scroll through the plain activity, waiting hold, open question, failed reply, delivered answer, and withdrawn question.
