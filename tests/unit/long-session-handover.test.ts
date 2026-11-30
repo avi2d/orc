@@ -4,18 +4,18 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Database } from "bun:sqlite"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, FileSystem, Path } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { DateTime, Effect, FileSystem } from "effect"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { buildResumePlan } from "../../packages/run/src/features/running-a-task/run-resume"
 import { readShow } from "../../packages/run/src/features/seeing-runs/index"
 import { openDatabase } from "../../packages/run/src/entities/run-history/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
+import { historyFor as sharedHistoryFor } from "../lib/run-loop-helpers"
 import { fixtureDelivery } from "../lib/fixture-delivery"
 import { drawTasks, type TasksReadings } from "@avi2dg/orc-tasks"
 import { plain } from "@avi2dg/orc-ui"
-import { askSetupFor, handoverFileName, longSessionWarning } from "../../packages/run/src/entities/agent/index"
+import { handoverFileName, longSessionWarning } from "../../packages/run/src/entities/agent/index"
 import { anchorOf, decodeOrcShow, ok, orcPipelineOf, orcRunOf, taskLevels } from "@avi2dg/orc-schema"
 import { pipelineTaskReadings } from "../lib/task-levels-fixture"
 import { valueOf } from "../lib/outcomes"
@@ -76,26 +76,7 @@ const openDb = (home: string): Promise<Database> =>
   Effect.runPromise(openDatabase(home).pipe(Effect.provide(BunServices.layer)))
 
 const historyFor = (runId: string, home: string, projectDir: string, started: string, git: string) =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const runDir = path.join(home, "runs", runId)
-    const run: HistoryRun = {
-      fs, path, spawner, git, projectDir, runId, runDir,
-      piSessionDir: path.join(runDir, "session"),
-      hostSessionsDir: path.join(runDir, "sessions"),
-      taskPath: path.join(runDir, "task.md"),
-      instructions: null,
-      agent: implementer, fixer, branch: "orc/sample", sandbox: "none", started,
-      asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
-      worktreeDir: projectDir,
-      machine: null,
-      delivery: fixtureDelivery,
-      answers: []
-    }
-    return run
-  }).pipe(Effect.provide(BunServices.layer))
+  sharedHistoryFor(runId, home, projectDir, started, git).pipe(Effect.map((run): HistoryRun => ({ ...run, agent: implementer, fixer, branch: "orc/sample", sandbox: "none" })))
 
 describe("a handover after a passed implement", () => {
   test("resumes the passed implement session instead of starting fresh when the handover follows a passed implement", async () => {

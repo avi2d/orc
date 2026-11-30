@@ -4,16 +4,14 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, FileSystem, Path, Schema } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { Effect, FileSystem, Schema } from "effect"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
-import { askSetupFor } from "../../packages/run/src/entities/agent/index"
 import { openDatabase, recordRun, recordStep } from "../../packages/run/src/entities/run-history/index"
 import { buildResumePlan, resolveSandboxKind, resolveTaskFile } from "../../packages/run/src/features/running-a-task/run-resume"
 import type { SandboxKind } from "../../packages/run/src/shared/sandbox/sandbox-kind"
 import { recordChecksDone, recordChecksStart, recordFixStart, recordResumePublish } from "../../packages/run/src/features/running-a-task/history-write"
 import { readStepLog } from "../../packages/run/src/features/seeing-runs/step-log"
-import { fixtureDelivery } from "../lib/fixture-delivery"
+import { historyFor as sharedHistoryFor } from "../lib/run-loop-helpers"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
 
 const implementer: AgentFile = {
@@ -49,26 +47,7 @@ const openDb = (home: string): Promise<Database> =>
   Effect.runPromise(openDatabase(home).pipe(Effect.provide(BunServices.layer)))
 
 const historyFor = (runId: string, home: string, projectDir: string, started: string) =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const runDir = path.join(home, "runs", runId)
-    const run: HistoryRun = {
-      fs, path, spawner, git: "git", projectDir, runId, runDir,
-      piSessionDir: path.join(runDir, "session"),
-      hostSessionsDir: path.join(runDir, "sessions"),
-      taskPath: path.join(runDir, "task.md"),
-      instructions: null,
-      agent: implementer, fixer, branch: "orc/test", sandbox: "nono", started,
-      asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
-      worktreeDir: projectDir,
-      machine: null,
-      delivery: fixtureDelivery,
-      answers: []
-    }
-    return run
-  }).pipe(Effect.provide(BunServices.layer))
+  sharedHistoryFor(runId, home, projectDir, started, "git").pipe(Effect.map((run): HistoryRun => ({ ...run, agent: implementer, fixer, branch: "orc/test", sandbox: "nono" })))
 
 const seedRun = (db: Database, id: string, project: string, taskFile: string, status: "running" | "failed", started: string): Promise<void> =>
   Effect.runPromise(recordRun(db, { id, project, branch: "orc/test", taskFile, status, started }).pipe(Effect.asVoid))

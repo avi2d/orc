@@ -306,7 +306,6 @@ export const links: readonly MapLink[] = [
   { from: "chk-fixer", to: "chk-gate", label: "again", tone: "aside" },
   { from: "chk-fixer", to: "att-question", label: "a question", tone: "ask" },
   { from: "chk-gate", to: "chk-review", label: "green", tone: "work" },
-  { from: "chk-gate", to: "chk-deliver", label: "direct PR", tone: "work" },
   { from: "chk-review", to: "chk-findings", tone: "work" },
   { from: "chk-findings", to: "chk-deliver", tone: "work" },
 

@@ -19,7 +19,7 @@ export const AnswersFile = Schema.Struct({ asking: Schema.String, answers: Relay
 
 export const CorrectionsFile = Schema.Struct({ corrections: RelayedAnswers })
 
-export interface AskedAt {
+interface AskedAt {
   readonly question: string
   readonly asked: string
 }

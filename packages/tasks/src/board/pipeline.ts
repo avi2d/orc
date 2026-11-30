@@ -37,7 +37,7 @@ export const currentOf = (task: TaskRow, anchor: PipelineStage, now: DateTime.Ut
   const parts = [
     anchor.name,
     ...(anchor.detail === undefined ? [] : anchor.detail.split(" · ")),
-  ].filter((part): part is string => part !== undefined && part !== "");
+  ].filter((part) => part !== "");
   const tone = toneOf(task, anchor, now);
   return wrapParts(parts, Math.max(1, width)).map((text): Line => [span(ellipsize(text, Math.max(1, width)), tone)]);
 };

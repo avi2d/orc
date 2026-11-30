@@ -166,7 +166,6 @@ describe("orc run refreshes the checkout", () => {
 
   test("a failed fetch still runs from what the checkout holds instead of refusing the start", async () => {
     await withNoSandboxFixture(async (fixture) => {
-      const branch = branchOf(fixture)
       withUpstream(fixture)
       git(fixture.repo, ["remote", "set-url", "origin", join(fixture.fakeBin, "gone.git")], fixture.env)
       const before = git(fixture.repo, ["rev-parse", "HEAD"], fixture.env)

@@ -14,16 +14,20 @@ import type { AgentRun, RunCheckpoints } from "../../packages/run/src/features/r
 import { fakeOps } from "../lib/fake-ops"
 import { fixer, historyFor, implementer, openDb, runLoopCheckpoints, seedRefusedPrior, stubGit, withHome } from "../lib/run-loop-helpers"
 
+const historyAfterPrior = async (db: Database, home: string): Promise<HistoryRun> => {
+  const project = join(home, "project")
+  await mkdir(project, { recursive: true })
+  const git = await stubGit(home)
+  await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
+  return Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git))
+}
+
 describe("resumed runs publish inherited progress atomically", () => {
   test("the new attempt records its run row and every inherited step together", async () => {
     await withHome(async (home) => {
       const db = await openDb(home)
       try {
-        const project = join(home, "project")
-        await mkdir(project, { recursive: true })
-        const git = await stubGit(home)
-        await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
-        const run = await Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git))
+        const run = await historyAfterPrior(db, home)
           const plan = await Effect.runPromise(buildResumePlan(db, run))
           expect(plan.skipImplement).toBe(true)
           expect(plan.skipChecks).toBe(true)
@@ -47,13 +51,7 @@ describe("resumed runs publish inherited progress atomically", () => {
     await withHome(async (home) => {
       const db = await openDb(home)
       try {
-        const project = join(home, "project")
-        await mkdir(project, { recursive: true })
-        const git = await stubGit(home)
-        await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
-        const run = await Effect.runPromise(historyFor(
-          "next-b", home, project, "2026-10-19T10:00:00.000Z", git
-        ))
+        const run = await historyAfterPrior(db, home)
           await mkdir(run.runDir, { recursive: true })
           await writeFile(join(run.runDir, "task.md"), "Do the thing.\n")
           const plan = await Effect.runPromise(buildResumePlan(db, run))
@@ -96,11 +94,7 @@ describe("resumed runs publish inherited progress atomically", () => {
     await withHome(async (home) => {
       const db = await openDb(home)
       try {
-        const project = join(home, "project")
-        await mkdir(project, { recursive: true })
-        const git = await stubGit(home)
-        await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
-        const base = await Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git))
+        const base = await historyAfterPrior(db, home)
         const run: HistoryRun = {
           ...base,
           agent: { ...implementer, model: "other/implementer", thinking: "low", path: "bundled/other-implementer.md" },
