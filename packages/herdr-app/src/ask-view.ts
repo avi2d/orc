@@ -49,7 +49,8 @@ export const listenFor = (command: string, act: () => void): Promise<void> =>
 export const section = (t: Palette, label: string, content: Element): Element =>
   v_flex().gap(2).child(div().text_size(12).text_color(t.muted).child(label)).child(content)
 
-const optionTile = (t: Palette, id: string, option: AskOption, label: string | Element): Element => {
+export const optionTile = (t: Palette, id: string, option: AskOption, render: (label: string) => string | Element): Element => {
+  const label = render(`${option.letter}) ${option.text}`)
   const shape = optionShape(option)
   return shape.kind === "tile"
     ? novaAttachmentFrame(t.mode).id(id).w(180)
@@ -60,10 +61,8 @@ const optionTile = (t: Palette, id: string, option: AskOption, label: string | E
     : novaAttachmentFrame(t.mode).id(id).px(12).py(4).child(label)
 }
 
-export const optionView = (t: Palette, id: string, option: AskOption, control: (element: Element) => Element, links?: LinkPalette): Element => {
-  const label = `${option.letter}) ${option.text}`
-  return control(optionTile(t, id, option, hasLinks(label) ? linkedText(`${id}-text`, label, undefined, links).whitespace_normal() : label))
-}
+export const optionView = (t: Palette, id: string, option: AskOption, control: (element: Element) => Element, links?: LinkPalette): Element =>
+  control(optionTile(t, id, option, label => hasLinks(label) ? linkedText(`${id}-text`, label, undefined, links).whitespace_normal() : label))
 
 export const actionButton = (t: Palette, id: string, label: string, busy: boolean, press: (cx: Context) => void): Element =>
   actionControl(t, id, label, "secondary", busy ? null : press).flex_shrink_0().px(12).py(4).line_height("16px")
