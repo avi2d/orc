@@ -828,8 +828,8 @@ Run orc heavy <subcommand> --help for one subcommand.
 Usage: orc heavy path
 
 Writes a stand-in for each heavy tool into ~/.orc/heavy/bin and prints that
-folder. Also writes the agent wrappers into ~/.orc/heavy/agents that no-mistakes
-agent_path_override can point at.
+folder. Also writes agent wrappers into ~/.orc/heavy/agents for external review
+tools that accept an agent path. Orc itself no longer starts no-mistakes.
 
 Examples:
   orc heavy path

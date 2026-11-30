@@ -1,28 +1,13 @@
-import type { NoMistakesRun, NoMistakesSnapshot, NoMistakesStep } from "../contract/no-mistakes";
 import type { OrcRun, OrcSnapshot } from "../contract/orc";
 import type { TaskEntry, TaskState } from "../../task";
 import type { PipelineFolder } from "../sources/pipelines";
 
-export const pipelineKinds = ["full review fix", "quick fix", "local only", "scout", "orc run"] as const;
+export const pipelineKinds = ["quick fix", "local only", "scout", "orc run"] as const;
 export type PipelineKind = (typeof pipelineKinds)[number];
 
 const isPipelineKind = (kind: string): kind is PipelineKind => (pipelineKinds as ReadonlyArray<string>).includes(kind);
 
 export const kindOf = (kind: string): PipelineKind | undefined => (isPipelineKind(kind) ? kind : undefined);
-
-const fullReviewStages = [
-  "build",
-  "intent",
-  "catch up with main",
-  "review",
-  "test",
-  "docs",
-  "lint",
-  "push",
-  "PR",
-  "CI",
-  "merge",
-] as const;
 
 const quickFixStages = ["build", "PR", "CI", "merge"] as const;
 
@@ -36,8 +21,6 @@ export const rebuildStage = "your rebuild";
 
 export const stageNamesOf = (kind: PipelineKind): ReadonlyArray<string> => {
   switch (kind) {
-    case "full review fix":
-      return [...fullReviewStages];
     case "quick fix":
       return [...quickFixStages];
     case "local only":
@@ -79,8 +62,6 @@ export interface PipelineStage {
 export interface TaskPipeline {
   readonly kind: PipelineKind;
   readonly stages: ReadonlyArray<PipelineStage>;
-  readonly validating: boolean;
-  readonly parkedSeconds: number | undefined;
 }
 
 export const stageOf = (name: string, mark: StageMark, detail?: string, seconds?: number): PipelineStage => ({
@@ -93,15 +74,11 @@ export const stageOf = (name: string, mark: StageMark, detail?: string, seconds?
 export const unknownPipelineOf = (kind: PipelineKind): TaskPipeline => ({
   kind,
   stages: stageNamesOf(kind).map((name) => stageOf(name, "unknown")),
-  validating: false,
-  parkedSeconds: undefined,
 });
 
 export const donePipelineOf = (kind: PipelineKind): TaskPipeline => ({
   kind,
   stages: stageNamesOf(kind).map((name) => stageOf(name, "done")),
-  validating: false,
-  parkedSeconds: undefined,
 });
 
 export const anchorOf = (stages: ReadonlyArray<PipelineStage>): PipelineStage | undefined =>
@@ -121,12 +98,10 @@ export const stoppedAt = (stages: ReadonlyArray<PipelineStage>, state: OpenTaskS
 const normalized = (text: string): string =>
   text.toLowerCase().replaceAll(/[^a-z0-9 ]/gu, " ").replaceAll(/\s+/gu, " ").trim();
 
-export type CueKind = Exclude<PipelineKind, "full review fix" | "orc run">;
+export type CueKind = Exclude<PipelineKind, "orc run">;
 
 const stageAliasesOf = (kind: PipelineKind): ReadonlyArray<ReadonlyArray<string>> => {
   switch (kind) {
-    case "full review fix":
-      return [["build"], ["intent"], ["catch up", "rebase"], ["review"], ["test"], ["docs", "document"], ["lint"], ["push"], ["pr", "pull request"], ["ci", "checks"], ["merge"]];
     case "orc run":
       return [["take task"], ["isolated copy"], ["agent"], ["checks"], ["fix"], ["pr", "pull request"], ["report"]];
     case "quick fix":
@@ -181,10 +156,10 @@ export const withAnchorSeconds = (pipeline: TaskPipeline, seconds: number | unde
 
 export const cuePipelineOf = (kind: CueKind, state: OpenTaskState, detail: string, branches: ReadonlyArray<string>): TaskPipeline => {
   const names = kind === "quick fix" ? withRebuild(stageNamesOf(kind), detail, branches) : stageNamesOf(kind);
-  if (state === "unknown") return { kind, stages: names.map((name) => stageOf(name, "unknown")), validating: false, parkedSeconds: undefined };
+  if (state === "unknown") return { kind, stages: names.map((name) => stageOf(name, "unknown")) };
   const found = aliasIndexInDetail(kind, detail);
   const stages = found === -1 ? orderedFill(names, 0, cueMarkOf(state), undefined) : orderedFill(names, found, cueMarkOf(state), summaryOf(detail));
-  return { kind, stages, validating: false, parkedSeconds: undefined };
+  return { kind, stages };
 };
 
 const countOf = (pattern: RegExp, detail: string): number | undefined => {
@@ -261,18 +236,6 @@ export const modelBadgeOf = (model: string | undefined): string | undefined => {
   return model.length <= 14 ? model : model.slice(0, 13).trimEnd();
 };
 
-const noMistakesStepName: ReadonlyMap<string, string> = new Map([
-  ["intent", "intent"],
-  ["rebase", "catch up with main"],
-  ["review", "review"],
-  ["test", "test"],
-  ["document", "docs"],
-  ["lint", "lint"],
-  ["push", "push"],
-  ["pr", "PR"],
-  ["ci", "CI"],
-]);
-
 export const runMarkOf = (status: string): StageMark => {
   switch (status.toLowerCase()) {
     case "completed":
@@ -307,76 +270,15 @@ export const runMarkOf = (status: string): StageMark => {
   }
 };
 
-const reviewerShortOf = (reviewer: string): string => {
-  const bare = reviewer.split("/").at(-1) ?? reviewer;
-  const word = bare.split("-").findLast((part) => /[a-z]/iu.test(part)) ?? bare;
-  return word.slice(0, 1).toUpperCase() + word.slice(1);
-};
-
-// The run's breakdown counts what the review raised, so it stands beside the reviewer rather than on a later stage.
-const stepDetailOf = (name: string, step: NoMistakesStep, run: NoMistakesRun): string | undefined => {
-  const round = fixRoundOf(step.active?.round ?? "");
-  const review = name === "review";
-  const findings = review && run.findings !== undefined ? run.findings : step.findings === 0 ? undefined : findingsText(step.findings);
-  return joinedDetail([
-    review && run.reviewer !== undefined ? "reviewer " + reviewerShortOf(run.reviewer) : undefined,
-    findings,
-    round === undefined ? undefined : roundText(round),
-  ]);
-};
-
-const fullReviewStageOf = (
-  name: string,
-  later: ReadonlyArray<string>,
-  byName: ReadonlyMap<string, NoMistakesStep>,
-  runMark: StageMark,
-  run: NoMistakesRun,
-): PipelineStage => {
-  if (name === "build") return stageOf(name, "done");
-  if (name === "merge") return stageOf(name, runMark === "done" ? "next" : "unknown");
-  const step = byName.get(name);
-  // A completed record that names a later step skipped this one, as when a docs-only change skips review.
-  if (step === undefined)
-    return stageOf(name, runMark === "done" && later.some((stage) => byName.get(stage) !== undefined) ? "skipped" : "unknown");
-  const seconds = step.active?.seconds ?? (step.durationMs > 0 ? Math.round(step.durationMs / 1000) : undefined);
-  return stageOf(name, runMarkOf(step.status), stepDetailOf(name, step, run), seconds);
-};
-
-// Stages before the open one finished with it, so a wait on CI still shows the test run done.
-const fillEarlierDone = (stages: ReadonlyArray<PipelineStage>, anchor: number): Array<PipelineStage> =>
-  stages.map((stage, index) => (index < anchor && stage.mark !== "done" ? stageOf(stage.name, "done", stage.detail, stage.seconds) : stage));
-
-const openMarks: ReadonlySet<StageMark> = new Set(["active", "needsYou", "waiting", "next"]);
-
-const holdingMarks: ReadonlySet<StageMark> = new Set(["failed", "needsYou", "waiting", "active"]);
-
-export const fullReviewPipelineOf = (run: NoMistakesRun | undefined, state: OpenTaskState): TaskPipeline => {
-  if (run === undefined) return unknownPipelineOf("full review fix");
-  const runMark = runMarkOf(run.status);
-  const validating = openMarks.has(runMark);
-  // Without step rows the record names no stage, so the row dims instead of guessing.
-  if (run.steps.length === 0) return { ...unknownPipelineOf("full review fix"), validating, parkedSeconds: run.parkedSeconds };
-  const names = stageNamesOf("full review fix");
-  const byName = new Map(run.steps.map((step) => [noMistakesStepName.get(step.step.toLowerCase()) ?? step.step, step]));
-  const stages = names.map((name, index) => fullReviewStageOf(name, names.slice(index + 1), byName, runMark, run));
-  const anchor = stages.findIndex((stage) => holdingMarks.has(stage.mark));
-  return { kind: "full review fix", stages: stoppedAt(fillEarlierDone(stages, anchor), state), validating, parkedSeconds: run.parkedSeconds };
-};
-
-export const noMistakesRunOf = (snapshot: NoMistakesSnapshot | undefined, branches: ReadonlyArray<string>): NoMistakesRun | undefined => {
-  if (snapshot === undefined) return undefined;
-  return snapshot.find((run) => run.branch !== "" && branches.includes(run.branch));
-};
-
 export const orcRunOf = (snapshot: OrcSnapshot | undefined, id: string, branches: ReadonlyArray<string>): OrcRun | undefined => {
   if (snapshot === undefined) return undefined;
   return snapshot.runs.find((run) => run.id === id || (run.branch !== undefined && branches.includes(run.branch)));
 };
 
-export const pipelineFoldersOf = (tasks: ReadonlyArray<TaskEntry>, kind: "full review fix" | "orc run"): ReadonlyArray<PipelineFolder> => {
+export const pipelineFoldersOf = (tasks: ReadonlyArray<TaskEntry>): ReadonlyArray<PipelineFolder> => {
   const branches = new Map<string, Set<string>>();
   for (const task of tasks) {
-    if (task.kind !== kind || task.state === "done") continue;
+    if (task.kind !== "orc run" || task.state === "done") continue;
     for (const folder of task.folders) branches.set(folder, new Set([...(branches.get(folder) ?? []), ...task.branches]));
   }
   return [...branches].map(([folder, wanted]) => ({ folder, branches: [...wanted] }));

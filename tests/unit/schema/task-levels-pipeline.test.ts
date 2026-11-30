@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  decodeNoMistakes,
   decodeOrcShow,
   decodeTasksReport,
   ok,
@@ -49,36 +48,10 @@ describe("taskLevels joins each task to its recorded pipeline", () => {
         samples: [fullSample],
         live: undefined,
         pueue: undefined,
-        noMistakes: ok(valueOf(decodeNoMistakes(fixture("no-mistakes/run.txt")))),
         orc: ok(valueOf(decodeOrcShow(fixture("orc/show.json")))),
         ...overrides,
       }),
     );
-
-  test("a full review fix joins the recorded run on its branch and keeps the report's state", () => {
-    const task = taskNamed(pipelineLevels(), "harbor", "tasks-pipe-full");
-    expect(task.kind).toBe("full review fix");
-    expect(task.state).toBe("working");
-    expect(task.lastActiveAt).toEqual(at("2026-10-19T08:00:00Z"));
-    const marks = new Map(task.pipeline?.stages.map((stage) => [stage.name, stage.mark]));
-    expect(marks.get("catch up with main")).toBe("done");
-    expect(marks.get("CI")).toBe("done");
-    expect(marks.get("merge")).toBe("next");
-    expect(task.pipeline?.stages.find((stage) => stage.name === "review")?.detail).toBe("reviewer Sol · 7 awaiting, 1 auto-fix");
-  });
-
-  test("the report's check count lands on the stage its detail names", () => {
-    const stages = taskNamed(pipelineLevels(), "harbor", "tasks-pipe-full").pipeline?.stages ?? [];
-    expect(stages.find((stage) => stage.name === "CI")?.detail).toBe("6 of 9 passed");
-    expect(stages.filter((stage) => stage.detail?.includes("6 of 9") === true).map((stage) => stage.name)).toEqual(["CI"]);
-  });
-
-  test("without its recorded run a full review fix dims its row instead of losing it", () => {
-    const task = taskNamed(pipelineLevels({ noMistakes: undefined }), "harbor", "tasks-pipe-full");
-    expect(task.pipeline?.kind).toBe("full review fix");
-    expect(task.pipeline?.stages).toHaveLength(11);
-    expect(task.pipeline?.stages.every((stage) => stage.mark === "unknown")).toBe(true);
-  });
 
   test("a quick fix, a scout and a finished local task read their own detail lines", () => {
     const quick = taskNamed(pipelineLevels(), "harbor", "tasks-pipe-quick");
@@ -89,33 +62,10 @@ describe("taskLevels joins each task to its recorded pipeline", () => {
     expect(local.pipeline?.stages.every((stage) => stage.mark === "done")).toBe(true);
   });
 
-  test("an orc task joins the orc run on its branch, and a kind outside the five keeps no pipeline", () => {
+  test("an orc task joins the orc run on its branch, and a kind outside the four keeps no pipeline", () => {
     const run = taskNamed(pipelineLevels(), "harbor", "orc-step-7");
     expect(run.pipeline?.stages.find((stage) => stage.name === "agent")?.mark).toBe("active");
     expect(taskNamed(pipelineLevels(), "harbor", "tasks-pipe-build").pipeline).toBeUndefined();
-  });
-
-  test("a failed recorded step blocks a working task", () => {
-    const recorded = valueOf(decodeNoMistakes(fixture("no-mistakes/run.txt")));
-    const failing = recorded.map((run) => ({ ...run, status: "failed", steps: run.steps.map((step) => (step.step === "ci" ? { ...step, status: "failed" } : step)) }));
-    const levels = pipelineLevels({ noMistakes: ok(failing) });
-    expect(taskNamed(levels, "harbor", "tasks-pipe-full").state).toBe("blocked");
-    expect(levels.projects.find((project) => project.name === "harbor")?.blocked).toBe(1);
-  });
-
-  test("a review awaiting you makes the task waiting, and a parked step parks it", () => {
-    const recorded = valueOf(decodeNoMistakes(fixture("no-mistakes/run.txt")));
-    const withReview = (status: string) => ok(recorded.map((run) => ({ ...run, status: "running", steps: run.steps.map((step) => (step.step === "review" ? { ...step, status } : step)) })));
-    expect(taskNamed(pipelineLevels({ noMistakes: withReview("awaiting_approval") }), "harbor", "tasks-pipe-full").state).toBe("waiting");
-    const parked = pipelineLevels({ noMistakes: withReview("parked") });
-    expect(taskNamed(parked, "harbor", "tasks-pipe-full").state).toBe("parked");
-    expect(projectNamed(parked, "harbor").parked).toBe(1);
-    const reported = valueOf(decodeTasksReport(fixture("tasks/pipeline.json")));
-    const waiting = ok({
-      ...reported,
-      view: { ...reported.view, tasks: reported.view.tasks.map((task) => (task.id === "tasks-pipe-full" && task.state !== "done" ? { ...task, state: "waiting" as const } : task)) },
-    });
-    expect(taskNamed(pipelineLevels({ tasks: waiting, noMistakes: withReview("parked") }), "harbor", "tasks-pipe-full").state).toBe("waiting");
   });
 
   test("a quick fix keeps the time since its detail first named its stage, not the time since the first sample or the last detail change", () => {

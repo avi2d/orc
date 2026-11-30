@@ -16,7 +16,6 @@ import {
   macDiskSourceLayer,
   macHostSourceLayer,
   macProcessesSourceLayer,
-  noMistakesMachinesLayer,
   orcMachinesLayer,
   pueueMachinesLayer,
   quotaSourceLayer,
@@ -120,7 +119,6 @@ const sourcesAnswering = (run: (command: Command) => Effect.Effect<string>, appe
   Layer.mergeAll(
     sessionMachinesLayer,
     pueueMachinesLayer,
-    noMistakesMachinesLayer,
     orcMachinesLayer,
     localTasksLayer,
     tasksMachinesLayer,

@@ -35,5 +35,5 @@ export const orcPipelineOf = (run: OrcRun | undefined, state: OpenTaskState): Ta
   const noticed = run.notice === undefined ? stages : stages.map((stage) => stage === anchor
     ? stageOf(stage.name, stage.mark, [stage.detail, run.notice].filter((part) => part !== undefined && part !== "").join(" \u00B7 "), stage.seconds)
     : stage);
-  return { kind: "orc run", stages: stoppedAt(noticed, state), validating: false, parkedSeconds: undefined };
+  return { kind: "orc run", stages: stoppedAt(noticed, state) };
 };
