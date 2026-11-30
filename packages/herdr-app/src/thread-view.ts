@@ -4,6 +4,7 @@ import { optionView, section } from "./ask-view"
 import { waitsOnLabel } from "./inbox"
 import { linkedText } from "./links-view"
 import { card as cardFrame } from "./nova-orc"
+import { novaDivider, novaInset } from "./nova-surfaces"
 import type { LinkPalette, palette } from "./nova-theme"
 import { shortTime } from "./task"
 import { threadRow } from "./thread-row"
@@ -39,8 +40,8 @@ const askBody = (t: Palette, card: ThreadCard, controls: ThreadControls, links: 
 
 export const threadEntry = (t: Palette, card: ThreadCard, controls: ThreadControls, links?: LinkPalette): Element => {
   if (card.questionKey !== null) {
-    const row = v_flex().id(`entry-${card.key}`).gap(4).p(8).rounded(6).bg(t.surface)
-    const body = (card.line.kind === "answer" ? row : row.ml(24).border_l(2).border_color(t.border))
+    const row = novaInset(t.mode).id(`entry-${card.key}`).gap(4).p(8)
+    const body = (card.line.kind === "answer" ? row : novaDivider(t.mode, row.ml(24), "left"))
       .child(lineHeader(t, card.line, card.what)).child(linkedText(`text-${card.key}`, card.line.text, undefined, links))
     return threadRow(t, whoLabel(card.line), card.line.who === "user" ? "user-round" : "bot", body)
   }

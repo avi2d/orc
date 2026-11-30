@@ -7,6 +7,7 @@ import { type GalleryComponent, findGalleryComponents, galleryComponents } from 
 import { galleryReference, referenceSlug } from "../../src/gallery-reference"
 import { type GalleryStory, galleryControlHeights, galleryFrame, isNovaSpecimen } from "../../src/gallery-stories"
 import { button, field, tab, watchFieldFocus } from "../../src/nova-orc"
+import { novaCardFrame, novaDivider, novaSwatch } from "../../src/nova-surfaces"
 import { nova, novaColors } from "../../src/nova-tokens"
 import { type Palette, novaStatusColors, resolvePalette } from "../../src/nova-theme-values"
 import { type LinkPalette, linkPalette, linksOn, palette } from "../../src/nova-theme"
@@ -41,8 +42,8 @@ const catalogEntry = (t: Palette, page: GalleryComponent, chosen: boolean, choos
 
 const swatchSet = (t: Palette, label: string, values: ReadonlyArray<readonly [string, Color]>): Element =>
   v_flex().gap(8).child(heading(label)).child(h_flex().flex_wrap().gap(8).children(values.map(([name, value]) =>
-    v_flex().w(134).gap(4).p(8).rounded(8).border(1).border_color(t.border)
-      .child(div().h(28).rounded(4).bg(value).border(1).border_color(t.border))
+    novaCardFrame(t.mode).w(134).gap(4).p(8)
+      .child(novaSwatch(t.mode, value))
       .child(div().text_size(12).whitespace_normal().child(name))
       .child(div().text_size(12).font_family(monospace()).text_color(t.muted).child(value)))))
 
@@ -123,7 +124,7 @@ export default class OrcDesignSystem extends View {
 
   private toolbar(t: Palette): Element {
     const previews: ReadonlyArray<Preview> = ["active", ...this.presetThemes.keys()]
-    return v_flex().flex_none().gap(8).px(12).py(8).bg(t.chrome).border_b(1).border_color(t.border)
+    return novaDivider(t.mode, v_flex().flex_none().gap(8).px(12).py(8), "bottom")
       .child(h_flex().gap(16).flex_wrap()
         .child(h_flex().gap(4).children(pages.map((page, index) =>
           tab(t, `gallery-page-${index}`, page, this.page === page, (cx) => { this.page = page; cx.notify() }))))
@@ -135,7 +136,7 @@ export default class OrcDesignSystem extends View {
 
   private catalog(t: Palette): Element {
     const matches = findGalleryComponents(this.search.value())
-    return v_flex().id("gallery-sidebar").w(240).flex_none().h_full().min_h_0().gap(8).p(10).bg(t.chrome).border_r(1).border_color(t.border)
+    return novaDivider(t.mode, v_flex().id("gallery-sidebar").w(240).flex_none().h_full().min_h_0().gap(8).p(10), "right")
       .child(h_flex().h(32).flex_none().child(field(t, this.search, 32)))
       .child(v_flex().id("gallery-catalog").flex_1().min_h_0().overflow_y_scrollbar().gap(2)
         .children(matches.length === 0 ? [muted(t, "No components match your search.")] : matches.map((page) =>
@@ -151,8 +152,8 @@ export default class OrcDesignSystem extends View {
 
   private specimen(t: Palette, links: LinkPalette, story: GalleryStory, fixture: GalleryExample, referenced: boolean): Element {
     const exactFrame = story.component === "conversation" && isNovaSpecimen(story.specimen)
-    const frame = v_flex().id(`specimen-${story.id}`).items_start().bg(t.surface).overflow_x_scrollbar()
-    const sample = exactFrame ? frame : frame.p(12).gap(8).rounded(nova.radius.md).border(nova.border).border_color(t.border)
+    const frame = exactFrame ? v_flex() : novaCardFrame(t.mode).p(12).gap(8)
+    const sample = frame.id(`specimen-${story.id}`).items_start().overflow_x_scrollbar()
     sample.child(fixture.render(t, links, story))
     return v_flex().gap(6).flex_none().min_w_0()
       .child(h_flex().items_center().gap(8)
@@ -203,7 +204,7 @@ export default class OrcDesignSystem extends View {
           this.pressedHeight = height
           cx.notify()
         }))
-    const root = v_flex().id("orc-design-system").size_full().overflow_hidden().bg(t.surface).text_color(t.foreground).text_size(13)
+    const root = v_flex().id("orc-design-system").size_full().overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13)
     const focused = this.focusHandle === null ? root : root.track_focus(this.focusHandle)
     return focused
       .on_key_down((event, cx) => {
@@ -211,7 +212,7 @@ export default class OrcDesignSystem extends View {
         if (this.page !== "Examples" || !this.dismissSelect(cx)) leaveGallery()
         cx.stop_propagation()
       })
-      .child(h_flex().flex_none().gap(8).px(12).py(10).items_center().bg(t.chrome)
+      .child(h_flex().flex_none().gap(8).px(12).py(10).items_center().bg(t.background)
         .child(v_flex().flex_1().min_w_0().gap(2)
           .child(heading("Orc Design System"))
           .child(muted(t, "Examples use sample data. No Orc task can change here.")))

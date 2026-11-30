@@ -5,7 +5,7 @@ import { fields } from "../../src/guard"
 import { DrawerController, type DrawerChat, type DrawerPane as Pane } from "../../src/drawer-controller"
 import { drawerTerminal, endPreviousReleaseChat, previousReleaseChatKey } from "../../src/drawer-terminal"
 import type { Reading } from "../../src/orc-read"
-import { button, tab } from "../../src/nova-orc"
+import { iconButton, tab } from "../../src/nova-orc"
 import { palette } from "../../src/nova-theme"
 import { type Turn, sessionTurns } from "../../src/turns"
 import { turnsView } from "../../src/turns-view"
@@ -139,7 +139,7 @@ export default class OrcDrawer extends View {
     const t = palette()
     if (this.role.role === "bar") return this.closeOnEscape(this.bar(t, this.role.view))
     if (this.role.role === "turns") {
-      return this.closeOnEscape(v_flex().size_full().bg(t.surface).child(turnsView(t, this.turns, { thinking: this.openThinking, calls: this.openCalls }, {
+      return this.closeOnEscape(v_flex().size_full().bg(t.background).child(turnsView(t, this.turns, { thinking: this.openThinking, calls: this.openCalls }, {
         toggleThinking: (turn, cx) => this.flip(this.openThinking, turn, cx),
         toggleCall: (call, cx) => this.flip(this.openCalls, call, cx)
       }, this.scroll, { reading: "Reading the chat's Pi session", empty: "No turn yet. Type a message in Raw and its reply shows here." })))
@@ -165,10 +165,10 @@ export default class OrcDrawer extends View {
   bar(t: ReturnType<typeof palette>, view: Pane): Element {
     const choice = (id: Pane, label: string): Element =>
       stopPress(tab(t, `pane-${id}`, label, id === view, () => run(`${modName}.show:${id}`)).h(24).px(10))
-    return h_flex().id("bar").size_full().px(12).gap(10).items_center().bg(t.chrome).text_size(13).text_color(t.foreground)
+    return h_flex().id("bar").size_full().px(12).gap(10).items_center().bg(t.background).text_size(13).text_color(t.foreground)
       .child(div().font_semibold().child("orc chat"))
       .child(h_flex().gap(2).child(choice("raw", "Raw")).child(choice("turns", "Turns")))
       .child(div().flex_1())
-      .child(stopPress(button(t, "close", "✕", "ghost", 24, () => run(`${modName}.close`)).px(6).accessibility_label("Close Orc chat")))
+      .child(stopPress(iconButton(t, "close", "x", "Close Orc chat", () => run(`${modName}.close`))))
   }
 }

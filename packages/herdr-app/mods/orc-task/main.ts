@@ -3,13 +3,14 @@ import { InputState, TextView, h_flex, v_flex } from "gpui-base"
 import { openOverlay, run, setShared, shared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
-import { button, field, tab, watchFieldFocus } from "../../src/nova-orc"
+import { field, iconButton, tab, watchFieldFocus } from "../../src/nova-orc"
 import { type Reading, readJson } from "../../src/orc-read"
 import { palette } from "../../src/nova-theme"
 import { type AnswerTarget, type TaskDetail, type TaskRun, answerArgv, descriptionOf, infoRows, mergeArgv, mergeablePr, runToOpen, runsOfTask } from "../../src/task"
 import { taskDetails, taskRuns, taskRunsAndQueue, thread } from "../../src/task-guard"
 import { type Thread, type ThreadCard, threadCards } from "../../src/thread"
 import { ThreadTimeline, type ThreadActions } from "../../src/thread-timeline"
+import { novaDivider } from "../../src/nova-surfaces"
 import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
@@ -145,7 +146,7 @@ export default class OrcTask extends View {
   render(): Element {
     const t = palette()
     const id = this.shownTask
-    const root = v_flex().id("root").size_full().min_w_0().bg(t.background).border_l(1).border_color(t.border).text_size(13).text_color(t.foreground)
+    const root = novaDivider(t.mode, v_flex().id("root").size_full().min_w_0().bg(t.background).text_size(13).text_color(t.foreground), "left")
     if (id === null) return root.child(div().p(16).text_color(t.muted).child("Select a card to see its task"))
     if (this.reading.kind === "failed") return root.child(div().p(16).text_color(t.blocked).child(this.reading.reason))
     if (this.reading.kind === "reading") return root.child(div().p(16).text_color(t.muted).child("Reading the task"))
@@ -166,12 +167,12 @@ export default class OrcTask extends View {
       setShared(agentsOpenKey, { run: open, at: Date.now() })
       run("layout.select", { stack: viewsStack, child: "orc-agents" })
     })] : waiting !== null ? [div().flex_shrink_0().py(4).text_color(t.muted).child(waiting)] : []
-    const close = button(t, "close", "✕", "ghost", 24, () => setShared(selectedTaskKey, null)).px(6).accessibility_label("Close task")
-    return h_flex().px(16).py(12).gap(12).items_start().border_b(1).border_color(t.border).child(facts).children(actions).child(close)
+    const close = iconButton(t, "close", "x", "Close task", () => setShared(selectedTaskKey, null))
+    return novaDivider(t.mode, h_flex().px(16).py(12).gap(12).items_start(), "bottom").child(facts).children(actions).child(close)
   }
 
   tabStrip(t: Palette): Element {
-    return h_flex().px(12).h(36).gap(4).items_center().border_b(1).border_color(t.border)
+    return novaDivider(t.mode, h_flex().px(12).h(36).gap(4).items_center(), "bottom")
       .children(tabs.map((label) => tab(t, `tab-${label}`, label, label === this.tab, (cx) => { this.tab = label; cx.notify() })))
   }
 

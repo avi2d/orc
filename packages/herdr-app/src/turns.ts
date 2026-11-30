@@ -272,9 +272,6 @@ export const outputSize = (result: CallResult): string => {
   return lines === 1 ? "1 line" : `${lines.toString()} lines`
 }
 
-export const callMark = (result: CallResult): "✓" | "✗" | "…" =>
-  result.kind === "ok" ? "✓" : result.kind === "failed" ? "✗" : "…"
-
 export const outputStart = (output: string, lines: number): string => {
   const all = output.replace(/\n$/, "").split("\n")
   return all.length <= lines ? all.join("\n") : [...all.slice(0, lines), `… ${(all.length - lines).toString()} more lines`].join("\n")

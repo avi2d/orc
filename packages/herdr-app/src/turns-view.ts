@@ -1,12 +1,14 @@
 import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { MeasuredRows } from "./measured-rows"
-import { monospace } from "./fonts"
 import { linkedText } from "./links-view"
-import { card } from "./nova-orc"
+import { novaDisclosureInset, novaDisclosureStill, novaDisclosureTrigger } from "./nova-controls"
+import { novaIcon } from "./nova-icon"
+import { card, checkIcon } from "./nova-orc"
+import { novaCodeWell, novaSpeakerAvatar } from "./nova-surfaces"
 import type { Reading } from "./orc-read"
 import type { palette } from "./nova-theme"
-import { type Turn, type TurnCall, callMark, outputSize, outputStart, turnHeader } from "./turns"
+import { type Turn, type TurnCall, outputSize, outputStart, turnHeader } from "./turns"
 
 type Palette = ReturnType<typeof palette>
 
@@ -44,38 +46,38 @@ const turnLines = (id: string, text: string): ReadonlyArray<Element> =>
   text.split("\n").map((line, index) => linkedText(`${id}-${index}`, line === "" ? " " : line))
 
 const callView = (t: Palette, call: TurnCall, open: boolean, act: TurnsActions): Element => {
-  const mark = callMark(call.result)
-  const row = h_flex().id(`call-${call.id}`).gap(8).px(6).py(2).rounded(4).items_center().cursor_pointer()
-    .hover((style) => style.bg(t.hover))
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_event, cx) => act.toggleCall(call.id, cx))
-    .child(div().flex_shrink_0().text_color(t.dim).child(call.number))
-    .child(div().w(12).flex_shrink_0().text_color(mark === "✓" ? t.done : mark === "✗" ? t.ansi1 : t.working).child(mark))
+  const running = call.result.kind === "running"
+  const status = running ? "running" : call.result.kind === "ok" ? "passed" : "failed"
+  const contents = h_flex().flex_1().min_w_0().gap(8).items_center()
+    .child(div().flex_none().text_color(t.dim).child(call.number))
+    .child(running ? novaIcon("clock", 14, t.working) : checkIcon(t, status))
     .child(div().flex_shrink_0().font_semibold().child(call.name))
     .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(call.arguments))
     .child(div().flex_shrink_0().text_color(t.dim).child(outputSize(call.result)))
-  if (!open || call.result.kind === "running") return row
+  if (call.result.kind === "running") return novaDisclosureStill(contents)
+  const trigger = novaDisclosureTrigger(t.mode, `call-${call.id}`, `${call.name}, ${status}`, contents, open, cx => act.toggleCall(call.id, cx))
+    .w_full()
+  if (!open) return trigger
   const output = call.result.output === "" ? "No output" : outputStart(call.result.output, outputLines)
-  return v_flex().child(row)
-    .child(v_flex().ml(26).my(4).px(10).py(6).rounded(4).bg(t.fill).font_family(monospace()).text_size(12)
+  return v_flex().child(trigger)
+    .child(novaCodeWell(t.mode).ml(novaDisclosureInset).my(4)
       .text_color(call.result.kind === "failed" ? t.ansi1 : t.foreground)
       .children(turnLines(`call-output-${call.id}`, output)))
 }
 
 const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): Element => {
-  const header = h_flex().justify_between().items_start().gap(8).text_size(12).text_color(t.dim)
-    .child(div().flex_shrink_0().font_semibold().text_color(t.foreground).child(turn.number.toString()))
+  const header = h_flex().justify_between().items_center().gap(8).text_size(12).text_color(t.dim)
+    .child(novaSpeakerAvatar(t.mode, "Agent reply", "bot", 24))
+    .child(div().flex_none().font_semibold().text_color(t.foreground).child(turn.number.toString()))
     .child(div().flex_1().min_w(0).child(turnHeader(turn)))
     .child(div().flex_shrink_0().child(clock(turn.at)))
   const thinkingOpen = open.thinking.has(turn.id)
   return card(t).id(`turn-${turn.id}`).gap(8).p(12)
     .child(header)
     .when(turn.thinking !== "", (block) => block.child(v_flex().gap(4)
-      .child(div().id(`thinking-${turn.id}`).cursor_pointer().text_color(t.muted).hover((style) => style.text_color(t.foreground))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_event, cx) => act.toggleThinking(turn.id, cx))
-        .child(`${thinkingOpen ? "▾" : "▸"} Thinking`))
-      .when(thinkingOpen, (column) => column.child(v_flex().pl(14).text_color(t.muted).italic().children(turnLines(`thinking-text-${turn.id}`, turn.thinking))))))
+      .child(novaDisclosureTrigger(t.mode, `thinking-${turn.id}`, "Thinking", div().child("Thinking"), thinkingOpen,
+        cx => act.toggleThinking(turn.id, cx)).text_color(t.muted))
+      .when(thinkingOpen, (column) => column.child(v_flex().pl(novaDisclosureInset).text_color(t.muted).italic().children(turnLines(`thinking-text-${turn.id}`, turn.thinking))))))
     .when(turn.text !== "", (block) => block.child(v_flex().children(turnLines(`turn-text-${turn.id}`, turn.text))))
     .when(turn.calls.length > 0, (block) => block.child(v_flex().gap(2).children(turn.calls.map((call) => callView(t, call, open.calls.has(call.id), act)))))
 }

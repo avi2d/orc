@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { callMark, sessionTurns, turnHeader, type Turn } from "../../../packages/herdr-app/src/turns"
+import { sessionTurns, turnHeader, type Turn } from "../../../packages/herdr-app/src/turns"
 
 const recorded = await readFile(join(import.meta.dir, "../../fixtures/herdr-drawer/orc-chat-session.jsonl"), "utf8")
 
@@ -24,9 +24,9 @@ describe("the Turns view of a recorded orc chat session", () => {
     ])
   })
 
-  test("marks the refused orc_backlog_answer call ✗ and the answered orc_backlog call ✓", () => {
-    const calls = turnsOf(recorded).flatMap((turn) => turn.calls.map((call) => [call.name, callMark(call.result)]))
-    expect(calls).toEqual([["orc_backlog_answer", "✗"], ["orc_backlog", "✓"]])
+  test("does not mark a refused orc_backlog_answer call successful", () => {
+    const calls = turnsOf(recorded).flatMap((turn) => turn.calls.map((call) => [call.name, call.result.kind]))
+    expect(calls).toEqual([["orc_backlog_answer", "failed"], ["orc_backlog", "ok"]])
   })
 
   test("waits for a half-written last line instead of refusing the whole file", () => {
@@ -38,9 +38,9 @@ describe("the Turns view of a recorded orc chat session", () => {
 describe("the Turns view of a recorded run's Agent step session", () => {
   const session = readFile(join(import.meta.dir, "../../fixtures/herdr-agents/run-session.jsonl"), "utf8")
 
-  test("marks the bash call Pi recorded as an error ✗, not ✓ like the calls beside it", async () => {
-    const calls = turnsOf(await session).flatMap((turn) => turn.calls.map((call) => [call.name, callMark(call.result)]))
-    expect(calls).toEqual([["read", "✓"], ["bash", "✗"], ["bash", "✓"]])
+  test("does not mark the failed bash call successful like the calls beside it", async () => {
+    const calls = turnsOf(await session).flatMap((turn) => turn.calls.map((call) => [call.name, call.result.kind]))
+    expect(calls).toEqual([["read", "ok"], ["bash", "failed"], ["bash", "ok"]])
   })
 
   test("numbers the turns 1, 2, 3 from the step's first turn, not unnumbered", async () => {

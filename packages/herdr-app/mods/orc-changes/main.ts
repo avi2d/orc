@@ -5,6 +5,7 @@ import { monospace } from "../../src/fonts"
 import { type ChangedFile, type DiffRow, type RunChanges, changeTotals, changesKey, diffRows, runChanges } from "../../src/changes"
 import { readDiff } from "../../src/changes-read"
 import type { Reading } from "../../src/orc-read"
+import { novaDivider, novaItemRow } from "../../src/nova-surfaces"
 import { palette } from "../../src/nova-theme"
 
 type Palette = ReturnType<typeof palette>
@@ -89,7 +90,7 @@ export default class OrcChanges extends View {
   render(): Element {
     const t = palette()
     const held = heldChanges()
-    const column = v_flex().id("root").size_full().min_h_0().bg(t.background).border_l(1).border_color(t.border).text_size(13).text_color(t.foreground)
+    const column = novaDivider(t.mode, v_flex().id("root").size_full().min_h_0().bg(t.background).text_size(13).text_color(t.foreground), "left")
     if (held.kind !== "ok") {
       return column.child(div().p(12).text_color(t.blocked).child(held.kind === "failed" ? `The run's changes cannot be read: ${held.reason}` : "Reading the run's changes"))
     }
@@ -100,13 +101,13 @@ export default class OrcChanges extends View {
     const open = this.openFile(changes)
     const totals = changeTotals(changes.files)
     return column
-      .child(h_flex().h(44).flex_shrink_0().px(12).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(novaDivider(t.mode, h_flex().h(44).flex_shrink_0().px(12).gap(8).items_center(), "bottom")
         .child(div().text_size(15).font_semibold().child("Changes"))
         .child(div().text_size(12).text_color(t.dim).child(changes.files.length === 1 ? "1 file" : `${changes.files.length.toString()} files`))
         .child(div().flex_1())
         .child(div().text_size(12).text_color(t.ansi2).child(`+${totals.added.toString()}`))
         .child(div().text_size(12).text_color(t.ansi1).child(`−${totals.deleted.toString()}`)))
-      .child(v_flex().id("files").flex_shrink_0().h(Math.min(changes.files.length, 8) * fileHeight + 12).overflow_y_scrollbar().p(6).border_b(1).border_color(t.border)
+      .child(novaDivider(t.mode, v_flex().id("files").flex_shrink_0().h(Math.min(changes.files.length, 8) * fileHeight + 12).overflow_y_scrollbar().p(6), "bottom")
         .children(changes.files.map((file) => this.fileRow(t, file, file.path === open?.path))))
       .child(this.diffPane(t, open === null ? null : diffKey(changes, open)))
   }
@@ -119,9 +120,7 @@ export default class OrcChanges extends View {
         div().flex_shrink_0().text_size(12).text_color(t.ansi2).child(`+${file.change.added.toString()}`),
         div().flex_shrink_0().text_size(12).text_color(t.ansi1).child(`−${file.change.deleted.toString()}`)
       ]
-    return h_flex().id(`file-${file.path}`).h(fileHeight).flex_shrink_0().px(8).gap(8).items_center().rounded(4).cursor_pointer()
-      .bg(selected ? t.selected : t.background)
-      .hover((style) => style.bg(selected ? t.selected : t.hover))
+    return novaItemRow(t.mode, selected).id(`file-${file.path}`).h(fileHeight).flex_shrink_0().px(8).gap(8)
       .on_click((_event, cx) => this.pick(cx, file.path))
       .child(h_flex().flex_1().min_w_0()
         .child(div().min_w_0().truncate().text_color(t.dim).child(folder))

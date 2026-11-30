@@ -1,6 +1,7 @@
 import { div, type Color, type Context, type Element } from "gpui-kit"
 import { Button, h_flex, Input, type InputState, Textarea, type TextareaState, v_flex } from "gpui-base"
-import { novaText } from "./nova-surfaces"
+import { novaChevron } from "./nova-icon"
+import { novaDivider, novaText } from "./nova-surfaces"
 import { nova, novaColors, space, type NovaMode } from "./nova-tokens"
 
 export type NovaEditor = { kind: "input"; state: InputState } | { kind: "textarea"; state: TextareaState }
@@ -25,6 +26,32 @@ export const novaInputGroup = (mode: NovaMode, state: InputState, prefix: string
 }
 
 type Action = (cx: Context) => void
+
+const disclosurePadX = space(1.5)
+const disclosurePadY = space(0.5)
+const disclosureMark = space(4)
+const disclosureGap = space(1.5)
+
+export const novaDisclosureInset = disclosurePadX + disclosureMark + disclosureGap
+
+export const novaDisclosureTrigger = (mode: NovaMode, id: string, label: string, body: Element, open: boolean, toggle: Action): Element => {
+  const c = novaColors[mode]
+  return Button.new(id).pressed(open).accessibility_label(label).justify_start().px(disclosurePadX).py(disclosurePadY)
+    .rounded(nova.radius.sm).cursor_pointer().hover(style => style.bg(c.accent)).focus(style => style.bg(c.accent))
+    .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
+    .on_click((_event, cx) => toggle(cx))
+    .child(h_flex().w_full().min_w_0().gap(disclosureGap).items_center()
+      .child(novaChevron(open, disclosureMark, c["muted-foreground"])).child(body))
+}
+
+export const novaDisclosureStill = (body: Element): Element =>
+  h_flex().w_full().min_w_0().pl(novaDisclosureInset).pr(disclosurePadX).py(disclosurePadY).child(body)
+
+export const novaDisclosureGuide = (mode: NovaMode, body: Element): Element => {
+  const chevronCenter = disclosurePadX + disclosureMark / 2
+  return novaDivider(mode, v_flex().ml(chevronCenter).pl(novaDisclosureInset - chevronCenter - nova.border), "left").child(body)
+}
+
 export const novaRadioMark = (mode: NovaMode, selected: boolean, mark = div()): Element => {
   const c = novaColors[mode]
   return mark.size(space(4)).flex_none().rounded(space(2)).flex().items_center().justify_center()
@@ -39,10 +66,11 @@ export const novaRadio = (mode: NovaMode, id: string, label: string, selected: b
 
 export const novaTab = (mode: NovaMode, id: string, label: string, selected: boolean, choose: Action | null): Element => {
   const c = novaColors[mode]
+  const inactiveInk: Color = mode === "light" ? `${c.foreground}99` : c["muted-foreground"]
   const trigger = Button.new(id).role("tab").accessibility_label(selected ? `${label}, selected` : label)
     .pressed(selected).h(25).px(space(1.5)).rounded(nova.radius.md).border(nova.border)
     .border_color(selected && mode === "dark" ? c.input : "#00000000")
-    .text_color(selected ? c.foreground : c["muted-foreground"]).font_family(nova.font.sans).text_size(nova.size.sm)
+    .text_color(selected ? c.foreground : inactiveInk).font_family(nova.font.sans).text_size(nova.size.sm)
     .font_weight(nova.weight.medium).child(label)
   const shown = selected ? trigger.bg(mode === "dark" ? "#ffffff0b" : c.background).shadow_sm() : trigger
   if (choose === null) return shown.disabled(true).opacity(0.5)
