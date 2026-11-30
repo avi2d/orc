@@ -89,9 +89,7 @@ export default class OrcAgents extends View {
     this.refresh(cx)
     cx.spawn((task) => watchMerges(task, (spot, id) => this.startMerge(spot, id)))
     cx.timer.every(everyMs, (tick) => {
-      if (shown()) {
-        this.refresh(tick)
-      }
+      if (shown()) this.refresh(tick)
     })
     cx.timer.every(32, (tick) => {
       if (this.turnRows.leftDrawnBand(this.output.turnsScroll) && shown()) tick.notify()
@@ -276,9 +274,7 @@ export default class OrcAgents extends View {
   }
 
   currentSteps(card: Card): Reading<Show> | null {
-    if (card.runId === null) {
-      return null
-    }
+    if (card.runId === null) return null
     return this.steps?.of === card.runId ? this.steps.reading : { kind: "reading" }
   }
 
@@ -295,9 +291,7 @@ export default class OrcAgents extends View {
   stepShown(): ShownStep | null {
     const card = this.selectedCard()
     const target = this.target()
-    if (card === null || target?.kind !== "step") {
-      return null
-    }
+    if (card === null || target?.kind !== "step") return null
     return this.recordedSteps(card).find((step) => step.id === target.id) ?? null
   }
 
