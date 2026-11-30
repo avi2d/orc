@@ -73,6 +73,8 @@ A passed **PR** step shows the pull request link.
 ### Answer a run's question
 
 The **Thread** tab shows the task's thread, then the open question of the run.
+A message draws its Markdown as text: bold, lists, tables, quotes, and code blocks with a copy button.
+A web link opens in your browser, and a link to a file shows its label as code.
 Each option shows its outcome and its number, and the recommended option says **Recommended**.
 
 1. Select an option, or type its number into the empty answer box.
@@ -128,6 +130,7 @@ In Raw view, Escape interrupts Pi rather than closing the drawer.
 Select ✕ to close it, or switch to Turns and press Escape.
 
 Turns is read only and shows each model reply, its tokens, and its tool calls.
+A reply and the model's thinking draw their Markdown the same way as a Thread message.
 Select Thinking for the model's thinking, or select a finished tool call for its output.
 
 ### When the chat stops and resumes
