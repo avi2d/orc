@@ -8,7 +8,7 @@ import { toolchainFromEnv } from "../../packages/run/src/features/running-a-task
 import { runHostCommand } from "../../packages/run/src/shared/sandbox/host"
 import { type NonoExecOptions, openNonoExec } from "../../packages/run/src/shared/sandbox/nono-exec"
 
-export const openWithEnvToolchain = (options: NonoExecOptions) =>
+const openWithEnvToolchain = (options: NonoExecOptions): ReturnType<typeof openNonoExec> =>
   toolchainFromEnv(Bun.env.ORC_TOOLCHAIN_DIRS, homedir()).pipe(
     Effect.orDie,
     Effect.flatMap((toolchain) => openNonoExec({ toolchain, ...options }))
