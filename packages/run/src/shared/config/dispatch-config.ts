@@ -4,7 +4,7 @@ import { ModelRef, ProviderId } from "./orc-config"
 import { providerOfModel } from "./model-route"
 import { DispatchRouting, readRouting } from "./dispatch-routing"
 import { type Contribution, parsedUpstream } from "./contribution"
-import { type DeliveryMode, isDeliveryMode, unknownMode } from "./delivery"
+import { type DeliveryMode, projectModeOf, unknownMode } from "./delivery"
 import { ownedBySweep } from "./machine-reach"
 
 const namePattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -129,8 +129,6 @@ export type Project = Omit<RawProject, "mode" | "yolo" | "instructions" | "floor
 
 export const providerOf = (quota: { readonly provider: string }, account: { readonly provider?: string }): string => account.provider ?? quota.provider
 
-export const modeOf = (project: Project): DeliveryMode => project.mode ?? "no-mistakes"
-
 export const isYolo = (project: Project): boolean => project.yolo === true
 
 type ParsedInstructions = { readonly name: string; readonly instructions?: string }
@@ -144,9 +142,10 @@ const parsedInstructions = (project: { readonly name: string; readonly instructi
 }
 
 const checkedProject = (project: RawProject): Project | string => {
-  const { mode, yolo, floor } = project
-  if (mode !== undefined && !isDeliveryMode(mode)) {
-    return unknownMode(project.name, mode)
+  const { mode: rawMode, yolo, floor } = project
+  const mode = rawMode === undefined ? undefined : projectModeOf(rawMode)
+  if (mode === null) {
+    return unknownMode(project.name, rawMode ?? "")
   }
   if (yolo !== undefined && typeof yolo !== "boolean") {
     return "the project " + project.name + " names yolo " + JSON.stringify(yolo) + ", which is not true or false"

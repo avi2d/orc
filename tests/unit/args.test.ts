@@ -155,19 +155,19 @@ describe("parseArgs", () => {
     expect(parseArgs(["run"])).toEqual({ kind: "UsageError", detail: "orc run takes a task file" })
   })
   test("run takes a task file and no branch", () => {
-    expect(parseArgs(["run", "task.md"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: undefined, sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "task.md"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "orc", branch: undefined, sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run takes a task file and a branch", () => {
-    expect(parseArgs(["run", "task.md", "--branch", "orc/demo"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "task.md", "--branch", "orc/demo"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "orc", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run takes the branch before the task file", () => {
-    expect(parseArgs(["run", "--branch", "orc/demo", "task.md"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "--branch", "orc/demo", "task.md"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "orc", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run takes a branch alone to resume it", () => {
-    expect(parseArgs(["run", "--branch", "orc/demo"])).toEqual({ kind: "RunAgent", taskFile: null, taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "--branch", "orc/demo"])).toEqual({ kind: "RunAgent", taskFile: null, taskKind: "ship", delivery: "orc", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run without a task file or a branch to resume is a usage error", () => {
-    expect(parseArgs(["run", "--allow", "ask-user"])).toEqual({ kind: "UsageError", detail: "orc run takes a task file" })
+    expect(parseArgs(["run", "--sandbox", "none"])).toEqual({ kind: "UsageError", detail: "orc run takes a task file" })
   })
   test("run rejects a second task file", () => {
     expect(parseArgs(["run", "task.md", "other.md"])).toEqual({ kind: "UsageError", detail: "unexpected argument: other.md" })
@@ -175,23 +175,8 @@ describe("parseArgs", () => {
   test("run rejects a second branch", () => {
     expect(parseArgs(["run", "task.md", "--branch", "orc/a", "--branch", "orc/b"])).toEqual({ kind: "UsageError", detail: "unexpected argument: --branch" })
   })
-  test("run takes a branch and the word after a refusal", () => {
-    expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--allow", "ask-user"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: ["ask-user"], answers: [] })
-  })
   test("run takes the owner answer after a refusal", () => {
-    expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--answer", "question-3=Use the wide scope"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [{ question: "question-3", answer: "Use the wide scope" }] })
-  })
-  test("run takes the word and the answer after refusals", () => {
-    expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--allow", "ask-user", "--answer", "question-3=Use the wide scope"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: ["ask-user"], answers: [{ question: "question-3", answer: "Use the wide scope" }] })
-  })
-  test("run rejects the question word for the allow flag", () => {
-    expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--allow", "question"])).toEqual({ kind: "UsageError", detail: "unknown word for --allow: question" })
-  })
-  test("run rejects the wordless flag after a refusal", () => {
-    expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--allow"])).toEqual({ kind: "UsageError", detail: "orc run takes a word after --allow" })
-  })
-  test("run rejects an unknown word for the flag", () => {
-    expect(parseArgs(["run", "task.md", "--allow", "push"])).toEqual({ kind: "UsageError", detail: "unknown word for --allow: push" })
+    expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--answer", "question-3=Use the wide scope"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "orc", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [{ question: "question-3", answer: "Use the wide scope" }] })
   })
   test("run rejects the answerless flag after a refusal", () => {
     expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--answer"])).toEqual({ kind: "UsageError", detail: "orc run takes an answer after --answer" })
@@ -231,20 +216,20 @@ describe("parseArgs chat", () => {
   })
 })
 describe("parseArgs run flags", () => {
-  test("run takes --delivery direct-PR instead of the no-mistakes default", () => {
+  test("run takes --delivery direct-PR instead of the orc default", () => {
     expect(parseArgs(["run", "task.md", "--delivery", "direct-PR"])).toMatchObject({ kind: "RunAgent", taskFile: "task.md", delivery: "direct-PR" })
   })
-  test("run rejects a delivery it does not know instead of falling back to no-mistakes", () => {
-    expect(parseArgs(["run", "task.md", "--delivery", "no-mistakes-prod-only"])).toEqual({ kind: "UsageError", detail: "orc run takes --delivery once, with no-mistakes or direct-PR or orc" })
+  test("run rejects a delivery it does not know instead of falling back to orc", () => {
+    expect(parseArgs(["run", "task.md", "--delivery", "no-mistakes"])).toEqual({ kind: "UsageError", detail: "orc run takes --delivery once, with direct-PR or orc" })
   })
   test("run rejects --delivery on a scout instead of opening a PR for a report", () => {
     expect(parseArgs(["run", "task.md", "--kind", "scout", "--delivery", "direct-PR"]).kind).toBe("UsageError")
   })
   test("run keeps explicit --sandbox none instead of discarding it", () => {
-    expect(parseArgs(["run", "task.md", "--sandbox", "none"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: undefined, sandbox: "none", tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "task.md", "--sandbox", "none"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "orc", branch: undefined, sandbox: "none", tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run preserves explicit --sandbox nono instead of dropping the flag", () => {
-    expect(parseArgs(["run", "--sandbox", "nono", "--branch", "orc/demo"])).toEqual({ kind: "RunAgent", taskFile: null, taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: "nono", tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "--sandbox", "nono", "--branch", "orc/demo"])).toEqual({ kind: "RunAgent", taskFile: null, taskKind: "ship", delivery: "orc", branch: "orc/demo", sandbox: "nono", tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run rejects a sandbox kind it does not know instead of falling back to a default", () => {
     expect(parseArgs(["run", "task.md", "--sandbox", "docker"])).toEqual({ kind: "UsageError", detail: "orc run takes --sandbox once, with nono or none" })
@@ -256,10 +241,10 @@ describe("parseArgs run flags", () => {
     expect(parseArgs(["run", "task.md", "--sandbox", "none", "--sandbox", "nono"])).toEqual({ kind: "UsageError", detail: "orc run takes --sandbox once, with nono or none" })
   })
   test("run keeps the --token-file path apart from the task file instead of reading it as one", () => {
-    expect(parseArgs(["run", "task.md", "--sandbox", "none", "--token-file", "/secrets/main"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: undefined, sandbox: "none", tokenFile: "/secrets/main", provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "task.md", "--sandbox", "none", "--token-file", "/secrets/main"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "orc", branch: undefined, sandbox: "none", tokenFile: "/secrets/main", provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run keeps the --provider id apart from the task file instead of reading it as one", () => {
-    expect(parseArgs(["run", "--provider", "keyed", "task.md", "--token-file", "/secrets/main"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: undefined, sandbox: undefined, tokenFile: "/secrets/main", provider: "keyed", implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [] })
+    expect(parseArgs(["run", "--provider", "keyed", "task.md", "--token-file", "/secrets/main"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "orc", branch: undefined, sandbox: undefined, tokenFile: "/secrets/main", provider: "keyed", implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [] })
   })
   test("run rejects a provider flag without an id instead of taking the next flag as one", () => {
     expect(parseArgs(["run", "task.md", "--provider", "--sandbox", "none"])).toEqual({ kind: "UsageError", detail: "orc run takes --provider once, with a provider id" })

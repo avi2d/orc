@@ -6,8 +6,7 @@ kind: explanation
 # Checks and review
 
 A code change passes the project's own checks before you see it.
-Most code changes also pass a review.
-Each runs inside the run, so a pull request that reaches you has already passed what its delivery mode names.
+Orc runs the review before opening the pull request.
 
 ![Checks and review: the two gates a code change passes](../diagrams/checks.svg)
 
@@ -23,34 +22,14 @@ Follow the local check and GitHub CI policy in [Local checks and CI](../run/runn
 
 ## The review
 
-On a `no-mistakes` run, orc hands the checked branch to [no-mistakes](https://github.com/kunchenguid/no-mistakes) with the task as its intent.
-No-mistakes reviews the branch, pushes it and opens the pull request.
-The beat reads the pull request's checks after the run ends.
-At each of its gates orc answers for you where it safely can.
+Orc asks a Pi reviewer to read the task and branch diff.
+In the default `orc` mode, it can fix findings and review the branch again.
+If the review fails or a fix leaves checks failing, Orc does not open a pull request.
+Findings marked `ask-user` go in the pull request body instead of stopping the run.
 
-| Finding marked | What orc does |
-| --- | --- |
-| `auto-fix` | Asks no-mistakes to fix it |
-| `no-op` | Ignores it |
-| `ask-user` | Treats it as a question, and waits for an answer |
-| Any other action, or none | Treats it as a question, and waits for an answer |
-
-After orc answers 20 gates in one run without an outcome, it asks the question `gate-cap` before it answers more.
-An answer to `gate-cap` lets orc answer 20 more gates.
-
-A run with an open question waits at the gate for 30 minutes.
-An answer in that time carries the run on at the same gate.
-With no answer, the task parks on its branch, and the beat resumes it on the same machine once every question has an answer.
-
-## The delivery modes
-
-A project's `mode` in `projects.json` decides how its ship tasks end.
-
-| Mode | How a ship task ends |
-| --- | --- |
-| `no-mistakes`, the default | Checks, then the no-mistakes review, then a pull request |
-| `direct-PR` | Checks, then a [review turn that records findings without blocking](../run/delivery-modes.md), then orc pushes the branch and opens the pull request itself |
-| `no-mistakes-prod-only` | `direct-PR` for a task marked internal, `no-mistakes` for the rest |
+In `direct-PR` mode, Orc records one review and does not fix findings.
+A failed review does not block the pull request.
+In both modes, the beat reads the pull request checks after the run ends.
 
 ## Related topics
 

@@ -10,7 +10,7 @@ export const AddTaskInput = Schema.Struct({
     description: "ship ends in a PR and is the default; scout and task end in a report file in the run folder instead; parent holds the done criteria and waits for its children; decision is a question for the owner that never runs, takes no priority or machine, and closes done when orc_backlog_answer answers it, and a task that depends on it gets the question and answer in its run"
   })),
   internal: Schema.optionalKey(Schema.Boolean.annotate({
-    description: "Marks a ship task internal-only, so a no-mistakes-prod-only project opens its PR after checks without no-mistakes"
+    description: "Marks a ship task internal-only"
   })),
   machine: Schema.optionalKey(Schema.String.annotate({ description: "The one machine the task may run on" })),
   parent: Schema.optionalKey(Schema.String.annotate({ description: "The id of the parent task this task is a child of" })),

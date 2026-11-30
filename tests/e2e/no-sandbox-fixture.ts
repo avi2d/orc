@@ -29,10 +29,14 @@ export const loginProvider = { id: "acme-go", credential: "pi-login", nono: { up
 
 export const keyedProvider = { id: "keyed", credential: "token-file", tokenFile: { env: "KEYED_TOKEN_FILE" } }
 
-const noMistakesReplies = [
-  ["run:", "  id: \"01STUB\"", "  branch: orc/test", "  status: completed", "  head: abc1234", "  pr: \"" + prUrl + "\"", "  findings: none", "outcome: passed"],
-  ["run:", "  id: \"01STUB\"", "  branch: orc/test", "  status: running", "  pr: \"" + prUrl + "\"", "  steps[2]{step,status,findings,duration_ms}:", "    review,completed,0,3928", "    ci,running,0,0"]
-].map((lines) => lines.join("\n") + "\n")
+const reviewSessionId = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
+
+const reviewHeader = JSON.stringify({ type: "session", version: 3, id: reviewSessionId, timestamp: "2026-10-28T10:00:01.000Z", cwd: "/repo" }) + "\n"
+
+const reviewSession = reviewHeader + JSON.stringify({
+  type: "message",
+  message: { role: "assistant", content: [{ type: "text", text: "[]" }], stopReason: "stop", usage: { input: 3, output: 1 } }
+}) + "\n"
 
 export const git = (dir: string, args: ReadonlyArray<string>, env: Record<string, string>): string => {
   const result = Bun.spawnSync(["git", ...args], { cwd: dir, env })
@@ -65,12 +69,21 @@ export const withNoSandboxFixture = async (body: (fixture: NoSandboxFixture) => 
     await mkdir(fakeBin)
     await writeFile(join(fakeBin, "session.jsonl"), sessionJsonl)
     await writeFile(join(fakeBin, "stream.jsonl"), piStream)
+    await writeFile(join(fakeBin, "review.jsonl"), reviewSession)
+    await writeFile(join(fakeBin, "review-stream.jsonl"), reviewHeader + JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "[]" } }) + "\n")
     await writeScript(join(fakeBin, "pi"), [
       "if [ \"$1\" = auth ]; then exit 0; fi",
       "if [ \"$1\" = --mode ]; then echo \"$*\" >> \"" + fakeBin + "/probe-argv\"; cat > /dev/null; echo '" + modelListReply + "'; exit 0; fi",
       "if [ \"$1\" != -p ]; then exit 2; fi",
       "cat > /dev/null",
-      "prev=''; for arg in \"$@\"; do if [ \"$prev\" = --append-system-prompt ]; then cp \"$arg\" \"" + fakeBin + "/pi-instructions\"; fi; if [ \"$prev\" = --session-dir ]; then session_dir=$arg; fi; prev=$arg; done",
+      "prev=''; for arg in \"$@\"; do if [ \"$prev\" = --append-system-prompt ]; then prompt_file=$arg; fi; if [ \"$prev\" = --session-dir ]; then session_dir=$arg; fi; if [ \"$prev\" = --tools ]; then tools=$arg; fi; prev=$arg; done",
+      "if [ \"$tools\" = read,grep,find,ls ]; then",
+      "  mkdir -p \"$session_dir\"",
+      "  cp \"" + fakeBin + "/review.jsonl\" \"$session_dir/2026-10-28T10-00-01-000Z_" + reviewSessionId + ".jsonl\"",
+      "  cat \"" + fakeBin + "/review-stream.jsonl\"",
+      "  exit 0",
+      "fi",
+      "if [ -n \"$prompt_file\" ]; then cp \"$prompt_file\" \"" + fakeBin + "/pi-instructions\"; fi",
       "echo \"$PI_CODING_AGENT_DIR\" > \"" + fakeBin + "/pi-agent-dir\"",
       "if [ -f \"$PI_CODING_AGENT_DIR/models.json\" ]; then cp \"$PI_CODING_AGENT_DIR/models.json\" \"" + fakeBin + "/pi-models\"; fi",
       "if [ -f \"$PI_CODING_AGENT_DIR/settings.json\" ]; then cp \"$PI_CODING_AGENT_DIR/settings.json\" \"" + fakeBin + "/pi-settings\"; fi",
@@ -86,25 +99,18 @@ export const withNoSandboxFixture = async (body: (fixture: NoSandboxFixture) => 
       "cat \"" + fakeBin + "/stream.jsonl\""
     ])
     await writeScript(join(fakeBin, "nono"), ["echo \"$*\" >> \"" + fakeBin + "/nono-calls\"", "exit 1"])
-    const repliesDir = join(fakeBin, "replies")
-    await mkdir(repliesDir)
-    for (const [index, reply] of noMistakesReplies.entries()) {
-      await writeFile(join(repliesDir, (index + 1).toString()), reply)
-    }
-    await writeFile(join(fakeBin, "count"), "1")
-    await writeScript(join(fakeBin, "no-mistakes"), [
-      "if [ \"$1\" = --version ]; then echo 'no-mistakes version v1.100.2'; exit 0; fi",
-      "echo \"$* @ $(pwd)\" >> \"" + fakeBin + "/nm-calls\"",
-      "n=$(cat \"" + fakeBin + "/count\")",
-      "echo $((n + 1)) > \"" + fakeBin + "/count\"",
-      "if [ ! -f \"" + repliesDir + "/$n\" ]; then echo 'unexpected no-mistakes call' >&2; exit 1; fi",
-      "cat \"" + repliesDir + "/$n\""
+    await writeScript(join(fakeBin, "gh"), [
+      "echo \"$* @ $(pwd)\" >> \"" + fakeBin + "/gh-calls\"",
+      "case \"$1 $2\" in",
+      "  'pr list') exit 0 ;;",
+      "  'pr create') echo " + prUrl + " ;;",
+      "  *) exit 2 ;;",
+      "esac"
     ])
     const env: Record<string, string> = {
       PATH: fakeBin + ":" + (process.env["PATH"] ?? ""),
       HOME: home,
       ORC_HOME: join(root, "orc-home"),
-      ORC_NO_MISTAKES_BIN: join(fakeBin, "no-mistakes"),
       HEAVY_QUEUE_BYPASS: "e2e fixture without a pueue daemon"
     }
     git(repo, ["init", "-q"], env)
@@ -114,6 +120,12 @@ export const withNoSandboxFixture = async (body: (fixture: NoSandboxFixture) => 
     await writeFile(join(repo, ".no-mistakes.yaml"), "commands:\n  lint: test -f greeting.txt\n")
     git(repo, ["add", "task.md", ".no-mistakes.yaml"], env)
     git(repo, ["commit", "-qm", "task"], env)
+    const origin = join(root, "origin.git")
+    const base = git(repo, ["symbolic-ref", "--short", "HEAD"], env)
+    git(root, ["init", "-q", "--bare", "--initial-branch=" + base, origin], env)
+    git(repo, ["remote", "add", "origin", origin], env)
+    git(repo, ["push", "-q", "origin", base], env)
+    git(repo, ["remote", "set-head", "origin", base], env)
     await writeConfig(env, { providers: [loginProvider, keyedProvider], models: { implementer: "acme-go/coder-1", fixer: "acme-go/coder-1" } })
     await body({ repo, home, fakeBin, env })
   } finally {

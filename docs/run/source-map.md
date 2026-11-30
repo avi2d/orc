@@ -153,14 +153,14 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/run-record.ts` | The terminal run report, its evidence files and the `report.md` write |
 | `packages/run/src/features/running-a-task/run-exec.ts` | The sandbox a run opens, the install that prepares the copy and the steps that run in it |
 | `packages/run/src/features/running-a-task/run-loop.ts` | The implement, check and fix steps of one run |
-| `packages/run/src/features/running-a-task/run-finish.ts` | The finish after the checks pass: the direct PR or the [no-mistakes](https://github.com/kunchenguid/no-mistakes) gate |
+| `packages/run/src/features/running-a-task/run-finish.ts` | The review and PR steps after the checks pass |
 | `packages/run/src/features/running-a-task/run-resume.ts` | The prior run's session and passed steps a resume starts from |
 | `packages/run/src/features/running-a-task/checks.ts` | The check commands `.no-mistakes.yaml` names and their run in the copy |
 | `packages/run/src/features/running-a-task/run-folders.ts` | A run's folders, its copy of the task file and the instructions file `--instructions` names |
 | `packages/run/src/features/running-a-task/history-write.ts` | The history checkpoints a run records as each step starts and ends |
 | `packages/run/src/features/running-a-task/context-mark.ts` | The 150 thousand token compaction mark orc writes into the run’s Pi folder |
 | `packages/run/src/features/running-a-task/report-run.ts` | The report run: the Pi run that writes a report file instead of opening a PR |
-| `packages/run/src/features/running-a-task/run-deliverer.ts` | The deliverer a run takes: the direct PR opener and reviewer, or the no-mistakes runner |
+| `packages/run/src/features/running-a-task/run-deliverer.ts` | The reviewer, fixer, and PR opener |
 | `packages/run/src/features/running-a-task/run-place.ts` | The machine name a run records, read from `ORC_RUN_MACHINE` |
 | `packages/run/src/features/running-a-task/worker-question.ts` | The end reason of a run stopped on an unanswered `orc_ask` and the prompt that resumes it |
 
@@ -266,7 +266,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/heavy-queue/heavy.ts` | The heavy settings, the stand in folder and the default heavy tool list |
 | `packages/run/src/entities/heavy-queue/heavy-setup.ts` | The reading of the heavy settings and the writing of the stand in folder and of the `ci-only.bash` guard file |
 | `packages/run/src/entities/heavy-queue/heavy-standin.ts` | The three line stand in launchers that start the helper for each heavy tool, and the `BASH_ENV` guard script |
-| `packages/run/src/entities/heavy-queue/heavy-agent-wrapper.ts` | The agent wrappers that start a no-mistakes review or fix agent under `HEAVY_TESTS_CI_ONLY=1` and the stand in folders |
+| `packages/run/src/entities/heavy-queue/heavy-agent-wrapper.ts` | The agent wrappers that start a [no-mistakes](https://github.com/kunchenguid/no-mistakes) review or fix agent under `HEAVY_TESTS_CI_ONLY=1` and the stand in folders |
 | `packages/run/src/entities/heavy-queue/heavy-classify.ts` | The per tool decision of which calls queue and which targeted calls take priority |
 | `packages/run/src/entities/heavy-queue/heavy-standin-main.ts` | The helper a stand in launcher starts, and the waiter a queued pueue task starts, and `isStandinInvocation` and `runStandinInvocation`, which the compiled orc entry uses to run a stand in call itself. `packages/run/scripts/build-heavy-standin.ts` compiles it with Bun bytecode into `packages/run/dist/heavy-standin` |
 | `packages/run/src/entities/heavy-queue/heavy-standin-exec.ts` | The helper's run of a call: the classify probe, the real tool as a child, the through command and the queued call waiter |
@@ -302,11 +302,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/entities/review-gate/no-mistakes.ts` | The no-mistakes step: the gate answers, the refusals and the findings it records |
-| `packages/run/src/entities/review-gate/answer-wait.ts` | The wait at a no-mistakes gate for your answers in the run folder |
-| `packages/run/src/entities/review-gate/no-mistakes-drive-log.ts` | The no-mistakes drive log: the run record it keeps and the ending it reports |
-| `packages/run/src/entities/review-gate/no-mistakes-gate.ts` | The no-mistakes gate output parsing: the findings, the open questions, the gate answers and the respond arguments |
-| `packages/run/src/entities/review-gate/no-mistakes-response.ts` | The findings no-mistakes sends to the fixer or defers to PR follow-ups |
+| `packages/run/src/entities/review-gate/answer-wait.ts` | Read and wait for answers in the run folder |
+| `packages/run/src/entities/review-gate/hold-release.ts` | Read hold releases and format the guidance they carry |
 
 ## entities/run-history
 
@@ -352,7 +349,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | Path | What it holds |
 | --- | --- |
 | `packages/run/src/shared/lib/run-session.ts` | The `OrcRunError` a run fails with |
-| `packages/run/src/shared/lib/toon.ts` | The reading of the TOON output no-mistakes prints |
+| `packages/run/src/shared/lib/toon.ts` | Read TOON fields and tables from command output |
 | `packages/run/src/shared/lib/table.ts` | The table formatter the runs and refusals listings share |
 | `packages/run/src/shared/lib/run-id.ts` | The new run id from the timestamp and a random part |
 | `packages/run/src/shared/lib/file-claim.ts` | The exclusive claim for a file write shared by processes, which a later process breaks once its owner has exited or an hour has passed, and the shared or exclusive run-activity lock that keeps runs and queue submissions out of a cleanup |
@@ -404,4 +401,4 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `tests/e2e` | Tests that run the `packages/run/dist/bin.js` bundle, git, or nono as a process. Run `bun run bundle` after changing the source. Set `ORC_PI_E2E=1` for the live Pi run. |
 | `tests/fixtures/runner/pueue` | The pueue 4 status JSON the runner tests read |
 | `tests/live` | The tests that run a real nono sandbox with `ORC_NONO_E2E=1` set, or the host's Pi, through the `test:live` script at the workspace root |
-| `.no-mistakes.yaml` | The check commands no-mistakes and CI run at the workspace root |
+| `.no-mistakes.yaml` | The project's check commands and review rules |

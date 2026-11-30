@@ -19,7 +19,7 @@ import {
   recordOpenQuestion,
   recordStepSession
 } from "../../packages/run/src/features/running-a-task/history-write"
-import { subprocessNoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { fixtureDelivery } from "./fixture-delivery"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
 import type { RunCheckpoints } from "../../packages/run/src/features/running-a-task/run-ops"
 
@@ -70,7 +70,7 @@ export const stubGit = async (dir: string): Promise<string> => {
 export const openDb = (home: string): Promise<Database> =>
   Effect.runPromise(openDatabase(home).pipe(Effect.provide(BunServices.layer)))
 
-export const historyFor = (runId: string, home: string, projectDir: string, started: string, git: string, noMistakesPath: string): Effect.Effect<HistoryRun> =>
+export const historyFor = (runId: string, home: string, projectDir: string, started: string, git: string): Effect.Effect<HistoryRun> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -86,34 +86,11 @@ export const historyFor = (runId: string, home: string, projectDir: string, star
       asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
       worktreeDir: projectDir,
       machine: null,
-      delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: noMistakesPath, git, worktreeDir: projectDir }) },
-      allow: [], answers: []
+      delivery: fixtureDelivery,
+      answers: []
     }
     return run
   }).pipe(Effect.provide(BunServices.layer))
-
-export const stubNoMistakesBin = async (dir: string): Promise<string> => {
-  const bin = join(dir, "bin")
-  await mkdir(bin, { recursive: true })
-  await writeFile(join(bin, "no-mistakes"), [
-    "#!/bin/sh",
-    "cat <<'EOF'",
-    "run:",
-    "  id: \"01STUB\"",
-    "  branch: orc/test",
-    "  status: completed",
-    "  head: abc1234",
-    "  pr: \"https://github.com/o/r/pull/7\"",
-    "  findings: none",
-    "outcome: passed",
-    "steps[2]{step,status,findings,duration_ms}:",
-    "  review,completed,0,3928",
-    "  ci,completed,0,100",
-    "EOF"
-  ].join("\n") + "\n")
-  await chmod(join(bin, "no-mistakes"), 0o755)
-  return bin
-}
 
 export const runLoopCheckpoints = (db: Database, run: HistoryRun): RunCheckpoints => ({
   implementStart: (started) => recordImplementStart(db, run, started),

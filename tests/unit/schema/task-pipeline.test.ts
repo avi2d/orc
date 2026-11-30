@@ -60,7 +60,7 @@ describe("every kind of work keeps its own stage row, a quick fix without review
   test("local only, scout and orc runs each keep their own row", () => {
     expect(stageNamesOf("local only")).toEqual(["build", "ready branch", "your approval", "land locally"]);
     expect(stageNamesOf("scout")).toEqual(["investigate", "report", "your calls", "follow-ups filed"]);
-    expect(stageNamesOf("orc run")).toEqual(["take task", "isolated copy", "agent", "checks", "fix, up to 3", "no-mistakes PR", "report"]);
+    expect(stageNamesOf("orc run")).toEqual(["take task", "isolated copy", "agent", "checks", "fix, up to 3", "PR", "report"]);
   });
 
   test("a kind outside the five has no row rather than a borrowed one", () => {
@@ -477,13 +477,13 @@ describe("an orc run reads orc show, a listing never read as a run", () => {
     expect(row?.state).toBe("working");
   });
 
-  test("the no-mistakes capture maps the no-mistakes step to the no-mistakes PR stage", () => {
+  test("a historical delivery step still marks the PR stage instead of leaving it unknown", () => {
     const captured = valueOf(decodeOrcShow(fixture("orc/show-nomistakes.json")));
     expect(orcRunOf(captured, "20261024-115512-4e7b22", [])?.stages.find((stage) => stage.name === "no-mistakes")?.status).toBe("running");
     const pipeline = orcPipelineOf(orcRunOf(captured, "20261024-115512-4e7b22", []), "working");
     const marks = new Map(pipeline.stages.map((stage) => [stage.name, stage.mark]));
     expect([marks.get("agent"), marks.get("checks")]).toEqual(["done", "done"]);
-    expect(marks.get("no-mistakes PR")).toBe("active");
+    expect(marks.get("PR")).toBe("active");
     expect(marks.get("report")).toBe("unknown");
   });
 

@@ -78,7 +78,7 @@ describe("models the beat hands to orc run", () => {
       { file: "config.json", providers: [], models: { implementer: "legacy/worker", fixer: "legacy/repair" } },
       "direct-PR", { implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined }, route
     ).pipe(Effect.provide(BunServices.layer)))
-    expect({ implementer: roles.agent.model, fixer: roles.fixer.model, reviewer: roles.reviewer.kind === "direct-PR" ? roles.reviewer.reviewer.model : null }).toEqual(models)
+    expect({ implementer: roles.agent.model, fixer: roles.fixer.model, reviewer: roles.reviewer?.kind === "direct-PR" ? roles.reviewer.reviewer.model : null }).toEqual(models)
     expect(run).not.toContain("--implementer-model")
     expect(run).not.toContain("--fixer-model")
   })
@@ -115,7 +115,7 @@ describe("models the beat hands to orc run", () => {
         "direct-PR", { implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined },
         { implementer: "keyed/worker", fixer: "keyed/repair", reviewer: "keyed/check" }
       ).pipe(Effect.provide(BunServices.layer)))
-      expect([roles.agent.model, roles.fixer.model, roles.reviewer.kind === "direct-PR" ? roles.reviewer.reviewer.model : null]).toEqual(role === "implementer"
+      expect([roles.agent.model, roles.fixer.model, roles.reviewer?.kind === "direct-PR" ? roles.reviewer.reviewer.model : null]).toEqual(role === "implementer"
         ? ["keyed/pinned", "keyed/repair", "keyed/check"]
         : ["keyed/worker", "keyed/pinned", "keyed/check"])
     } finally {
@@ -143,7 +143,7 @@ describe("models the beat hands to orc run", () => {
         },
         routed ? { implementer: "keyed/worker", fixer: "keyed/repair" } : undefined
       ).pipe(Effect.provide(BunServices.layer)))
-      expect([roles.agent.model, roles.fixer.model, roles.reviewer.kind === "direct-PR" ? roles.reviewer.reviewer.model : null]).toEqual([...expected])
+      expect([roles.agent.model, roles.fixer.model, roles.reviewer?.kind === "direct-PR" ? roles.reviewer.reviewer.model : null]).toEqual([...expected])
     } finally {
       await rm(root, { recursive: true, force: true })
     }

@@ -10,14 +10,11 @@ test("--sandbox none Pi never starts checks-test or other recognized runners whi
 }, 60_000)
 
 test.each([
-  { verdict: "checks-passed", exitCode: 0 },
-  { verdict: "failed", exitCode: 1 }
-].flatMap((ci) => [
   { config: "local checks", localNames: ["prepare", "build", "lint", "typecheck"], skippedNames: ["test", "verify"] },
   { config: "test only", localNames: [], skippedNames: ["test"] },
   { config: "custom check only", localNames: [], skippedNames: ["verify"] },
   { config: "prepare only", localNames: ["prepare"], skippedNames: [] }
-].map((checks) => ({ ...ci, ...checks }))))("orc skips local test runners with $config without recording an empty round as passed and exits $exitCode for CI outcome $verdict", async ({ verdict, exitCode, localNames, skippedNames }) => {
+])("orc skips local test runners with $config instead of counting an empty round as passed", async ({ localNames, skippedNames }) => {
   await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
     const trace = join(fakeBin, "spawn-trace")
     const record = (name: string) => "echo " + name + " >> '" + trace + "'"
@@ -29,25 +26,10 @@ test.each([
       ""
     ].join("\n"))
     git(repo, ["commit", "-qam", "Configure fixture checks"], env)
-    await writeScript(join(fakeBin, "no-mistakes"), [
-      'if [ "$1" = --version ]; then echo "no-mistakes version 1.111.0"; exit; fi',
-      'case "$2" in',
-      "  run)",
-      "    " + record("review"),
-      '    case " $* " in *" --skip test,rebase,ci "*) ;; *) fixture-test-runner ;; esac',
-      '    printf "%s\\n" "gate: review" "findings[1]{id,severity,file,line,action,description}:" "  R1,warning,greeting.txt,1,auto-fix,revise greeting"',
-      "    ;;",
-      "  respond)",
-      "    " + record("review-response"),
-      '    printf "%s\\n" "pr: ' + prUrl + '" "outcome: ' + verdict + '"',
-      "    ;;",
-      "  *) exit 2 ;;",
-      "esac"
-    ])
     const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "none"], repo, env)
-    expect((await readFile(trace, "utf8")).trim().split("\n")).toEqual([...localNames, "review", "review-response"])
+    expect((await readFile(trace, "utf8").catch(() => "")).trim().split("\n").filter(Boolean)).toEqual([...localNames])
     expect(result.stdout).toContain(prUrl)
-    expect(result.exitCode).toBe(exitCode)
+    expect(result.exitCode).toBe(0)
     if (skippedNames.length > 0) {
       expect(result.stderr).toContain("skipped local commands: " + skippedNames.join(", "))
     }
@@ -64,7 +46,7 @@ test.each([
       expect(result.stdout).toContain("checks: no local checks run")
       expect(result.stdout).toContain("No local checks ran.")
       expect(result.stdout).not.toContain("checks passed")
-      expect(result.stdout).toContain("status: " + (exitCode === 0 ? "completed" : "no-mistakes failed"))
+      expect(result.stdout).toContain("status: completed")
       const runIds = await readdir(join(orcHome, "runs"))
       expect(runIds).toHaveLength(1)
       for (const runId of runIds) {

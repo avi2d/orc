@@ -28,10 +28,10 @@ const beatStarts = async (fixture: Fixture, start: ReadonlyArray<string>, kind: 
   return queuedArgs(fixture)
 }
 
-const pueueAddFor = (home: string, checkout: string): ReadonlyArray<string> => [
+const pueueAddFor = (home: string, checkout: string, flags: ReadonlyArray<string> = ["--delivery", "orc"]): ReadonlyArray<string> => [
   "--group", "orc", "--label", home + " orc-1", "--working-directory", checkout, "--print-task-id", "--escape", "--",
   "env", "ORC_RUN_MACHINE=linux", process.execPath, binPath, "run", join(home, "runner", "orc-1.md"), "--branch", "orc/orc-1",
-  "--sandbox", "none", "--provider", "acme", "--token-file", mainToken
+  "--sandbox", "none", "--provider", "acme", ...flags, "--token-file", mainToken
 ]
 
 describe("orc runner start", () => {
@@ -47,46 +47,42 @@ describe("orc runner start", () => {
   test("a scout's start queues orc run with --kind scout instead of a ship run", async () => {
     await withFixture(async (fixture) => {
       const added = await beatStarts(fixture, [process.execPath, binPath, "runner", "start"], ["--kind", "scout"])
-      const ship = pueueAddFor(fixture.home, fixture.checkout)
-      expect(added).toEqual([...ship.slice(0, -2), "--kind", "scout", ...ship.slice(-2)])
+      expect(added).toEqual(pueueAddFor(fixture.home, fixture.checkout, ["--kind", "scout"]))
     })
   }, runnerTimeout)
 
-  test("a direct-PR project's ship task queues orc run with --delivery direct-PR instead of a no-mistakes run", async () => {
+  test("a direct-PR project's ship task queues orc run with --delivery direct-PR instead of defaulting to orc", async () => {
     await withFixture(async (fixture) => {
       await writeMode(fixture, "direct-PR")
       const added = await beatStarts(fixture, [process.execPath, binPath, "runner", "start"])
-      const ship = pueueAddFor(fixture.home, fixture.checkout)
-      expect(added).toEqual([...ship.slice(0, -2), "--delivery", "direct-PR", ...ship.slice(-2)])
+      expect(added).toEqual(pueueAddFor(fixture.home, fixture.checkout, ["--delivery", "direct-PR"]))
     })
   }, runnerTimeout)
 
-  test("an orc project queues orc delivery instead of silently selecting no-mistakes", async () => {
+  test("an orc project queues orc delivery instead of bypassing full review", async () => {
     await withFixture(async (fixture) => {
       await writeMode(fixture, "orc")
       const added = await beatStarts(fixture, [process.execPath, binPath, "runner", "start"])
-      const ship = pueueAddFor(fixture.home, fixture.checkout)
-      expect(added).toEqual([...ship.slice(0, -2), "--delivery", "orc", ...ship.slice(-2)])
+      expect(added).toEqual(pueueAddFor(fixture.home, fixture.checkout, ["--delivery", "orc"]))
     })
   }, runnerTimeout)
 
-  test("a prod-only project's unmarked ship task queues a no-mistakes run instead of a direct PR", async () => {
+  test("a legacy prod-only project's unmarked ship task queues orc instead of direct-PR", async () => {
     await withFixture(async (fixture) => {
       await writeMode(fixture, "no-mistakes-prod-only")
       expect(await beatStarts(fixture, [process.execPath, binPath, "runner", "start"])).toEqual(pueueAddFor(fixture.home, fixture.checkout))
     })
   }, runnerTimeout)
 
-  test("a prod-only project's internal ship task queues --delivery direct-PR instead of a no-mistakes run", async () => {
+  test("a legacy prod-only project's internal ship task queues --delivery direct-PR instead of defaulting to orc", async () => {
     await withFixture(async (fixture) => {
       await writeMode(fixture, "no-mistakes-prod-only")
       const added = await beatStarts(fixture, [process.execPath, binPath, "runner", "start"], ["--internal"])
-      const ship = pueueAddFor(fixture.home, fixture.checkout)
-      expect(added).toEqual([...ship.slice(0, -2), "--delivery", "direct-PR", ...ship.slice(-2)])
+      expect(added).toEqual(pueueAddFor(fixture.home, fixture.checkout, ["--delivery", "direct-PR"]))
     })
   }, runnerTimeout)
 
-  test("an internal mark on a no-mistakes project's task still queues a no-mistakes run instead of a direct PR", async () => {
+  test("an internal task with the legacy no-mistakes mode queues orc instead of direct-PR", async () => {
     await withFixture(async (fixture) => {
       await writeMode(fixture, "no-mistakes")
       expect(await beatStarts(fixture, [process.execPath, binPath, "runner", "start"], ["--internal"])).toEqual(pueueAddFor(fixture.home, fixture.checkout))
@@ -99,7 +95,7 @@ describe("orc runner start", () => {
       await writeMode(fixture, "yolo")
       const added = await runOrc(fixture, ["backlog", "add", "orc", "task.md"])
       expect(added.exitCode).not.toBe(0)
-      expect(added.stderr).toContain("the project orc names the mode yolo, which is not no-mistakes, direct-PR, orc or no-mistakes-prod-only")
+      expect(added.stderr).toContain("the project orc names the mode yolo, which is not direct-PR or orc")
     })
   }, runnerTimeout)
 
@@ -111,7 +107,7 @@ describe("orc runner start", () => {
       expect(added).toEqual([
         "--group", "orc", "--label", label, "--working-directory", fixture.checkout, "--print-task-id", "--escape", "--",
         "env", "ORC_RUN_MACHINE=linux", process.execPath, binPath, "run", join(far, "runner", "label-" + encodeURIComponent(label) + ".md"), "--branch", "orc/orc-1",
-        "--sandbox", "none", "--provider", "acme", "--token-file", mainToken
+        "--sandbox", "none", "--provider", "acme", "--delivery", "orc", "--token-file", mainToken
       ])
       expect(await queuedEnv(fixture)).toBe(far)
       expect(await readFile(join(far, "runner", "label-" + encodeURIComponent(label) + ".md"), "utf8")).toBe(await readFile(join(fixture.dir, "task.md"), "utf8"))

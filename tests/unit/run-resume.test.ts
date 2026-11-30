@@ -13,7 +13,7 @@ import { buildResumePlan, resolveSandboxKind, resolveTaskFile } from "../../pack
 import type { SandboxKind } from "../../packages/run/src/shared/sandbox/sandbox-kind"
 import { recordChecksDone, recordChecksStart, recordFixStart, recordResumePublish } from "../../packages/run/src/features/running-a-task/history-write"
 import { readStepLog } from "../../packages/run/src/features/seeing-runs/step-log"
-import { subprocessNoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { fixtureDelivery } from "../lib/fixture-delivery"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
 
 const implementer: AgentFile = {
@@ -64,8 +64,8 @@ const historyFor = (runId: string, home: string, projectDir: string, started: st
       asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
       worktreeDir: projectDir,
       machine: null,
-      delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git: "git", worktreeDir: projectDir }) },
-      allow: [], answers: []
+      delivery: fixtureDelivery,
+      answers: []
     }
     return run
   }).pipe(Effect.provide(BunServices.layer))

@@ -21,16 +21,11 @@ The call has no tools.
 It receives the task, earlier answers, the question, `<ORC_HOME>/orchestrator.md`, and the project's instructions when present.
 Its policy is in `packages/run/agents/decider-policy.md`.
 
-No-mistakes names the action it asks of you in the `question_action` column of each `ask-user` finding and each `question-<id>` finding.
-Orc carries that value through `asking.json`, the run history and the parked question in the task file.
-A review finding is a row of the no-mistakes findings table, and a review question is a `question-<id>` row.
-Orc's own `gate-cap` and `ci-waiting` questions count as review questions.
-No-mistakes writes `unknown` for an `ask-user` finding its reviewer did not classify.
-A review finding with no `question_action`, or with `none` or `unknown`, goes to the decider without a topic check, because a finding describes code.
-A review question with a missing or `unknown` action falls back to the topic check on its text.
+For review questions and findings that are already in the queue, Orc uses the recorded action.
+A finding with no action, or with `none` or `unknown`, goes to the decider without a topic check.
+A review question with a missing or `unknown` action goes through the topic check.
 The action `none` bypasses the topic check.
-The actions `merge`, `delete`, `login`, `push`, and `release` go to you.
-Any other action value goes to you because orc does not know it.
+The actions `merge`, `delete`, `login`, `push`, and `release` go to you, as does any unrecognized action.
 
 ### The topic check
 
@@ -110,7 +105,7 @@ If a run already took the decider's answer, `orc backlog answer` says the next b
 The next beat writes the correction to `corrections.json`, and that write fails if the run has already ended.
 The task file marks it `correction_queued`, and later beats do not queue it again.
 A [Pi](https://pi.dev) worker may receive the correction after its next tool call.
-No Pi worker reads corrections during a [no-mistakes](https://github.com/kunchenguid/no-mistakes) gate or after the last Pi session ends.
+No Pi worker reads corrections after the last Pi session ends.
 A closed task refuses the answer, because its run is over.
 A second answer never replaces yours.
 
@@ -136,8 +131,6 @@ The beat opens an item for each run event, owned by the user:
   For a run on a machine reached through `orc runner start -- <command>`, the agent log stays on that machine, so the item names the run and two commands.
   `<command> show <run-id> --json` gives each step its id, and `<command> log <run-id> <step-id>` prints the log of that step.
   A confirmed failed run [retries once](#retry-a-dead-run-once) first, and the item opens when the task closes after that.
-  Two other failures recover without opening a `run-died` item.
-  When no-mistakes refuses to start because the repository is not initialized, the run runs `no-mistakes init --skip-user-skill` and starts no-mistakes again.
   When the command that reaches a dispatch machine exits 255, as [ssh](https://www.openssh.com) does when its connection fails, or its read times out, the task stays started with an unknown state and the next beat reads it again.
 - A dispatch machine that orc has not reached for 10 minutes, counted from the first beat that could not reach it, opens a `machine-unreached` item for each started task on that machine.
   Each item names the machine and the error of the command that reaches it, and the task stays started.

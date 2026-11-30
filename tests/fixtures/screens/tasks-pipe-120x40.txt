@@ -8,7 +8,7 @@
 ┃   tasks-pipe-scout      waiting –     ✓✓◆○         1h 2m ┃│ no model recorded                                        │
 ┃   tasks-pipe-local      done    –     ✓✓✓✓        1h 30m ┃│ kept   cpu – · peak memory –                             │
 ┃                                                          ┃│ [✓ take task] [✓ isolated copy] [● agent] [○ checks]     │
-┃                                                          ┃│ [○ fix, up to 3] [○ no-mistakes PR] [○ report]           │
+┃                                                          ┃│ [○ fix, up to 3] [○ PR] [○ report]                       │
 ┃                                                          ┃│ agent                                                    │
 ┃                                                          ┃│ no live process on this machine                          │
 ┃                                                          ┃│ no pueue run in its folders                              │

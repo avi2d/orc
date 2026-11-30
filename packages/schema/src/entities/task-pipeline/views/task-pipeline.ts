@@ -30,7 +30,7 @@ const localOnlyStages = ["build", "ready branch", "your approval", "land locally
 
 const scoutStages = ["investigate", "report", "your calls", "follow-ups filed"] as const;
 
-const orcStages = ["take task", "isolated copy", "agent", "checks", "fix, up to 3", "no-mistakes PR", "report"] as const;
+const orcStages = ["take task", "isolated copy", "agent", "checks", "fix, up to 3", "PR", "report"] as const;
 
 export const rebuildStage = "your rebuild";
 
@@ -128,7 +128,7 @@ const stageAliasesOf = (kind: PipelineKind): ReadonlyArray<ReadonlyArray<string>
     case "full review fix":
       return [["build"], ["intent"], ["catch up", "rebase"], ["review"], ["test"], ["docs", "document"], ["lint"], ["push"], ["pr", "pull request"], ["ci", "checks"], ["merge"]];
     case "orc run":
-      return [["take task"], ["isolated copy"], ["agent"], ["checks"], ["fix"], ["no mistakes pr", "pr"], ["report"]];
+      return [["take task"], ["isolated copy"], ["agent"], ["checks"], ["fix"], ["pr", "pull request"], ["report"]];
     case "quick fix":
       return [["build"], ["pr", "pull request", "http"], ["ci", "checks"], ["merge"], ["rebuild"]];
     case "local only":

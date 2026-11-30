@@ -13,7 +13,7 @@ import {
 const orcStepOf: ReadonlyMap<string, string> = new Map([
   ["agent", "implement"],
   ["fix, up to 3", "fix"],
-  ["no-mistakes PR", "no-mistakes"],
+  ["PR", "no-mistakes"],
 ]);
 
 export const orcPipelineOf = (run: OrcRun | undefined, state: OpenTaskState): TaskPipeline => {

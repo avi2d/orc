@@ -18,7 +18,7 @@ import { buildResumePlan } from "../../../packages/run/src/features/running-a-ta
 import type { AgentFile } from "../../../packages/run/src/entities/agent/index"
 import { askSetupFor } from "../../../packages/run/src/entities/agent/index"
 import type { HistoryRun } from "../../../packages/run/src/features/running-a-task/run-record"
-import { subprocessNoMistakesRunner } from "../../../packages/run/src/entities/review-gate/no-mistakes"
+import { fixtureDelivery } from "../../lib/fixture-delivery"
 import { insertRun, openDatabase, recordStep, runById, stoppedEndReason } from "../../../packages/run/src/entities/run-history/index"
 import { runsForBranch, stepsForRun } from "../../../packages/run/src/entities/run-history/index"
 import type { DispatchConfig, Project } from "../../../packages/run/src/shared/config/dispatch-config"
@@ -318,8 +318,8 @@ describe("runner kill", () => {
           taskPath: path.join(runDir, "task.md"),
           instructions: null, agent, fixer: { ...agent, kind: "fixer", body: "Fix the failure.", path: "bundled/fixer.md" }, branch: "orc/orc-1", sandbox: "nono",
           started: "2026-11-07T10:00:00.000Z", worktreeDir: "/checkout", machine: null,
-          delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner: childSpawner, binary: "no-mistakes", pathEnv: "", git: "git", worktreeDir: "/checkout" }) },
-          allow: [], answers: []
+          delivery: fixtureDelivery,
+          answers: []
         }
         return history
       }).pipe(Effect.provide(BunServices.layer)))
@@ -571,8 +571,8 @@ describe("an interrupted run", () => {
           taskPath: path.join(runDir, "task.md"),
           instructions: null, agent, fixer, branch: "orc/orc-1", sandbox: "nono",
           started: "2026-11-07T10:00:00.000Z", worktreeDir: "/checkout", machine: null,
-          delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git: "git", worktreeDir: "/checkout" }) },
-          allow: [], answers: []
+          delivery: fixtureDelivery,
+          answers: []
         }
         return history
       }).pipe(Effect.provide(BunServices.layer)))

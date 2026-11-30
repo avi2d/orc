@@ -12,7 +12,7 @@ import { readShow } from "../../packages/run/src/features/seeing-runs/index"
 import { openDatabase } from "../../packages/run/src/entities/run-history/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
-import { subprocessNoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { fixtureDelivery } from "../lib/fixture-delivery"
 import {
   countSessionSize,
   handoverFileName,
@@ -246,8 +246,8 @@ const historyFor = (runId: string, home: string, projectDir: string, started: st
       asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
       worktreeDir: projectDir,
       machine: null,
-      delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git, worktreeDir: projectDir }) },
-      allow: [], answers: []
+      delivery: fixtureDelivery,
+      answers: []
     }
     return run
   }).pipe(Effect.provide(BunServices.layer))

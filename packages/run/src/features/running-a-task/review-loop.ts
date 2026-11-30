@@ -112,7 +112,7 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
   Effect.gen(function*() {
     const { run, ops, base, rounds, fixes, commits, plan, checkpoints } = loop
     if (run.delivery.kind !== "orc") {
-      return yield* finishAfterChecks(run, base, commits, rounds, fixes, plan.allow, plan.answers, checkpoints, ops.runAgent, plan.priorDir)
+      return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan.priorDir)
     }
     const limit = run.delivery.maxFixRounds
     const reviewer = run.delivery.reviewer
@@ -129,7 +129,7 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
         collectAskUser(askUserFindings, review.findings)
         const stop = stopForReview(review.findings, round, limit, sentPerRound)
         if (stop !== null) {
-          return yield* finishAfterChecks(run, base, commits, rounds, fixes, plan.allow, plan.answers, checkpoints, ops.runAgent, plan.priorDir, { review, sentPerRound, stop, askUserFindings, eligibility: yield* eligibility })
+          return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan.priorDir, { review, sentPerRound, stop, askUserFindings, eligibility: yield* eligibility })
         }
         const sent = findingsForRound(review.findings, round)
         sentPerRound.push(sent)
@@ -137,7 +137,7 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
         if (failure !== null) return stopReport(loop, failure)
         review = yield* reviewNext()
       }
-      return yield* finishAfterChecks(run, base, commits, rounds, fixes, plan.allow, plan.answers, checkpoints, ops.runAgent, plan.priorDir, { review })
+      return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan.priorDir, { review })
     }).pipe(
       Effect.catchTag("NoReviewerRoom", ({ implementerProviders, message }) =>
         writeReviewWait(run, { implementerProviders, reason: message, sentPerRound, askUserFindings, appliedSendBackIds: appliedSendBackIds(plan) }).pipe(

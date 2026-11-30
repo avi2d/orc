@@ -34,7 +34,6 @@ A string candidate names a `provider/model` for all Orc agent roles.
 An object candidate requires `models.implementer` and can name `models.fixer` and `models.reviewer`.
 If omitted, the fixer uses the implementer model, and the reviewer uses the fixer model.
 The reviewer model applies only to Orc's `direct-PR` and `orc` deliveries.
-The [no-mistakes](https://github.com/kunchenguid/no-mistakes) reviewer has its own settings.
 
 All models in a candidate must use the same provider.
 Orc takes the account on that provider with the most quota above zero and at or above `quota.floorPercent`.

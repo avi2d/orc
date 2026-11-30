@@ -9,8 +9,7 @@ Run one task by hand, to see a run from the task file to its pull request before
 
 - [Git](https://git-scm.com) 2.48 or later, and [Node.js](https://nodejs.org).
 - [Pi](https://pi.dev), the `@earendil-works/pi-coding-agent` [npm](https://www.npmjs.com) package, logged in to a model provider.
-- [no-mistakes](https://github.com/kunchenguid/no-mistakes), installed as [Installing no-mistakes](../run/installing-no-mistakes.md) says.
-- A project in a git checkout with a remote that no-mistakes can open a pull request on, such as [GitHub](https://github.com).
+- A project in a Git checkout with an `origin` on [GitHub](https://github.com), and an authenticated `gh` command.
 
 ## Install orc
 
@@ -80,11 +79,6 @@ To read the run afterwards:
 
 The run copies the project from its last commit, so uncommitted work would be left out.
 Commit or stash the changes and run the command again.
-
-### Orc refuses the no-mistakes release
-
-Upstream's install script fetches a release older than the one orc needs.
-Install the release [Installing no-mistakes](../run/installing-no-mistakes.md) names.
 
 ## Related topics
 

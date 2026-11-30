@@ -58,26 +58,26 @@ Run orc <command> --help to learn what a command does and the options it takes.
 
 ```text
 Usage: orc run [<task-file>] [--kind <ship|scout|task|parent>]
-           [--delivery <no-mistakes|direct-PR|orc>] [--branch <name>]
+           [--delivery <direct-PR|orc>] [--branch <name>]
            [--sandbox <nono|none>] [--token-file <path>] [--provider <id>]
            [--implementer-model <model>] [--fixer-model <model>]
            [--implementer-thinking <level>] [--fixer-thinking <level>]
-           [--instructions <path>] [--allow ask-user] [--answer <id>=<text>]
+           [--instructions <path>] [--answer <id>=<text>]
 
 Runs the task in the clean checkout you are in: Pi writes the change, the checks
-run, and no-mistakes reviews it and opens the PR. Give --branch with no task
-file to resume a stopped run on that branch.
+run, and orc reviews it and opens the PR. Give --branch with no task file to
+resume a stopped run on that branch.
 
 Options:
   --kind <ship|scout|task|parent>
                             What the task ends in. ship ends in a PR, scout and
                             task end in a report, and parent runs a parent's
                             final check. Defaults to ship.
-  --delivery <no-mistakes|direct-PR|orc>
-                            How a ship task reaches its PR. Defaults to
-                            no-mistakes. direct-PR records a review before
-                            opening the PR, and orc rebases, reviews and fixes
-                            the findings in up to two rounds by default, set by
+  --delivery <direct-PR|orc>
+                            How a ship task reaches its PR. Defaults to orc.
+                            direct-PR records a review before opening the PR,
+                            and orc rebases, reviews and fixes the findings in
+                            up to two rounds by default, set by
                             review.maxFixRounds, before opening the PR without a
                             CI verdict.
   --branch <name>           The branch to commit to, or to resume. Defaults to
@@ -100,9 +100,6 @@ Options:
   --fixer-thinking <level>  The fixer thinking level, used instead of the one
                             the agent file names.
   --instructions <path>     A project instructions file handed to Pi.
-  --allow ask-user          Decline findings marked exactly ask-user, on a
-                            resume. Findings with any other action still wait as
-                            questions.
   --answer <id>=<text>      Answer a review question or an ask-user finding by
                             its id, on a resume. Give it once per answer.
 
@@ -227,8 +224,9 @@ Usage: orc metrics [--json]
 
 Prints one row per run, newest first: its failed steps, gate stops, minutes from
 start to end and fix rounds. Gate stops count each failed checks round, each orc
-review turn that started a fix round or failed, and each no-mistakes step the
-run parked at, once per step. A resumed run counts only the steps it ran itself.
+review turn that started a fix round or failed, and, for historical runs, each
+no-mistakes step the run parked at, once per step. A resumed run counts only the
+steps it ran itself.
 
 Options:
   --json  Print the counts as an orc.metrics.v1 JSON document.
@@ -294,8 +292,7 @@ Options:
                             kind the task file names. A decision is a question
                             for the owner that never runs and takes no
                             --priority or --machine.
-  --internal                Mark a ship task internal-only, which a
-                            no-mistakes-prod-only project ships as direct-PR.
+  --internal                Mark a ship task internal-only.
   --machine <name>          Run the task on this machine only.
   --parent <task-id>        Add the task as a child of a new parent task.
   --depends-on <task-id>    A task this one waits for. Give it once per task.

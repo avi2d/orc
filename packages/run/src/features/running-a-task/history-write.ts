@@ -1,14 +1,14 @@
 import { Effect } from "effect"
 import type { Database } from "bun:sqlite"
-import type { NoMistakesRecord, OpenQuestion } from "../../entities/review-gate/index"
+import type { OpenQuestion } from "../../entities/review-gate/index"
 import { ciWaitingQuestionId, type DirectPrRecord } from "../../entities/pull-request/index"
-import { noMistakesFile, prBodyFileName, type HistoryRun } from "./run-record"
+import { prBodyFileName, type HistoryRun } from "./run-record"
 import { refusalSignalName, refusalValue } from "../../entities/run-history/index"
 import type { ChecksRoundSummary, OrcRunReport, RecordedFixAttempt } from "../../entities/run-history/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { historyFailure, insertEvidence, insertRun, insertSignal, insertStep, recordEvidence, recordSignal, recordStep, sqlite, stepIdFor, updateRun, updateStep } from "../../entities/run-history/index"
 import type { EvidenceInput, SignalInput, StepInput } from "../../entities/run-history/index"
-import { measuredSignals, noMistakesSignals, openQuestionSignal, writerModelsForBranch } from "../../entities/run-history/index"
+import { measuredSignals, openQuestionSignal, writerModelsForBranch } from "../../entities/run-history/index"
 import type { AgentStep, ResumePlan, RunCheckpoints } from "./run-ops"
 import type { AgentFile } from "../../entities/agent/index"
 import { liveAskQuestions, type AskSetup } from "../../entities/agent/index"
@@ -247,12 +247,6 @@ export const recordFixStart = (db: Database, runId: string, attempt: number, age
     yield* recordStep(db, { runId, name: "fix", attempt, status: "running", started, agentFile: agent.path, piSessionFile: piSessionFile ?? null, ...stepAgent(agent) }).pipe(Effect.asVoid, Effect.mapError((cause) => historyFailure("record the fix step in", cause)))
   })
 
-const recordNoMistakesStart = (db: Database, runId: string, started: string): Effect.Effect<void, OrcRunError> =>
-  recordStep(db, { runId, name: "no-mistakes", attempt: 1, status: "running", started, agentFile: null, piSessionFile: null }).pipe(
-    Effect.asVoid,
-    Effect.mapError((cause) => historyFailure("record the no-mistakes step in", cause))
-  )
-
 export const recordImplementDone = (db: Database, run: HistoryRun, report: Pick<OrcRunReport, "agentPath" | "sessionFile" | "tokens" | "commits" | "sessionSize" | "implementPassed">, started: string, ended: string): Effect.Effect<void, OrcRunError> =>
   Effect.gen(function*() {
     const failed = (action: string) => (cause: unknown) => historyFailure(action, cause)
@@ -303,22 +297,6 @@ export const recordFixDone = (db: Database, runId: string, fix: RecordedFixAttem
     yield* recordSignal(db, { stepId: fixId, ...planned.commitSignal }).pipe(Effect.mapError(failed("record the fix signals in")))
     for (const signal of planned.tokenSignals) {
       yield* recordSignal(db, { stepId: fixId, ...signal }).pipe(Effect.mapError(failed("record the fix signals in")))
-    }
-  })
-
-const recordNoMistakesDone = (db: Database, run: HistoryRun, record: NoMistakesRecord): Effect.Effect<void, OrcRunError> =>
-  Effect.gen(function*() {
-    const failed = (action: string) => (cause: unknown) => historyFailure(action, cause)
-    const status = record.status === "passed" ? "passed" : "failed"
-    const known = yield* stepIdFor(db, run.runId, "no-mistakes", 1).pipe(Effect.mapError(failed("read the no-mistakes step in")))
-    const stepId = known ?? (yield* recordStep(db, { runId: run.runId, name: "no-mistakes", attempt: 1, status, started: record.started, ended: record.ended, agentFile: null, piSessionFile: null }).pipe(Effect.mapError(failed("record the no-mistakes step in"))))
-    if (known !== null) {
-      yield* updateStep(db, run.runId, "no-mistakes", 1, { status, ended: record.ended }).pipe(Effect.mapError(failed("record the no-mistakes step in")))
-    }
-    yield* recordEvidence(db, { stepId, direction: "in", path: run.taskPath, kind: "task" }).pipe(Effect.mapError(failed("record the task evidence in")))
-    yield* recordEvidence(db, { stepId, direction: "out", path: noMistakesFile(run), kind: "no-mistakes" }).pipe(Effect.mapError(failed("record the no-mistakes evidence in")))
-    for (const signal of noMistakesSignals(record)) {
-      yield* recordSignal(db, { stepId, name: signal.name, value: signal.value }).pipe(Effect.mapError(failed("record the no-mistakes signals in")))
     }
   })
 
@@ -373,10 +351,8 @@ const recordPullRequestDone = (db: Database, run: HistoryRun, record: DirectPrRe
     }
   })
 
-export const deliveryCheckpoints = (db: Database, run: HistoryRun): Pick<RunCheckpoints, "branchWriterModels" | "noMistakesStart" | "noMistakesDone" | "reviewStart" | "reviewDone" | "pullRequestStart" | "pullRequestDone"> => ({
+export const deliveryCheckpoints = (db: Database, run: HistoryRun): Pick<RunCheckpoints, "branchWriterModels" | "reviewStart" | "reviewDone" | "pullRequestStart" | "pullRequestDone"> => ({
   branchWriterModels: writerModelsForBranch(db, run.projectDir, run.branch).pipe(Effect.mapError((cause) => historyFailure("read branch writers in", cause))),
-  noMistakesStart: (started) => recordNoMistakesStart(db, run.runId, started),
-  noMistakesDone: (record) => recordNoMistakesDone(db, run, record),
   reviewStart: (reviewer, attempt, started) => recordReviewStart(db, run.runId, reviewer, attempt, started),
   reviewDone: (reviewer, attempt, outcome, started, ended) => recordReviewDone(db, run.runId, reviewer, attempt, outcome, started, ended),
   pullRequestStart: (started) => recordPullRequestStart(db, run.runId, started),

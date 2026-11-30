@@ -21,15 +21,15 @@ import { claimedMachineName } from "./run-place"
 import type { AgentStep, RunCheckpoints, SandboxOps } from "./run-ops"
 import { type ReportOutcome, type ReportRun, runReport } from "./report-run"
 import { runDirFor, type ReportKind } from "../../entities/backlog/index"
-import { noMistakesBinary, noMistakesVersionProblem, type AllowWord, type NoMistakesHost, type QuestionAnswer } from "../../entities/review-gate/index"
+import type { QuestionAnswer } from "../../entities/review-gate/index"
 import { isRunId, newRunId } from "../../shared/lib/index"
 import { dropEndedPiAgentDir, dropResumedPiAgentDir, reviewerAgentDirOf, runInstructions } from "./run-folders"
 import { prepareAgents } from "./run-prepare"
 import { chainReviewer, subprocessDeliverer } from "./run-deliverer"
-import type { RoomReading, RunDelivery } from "../../shared/config/index"
+import { defaultDelivery, type RoomReading, type RunDelivery } from "../../shared/config/index"
 import { closeTaskCopy, openTaskCopy, writeAgentGitConfig } from "../../entities/task-copy/index"
 import { ensureHeavyQueue, readHeavySettings } from "../../entities/heavy-queue/index"
-import { ciOnlyBashFile, runStepPath, withHeavyPath } from "../../entities/heavy-queue/index"
+import { ciOnlyBashFile, runStepPath } from "../../entities/heavy-queue/index"
 import { agentGitConfig, agentOps, installCopy, openAgentExec } from "./run-exec"
 import { askSetupFor, type PiPacing } from "../../entities/agent/index"
 
@@ -48,7 +48,6 @@ export interface OrcRunRequest {
   readonly implementerThinking?: PiThinkingLevel | undefined
   readonly fixerThinking?: PiThinkingLevel | undefined
   readonly instructions?: string | undefined
-  readonly allow?: ReadonlyArray<AllowWord> | undefined
   readonly answers?: ReadonlyArray<QuestionAnswer> | undefined
   readonly homeDir?: string | undefined
   readonly runId?: string | undefined
@@ -102,9 +101,6 @@ const openHostGit = (fs: FileSystem.FileSystem, path: Path.Path): Effect.Effect<
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot write the host git shim: " + String(cause) }))
     )
 }
-
-const requireNoMistakes = (options: NoMistakesHost, cwd: string): Effect.Effect<void, OrcRunError> =>
-  noMistakesVersionProblem(options, cwd).pipe(Effect.flatMap((problem) => problem === null ? Effect.void : refuse(problem)))
 
 interface RunStart {
   readonly taskFile: string
@@ -164,9 +160,9 @@ const openRun = (
     return { fs, path, spawner, home, runId, git, checkout, runDir, effectiveTaskFile, instructionsFile, sandboxKind, machine }
   })
 
-const prepareRunAgents = (opened: OpenedRun, request: OrcRunRequest) =>
+const prepareRunAgents = (opened: OpenedRun, request: OrcRunRequest, delivery?: RunDelivery) =>
   prepareAgents(
-    opened.fs, opened.path, opened.spawner, opened.checkout, opened.home, opened.runDir, opened.effectiveTaskFile, opened.instructionsFile, request.agentsDir, opened.sandboxKind, request.delivery,
+    opened.fs, opened.path, opened.spawner, opened.checkout, opened.home, opened.runDir, opened.effectiveTaskFile, opened.instructionsFile, request.agentsDir, opened.sandboxKind, delivery,
     { tokenFile: request.tokenFile, provider: request.provider, implementerModel: request.implementerModel, fixerModel: request.fixerModel, implementerThinking: request.implementerThinking, fixerThinking: request.fixerThinking }
   )
 
@@ -211,11 +207,10 @@ const runAgentStepUnlocked = (
     const answerWaitSeconds = yield* answerWaitFromEnv(Bun.env.ORC_ANSWER_WAIT_SECONDS)
     const opened = yield* openRun(request)
     const { fs, path, spawner, home, runId, git, checkout, sandboxKind } = opened
-    const noMistakes = { spawner, binary: noMistakesBinary(Bun.env.ORC_NO_MISTAKES_BIN), pathEnv: withHeavyPath(home, hostPath ?? ""), git: checkout.git }
-    const { folders, agent, fixer, reviewer, plan, planReviewer, maxFixRounds } = yield* prepareRunAgents(opened, request).pipe(
-      Effect.tap(() => request.delivery !== undefined && request.delivery !== "no-mistakes" ? Effect.void : requireNoMistakes(noMistakes, checkout.projectDir)),
+    const { folders, agent, fixer, reviewer, plan, planReviewer, maxFixRounds } = yield* prepareRunAgents(opened, request, request.delivery ?? defaultDelivery).pipe(
       Effect.onError(() => removeRunDir(opened))
     )
+    if (reviewer === null) return yield* refuse("orc: a ship run needs a reviewer")
     const started = new Date().toISOString()
     const copy = yield* openTaskCopy(fs, path, spawner, git, checkout, home)
     yield* Effect.addFinalizer(() => closeTaskCopy(spawner, git, checkout.projectDir, copy).pipe(Effect.catch((error) => Console.log(error.message))))
@@ -249,8 +244,7 @@ const runAgentStepUnlocked = (
       taskPath: folders.taskPath, instructions: folders.instructionsPath, agent, fixer, branch: checkout.branch, sandbox: sandboxKind, started,
       worktreeDir: copy.dir,
       machine: opened.machine,
-      delivery: subprocessDeliverer({ ...noMistakes, worktreeDir: copy.dir, branch: checkout.branch, maxFixRounds }, reviewer, pickChain),
-      allow: request.allow ?? [],
+      delivery: subprocessDeliverer({ spawner, git: checkout.git, pathEnv: hostPath ?? "", worktreeDir: copy.dir, branch: checkout.branch, maxFixRounds }, reviewer, pickChain),
       answers: request.answers ?? [],
       resumeRun: request.resumeRun,
       rebase: request.rebase,
@@ -318,7 +312,6 @@ export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps): 
             fixes: [],
             fixAttempts: 0,
             prLink: null,
-            noMistakes: null,
             endReason: outcome.endReason
           }
           yield* writeHandover(run, provisional).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(null)))

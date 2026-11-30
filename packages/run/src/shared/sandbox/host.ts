@@ -25,7 +25,6 @@ export const hostGitSafetyEnv = {
 export const hostGitRefusalExit = 97
 
 // Git keeps adding repository config that runs a program, so only keys known to run none pass.
-// no-mistakes writes receive.advertisepushoptions and core.hooksPath into the worktree it drives, and refusing either stops its run.
 // receive.advertisepushoptions is read only by receive-pack, which orc never runs.
 // Every host git orc spawns pins core.hooksPath to /dev/null at command scope, so a repo value never runs.
 const inertRepositoryKeys = [
