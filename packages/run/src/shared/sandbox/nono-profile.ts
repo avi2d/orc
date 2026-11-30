@@ -333,6 +333,12 @@ const profileWithFiles = (
     "(allow network-outbound (path \"/private/var/run/mDNSResponder\"))"
   ],
   platform_overrides: {
+    // Bun aborts at start without its own /proc entry, which nono's excluded system_read_linux_core group would grant; no other process's entry opens.
+    linux: {
+      filesystem: {
+        read: ["/proc/self"]
+      }
+    },
     macos: {
       filesystem: {
         read: developerReads(host.developerDir),
