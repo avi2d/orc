@@ -93,4 +93,3 @@ describe("each ticket state against its pinned frame", () => {
     expect(await cellDiffs(drawn(ticket("north tasks-pipe-local"), 120, 40), 120, "tasks-ticket-done-120x40")).toEqual([]);
   });
 });
-
