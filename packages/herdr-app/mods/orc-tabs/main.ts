@@ -1,8 +1,8 @@
 import { type Element, View, div } from "gpui-kit"
 import { h_flex } from "gpui-base"
 import { layout, run } from "herdr"
-import { button, tab } from "../../src/kit"
-import { palette } from "../../src/palette"
+import { button, tab } from "../../src/nova-orc"
+import { palette } from "../../src/nova-theme"
 import { activeChild, views, viewsStack } from "../../src/views"
 
 export default class OrcTabs extends View {

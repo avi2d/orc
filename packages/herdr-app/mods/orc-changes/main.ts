@@ -5,7 +5,7 @@ import { monospace } from "../../src/fonts"
 import { type ChangedFile, type DiffRow, type RunChanges, changeTotals, changesKey, diffRows, runChanges } from "../../src/changes"
 import { readDiff } from "../../src/changes-read"
 import type { Reading } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { palette } from "../../src/nova-theme"
 
 type Palette = ReturnType<typeof palette>
 
@@ -150,7 +150,7 @@ export default class OrcChanges extends View {
     const line = div().w_full().h(rowHeight).flex_none().px(12).truncate()
     switch (row.kind) {
       case "hunk":
-        return line.bg(t.raised).text_color(t.dim).child(row.text)
+        return line.bg(t.fill).text_color(t.dim).child(row.text)
       case "added":
         return line.bg(`${t.ansi2}18`).child(row.text)
       case "deleted":

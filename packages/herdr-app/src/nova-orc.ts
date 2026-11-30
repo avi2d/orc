@@ -1,20 +1,25 @@
 import { type Color, type Context, type Element, div, image, svg } from "gpui-kit"
-import { Button, Input, type InputState, Popup, h_flex, v_flex } from "gpui-base"
+import { Input, type InputState, Popup, h_flex } from "gpui-base"
 import type { CardStatus } from "./agents"
-import { alertColors, dotColour, tw, zinc } from "./kit-colors"
+import { novaButton, novaControl, type NovaButtonLook } from "./nova-button"
+import { novaEditorFrame, novaRadioMark, novaTab } from "./nova-controls"
 import { novaSelectMenu, novaSelectTrigger } from "./nova-select"
 import { novaSpinner } from "./nova-spinner"
 import { novaKbd } from "./nova-kbd"
-import { colorMode } from "./palette"
-import type { Palette } from "./palette-values"
+import { novaCardFrame } from "./nova-surfaces"
+import { nova, novaColors, space } from "./nova-tokens"
+import type { Palette } from "./nova-theme-values"
 
 type Press = (cx: Context) => void
 
 const markWidth = 14
 
-export const statusDot = (status: CardStatus): Element =>
-  div().w(markWidth).h(markWidth).flex_none().flex().items_center().justify_center()
-    .child(div().size(6).rounded(3).bg(dotColour[status]))
+export const statusDot = (t: Palette, status: CardStatus): Element => {
+  const colors = { "Awaiting you": t.blocked, Running: t.working, Queued: t.muted, Failed: t.ansi1, Done: t.done }
+  const frame = div().size(markWidth).flex_none().flex().items_center().justify_center()
+  return frame.child(status === "Running" ? novaSpinner(t.working, markWidth)
+    : div().size(space(1.5)).rounded(space(0.75)).bg(colors[status]))
+}
 
 type IconName = "circle-check" | "circle-x" | "circle-alert" | "circle-dashed" | "spinner"
 
@@ -39,35 +44,23 @@ export const vendorLogo = (vendor: Vendor | null): Element =>
 
 export type CheckState = "running" | "passed" | "failed"
 
-const checkLook: Readonly<Record<CheckState, { readonly name: IconName; readonly colour: Color }>> = {
-  running: { name: "spinner", colour: tw.blue400 },
-  passed: { name: "circle-check", colour: tw.emerald400 },
-  failed: { name: "circle-x", colour: tw.red400 }
-}
+const checkIcons = { running: "spinner", passed: "circle-check", failed: "circle-x" } as const
 
-export const checkIcon = (state: CheckState): Element => icon(checkLook[state].name, 14, checkLook[state].colour)
+export const checkIcon = (t: Palette, state: CheckState): Element =>
+  icon(checkIcons[state], markWidth, state === "running" ? t.working : state === "passed" ? t.done : t.ansi1)
 
 export type ControlSize = 24 | 32
-export type ButtonLook = "primary" | "secondary" | "ghost"
+export type ButtonLook = NovaButtonLook
 
-const activate = (made: Element, press: Press | null): Element =>
-  press === null ? made.disabled(true).opacity(0.5) : made.cursor_pointer().on_click((_event, cx) => press(cx))
-
-export const actionControl = (t: Palette, id: string, label: string, look: ButtonLook, press: Press | null): Element => {
-  const control = Button.new(id).border(1).child(label)
-  const made = look === "primary"
-    ? control.bg(t.solid).border_color(t.solid).text_color(t.solid_foreground)
-    : control.bg(look === "ghost" ? zinc.clear : t.raised).border_color(look === "ghost" ? zinc.clear : t.muted).text_color(t.foreground)
-  if (press === null) return activate(made, null)
-  return activate(made, press)
-    .hover((style) => look === "primary" ? style.opacity(0.9) : style.bg(t.hover))
-    .active((style) => look === "primary" ? style.opacity(0.75) : style.bg(look === "ghost" ? t.selected : t.background))
-    .focus((style) => style.border_color(look === "primary" ? t.solid_foreground : t.accent))
-}
+export const actionControl = (t: Palette, id: string, label: string, look: ButtonLook, press: Press | null): Element =>
+  novaControl(t.mode, id, label, look, press)
 
 export const button = (t: Palette, id: string, label: string, look: ButtonLook, size: ControlSize, press: Press | null): Element =>
-  actionControl(t, id, label, look, press).h(size).px(size === 32 ? 16 : 10).flex_none().rounded(size / 2)
-    .text_size(size === 32 ? 13 : 12).font_weight(500)
+  size === 32 && look === "primary" ? novaButton(t.mode, id, label, press).flex_none()
+    : actionControl(t, id, label, look, press).h(size).px(space(2.5)).flex_none().text_size(size === 32 ? nova.size.sm : nova.size.xs)
+
+const controlBoundary = (t: Palette): Color =>
+  t.mode === "light" ? novaColors.light["muted-foreground"] : novaColors.dark.ring
 
 const focusedFields = new WeakSet<InputState>()
 
@@ -80,18 +73,17 @@ export const watchFieldFocus = (state: InputState): InputState => {
 
 export const field = (t: Palette, state: InputState, size: ControlSize, shape: "standard" | "thread" = "standard"): Element => {
   const focused = focusedFields.has(state)
-  const padding = size === 32 && shape === "standard" ? 12 : 8
-  const made = Input.new(state).flex_1().min_w_0().h(size).rounded(shape === "standard" ? 8 : 6)
-    .border(focused ? 2 : 1).border_color(focused ? t.accent : t.muted).bg(t.background).text_color(t.foreground)
-    .px(focused ? padding - 1 : padding).text_size(size === 32 ? 13 : 12)
-  return focused ? made : made.hover((style) => style.bg(t.raised).border_color(t.foreground))
+  const input = novaEditorFrame(t.mode, Input.new(state).flex_1().h(size), t.foreground)
+    .rounded(shape === "standard" ? nova.radius.lg : nova.radius.md)
+    .text_size(size === 32 ? nova.size.sm : nova.size.xs).border_color(controlBoundary(t))
+  return focused ? input.border(2).px(space(2.5) - 1).border_color(t.foreground) : input
 }
 
 export const fieldWithButton = (t: Palette, state: InputState, action: Element): Element =>
   h_flex().gap(8).items_center().min_w_0().child(field(t, state, 32)).child(action)
 
-export const selectTrigger = (t: Palette, id: string, label: string, size: ControlSize, width: number, press: Press): Element =>
-  novaSelectTrigger(colorMode(t.background), id, label, size, width, press)
+export const selectTrigger = (t: Palette, id: string, label: string, size: ControlSize, width: number, press: Press, dismiss?: Press): Element =>
+  novaSelectTrigger(t.mode, id, label, size, width, press, dismiss)
 
 export const selectPopup = (id: string, trigger: Element, menu: Element | null, anchor: "top_left" | "top_right"): Element => {
   const popup = Popup.new(id, trigger).flex_none().anchor(anchor)
@@ -104,12 +96,12 @@ export interface MenuChoice {
 }
 
 export const menuPanel = <A extends MenuChoice>(t: Palette, id: string, choices: ReadonlyArray<A>, chosen: (choice: A) => boolean, pick: (choice: A, cx: Context) => void, dismiss: Press): Element =>
-  novaSelectMenu(colorMode(t.background), id, 200, choices, choice => choice.name, chosen, pick, dismiss, choice => choice.count)
+  novaSelectMenu(t.mode, id, 200, choices, choice => choice.name, chosen, pick, dismiss, choice => choice.count)
 
 export const listRowHeight = 26
 
 export const groupRow = (t: Palette, id: string, label: string, count: number, folded: boolean): Element =>
-  h_flex().id(id).h(listRowHeight).px(8).gap(6).items_center().rounded(6).text_size(12).text_color(t.muted).cursor_pointer()
+  h_flex().id(id).h(listRowHeight).px(8).gap(6).items_center().rounded(nova.radius.md).text_size(12).text_color(t.muted).cursor_pointer()
     .hover((style) => style.text_color(t.foreground))
     .child(`${label} (${count.toString()})`)
     .children(folded ? [div().text_color(t.dim).child("▸")] : [])
@@ -123,45 +115,30 @@ export interface RunRowShown {
 }
 
 export const runRow = (t: Palette, id: string, shown: RunRowShown, selected: boolean): Element =>
-  h_flex().id(id).h(listRowHeight).px(8).gap(8).items_center().rounded(6).text_size(13).cursor_pointer()
+  h_flex().id(id).h(listRowHeight).px(8).gap(8).items_center().rounded(nova.radius.md).text_size(13).cursor_pointer()
     .when(selected, (row) => row.bg(t.selected))
     .hover((style) => style.bg(selected ? t.selected : t.hover))
-    .child(statusDot(shown.status).tooltip(shown.status))
+    .child(statusDot(t, shown.status).tooltip(shown.status))
     .child(vendorLogo(shown.vendor))
     .child(div().flex_1().min_w_0().truncate().text_color(t.foreground).child(shown.title))
     .child(div().flex_none().text_size(12).text_color(t.muted).child(shown.detail ?? ""))
     .child(div().w(30).flex_none().flex().justify_end().text_size(12).text_color(t.muted).child(shown.duration ?? ""))
 
-export const card = (t: Palette): Element => v_flex().rounded(12).border(1).border_color(t.border).bg(t.raised).text_color(t.foreground)
+export const card = (t: Palette): Element => novaCardFrame(t.mode)
 
-export const kbd = (t: Palette, key: string): Element => novaKbd(colorMode(t.background), key)
+export const kbd = (t: Palette, key: string): Element => novaKbd(t.mode, key)
 
-export const radio = (t: Palette, checked: boolean): Element =>
-  checked
-    ? div().id("radio-checked").size(16).flex_none().rounded(8).bg(t.solid).flex().items_center().justify_center().child(div().size(6).rounded(3).bg(t.solid_foreground))
-    : div().id("radio").size(16).flex_none().rounded(8).border(1).border_color(t.muted).bg(t.background)
-
-const selectedTabTints = (selected: Color): Readonly<Record<"rest" | "hover" | "press", Color>> => {
-  if (/^#ffffff[0-9a-f]{2}$/i.test(selected)) return { rest: "#ffffff55", hover: "#ffffff59", press: "#ffffff5b" }
-  if (/^#000000[0-9a-f]{2}$/i.test(selected)) return { rest: "#0000006c", hover: "#00000070", press: "#00000073" }
-  return { rest: selected, hover: selected, press: selected }
+export const radio = (t: Palette, checked: boolean): Element => {
+  const mark = novaRadioMark(t.mode, checked, div().id(checked ? "radio-checked" : "radio"))
+  return checked ? mark : mark.border_color(controlBoundary(t))
 }
 
 export const tab = (t: Palette, id: string, label: string, on: boolean, press: Press | null): Element => {
-  const selected = selectedTabTints(t.selected)
-  const made = Button.new(id).role("tab").accessibility_label(on ? `${label}, selected` : label)
-    .h(28).px(12).flex_none().justify_start().rounded(6).text_size(13).font_weight(500)
-    .border(1).border_color(zinc.clear).text_color(on ? t.foreground : t.muted)
-    .child(label)
-  const shown = on ? made.bg(selected.rest) : made
-  if (press === null) return activate(shown, null)
-  return activate(shown, press)
-    .hover((style) => style.bg(on ? selected.hover : t.hover).text_color(t.foreground))
-    .active((style) => style.bg(on ? selected.press : t.selected))
-    .focus((style) => style.border_color(on ? t.foreground : t.accent))
+  const control = novaTab(t.mode, id, label, on, press).h(28).px(12).flex_none().justify_start()
+  return on ? control.border_color(controlBoundary(t)) : control
 }
 
-type AlertTone = keyof typeof alertColors
+type AlertTone = "neutral" | "info" | "warning" | "error" | "success"
 
 const alertIcons: Readonly<Record<AlertTone, IconName>> = {
   neutral: "circle-dashed",
@@ -188,11 +165,12 @@ export interface AlertShown {
 }
 
 export const alert = (t: Palette, id: string, shown: AlertShown): Element => {
-  const look = alertColors[shown.tone]
+  const marks = { neutral: t.muted, info: t.working, warning: t.blocked, error: t.ansi1, success: t.done }
+  const mark = marks[shown.tone]
   const actions = shown.actions ?? []
-  return v_flex().id(id).gap(4).px(14).py(12).rounded(12).bg(look.bg).text_size(13).min_w_0().flex_shrink_0()
+  return card(t).id(id).gap(4).px(14).py(12).text_size(13).min_w_0().flex_shrink_0()
     .child(h_flex().gap(alertGap).items_center()
-      .child(icon(alertIcons[shown.tone], alertIcon, look.colour))
+      .child(icon(alertIcons[shown.tone], alertIcon, mark))
       .child(div().flex_1().min_w_0().font_weight(700).text_color(t.foreground).whitespace_normal().child(shown.title)))
     .children(shown.body === undefined ? [] : [div().pl(alertIcon + alertGap).text_color(t.foreground).whitespace_normal().child(shown.body)])
     .children(actions.length === 0 ? [] : [h_flex().pt(8).gap(8).justify_end()

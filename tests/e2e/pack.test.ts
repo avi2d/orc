@@ -3,6 +3,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
+import { designSystemModFiles } from "./pack-design-system-mod"
 import runManifest from "../../packages/run/package.json" with { type: "json" }
 
 const packageDir = new URL("../../packages/run/", import.meta.url).pathname
@@ -36,6 +37,7 @@ beforeAll(() => {
 }, 120_000)
 
 const expectedFiles = [
+  ...designSystemModFiles,
   "CHANGELOG.md",
   "LICENSE",
   "README.md",
@@ -67,20 +69,6 @@ const expectedFiles = [
   "dist/herdr-app/mods/orc-board/mod.json",
   "dist/herdr-app/mods/orc-changes/main.js",
   "dist/herdr-app/mods/orc-changes/mod.json",
-  "dist/herdr-app/mods/orc-design-system/fonts/OFL.txt",
-  "dist/herdr-app/mods/orc-design-system/fonts/OrcNovaMatched-Bold.ttf",
-  "dist/herdr-app/mods/orc-design-system/fonts/OrcNovaMatched-Medium.ttf",
-  "dist/herdr-app/mods/orc-design-system/fonts/OrcNovaMatched-Regular.ttf",
-  "dist/herdr-app/mods/orc-design-system/fonts/OrcNovaMatched-SemiBold.ttf",
-  "dist/herdr-app/mods/orc-design-system/icons/LICENSE-Lucide.txt",
-  "dist/herdr-app/mods/orc-design-system/icons/bot.svg",
-  "dist/herdr-app/mods/orc-design-system/icons/check.svg",
-  "dist/herdr-app/mods/orc-design-system/icons/copy.svg",
-  "dist/herdr-app/mods/orc-design-system/icons/down.svg",
-  "dist/herdr-app/mods/orc-design-system/icons/right.svg",
-  "dist/herdr-app/mods/orc-design-system/icons/user-round.svg",
-  "dist/herdr-app/mods/orc-design-system/main.js",
-  "dist/herdr-app/mods/orc-design-system/mod.json",
   "dist/herdr-app/mods/orc-drawer/main.js",
   "dist/herdr-app/mods/orc-drawer/mod.json",
   "dist/herdr-app/mods/orc-inbox/main.js",

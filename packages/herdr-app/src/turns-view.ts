@@ -1,9 +1,10 @@
-import { type Context, type Element, div } from "gpui-kit"
+import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { monospace } from "./fonts"
 import { linkedText } from "./links-view"
+import { card } from "./nova-orc"
 import type { Reading } from "./orc-read"
-import type { palette } from "./palette"
+import type { palette } from "./nova-theme"
 import { type Turn, type TurnCall, callMark, outputSize, outputStart, turnHeader } from "./turns"
 
 type Palette = ReturnType<typeof palette>
@@ -47,7 +48,7 @@ const callView = (t: Palette, call: TurnCall, open: boolean, act: TurnsActions):
   if (!open || call.result.kind === "running") return row
   const output = call.result.output === "" ? "No output" : outputStart(call.result.output, outputLines)
   return v_flex().child(row)
-    .child(v_flex().ml(26).my(4).px(10).py(6).rounded(4).bg(t.chrome).font_family(monospace()).text_size(12)
+    .child(v_flex().ml(26).my(4).px(10).py(6).rounded(4).bg(t.fill).font_family(monospace()).text_size(12)
       .text_color(call.result.kind === "failed" ? t.ansi1 : t.foreground)
       .children(turnLines(`call-output-${call.id}`, output)))
 }
@@ -58,7 +59,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
     .child(div().flex_1().min_w(0).child(turnHeader(turn)))
     .child(div().flex_shrink_0().child(clock(turn.at)))
   const thinkingOpen = open.thinking.has(turn.id)
-  return v_flex().id(`turn-${turn.id}`).gap(8).p(12).rounded(6).bg(t.raised)
+  return card(t).id(`turn-${turn.id}`).gap(8).p(12)
     .child(header)
     .when(turn.thinking !== "", (block) => block.child(v_flex().gap(4)
       .child(div().id(`thinking-${turn.id}`).cursor_pointer().text_color(t.muted).hover((style) => style.text_color(t.foreground))
@@ -71,7 +72,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
 }
 
 export const turnsView = (t: Palette, reading: Reading<ReadonlyArray<Turn>>, open: TurnsOpen, act: TurnsActions, scroll: ScrollHandle, words: TurnsWords): Element => {
-  const note = (text: string, color: Palette[keyof Palette]): Element => div().p(16).text_color(color).child(text)
+  const note = (text: string, color: Color): Element => div().p(16).text_color(color).child(text)
   if (reading.kind === "reading") return note(words.reading, t.muted)
   if (reading.kind === "failed") return note(reading.reason, t.blocked)
   if (reading.value.length === 0) return note(words.empty, t.muted)

@@ -9,7 +9,7 @@ import { type InboxDocuments, readInbox } from "../../src/inbox-read"
 import { InboxScroll, inboxGap, inboxPadding } from "../../src/inbox-scroll"
 import { InboxAnswers } from "../../src/inbox-view"
 import type { Reading } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { palette } from "../../src/nova-theme"
 import { refreshWhenShown, reloadNow } from "../../src/views"
 
 export default class OrcInbox extends View {
@@ -45,7 +45,7 @@ export default class OrcInbox extends View {
       kind: "dialog",
       width: 420,
       height: 180,
-      props: { title: `Merge the PR of ${item.task}?`, detail: `orc ${item.action.argv.join(" ")}`, command: { name: "orc-inbox.merge" } }
+      props: { title: `Merge the pull request for ${item.task}?`, detail: "This squashes the pull request into its base branch.", command: { name: "orc-inbox.merge" } }
     })
   }
 

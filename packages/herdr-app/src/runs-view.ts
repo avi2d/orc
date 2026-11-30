@@ -2,8 +2,8 @@ import { type Context, type Element, div } from "gpui-kit"
 import { type InputState, h_flex, v_flex } from "gpui-base"
 import { type Card, type CardStatus, type Filter, cardStatuses, filterCards, railLabel, unfoldedCards } from "./agents"
 import { type RowFacts, rowFacts } from "./agent-row"
-import { type AlertAction, type AlertShown, alert, button, field, groupRow, listRowHeight, menuPanel, runRow, selectPopup, selectTrigger, statusDot } from "./kit"
-import type { palette } from "./palette"
+import { type AlertAction, type AlertShown, alert, button, field, groupRow, listRowHeight, menuPanel, runRow, selectPopup, selectTrigger, statusDot } from "./nova-orc"
+import type { palette } from "./nova-theme"
 import type { RunFacts } from "./run-agent"
 import { projectMenu, runsHeader } from "./run-menus"
 import { uniformRows } from "./rows-list"
@@ -138,10 +138,12 @@ const attentionView = (t: Palette, shown: RunsShown): ReadonlyArray<Element> =>
 
 const projectSelector = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown, act: RunsActions): Element => {
   const menu = projectMenu(all, shown.filter)
-  const trigger = selectTrigger(t, "filter-project", menu.chosen.name, controlHeight, selectorWidth, (cx) => act.openMenu(cx, !shown.menuOpen))
+  const dismiss = (cx: Context): void => act.openMenu(cx, false)
+  const trigger = selectTrigger(t, "filter-project", menu.chosen.name, controlHeight, selectorWidth,
+    (cx) => act.openMenu(cx, !shown.menuOpen), shown.menuOpen ? dismiss : undefined)
   const panel = shown.menuOpen
     ? menuPanel(t, "filter-project", menu.choices, (choice) => choice === menu.chosen,
-      (choice, cx) => act.setFilter(cx, choice.value), (cx) => act.openMenu(cx, false))
+      (choice, cx) => act.setFilter(cx, choice.value), dismiss)
     : null
   return selectPopup("filter-project-popup", trigger, panel, "top_right")
 }
@@ -162,7 +164,7 @@ const rail = (t: Palette, shown: RunsShown, act: RunsActions): Element => {
       h_flex().id(`rail-${card.key}`).h(listRowHeight).px(6).gap(6).items_center().rounded(6).cursor_pointer()
         .when(card.key === shown.selectedKey, (row) => row.bg(t.selected))
         .hover((style) => style.bg(card.key === shown.selectedKey ? t.selected : t.hover))
-        .child(statusDot(card.standing.status).tooltip(card.standing.status))
+        .child(statusDot(t, card.standing.status).tooltip(card.standing.status))
         .child(div().min_w_0().truncate().child(railLabel(card))), { x: 6, y: 0 }, (card, cx) => act.select(cx, card.key)))
 }
 
@@ -171,6 +173,11 @@ export const runsColumn = (t: Palette, shown: RunsShown, act: RunsActions): Elem
   const all = shown.list.kind === "ok" ? shown.list.cards : []
   const body = listBody(shown, act)
   return v_flex().w(listWidth).h_full().flex_shrink_0().bg(t.chrome).border_r(panelBorder).border_color(t.border)
+    .on_key_down((event, cx) => {
+      if (event.key !== "escape" || !shown.menuOpen) return
+      act.openMenu(cx, false)
+      cx.stop_propagation()
+    })
     .child(header(t, all, shown, act))
     .children(notesView(t, body.notes))
     .child(uniformRows("cards", body.rows.map(shownRow(shown)), rowKey, (row) => listRow(t, shown, row), { x: 6, y: 6 }, pickRow(act)))

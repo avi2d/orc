@@ -1,5 +1,5 @@
 import { type Card, type Standing, prNumber } from "./agents"
-import type { Vendor } from "./kit"
+import type { Vendor } from "./nova-orc"
 import type { RunFacts, StepAgent } from "./run-agent"
 
 export interface RowFacts {

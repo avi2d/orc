@@ -1,11 +1,11 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Avatar, AvatarFallback, AvatarImage, v_flex } from "gpui-base"
-import { actionControl } from "./kit"
+import { actionControl } from "./nova-orc"
 import { hasLinks } from "./links"
 import { linkedText } from "./links-view"
 import { exec, nextCommand } from "herdr"
-import { exitReason } from "./orc-read"
-import type { LinkPalette, palette } from "./palette"
+import { actionError } from "./orc-read"
+import type { LinkPalette, palette } from "./nova-theme"
 import { type AskOption, optionShape } from "./thread"
 
 type Palette = ReturnType<typeof palette>
@@ -25,7 +25,7 @@ export const sendOrc = (host: OrcSender, cx: Context, key: string, argv: Readonl
         host.sent.delete(key)
         done()
       } else if (current()) {
-        host.sent.set(key, { kind: "failed", reason: exitReason(`orc ${argv.join(" ")}`, result) })
+        host.sent.set(key, { kind: "failed", reason: actionError(result) })
       }
       host.reload(task)
       task.notify()

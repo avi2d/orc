@@ -1,11 +1,11 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
 import { section } from "./ask-view"
-import { button, card } from "./kit"
+import { button, card } from "./nova-orc"
 import type { AttentionItem, DecidedAttention } from "./guard-attention"
 import type { AgentAttention } from "./inbox-read"
 import { linkedCardText } from "./links-view"
-import type { palette } from "./palette"
+import type { palette } from "./nova-theme"
 
 type Palette = ReturnType<typeof palette>
 

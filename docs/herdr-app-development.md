@@ -55,7 +55,7 @@ Each component page shows all its variants.
    Fold the first group and check that its run hides while the other group still scrolls.
 1. In **Project selector**, open the menu in `select-trigger.24`.
    Check that Escape closes the menu before it leaves the gallery.
-1. Compare `thread.delivered` in **Thread entries** and `linked-text.wrapped` in **Links** at **Full width** and **320 px preview**.
+1. Compare `thread.delivered` in **Thread entries** and `linked-text.wrapped` in **Links** at **480 px preview** and **320 px preview**.
    The sample link should show its destination in the gallery without opening a browser.
 1. Capture **Colours** and the examples in the active theme, then with **Graphite** and **Paper** selected.
    Those choices preview Orc colours only.
@@ -65,9 +65,9 @@ Use the story ID, theme name, and preview width in each capture's filename.
 
 ## Check the shadcn components
 
-Open **shadcn components** in the gallery and choose the **select** tab.
+Open **Project selector** in the gallery and choose the select example that shows an open list.
 Check that its list is open, press Escape, and check that the list closes before the gallery does.
-Repeat on the **popover**, **dropdown-menu**, **tooltip**, **alert-dialog**, **sheet** and **drawer** tabs, using **Reset example** to reopen each.
+Repeat on the **Popover**, **Dropdown menu**, **Tooltip**, **Alert dialog**, **Sheet** and **Drawer** pages, using **Reset example** to reopen each.
 
 ## Check the thread entries
 

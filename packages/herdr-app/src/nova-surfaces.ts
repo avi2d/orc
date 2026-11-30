@@ -1,4 +1,4 @@
-import { div, type Element } from "gpui-kit"
+import { div, type Color, type Element } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
 import { nova, novaColors, space, type NovaMode } from "./nova-tokens"
 
@@ -8,24 +8,34 @@ export const novaText = (value: string, size: "xs" | "sm" | "base" = "sm", weigh
 
 export const novaLabel = (name: string): Element => novaText(name, "sm", "medium").line_height("14px")
 
-export const novaBadge = (mode: NovaMode, value: string): Element => {
+export const novaBadge = (mode: NovaMode, value: string, variant: "default" | "outline" = "default"): Element => {
   const colors = novaColors[mode]
-  return h_flex().items_center().justify_center().h(space(5)).px(space(2) + nova.border).rounded(space(2.5))
-    .bg(colors.primary).text_color(colors["primary-foreground"]).child(novaText(value, "xs", "medium"))
+  const badge = h_flex().items_center().justify_center().h(space(5)).rounded(space(2.5)).child(novaText(value, "xs", "medium"))
+  return variant === "default" ? badge.px(space(2) + nova.border).bg(colors.primary).text_color(colors["primary-foreground"])
+    : badge.px(space(2)).border(nova.border).border_color(colors.border).text_color(colors.foreground)
 }
 
-export const novaAvatarFallback = (mode: NovaMode, initials: string): Element => {
+export const novaAvatar = (mode: NovaMode, size = space(8)): Element => {
   const colors = novaColors[mode]
-  return h_flex().size(space(8)).flex_none().items_center().justify_center().rounded(space(4))
-    .bg(colors.muted).border(nova.border).border_color(colors.border).text_color(colors["muted-foreground"]).child(novaText(initials))
+  return h_flex().size(size).flex_none().items_center().justify_center().rounded(size / 2)
+    .bg(colors.muted).border(nova.border).border_color(colors.border).text_color(colors["muted-foreground"])
 }
 
-export const novaProgress = (mode: NovaMode, value: number): Element => {
+export const novaAvatarFallback = (mode: NovaMode, initials: string): Element =>
+  novaAvatar(mode).child(novaText(initials))
+
+interface ProgressStyle {
+  readonly height?: number
+  readonly fill?: Color
+}
+
+export const novaProgress = (mode: NovaMode, value: number, style: ProgressStyle = {}): Element => {
   const colors = novaColors[mode]
   const fraction = Math.max(0, Math.min(1, value))
-  const radius = space(0.5)
-  return div().w_full().h(space(1)).rounded(radius).bg(colors.muted)
-    .child(div().h_full().w(`${fraction * 100}%`).rounded_l(radius).rounded_r(fraction === 1 ? radius : 0).bg(colors.primary))
+  const height = style.height ?? space(1)
+  const radius = height / 2
+  return div().w_full().h(height).rounded(radius).bg(colors.muted)
+    .child(div().h_full().w(`${fraction * 100}%`).rounded_l(radius).rounded_r(fraction === 1 ? radius : 0).bg(style.fill ?? colors.primary))
 }
 
 export const novaAlert = (mode: NovaMode, title: string, detail: string): Element => {
@@ -39,12 +49,14 @@ export const novaEmpty = (mode: NovaMode, title: string, detail: string): Elemen
   v_flex().w_full().items_center().justify_center().gap(space(2)).p(space(6)).text_center()
     .child(novaText(title, "sm", "medium")).child(novaText(detail).line_height("22.75px").text_color(novaColors[mode]["muted-foreground"]))
 
-export const novaCard = (mode: NovaMode, title: string, detail: string): Element => {
+export const novaCardFrame = (mode: NovaMode): Element => {
   const c = novaColors[mode]
-  return v_flex().w_full().p(space(4)).gap(space(1)).rounded(nova.radius.xl).bg(c.card)
-    .border(nova.border).border_color(c.border).text_color(c["card-foreground"]).child(novaText(title,"base","medium"))
-    .child(novaText(detail).text_color(c["muted-foreground"]))
+  return v_flex().rounded(nova.radius.xl).bg(c.card).border(nova.border).border_color(c.border).text_color(c["card-foreground"])
 }
+
+export const novaCard = (mode: NovaMode, title: string, detail: string): Element =>
+  novaCardFrame(mode).w_full().p(space(4)).gap(space(1)).child(novaText(title, "base", "medium"))
+    .child(novaText(detail).text_color(novaColors[mode]["muted-foreground"]))
 
 export const novaItem = (mode: NovaMode, title: string, detail: string): Element =>
   v_flex().w_full().p(space(3)).gap(space(1)).border(nova.border).border_color("#00000000").rounded(nova.radius.lg)

@@ -1,4 +1,4 @@
-import { type GalleryRow, type GalleryStory, galleryStories } from "./gallery-stories"
+import { type ConversationSpecimen, type GalleryRow, type GalleryStory, type NovaSpecimen, galleryStories } from "./gallery-stories"
 
 type GroupedStory = Extract<GalleryStory, { readonly component: "uniformRows" }>
 
@@ -14,12 +14,35 @@ export const findGalleryStories = (query: string): ReadonlyArray<GalleryStory> =
   })
 }
 
-type Component = GalleryStory["component"]
+type OrcComponent = Exclude<GalleryStory["component"], "conversation">
+
+const sharedPages = {
+  button: "button",
+  select: "selectTrigger",
+  input: "field",
+  field: "labeled-field",
+  "input-group": "fieldWithButton",
+  tabs: "tab",
+  "radio-group": "radio",
+  kbd: "kbd",
+  card: "card",
+  alert: "alert"
+} as const satisfies Partial<Record<NovaSpecimen | ConversationSpecimen, OrcComponent | "labeled-field">>
+
+const hasSharedPage = (specimen: NovaSpecimen | ConversationSpecimen): specimen is keyof typeof sharedPages =>
+  Object.hasOwn(sharedPages, specimen)
+
+type Component = OrcComponent | "labeled-field" | Exclude<NovaSpecimen | ConversationSpecimen, keyof typeof sharedPages>
+
+const pageOf = (story: GalleryStory): Component => {
+  if (story.component !== "conversation") return story.component
+  return hasSharedPage(story.specimen) ? sharedPages[story.specimen] : story.specimen
+}
 
 const componentLabels = {
-  conversation: "shadcn components",
   button: "Buttons",
   field: "Inputs",
+  "labeled-field": "Field with label",
   fieldWithButton: "Input with button",
   selectTrigger: "Project selector",
   card: "Cards",
@@ -33,7 +56,34 @@ const componentLabels = {
   uniformRows: "Run list",
   linkedText: "Links",
   threadEntry: "Thread entries",
-  threadDecided: "Thread decisions"
+  threadDecided: "Thread decisions",
+  "button-group": "Button group",
+  separator: "Separator",
+  badge: "Badge",
+  avatar: "Avatar",
+  progress: "Progress",
+  label: "Label",
+  textarea: "Text area",
+  empty: "Empty state",
+  item: "Item",
+  table: "Table",
+  attachment: "Attachment",
+  typography: "Typography",
+  spinner: "Spinner",
+  "scroll-area": "Scroll area",
+  resizable: "Resizable panels",
+  sidebar: "Sidebar",
+  popover: "Popover",
+  tooltip: "Tooltip",
+  "dropdown-menu": "Dropdown menu",
+  "alert-dialog": "Alert dialog",
+  sheet: "Sheet",
+  drawer: "Drawer",
+  trace: "Trace",
+  questionnaire: "Questionnaire",
+  message: "Message",
+  codeBlock: "Code block",
+  collapsible: "Collapsible"
 } as const satisfies Record<Component, string>
 
 export interface GalleryComponent {
@@ -45,8 +95,9 @@ export interface GalleryComponent {
 const splitIntoComponents = (): ReadonlyArray<GalleryComponent> => {
   const groups = new Map<Component, Array<GalleryStory>>()
   for (const story of galleryStories) {
-    const group = groups.get(story.component)
-    if (group === undefined) groups.set(story.component, [story])
+    const component = pageOf(story)
+    const group = groups.get(component)
+    if (group === undefined) groups.set(component, [story])
     else group.push(story)
   }
   return Array.from(groups, ([component, stories]) => ({ component, label: componentLabels[component], stories }))
@@ -55,7 +106,7 @@ const splitIntoComponents = (): ReadonlyArray<GalleryComponent> => {
 export const galleryComponents = splitIntoComponents()
 
 export const findGalleryComponents = (query: string): ReadonlyArray<GalleryComponent> => {
-  const matches = new Set(findGalleryStories(query).map((story) => story.component))
+  const matches = new Set(findGalleryStories(query).map(pageOf))
   const name = query.trim().toLowerCase()
   return galleryComponents.filter((page) => matches.has(page.component) || page.label.toLowerCase().includes(name))
 }

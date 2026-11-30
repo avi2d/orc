@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { guardJson } from "../../../packages/herdr-app/src/guard"
-import { resolvePalette } from "../../../packages/herdr-app/src/palette-values"
+import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
 import type { TaskDetail } from "../../../packages/herdr-app/src/task"
 import { thread } from "../../../packages/herdr-app/src/task-guard"
 import { threadCards } from "../../../packages/herdr-app/src/thread"

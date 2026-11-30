@@ -45,7 +45,7 @@ The list comes from `orc runs --json --local`.
 While a task is queued, its queue position replaces that button.
 
 Select a PR link to open it in your browser.
-For an open PR, select **Merge** and confirm to run `orc merge <task> --basis owner-word`.
+For an open PR, select **Merge** and confirm to squash the PR into its base branch.
 
 ## Read the Resources tab
 

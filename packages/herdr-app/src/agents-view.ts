@@ -10,10 +10,10 @@ import { checksView } from "./checks-view"
 import type { RunsActions } from "./runs-view"
 import type { Show, ShownStep } from "./guard-show"
 import type { InboxApproval } from "./inbox"
-import { type AlertShown, alert, button, card as kitCard, fieldWithButton, statusDot, tab } from "./kit"
+import { type AlertShown, alert, button, card as kitCard, fieldWithButton, statusDot, tab } from "./nova-orc"
 import { linkedCardText, linkedText } from "./links-view"
 import { type Reading, readText } from "./orc-read"
-import type { palette } from "./palette"
+import type { palette } from "./nova-theme"
 import { type Turn } from "./turns"
 import { turnsView } from "./turns-view"
 
@@ -43,7 +43,7 @@ const header = (t: Palette, card: Card): Element => {
   return v_flex().px(20).pt(14).pb(10).gap(6)
     .child(div().text_size(15).font_semibold().whitespace_normal().child(card.title))
     .child(h_flex().gap(8).items_center().min_w_0().text_size(13)
-      .child(statusDot(card.standing.status).tooltip(card.standing.status))
+      .child(statusDot(t, card.standing.status).tooltip(card.standing.status))
       .child(div().min_w_0().truncate().child(card.where)))
     .child(div().text_size(12).text_color(t.muted).truncate().child(where))
 }
@@ -76,7 +76,7 @@ const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: Mer
   const merging = merge?.kind === "merging"
   const shown = approvalShown(merge, card.merge)
   return kitCard(t).p(12).gap(8)
-    .child(div().text_size(12).text_color(t.muted).child(`Approve and merge runs orc ${approval.action.argv.join(" ")}.`))
+    .child(div().text_size(12).text_color(t.muted).child(`Approve and merge the pull request for ${approval.task}.`))
     .child(linkedCardText(`approve-${card.key}`, approval.link))
     .child(h_flex().pt(4).gap(8).justify_end()
       .child(openOnGitHub(t, approval.link))
@@ -237,7 +237,7 @@ export const askMerge = (approval: InboxApproval, command: string): void => {
     height: 190,
     props: {
       title: `Merge ${pr}?`,
-      detail: `orc ${approval.action.argv.join(" ")} squashes ${pr} into its base branch.`,
+      detail: `This squashes the pull request for ${approval.task} into its base branch.`,
       command: { name: command }
     }
   })

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { galleryStories } from "../../../packages/herdr-app/src/gallery-stories"
-import { resolvePalette } from "../../../packages/herdr-app/src/palette-values"
+import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
 import { click, cx, find, nodes, typeIn } from "./gpui-fakes"
 
 const textOf = (element: object | string): ReadonlyArray<string> =>
@@ -8,7 +8,7 @@ const textOf = (element: object | string): ReadonlyArray<string> =>
 
 test("sample submission cannot send busy fields, read-only threads, or unrelated examples", async () => {
   const { GalleryExample } = await import("../../../packages/herdr-app/src/gallery-example")
-  const { linkPalette } = await import("../../../packages/herdr-app/src/palette")
+  const { linkPalette } = await import("../../../packages/herdr-app/src/nova-theme")
   const fixture = new GalleryExample()
   const t = resolvePalette({})
   const sendable = new Set(["field-with-button.empty", "field-with-button.ready", "thread.question", "thread.reply-failed"])
@@ -32,7 +32,7 @@ test("sample submission cannot send busy fields, read-only threads, or unrelated
 
 test("moving between plain and pictured thread variants draws new content instead of throwing on the pictured option", async () => {
   const { GalleryExample } = await import("../../../packages/herdr-app/src/gallery-example")
-  const { linkPalette } = await import("../../../packages/herdr-app/src/palette")
+  const { linkPalette } = await import("../../../packages/herdr-app/src/nova-theme")
   const fixture = new GalleryExample()
   const t = resolvePalette({})
   const examples = [

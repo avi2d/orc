@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { resolvePalette } from "../../../packages/herdr-app/src/palette-values"
-import { type Node, appSettings, click, emitInput, find, node, nodes } from "./gpui-fakes"
+import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
+import { type Node, appSettings, click, cx, emitInput, find, node, nodes } from "./gpui-fakes"
 
 const nodeOf = (element: object): Node => {
   const drawn = nodes.get(element)
@@ -63,6 +63,21 @@ const contrast = (first: unknown, second: unknown): number => {
   return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05)
 }
 
+test("a focused select trigger opens on Enter and Space instead of ignoring them like other keys", async () => {
+  const { selectTrigger } = await import("../../../packages/herdr-app/src/nova-orc")
+  const opened: Array<string> = []
+  const dismissed: Array<string> = []
+  for (const key of ["enter", "space", "a", "escape"]) {
+    const trigger = nodeOf(selectTrigger(resolvePalette({ background: "#ffffff" }), "project", "Orchard", 24, 176,
+      () => opened.push(key), () => dismissed.push(key)))
+    const keyDown = setting(trigger, "on_key_down")
+    if (typeof keyDown !== "function") throw new Error("Select trigger has no key handler")
+    keyDown({ key }, cx)
+  }
+  expect(opened).toEqual(["enter", "space"])
+  expect(dismissed).toEqual(["escape"])
+})
+
 test("top-bar shortcuts do not override the selected label ink", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const root = nodeOf(new OrcTabs().render())
@@ -75,33 +90,35 @@ test("top-bar shortcuts do not override the selected label ink", async () => {
 for (const [name, colors] of presets) {
   const t = resolvePalette(colors)
 
-  test(`${name} input hover does not impersonate focus or erase the focus ring`, async () => {
+  test(`${name} input hover keeps the idle border instead of fading below 3:1 or impersonating focus`, async () => {
     const { InputState } = await import("gpui-base")
-    const { field, watchFieldFocus } = await import("../../../packages/herdr-app/src/kit")
+    const { field, watchFieldFocus } = await import("../../../packages/herdr-app/src/nova-orc")
     const input = watchFieldFocus(InputState.new())
     try {
       const draw = () => nodeOf(field(t, input, 32))
       const idle = draw()
-      const hover = stateStyle(idle, "hover")
-      expect(setting(hover, "border_color")).not.toEqual(setting(idle, "border_color"))
-      expect(contrast(setting(idle, "border_color"), colors.background)).toBeGreaterThanOrEqual(3)
+      const boundary = setting(idle, "border_color")
+      expect(setting(idle, "hover")).toBeUndefined()
+      expect(contrast(boundary, t.background)).toBeGreaterThanOrEqual(3)
+      expect(contrast(boundary, t.raised)).toBeGreaterThanOrEqual(3)
       emitInput(input, "focus")
       const focused = draw()
       const ring = setting(focused, "border_color")
       expect(setting(focused, "border")).toBe(2)
-      expect(ring).not.toEqual(setting(hover, "border_color"))
+      expect(ring).not.toEqual(boundary)
       expect(setting(focused, "hover")).toBeUndefined()
-      expect(contrast(ring, colors.background)).toBeGreaterThanOrEqual(3)
-      expect(contrast(ring, colors.raised)).toBeGreaterThanOrEqual(3)
+      expect(setting(stateStyle(focused, "focus"), "border_color")).toEqual(ring)
+      expect(contrast(ring, t.background)).toBeGreaterThanOrEqual(3)
+      expect(contrast(ring, t.raised)).toBeGreaterThanOrEqual(3)
       emitInput(input, "blur")
-      expect(setting(draw(), "border_color")).toEqual(setting(idle, "border_color"))
+      expect(setting(draw(), "border_color")).toEqual(boundary)
     } finally {
       input.release()
     }
   })
 
   test(`${name} selected tabs do not blend into hover or lose normal text and keyboard focus`, async () => {
-    const { tab } = await import("../../../packages/herdr-app/src/kit")
+    const { tab } = await import("../../../packages/herdr-app/src/nova-orc")
     const selected = nodeOf(tab(t, "thread-tab", "Thread", true, () => undefined))
     const unselected = nodeOf(tab(t, "checks-tab", "Checks", false, () => undefined))
     const hover = stateStyle(unselected, "hover")
@@ -112,33 +129,34 @@ for (const [name, colors] of presets) {
     expect(selected.kids).toEqual(["Thread"])
     expect(setting(selectedHover, "bg")).not.toEqual(setting(selected, "bg"))
     expect(setting(selectedPress, "bg")).not.toEqual(setting(selectedHover, "bg"))
+    expect(setting(selected, "pressed")).toBe(true)
+    expect(setting(unselected, "pressed")).toBe(false)
+    expect(setting(selected, "border_color")).not.toEqual(setting(unselected, "border_color"))
     expect(setting(selected, "border_color")).not.toEqual(selectedRing)
-    for (const surrounding of [colors.chrome, colors.background, colors.surface]) {
+    for (const surrounding of [t.chrome, t.background, t.surface]) {
       const otherHover = composite(setting(hover, "bg"), surrounding)
       expect(contrast(setting(unselected, "text_color"), surrounding)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(setting(hover, "text_color"), otherHover)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(unselectedRing, surrounding)).toBeGreaterThanOrEqual(3)
       expect(contrast(unselectedRing, otherHover)).toBeGreaterThanOrEqual(3)
       expect(contrast(selectedRing, surrounding)).toBeGreaterThanOrEqual(3)
+      expect(contrast(setting(selected, "border_color"), surrounding)).toBeGreaterThanOrEqual(3)
       for (const state of [selected, selectedHover, selectedPress]) {
         const fill = composite(setting(state, "bg"), surrounding)
         const ink = setting(state, "text_color") ?? setting(selected, "text_color")
         expect(ink).toBe(t.foreground)
-        expect(contrast(fill, surrounding)).toBeGreaterThanOrEqual(3)
         expect(contrast(fill, ink)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(fill, selectedRing)).toBeGreaterThanOrEqual(3)
-        expect(contrast(fill, otherHover)).toBeGreaterThanOrEqual(2.5)
       }
     }
   })
 
   test(`${name} project selector and menu keep their ink legible on the shadcn fills`, async () => {
-    const { menuPanel, selectTrigger } = await import("../../../packages/herdr-app/src/kit")
+    const { menuPanel, selectTrigger } = await import("../../../packages/herdr-app/src/nova-orc")
     const trigger = nodeOf(selectTrigger(t, "project", "Orchard", 24, 176, () => undefined))
     const hovered = setting(trigger, "hover")
     expect(typeof hovered).toBe(name === "Graphite" ? "function" : "undefined")
-    const fills = [composite(setting(trigger, "bg"), colors.background)]
-    if (name === "Graphite") fills.push(composite(setting(stateStyle(trigger, "hover"), "bg"), colors.background))
+    const fills = [composite(setting(trigger, "bg"), t.background)]
+    if (name === "Graphite") fills.push(composite(setting(stateStyle(trigger, "hover"), "bg"), t.background))
     expect(new Set(fills).size).toBe(fills.length)
     const icon = childAt(childAt(trigger, 0), 1)
     for (const fill of fills) {
@@ -160,8 +178,8 @@ for (const [name, colors] of presets) {
   })
 
   test(`${name} cards and key labels stay legible and the radio does not lose its checked dot`, async () => {
-    const { card, kbd, radio } = await import("../../../packages/herdr-app/src/kit")
-    const { linkPalette } = await import("../../../packages/herdr-app/src/palette")
+    const { card, kbd, radio } = await import("../../../packages/herdr-app/src/nova-orc")
+    const { linkPalette } = await import("../../../packages/herdr-app/src/nova-theme")
     const drawnCard = nodeOf(card(t))
     const cardFill = setting(drawnCard, "bg")
     expect(contrast(setting(drawnCard, "text_color"), cardFill)).toBeGreaterThanOrEqual(4.5)
@@ -180,7 +198,7 @@ for (const [name, colors] of presets) {
     const unchecked = nodeOf(radio(t, false))
     const checked = nodeOf(radio(t, true))
     expect(unchecked.kids).toEqual([])
-    for (const surrounding of [colors.background, colors.raised]) {
+    for (const surrounding of [t.background, t.raised]) {
       expect(contrast(setting(unchecked, "border_color"), surrounding)).toBeGreaterThanOrEqual(3)
       expect(contrast(setting(checked, "bg"), surrounding)).toBeGreaterThanOrEqual(3)
     }
@@ -188,15 +206,15 @@ for (const [name, colors] of presets) {
   })
 
   test(`${name} buttons do not reuse hover for press or bind activation when disabled`, async () => {
-    const { button } = await import("../../../packages/herdr-app/src/kit")
+    const { button } = await import("../../../packages/herdr-app/src/nova-orc")
     let calls = 0
     for (const look of ["primary", "secondary", "ghost"] as const) {
       const enabled = nodeOf(button(t, `enabled-${look}`, "Send", look, 32, () => { calls += 1 }))
       const disabled = nodeOf(button(t, `disabled-${look}`, "Sending", look, 32, null))
-      const style = look === "primary" ? "opacity" : "bg"
-      expect(setting(stateStyle(enabled, "active"), style)).not.toEqual(setting(stateStyle(enabled, "hover"), style))
+      const face = look === "primary" ? childAt(enabled, 0) : enabled
+      expect(setting(stateStyle(face, "active"), "bg")).not.toEqual(setting(stateStyle(face, "hover"), "bg"))
       const ring = setting(stateStyle(enabled, "focus"), "border_color")
-      expect(contrast(ring, look === "primary" ? colors.solid : colors.raised)).toBeGreaterThanOrEqual(3)
+      expect(contrast(ring, t.raised)).toBeGreaterThanOrEqual(3)
       expect(setting(disabled, "disabled")).toBe(true)
       expect(setting(disabled, "on_click")).toBeUndefined()
       click(disabled)

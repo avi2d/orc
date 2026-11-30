@@ -1,12 +1,13 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
 import { type Sent, failureLine, optionView, section, sendOrc } from "./ask-view"
-import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./kit"
+import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./nova-orc"
 import { type InboxApproval, type InboxItem, choice, inboxArgv, optionByNumber } from "./inbox"
 import { linkedCardText } from "./links-view"
-import type { palette } from "./palette"
+import type { palette } from "./nova-theme"
 import { shortTime } from "./task"
 import { type AskOption, whoLabel } from "./thread"
+import { speakerAvatar } from "./thread-row"
 
 type Palette = ReturnType<typeof palette>
 
@@ -35,10 +36,6 @@ export interface AnswerBoxes {
 const inboxBoxes: AnswerBoxes = { placeholder: "Write an answer", pick: "send" }
 
 export const threadBoxes: AnswerBoxes = { placeholder: "Or write your own answer", pick: "fill" }
-
-const askVerb: Readonly<Record<InboxItem["kind"], string>> = {
-  question: "asks", decision: "asks for a decision", hold: "holds the task", pr: "asks to merge", event: "reports"
-}
 
 const keyedOptions = 9
 
@@ -201,7 +198,7 @@ export class InboxAnswers {
         .children(option.picture === null ? [] : [linkedCardText(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.muted).whitespace_normal()]))
       .children(index < keyedOptions ? [kbd(t, String(index + 1))] : [])
     return enabled
-      ? row.cursor_pointer().hover((style) => style.bg(t.background)).on_click((_event, cx) => this.pick(cx, item, option, askMerge))
+      ? row.cursor_pointer().hover((style) => style.bg(t.hover)).on_click((_event, cx) => this.pick(cx, item, option, askMerge))
       : row.opacity(0.5)
   }
 
@@ -220,9 +217,10 @@ export class InboxAnswers {
 
   askCard(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
     const ask = item.ask
-    const asked = [this.look.pick === "fill" ? inboxKind[item.kind] : `${whoLabel(item)} ${askVerb[item.kind]}`,  ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
+    const asked = [inboxKind[item.kind], ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
     return card(t).id(`ask-${item.key}`).p(12).gap(8).min_w_0().flex_shrink_0()
-      .child(h_flex().gap(8).text_size(12).flex_wrap()
+      .child(h_flex().gap(8).items_center().text_size(12).flex_wrap()
+        .children(this.look.pick === "fill" ? [] : [speakerAvatar(t, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16)])
         .child(div().text_color(t.muted).child(asked))
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))
       .child(linkedCardText(`ask-question-${item.key}`, ask.question).font_weight(600).whitespace_normal())
@@ -265,8 +263,8 @@ export class InboxAnswers {
       .child(h_flex().gap(8).flex_wrap()
         .child(div().font_semibold().child(item.task))
         .child(linkedCardText(`title-${item.key}`, item.title).min_w_0().text_color(t.muted).whitespace_normal()))
-      .child(h_flex().gap(6).text_size(12).flex_wrap()
-        .child(div().font_semibold().child(whoLabel(item)))
+      .child(h_flex().gap(6).items_center().text_size(12).flex_wrap()
+        .child(speakerAvatar(t, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16))
         .child(div().text_color(t.muted).child(inboxKind[item.kind]))
         .children(item.asked === null ? [] : [div().text_color(t.muted).child(shortTime(item.asked))])
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))

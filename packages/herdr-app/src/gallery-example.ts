@@ -1,14 +1,13 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Button, InputState, h_flex, v_flex } from "gpui-base"
 import { GalleryNova } from "./gallery-nova"
-import { colorMode } from "./palette"
 import { GalleryConversation } from "./gallery-conversation"
 import { visibleGalleryRows } from "./gallery-selection"
 import { type GalleryStory, isNovaSpecimen } from "./gallery-stories"
-import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectPopup, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./kit"
+import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectPopup, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./nova-orc"
 import { linkedText } from "./links-view"
-import type { LinkPalette } from "./palette"
-import type { Palette } from "./palette-values"
+import type { LinkPalette } from "./nova-theme"
+import type { Palette } from "./nova-theme-values"
 import { uniformRows } from "./rows-list"
 import { runsHeader } from "./run-menus"
 import { type ThreadControls, readOnlyThread, threadDecided, threadEntry } from "./thread-view"
@@ -41,8 +40,9 @@ export class GalleryExample {
   selectedRun: string | null = null
 
   reset(story: GalleryStory, cx: Context): void {
-    this.nova?.close()
-    this.nova = story.component === "conversation" && isNovaSpecimen(story.specimen) ? new GalleryNova(story.specimen) : null
+    const part = story.component === "conversation" && isNovaSpecimen(story.specimen) ? story.specimen : null
+    if (part !== null) this.nova ??= new GalleryNova()
+    this.nova?.reset(part, cx)
     this.conversation = new GalleryConversation()
     this.receipt = null
     this.selectedTab = null
@@ -139,15 +139,9 @@ export class GalleryExample {
   }
 
   private conversationSpecimen(t: Palette, story: Extract<GalleryStory, { component: "conversation" }>): Element {
-    const slug = story.specimen === "codeBlock" ? "code-block" : story.specimen
-    let specimen: Element
-    if (isNovaSpecimen(story.specimen)) {
-      if (this.nova === null) throw new Error("Prepare the Nova example before rendering")
-      specimen = this.nova.render(colorMode(t.background))
-    } else specimen = this.conversation.specimen(t, story.id, story.specimen)
-    return v_flex().gap(16).child(specimen)
-      .child(button(t, `${story.id}-original`, `Open shadcn ${story.label}`, "ghost", 24, (cx) =>
-        cx.open_url(`https://ui.shadcn.com/docs/components/base/${slug}`)))
+    if (!isNovaSpecimen(story.specimen)) return this.conversation.specimen(t, story.id, story.specimen)
+    if (this.nova === null) throw new Error("Prepare the Nova example before rendering")
+    return this.nova.render(t.mode)
   }
 
   private draw(t: Palette, links: LinkPalette, story: GalleryStory): Element {
@@ -175,8 +169,8 @@ export class GalleryExample {
             this.record(checked ? "Sample choice cleared." : "Sample choice checked.", cx)
           })
       }
-      case "statusDot": return h_flex().gap(6).items_center().child(statusDot(story.status)).child(story.status)
-      case "checkIcon": return h_flex().gap(6).items_center().child(checkIcon(story.state)).child(story.label)
+      case "statusDot": return h_flex().gap(6).items_center().child(statusDot(t, story.status)).child(story.status)
+      case "checkIcon": return h_flex().gap(6).items_center().child(checkIcon(t, story.state)).child(story.label)
       case "vendorLogo": return h_flex().gap(6).items_center().child(vendorLogo(story.vendor)).child(story.label)
       case "alert": return alert(t, story.id, { ...story.shown, actions: (story.shown.actions ?? []).map((label, index) => ({
         id: `${story.id}-action-${index}`,

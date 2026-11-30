@@ -1,0 +1,61 @@
+const modFiles = [
+  "fonts/OFL.txt",
+  "fonts/OrcNovaMatched-Bold.ttf",
+  "fonts/OrcNovaMatched-Medium.ttf",
+  "fonts/OrcNovaMatched-Regular.ttf",
+  "fonts/OrcNovaMatched-SemiBold.ttf",
+  "icons/LICENSE-Lucide.txt",
+  "icons/bot.svg",
+  "icons/check.svg",
+  "icons/copy.svg",
+  "icons/down.svg",
+  "icons/right.svg",
+  "icons/user-round.svg",
+  "main.js",
+  "mod.json"
+] as const
+
+const components = [
+  "alert",
+  "alert-dialog",
+  "attachment",
+  "avatar",
+  "badge",
+  "button",
+  "button-group",
+  "card",
+  "code-block",
+  "collapsible",
+  "drawer",
+  "dropdown-menu",
+  "empty",
+  "field",
+  "input",
+  "input-group",
+  "item",
+  "kbd",
+  "label",
+  "message",
+  "popover",
+  "progress",
+  "questionnaire",
+  "radio-group",
+  "resizable",
+  "scroll-area",
+  "select",
+  "separator",
+  "sheet",
+  "sidebar",
+  "spinner",
+  "table",
+  "tabs",
+  "textarea",
+  "tooltip",
+  "trace",
+  "typography"
+] as const
+
+export const designSystemModFiles = [
+  ...modFiles,
+  ...components.flatMap((component) => (["dark", "light"] as const).map((mode) => `references/${component}-${mode}.png`))
+].map((file) => `dist/herdr-app/mods/orc-design-system/${file}`)

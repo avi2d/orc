@@ -40,7 +40,7 @@ export interface ThreadCard {
   readonly waitsOn: ReadonlyArray<string>
 }
 
-const whoLabels: Readonly<Record<ThreadLine["who"], string>> = { user: "Owner", decider: "Decider", worker: "Worker", beat: "Beat" }
+const whoLabels: Readonly<Record<ThreadLine["who"], string>> = { user: "You", decider: "Decider", worker: "Worker", beat: "Beat" }
 const kindLabels: Readonly<Record<ThreadLine["kind"], string>> = {
   hold: "Hold", question: "Question", decision: "Decision", answer: "Answer", delivered: "Delivered", withdrawn: "Withdrawn", note: "Note"
 }

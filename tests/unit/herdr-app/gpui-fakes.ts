@@ -76,6 +76,11 @@ export const press = (view: { render(cx: Context): object }, target: string): vo
   click(find(view.render(cx), target))
 }
 
+export const showExample = (view: { render(cx: Context): object }, page: string, example: string): void => {
+  press(view, `choose-${page}`)
+  if (find(view.render(cx), `gallery-case-${example}`) !== null) press(view, `gallery-case-${example}`)
+}
+
 const mouseDownOut = (made: Node): void => {
   for (const call of made.calls) {
     const handler = call.args[0]
@@ -233,7 +238,7 @@ export const pressRow = (element: object, listId: string, key: string): void => 
 void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image: node, svg: node }))
 void mock.module("gpui-base", () => ({
   h_flex: node, v_flex: node, h_resizable: node, resizable_panel: node,
-  Textarea: { new: node }, TextareaState: { new: () => { allowStateCreation(); return { release: () => undefined } } }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },
+  Textarea: { new: node }, TextareaState: { new: () => { allowStateCreation(); return { set_value: () => undefined, release: () => undefined } } }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },
   Button: { new: (id: string | number) => {
     const element = node()
     nodes.get(element)?.calls.push({ name: "id", args: [id] })

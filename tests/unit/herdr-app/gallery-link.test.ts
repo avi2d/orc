@@ -38,7 +38,7 @@ test("clicking a gallery link reports the exact destination without opening the 
 
 test("the Paper preview in a dark App draws Paper's link colours instead of the dark App's", async () => {
   const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
-  const { linkPalette } = await import("../../../packages/herdr-app/src/palette")
+  const { linkPalette } = await import("../../../packages/herdr-app/src/nova-theme")
   const url = "https://example.invalid/garden/orchard-runner-with-a-long-project-name/pull/42"
   const gallery = new DesignSystem()
   const previousTheme = appSettings["theme"]
@@ -65,7 +65,7 @@ test("the Paper preview in a dark App draws Paper's link colours instead of the 
 
 test("thread links drawn for a Paper surface in a dark App use Paper's link colours instead of the dark App's", async () => {
   const { readOnlyThread, threadDecided, threadEntry } = await import("../../../packages/herdr-app/src/thread-view")
-  const { linkPalette, linksOn, palette } = await import("../../../packages/herdr-app/src/palette")
+  const { linkPalette, linksOn, palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const url = "https://example.invalid/garden/notes/pull/42"
   const line = { who: "worker", kind: "note", text: `See ${url}.`, at: null, id: "garden-42.gallery.asked" } as const
   const card = { key: "note", line, what: "Note", ask: null, questionKey: null, reply: null, waitsOn: [] }
