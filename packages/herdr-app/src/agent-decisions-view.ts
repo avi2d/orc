@@ -44,14 +44,15 @@ export const decisionsGroup = (t: Palette, unseen: ReadonlyArray<AgentDecision>,
       ])))
 
 const bodyText = (id: string, words: string): Element =>
-  linkedText(id, words).font_family(nova.font.sans).text_size(nova.size.sm).line_height(`${nova.lineHeight.sm}px`).whitespace_normal()
+  linkedText(id, words).font_family(nova.font.sans).font_weight(nova.weight.normal)
+    .text_size(nova.size.sm).line_height(`${nova.lineHeight.sm}px`).whitespace_normal()
 
 const answerCard = (t: Palette, words: string, reason: string | null, label: string, author: "decider" | "you"): Element =>
   h_flex().w_full().items_start().gap(space(3))
     .child(speakerAvatar(t, author === "decider" ? "Decider" : "You", author === "decider" ? "bot" : "user-round"))
     .child(novaCardFrame(t.mode).flex_1().min_w_0().gap(space(2)).p(space(4))
       .child(novaText(label, "xs", "medium").text_color(t.muted))
-      .child(bodyText(`decision-${author}-answer`, words).font_weight(nova.weight.semibold))
+      .child(bodyText(`decision-${author}-answer`, words))
       .children(reason === null ? [] : [bodyText("decision-reason", reason).text_color(t.muted)]))
 
 const editCard = (t: Palette, review: DecisionReview, choices: ReadonlyArray<string>, current: string | null, error: string | undefined): Element =>
@@ -89,7 +90,7 @@ export const decisionPage = (t: Palette, review: DecisionReview): Element | null
   if (screen.kind === "failed") return page.child(novaText(screen.reason).text_color(t.blocked))
   const { detail, editor } = screen
   page.child(v_flex().gap(space(1))
-    .child(bodyText("decision-question", detail.question).text_size(nova.size.base).font_weight(nova.weight.semibold))
+    .child(bodyText("decision-question", detail.question))
     .children(detail.context === null ? [] : [bodyText("decision-context", detail.context).text_color(t.muted)]))
   if (editor.kind === "saved" && detail.answer.kind !== "replaced") {
     return page.child(novaText("Replacement saved. Reopen the task to see the recorded answer."))
