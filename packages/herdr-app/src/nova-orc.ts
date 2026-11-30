@@ -13,7 +13,7 @@ import type { Palette } from "./nova-theme-values"
 
 type Press = (cx: Context) => void
 
-const markWidth = 14
+export const markWidth = 14
 
 export const statusDot = (t: Palette, status: CardStatus): Element => {
   const colors = { "Awaiting you": t.blocked, Running: t.working, Queued: t.muted, Failed: t.ansi1, Done: t.done }

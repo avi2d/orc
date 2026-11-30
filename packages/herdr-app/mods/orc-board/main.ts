@@ -6,7 +6,7 @@ import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, card
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
 import { type Reading, readJson } from "../../src/orc-read"
-import { novaIcon } from "../../src/nova-icon"
+import { novaDisclosureTrigger } from "../../src/nova-controls"
 import { button, tab } from "../../src/nova-orc"
 import { novaBadge, novaCardFrame, novaDivider, novaHighlight } from "../../src/nova-surfaces"
 import { nova } from "../../src/nova-tokens"
@@ -118,10 +118,9 @@ export default class OrcBoard extends View {
 
   lane(t: Palette, lane: Lane, tasks: ReadonlyArray<BoardTask>, queued: ReadonlyArray<QueuedRun>): Element {
     const folded = this.folded.has(lane)
-    const fold = tab(t, `toggle-${lane}`, lane, false, cx => this.toggle(cx, lane))
-      .flex_1().min_w_0().px(4).gap(4).accessibility_label(`${folded ? "Unfold" : "Fold"} ${lane}`)
-      .child(novaIcon(folded ? "right" : "chevron-left", 12, t.muted))
-    const header = h_flex().h(44).flex_none().px(8).gap(6).items_center().child(fold).child(this.count(t, lane, tasks.length))
+    const fold = novaDisclosureTrigger(t.mode, `toggle-${lane}`, lane, div().min_w_0().truncate().child(lane), !folded,
+      cx => this.toggle(cx, lane)).flex_1().min_w_0()
+    const header = h_flex().id(`header-${lane}`).h(44).flex_none().px(8).gap(6).items_center().child(fold).child(this.count(t, lane, tasks.length))
     const column = novaDivider(t.mode, v_flex().id(`lane-${lane}`).h_full().min_h_0().flex_shrink_0().w(folded ? 110 : 260), "right")
       .child(header)
     if (folded) return column

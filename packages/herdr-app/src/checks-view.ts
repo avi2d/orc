@@ -1,14 +1,18 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
-import { novaDisclosureTrigger } from "./nova-controls"
+import { novaDisclosureInset, novaDisclosureStill, novaDisclosureTrigger } from "./nova-controls"
 import { novaCodeWell, novaItemRow } from "./nova-surfaces"
 import { linkedCardText, linkedText } from "./links-view"
 import { type CheckFailure, type CheckSummary, type ChecksSummary, checkTime } from "./checks"
-import { type CheckState, alert, card, checkIcon } from "./nova-orc"
+import { type CheckState, alert, card, checkIcon, markWidth } from "./nova-orc"
 import type { Reading } from "./orc-read"
 import type { palette } from "./nova-theme"
 
 type Palette = ReturnType<typeof palette>
+
+const rowPad = 4
+const rowGap = 8
+const detailIndent = novaDisclosureInset + rowPad + markWidth + rowGap
 
 export interface ChecksShown {
   readonly of: string
@@ -25,14 +29,14 @@ const counts = (passCount: number | null, failCount: number | null): string =>
 
 const failureView = (t: Palette, id: string, failure: CheckFailure): Element => {
   if (failure.kind === "tail") {
-    return v_flex().ml(22).my(4).gap(4)
+    return v_flex().ml(detailIndent).my(4).gap(4)
       .child(div().text_size(12).text_color(t.muted).child("Last lines before the exit"))
       .child(block(t, id, failure.lines))
   }
   const tally = counts(failure.passCount, failure.failCount)
-  return v_flex().ml(22).my(4).gap(8)
+  return v_flex().ml(detailIndent).my(4).gap(8)
     .children(failure.failed.map((test, index) => v_flex().gap(4)
-      .child(h_flex().gap(8).items_center().child(checkIcon(t, "failed"))
+      .child(h_flex().gap(rowGap).items_center().child(checkIcon(t, "failed"))
         .child(linkedCardText(`${id}-test-name-${index}`, test.name).min_w_0().whitespace_normal()))
       .children(test.error.length === 0 ? [] : [block(t, `${id}-test-error-${index}`, test.error)])))
     .children(tally === "" ? [] : [div().text_size(12).text_color(t.muted).child(tally)])
@@ -54,12 +58,12 @@ const checkView = (t: Palette, check: CheckSummary, shown: ChecksShown): Element
   const open = (outcome.kind === "failed" || outcome.kind === "interrupted") && !shown.flipped.has(key)
   const label = outcome.kind === "running" ? "Running" : outcome.kind === "interrupted" ? "Interrupted" : checkTime(check.seconds)
   const id = `check-${check.name}`
-  const row = novaItemRow(t.mode, false, false).h(24).gap(8).px(4)
+  const row = novaItemRow(t.mode, false, false).h(24).gap(rowGap).px(rowPad)
     .child(checkIcon(t, checkState(check)))
     .child(div().flex_1().min_w(0).truncate().child(check.name))
     .child(div().flex_shrink_0().text_color(t.muted).child(label))
   if (outcome.kind !== "failed" && outcome.kind !== "interrupted") {
-    return row.id(id)
+    return novaDisclosureStill(row.id(id))
   }
   const toggle = novaDisclosureTrigger(t.mode, id, check.name, row, open, cx => shown.flip(key, cx)).w_full()
   return open ? v_flex().child(toggle).child(failureView(t, key, outcome.failure)) : toggle

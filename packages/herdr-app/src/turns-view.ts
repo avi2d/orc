@@ -1,7 +1,7 @@
 import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { linkedText } from "./links-view"
-import { novaDisclosureTrigger } from "./nova-controls"
+import { novaDisclosureInset, novaDisclosureStill, novaDisclosureTrigger } from "./nova-controls"
 import { novaIcon } from "./nova-icon"
 import { card, checkIcon } from "./nova-orc"
 import { novaCodeWell, novaSpeakerAvatar } from "./nova-surfaces"
@@ -45,13 +45,13 @@ const callView = (t: Palette, call: TurnCall, open: boolean, act: TurnsActions):
     .child(div().flex_shrink_0().font_semibold().child(call.name))
     .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(call.arguments))
     .child(div().flex_shrink_0().text_color(t.dim).child(outputSize(call.result)))
-  if (call.result.kind === "running") return h_flex().pl(26).pr(6).py(2).child(contents)
+  if (call.result.kind === "running") return novaDisclosureStill(contents)
   const trigger = novaDisclosureTrigger(t.mode, `call-${call.id}`, `${call.name}, ${status}`, contents, open, cx => act.toggleCall(call.id, cx))
     .w_full()
   if (!open) return trigger
   const output = call.result.output === "" ? "No output" : outputStart(call.result.output, outputLines)
   return v_flex().child(trigger)
-    .child(novaCodeWell(t.mode).ml(26).my(4)
+    .child(novaCodeWell(t.mode).ml(novaDisclosureInset).my(4)
       .text_color(call.result.kind === "failed" ? t.ansi1 : t.foreground)
       .children(turnLines(`call-output-${call.id}`, output)))
 }
@@ -68,7 +68,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
     .when(turn.thinking !== "", (block) => block.child(v_flex().gap(4)
       .child(novaDisclosureTrigger(t.mode, `thinking-${turn.id}`, "Thinking", div().child("Thinking"), thinkingOpen,
         cx => act.toggleThinking(turn.id, cx)).text_color(t.muted))
-      .when(thinkingOpen, (column) => column.child(v_flex().pl(14).text_color(t.muted).italic().children(turnLines(`thinking-text-${turn.id}`, turn.thinking))))))
+      .when(thinkingOpen, (column) => column.child(v_flex().pl(novaDisclosureInset).text_color(t.muted).italic().children(turnLines(`thinking-text-${turn.id}`, turn.thinking))))))
     .when(turn.text !== "", (block) => block.child(v_flex().children(turnLines(`turn-text-${turn.id}`, turn.text))))
     .when(turn.calls.length > 0, (block) => block.child(v_flex().gap(2).children(turn.calls.map((call) => callView(t, call, open.calls.has(call.id), act)))))
 }

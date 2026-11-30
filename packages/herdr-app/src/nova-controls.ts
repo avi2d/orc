@@ -27,15 +27,26 @@ export const novaInputGroup = (mode: NovaMode, state: InputState, prefix: string
 
 type Action = (cx: Context) => void
 
+const disclosurePadX = space(1.5)
+const disclosurePadY = space(0.5)
+const disclosureMark = space(4)
+const disclosureGap = space(1.5)
+
+export const novaDisclosureInset = disclosurePadX + disclosureMark + disclosureGap
+
 export const novaDisclosureTrigger = (mode: NovaMode, id: string, label: string, body: Element, open: boolean, toggle: Action): Element => {
   const c = novaColors[mode]
-  return Button.new(id).pressed(open).accessibility_label(label).justify_start().px(space(1.5)).py(space(0.5))
+  return Button.new(id).pressed(open).accessibility_label(label).justify_start().px(disclosurePadX).py(disclosurePadY)
     .rounded(nova.radius.sm).cursor_pointer().hover(style => style.bg(c.accent)).focus(style => style.bg(c.accent))
     .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
     .on_click((_event, cx) => toggle(cx))
-    .child(h_flex().w_full().min_w_0().gap(space(1.5)).items_center()
-      .child(novaChevron(open, space(4), c["muted-foreground"])).child(body))
+    .child(h_flex().w_full().min_w_0().gap(disclosureGap).items_center()
+      .child(novaChevron(open, disclosureMark, c["muted-foreground"])).child(body))
 }
+
+export const novaDisclosureStill = (body: Element): Element =>
+  h_flex().w_full().min_w_0().pl(novaDisclosureInset).pr(disclosurePadX).py(disclosurePadY).child(body)
+
 export const novaRadioMark = (mode: NovaMode, selected: boolean, mark = div()): Element => {
   const c = novaColors[mode]
   return mark.size(space(4)).flex_none().rounded(space(2)).flex().items_center().justify_center()

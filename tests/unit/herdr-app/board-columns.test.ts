@@ -1,18 +1,8 @@
-import { expect, mock, test } from "bun:test"
+import { expect, test } from "bun:test"
 import { type BoardTask, cardBox, laneJump, wheelOffset } from "../../../packages/herdr-app/src/board"
-import { type Node, find, node } from "./gpui-fakes"
+import { type Node, find } from "./gpui-fakes"
 
 const called = (element: Node, name: string): boolean => element.calls.some((call) => call.name === name)
-
-void mock.module("gpui-kit", () => ({ View: Object, div: node }))
-void mock.module("gpui-base", () => ({
-  h_flex: node, v_flex: node, Link: { new: node }, Input: { new: node }, Button: { new: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
-  ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) }
-}))
-void mock.module("herdr", () => ({
-  shared: () => null, setShared: () => undefined, run: () => undefined, layout: () => null, exec: () => undefined, theme: () => ({}),
-  settings: () => ({}), openOverlay: () => undefined, nextCommand: () => undefined, notify: () => undefined
-}))
 
 const task = (index: number): BoardTask => ({
   id: `orc-${index}`, title: "A task", project: "orc", kind: "ship", created: `2026-01-${String(index + 1).padStart(2, "0")}`,
@@ -28,8 +18,8 @@ test("each open column gives its cards a scroll area that shrinks below their he
   expect(row !== null && called(row, "flex_1") && called(row, "min_h_0")).toBe(true)
   const column = find(root, "lane-Planned")
   expect(column !== null && called(column, "h_full") && called(column, "min_h_0")).toBe(true)
-  const header = find(root, "toggle-Planned")
-  expect(header !== null && called(header, "flex_shrink_0")).toBe(true)
+  const header = find(root, "header-Planned")
+  expect(header !== null && called(header, "flex_none")).toBe(true)
   const cards = find(root, "cards-Planned")
   expect(cards === null ? [] : ["flex_1", "min_h_0", "overflow_y_scrollbar", "track_scroll"].filter((name) => !called(cards, name))).toEqual([])
   expect(cards?.kids.length).toBe(12)
