@@ -258,8 +258,8 @@ let listening: Array<() => void> = []
 const nextListen = () => new Promise<void>((resolve) => { listening.push(resolve) })
 const element = (): object => new Proxy({}, { get: (_target, _name, self: object) => () => self })
 
-void mock.module("gpui-kit", () => ({ View: Object, div: element }))
-void mock.module("gpui-base", () => ({ h_flex: element, v_flex: element, Link: { new: element }, Button: { new: element }, Input: { new: element }, Textarea: { new: element }, Popup: { new: element }, ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) } }))
+void mock.module("gpui-kit", () => ({ View: Object, div: element, image: element, svg: element }))
+void mock.module("gpui-base", () => ({ h_flex: element, v_flex: element, Link: { new: element }, Button: { new: element }, Input: { new: element }, Textarea: { new: element }, Popup: { new: element }, Avatar: { new: element }, AvatarFallback: { new: element }, AvatarImage: { new: element }, Scrollbar: { vertical: element }, InputState: { new: element }, TextareaState: { new: element }, ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) } }))
 void mock.module("herdr", () => ({
   exec: (program: string, args: ReadonlyArray<string>) => app.exec(program, args),
   hc: (args: ReadonlyArray<string>) => app.hc(args),
