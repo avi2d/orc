@@ -1,5 +1,6 @@
 import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
+import { MeasuredRows } from "./measured-rows"
 import { monospace } from "./fonts"
 import { linkedText } from "./links-view"
 import { card } from "./nova-orc"
@@ -22,6 +23,14 @@ export interface TurnsActions {
 export interface TurnsWords {
   readonly reading: string
   readonly empty: string
+}
+
+const turnsPadding = 12
+const turnsGap = 10
+export class TurnRows extends MeasuredRows<Turn> {
+  constructor() {
+    super(turnsPadding, turnsGap, (turn) => turn.id)
+  }
 }
 
 const outputLines = 20
@@ -71,11 +80,15 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
     .when(turn.calls.length > 0, (block) => block.child(v_flex().gap(2).children(turn.calls.map((call) => callView(t, call, open.calls.has(call.id), act)))))
 }
 
-export const turnsView = (t: Palette, reading: Reading<ReadonlyArray<Turn>>, open: TurnsOpen, act: TurnsActions, scroll: ScrollHandle, words: TurnsWords): Element => {
+export const turnsView = (t: Palette, reading: Reading<ReadonlyArray<Turn>>, open: TurnsOpen, act: TurnsActions, scroll: ScrollHandle, words: TurnsWords, window?: TurnRows): Element => {
   const note = (text: string, color: Color): Element => div().p(16).text_color(color).child(text)
   if (reading.kind === "reading") return note(words.reading, t.muted)
   if (reading.kind === "failed") return note(reading.reason, t.blocked)
   if (reading.value.length === 0) return note(words.empty, t.muted)
-  return v_flex().id("turns").size_full().overflow_y_scrollbar().track_scroll(scroll).p(12).gap(10).text_size(13).text_color(t.foreground)
-    .children(reading.value.map((turn) => turnView(t, turn, open, act)))
+  const row = window?.rows(scroll, reading.value)
+  return v_flex().id("turns").size_full().overflow_y_scrollbar().track_scroll(scroll).p(turnsPadding).gap(turnsGap).text_size(13).text_color(t.foreground)
+    .children(reading.value.map((turn) => {
+      const draw = () => turnView(t, turn, open, act)
+      return row === undefined ? draw() : row(turn.id, draw)
+    }))
 }

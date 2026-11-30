@@ -15,7 +15,7 @@ import { linkedCardText, linkedText } from "./links-view"
 import { type Reading, readText } from "./orc-read"
 import type { palette } from "./nova-theme"
 import { type Turn } from "./turns"
-import { turnsView } from "./turns-view"
+import { type TurnRows, turnsView } from "./turns-view"
 
 type Palette = ReturnType<typeof palette>
 
@@ -149,6 +149,7 @@ export interface DetailShown {
   readonly thinking: ReadonlySet<string>
   readonly calls: ReadonlySet<string>
   readonly checks: ReadonlySet<string>
+  readonly turnRows: TurnRows
   readonly turnsScroll: ScrollHandle
   readonly logScroll: ScrollHandle
   readonly checksScroll: ScrollHandle
@@ -171,7 +172,7 @@ const stepBody = (t: Palette, card: Card, runId: string, prLink: string | null, 
       div().flex_1().min_h_0().child(turnsView(t, shown.turns, { thinking: shown.thinking, calls: shown.calls }, {
         toggleThinking: (turn, cx) => shown.flipThinking(turn, cx),
         toggleCall: (call, cx) => shown.flipCall(call, cx)
-      }, shown.turnsScroll, { reading: "Reading the step's Pi session", empty: "No turn yet. Pi writes its session after its first reply." }))]
+      }, shown.turnsScroll, { reading: "Reading the step's Pi session", empty: "No turn yet. Pi writes its session after its first reply." }, shown.turnRows))]
   }
   return [output()]
 }
