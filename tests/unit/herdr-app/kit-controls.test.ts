@@ -90,27 +90,28 @@ test("top-bar shortcuts do not override the selected label ink", async () => {
 for (const [name, colors] of presets) {
   const t = resolvePalette(colors)
 
-  test(`${name} input hover does not impersonate focus or erase the focus ring`, async () => {
+  test(`${name} input hover keeps the idle border instead of fading below 3:1 or impersonating focus`, async () => {
     const { InputState } = await import("gpui-base")
     const { field, watchFieldFocus } = await import("../../../packages/herdr-app/src/nova-orc")
     const input = watchFieldFocus(InputState.new())
     try {
       const draw = () => nodeOf(field(t, input, 32))
       const idle = draw()
-      const hover = stateStyle(idle, "hover")
-      expect(setting(hover, "border_color")).not.toEqual(setting(idle, "border_color"))
-      expect(contrast(setting(idle, "border_color"), t.background)).toBeGreaterThanOrEqual(3)
+      const boundary = setting(idle, "border_color")
+      expect(setting(idle, "hover")).toBeUndefined()
+      expect(contrast(boundary, t.background)).toBeGreaterThanOrEqual(3)
+      expect(contrast(boundary, t.raised)).toBeGreaterThanOrEqual(3)
       emitInput(input, "focus")
       const focused = draw()
       const ring = setting(focused, "border_color")
       expect(setting(focused, "border")).toBe(2)
-      expect(ring).not.toEqual(setting(hover, "border_color"))
+      expect(ring).not.toEqual(boundary)
       expect(setting(focused, "hover")).toBeUndefined()
       expect(setting(stateStyle(focused, "focus"), "border_color")).toEqual(ring)
       expect(contrast(ring, t.background)).toBeGreaterThanOrEqual(3)
       expect(contrast(ring, t.raised)).toBeGreaterThanOrEqual(3)
       emitInput(input, "blur")
-      expect(setting(draw(), "border_color")).toEqual(setting(idle, "border_color"))
+      expect(setting(draw(), "border_color")).toEqual(boundary)
     } finally {
       input.release()
     }

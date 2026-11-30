@@ -3,6 +3,7 @@ import { h_flex, v_flex } from "gpui-base"
 import { optionView, section } from "./ask-view"
 import { waitsOnLabel } from "./inbox"
 import { linkedText } from "./links-view"
+import { card as cardFrame } from "./nova-orc"
 import type { LinkPalette, palette } from "./nova-theme"
 import { shortTime } from "./task"
 import { threadRow } from "./thread-row"
@@ -43,7 +44,7 @@ export const threadEntry = (t: Palette, card: ThreadCard, controls: ThreadContro
       .child(lineHeader(t, card.line, card.what)).child(linkedText(`text-${card.key}`, card.line.text, undefined, links))
     return threadRow(t, whoLabel(card.line), card.line.who === "user" ? "user-round" : "bot", body)
   }
-  const body = v_flex().id(`entry-${card.key}`).gap(6).p(10).rounded(6).bg(t.raised).border(1).border_color(t.border)
+  const body = cardFrame(t).id(`entry-${card.key}`).gap(6).p(10)
     .child(lineHeader(t, card.line, card.what)).children(askBody(t, card, controls, links))
     .children(controls.reply(card))
     .children(card.waitsOn.length === 0 ? [] : [div().text_color(t.muted).child(waitsOnLabel(card.waitsOn))])
@@ -55,7 +56,7 @@ const decidedGroup = (t: Palette, key: "owner" | "agent", lines: ReadonlyArray<D
   v_flex().id(`decided-by-${key}`).child(threadRow(t, key === "owner" ? "You" : "Decider", key === "owner" ? "user-round" : "bot",
     v_flex().gap(6)
       .child(div().text_size(12).font_semibold().text_color(t.muted).child(key === "owner" ? "You chose" : "Chose"))
-      .children(lines.map((line) => v_flex().id(`decided-${key}-${line.key}`).gap(4).p(10).rounded(6).bg(t.raised).border(1).border_color(t.border).min_w_0()
+      .children(lines.map((line) => cardFrame(t).id(`decided-${key}-${line.key}`).gap(4).p(10).min_w_0()
         .child(div().text_size(12).font_semibold().child(line.what))
         .child(linkedText(`decided-text-${key}-${line.key}`, line.words, undefined, links))
         .children("basis" in line && line.basis !== null ? [section(t, "Basis", linkedText(`decided-basis-${key}-${line.key}`, line.basis, undefined, links).whitespace_normal())] : [])))))

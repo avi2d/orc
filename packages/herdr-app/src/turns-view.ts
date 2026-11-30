@@ -2,6 +2,7 @@ import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { monospace } from "./fonts"
 import { linkedText } from "./links-view"
+import { card } from "./nova-orc"
 import type { Reading } from "./orc-read"
 import type { palette } from "./nova-theme"
 import { type Turn, type TurnCall, callMark, outputSize, outputStart, turnHeader } from "./turns"
@@ -58,7 +59,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
     .child(div().flex_1().min_w(0).child(turnHeader(turn)))
     .child(div().flex_shrink_0().child(clock(turn.at)))
   const thinkingOpen = open.thinking.has(turn.id)
-  return v_flex().id(`turn-${turn.id}`).gap(8).p(12).rounded(6).bg(t.raised).border(1).border_color(t.border)
+  return card(t).id(`turn-${turn.id}`).gap(8).p(12)
     .child(header)
     .when(turn.thinking !== "", (block) => block.child(v_flex().gap(4)
       .child(div().id(`thinking-${turn.id}`).cursor_pointer().text_color(t.muted).hover((style) => style.text_color(t.foreground))
