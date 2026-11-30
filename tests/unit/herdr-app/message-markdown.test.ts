@@ -9,8 +9,8 @@ test("renders bold without leaving literal asterisks", () => {
   expect(messageBlocks("**foo bar**\n")).toEqual([{ kind: "rich", html: "<p><strong>foo bar</strong></p>\n" }])
 })
 
-test("renders emphasis without requesting an unavailable italic face", () => {
-  expect(messageBlocks("*foo bar*\n")).toEqual([{ kind: "rich", html: "<p>foo bar</p>\n" }])
+test("renders emphasis without flattening it to plain text", () => {
+  expect(messageBlocks("*foo bar*\n")).toEqual([{ kind: "rich", html: "<p><em>foo bar</em></p>\n" }])
 })
 
 test("renders inline code without showing its backticks", () => {
