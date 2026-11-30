@@ -49,7 +49,7 @@ export class ThreadTimeline {
       const { line } = card
       const source = line.kind === "answer" && card.questionKey !== null ? questions.get(card.questionKey) : undefined
       const body = source === undefined ? this.entry(t, id, card, actions) : this.disclosure(t, id,
-        `${line.who === "user" ? "You chose" : "Agent chose"}: ${line.text}`,
+        `${line.who === "user" ? "You chose" : "Chose"}: ${line.text}`,
         () => questionnaire(t, id, original(t, id, source), { mode: "review", selected: selectedChoice(source, line.text) }))
       return threadRow(t, whoLabel(line), line.who === "user" ? "user-round" : "bot", body)
     })

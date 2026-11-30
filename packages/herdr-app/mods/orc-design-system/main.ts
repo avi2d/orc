@@ -108,7 +108,7 @@ export default class OrcDesignSystem extends View {
 
   override close(_cx: AsyncContext): void {
     this.search.release()
-    for (const fixture of this.fixtures.values()) fixture.input.release()
+    for (const fixture of this.fixtures.values()) fixture.close()
     this.fixtures.clear()
     this.focusHandle?.release()
   }

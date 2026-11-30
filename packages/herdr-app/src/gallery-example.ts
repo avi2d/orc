@@ -1,8 +1,10 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Button, InputState, h_flex, v_flex } from "gpui-base"
+import { GalleryNova } from "./gallery-nova"
+import { colorMode } from "./palette"
 import { GalleryConversation } from "./gallery-conversation"
 import { visibleGalleryRows } from "./gallery-selection"
-import type { GalleryStory } from "./gallery-stories"
+import { type GalleryStory, isNovaSpecimen } from "./gallery-stories"
 import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectPopup, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./kit"
 import { linkedText } from "./links-view"
 import type { LinkPalette } from "./palette"
@@ -28,6 +30,7 @@ const specimenWidths = {
 
 export class GalleryExample {
   private conversation = new GalleryConversation()
+  private nova: GalleryNova | null = null
   input = watchFieldFocus(InputState.new({ placeholder: "Write a sample answer" }))
   receipt: string | null = null
   selectedTab: boolean | null = null
@@ -38,6 +41,8 @@ export class GalleryExample {
   selectedRun: string | null = null
 
   reset(story: GalleryStory, cx: Context): void {
+    this.nova?.close()
+    this.nova = null
     this.conversation = new GalleryConversation()
     this.receipt = null
     this.selectedTab = null
@@ -48,6 +53,11 @@ export class GalleryExample {
     this.selectedRun = null
     this.input.set_value(story.component === "field" || story.component === "fieldWithButton" ? story.value : "")
     cx.notify()
+  }
+
+  close(): void {
+    this.nova?.close()
+    this.input.release()
   }
 
   record(message: string, cx: Context): void {
@@ -131,7 +141,12 @@ export class GalleryExample {
     switch (story.component) {
       case "conversation": {
         const slug = story.specimen === "codeBlock" ? "code-block" : story.specimen
-        return v_flex().gap(16).child(this.conversation.specimen(t, story.id, story.specimen))
+        let specimen: Element
+        if (isNovaSpecimen(story.specimen)) {
+          this.nova ??= new GalleryNova()
+          specimen = this.nova.render(colorMode(t.background), story.specimen)
+        } else specimen = this.conversation.specimen(t, story.id, story.specimen)
+        return v_flex().gap(16).child(specimen)
           .child(button(t, `${story.id}-original`, `Open shadcn ${story.label}`, "ghost", 24, (cx) =>
             cx.open_url(`https://ui.shadcn.com/docs/components/base/${slug}`)))
       }

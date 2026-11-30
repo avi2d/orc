@@ -104,7 +104,7 @@ export interface MenuChoice {
 }
 
 export const menuPanel = <A extends MenuChoice>(t: Palette, id: string, choices: ReadonlyArray<A>, chosen: (choice: A) => boolean, pick: (choice: A, cx: Context) => void, dismiss: Press): Element =>
-  novaSelectMenu(colorMode(t.background), id, 200, choices, choice => `${choice.name}  ${choice.count}`, chosen, pick, dismiss)
+  novaSelectMenu(colorMode(t.background), id, 200, choices, choice => choice.name, chosen, pick, dismiss, choice => choice.count)
 
 export const listRowHeight = 26
 

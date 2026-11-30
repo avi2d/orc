@@ -13,15 +13,15 @@ export const novaSelectTrigger = (mode: NovaMode, id: string, label: string, hei
   return text(Button.new(id).h(height).w(width).flex_none().rounded(height >= space(8) ? nova.radius.lg : nova.radius.md)
     .border(nova.border).border_color(colors.input).text_color(colors.foreground)
     .bg(mode === "light" ? "#00000000" : "#ffffff0b").pl(space(2.5)).pr(space(2)).cursor_pointer()
-    .on_click((_event, cx) => press(cx))).child(h_flex().w_full().gap(space(1.5)).items_center()
+    .on_mouse_down("left", (_event, cx) => press(cx))).child(h_flex().w_full().gap(space(1.5)).items_center()
       .child(div().flex_1().min_w_0().truncate().child(label))
       .child(svg("mods/orc-design-system/icons/down.svg").size(space(4)).text_color(colors["muted-foreground"])))
 }
 
 export const novaSelectMenu = <A>(mode: NovaMode, id: string, width: number, choices: readonly A[], name: (choice: A) => string,
-  chosen: (choice: A) => boolean, pick: (choice: A, cx: Context) => void, dismiss: Press): Element => {
+  chosen: (choice: A) => boolean, pick: (choice: A, cx: Context) => void, dismiss: Press, count: ((choice: A) => number) | null): Element => {
   const colors = novaColors[mode]
-  return mediumShadow(mode, text(v_flex().role("list_box").id(id).w(width).max_h(320).overflow_y_scrollbar()
+  return mediumShadow(mode, text(v_flex().role("list_box").id(`${id}-menu`).w(width).max_h(320).overflow_y_scrollbar()
     .on_mouse_down_out((_event, cx) => dismiss(cx)).rounded(nova.radius.lg).p(space(1)).bg(colors.popover)
     .text_color(colors["popover-foreground"])).children(choices.map((choice) => {
       const label = name(choice)
@@ -29,7 +29,9 @@ export const novaSelectMenu = <A>(mode: NovaMode, id: string, width: number, cho
         .pl(space(1.5)).pr(space(2)).cursor_pointer().hover(style => style.bg(colors.accent))
         .on_click((_event, cx) => pick(choice, cx))
       return (chosen(choice) ? row.bg(colors.accent) : row).child(h_flex().items_center().w_full()
-        .child(div().flex_1().truncate().child(label)).children(chosen(choice)
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .children(count === null ? [] : [div().flex_none().ml(space(2)).text_color(colors["muted-foreground"]).child(String(count(choice)))])
+        .children(chosen(choice)
           ? [svg("mods/orc-design-system/icons/check.svg").size(space(4)).text_color(colors.foreground)] : []))
     })))
 }

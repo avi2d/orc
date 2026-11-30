@@ -1,7 +1,0 @@
-{
-  "id": "orc-nova",
-  "type": "row",
-  "children": [
-    { "id": "orc-nova-kit", "type": "block", "content": { "mod": "orc-nova" } }
-  ]
-}

@@ -1,4 +1,4 @@
-import { type Context, type Element, div, svg } from "gpui-kit"
+import { type Color, type Context, type Element, div, svg } from "gpui-kit"
 import { Button, h_flex, v_flex } from "gpui-base"
 import { colorMode } from "./palette"
 import { novaButton } from "./nova-button"
@@ -7,8 +7,8 @@ import type { Palette } from "./palette-values"
 
 type Press = (cx: Context) => void
 
-const glyph = (name: "copy" | "check" | "down" | "right", size: number): Element =>
-  svg(`mods/orc-design-system/icons/${name}.svg`).size(size)
+const glyph = (name: "copy" | "check" | "down" | "right", size: number, colour: Color): Element =>
+  svg(`mods/orc-design-system/icons/${name}.svg`).size(size).text_color(colour)
 
 export const primaryButton = (t: Palette, id: string, label: string, press: Press | null): Element =>
   novaButton(colorMode(t.background), id, label, press)
@@ -27,7 +27,7 @@ export const collapsible = (trigger: Element, open: boolean, details: () => Elem
 export const trace = (t: Palette, id: string, title: string, open: boolean, toggle: Press, details: () => Element): Element =>
   collapsible(Button.new(id).pressed(open).rounded(6).text_size(14).text_color(t.muted).cursor_pointer()
       .hover((style) => style.text_color(t.foreground))
-      .child(h_flex().gap(4).child(div().whitespace_normal().child(title)).child(glyph(open ? "down" : "right", 16)))
+      .child(h_flex().gap(4).child(div().whitespace_normal().child(title)).child(glyph(open ? "down" : "right", 16, t.muted)))
       .on_click((_event, cx) => toggle(cx)), open, () => v_flex().ml(7).border_l(1).border_color(t.border).pl(16).child(details()))
 
 export interface PickQuestion {
@@ -67,7 +67,7 @@ export const codeBlock = (t: Palette, id: string, title: string, code: string, c
       .child(div().flex_1().text_size(12).text_color(t.muted).child(title))
       .child(Button.new(`${id}-copy`).size(24).rounded(6).accessibility_label(copied ? "Copied" : "Copy")
         .tooltip(copied ? "Copied" : "Copy").cursor_pointer().hover((style) => style.bg(t.hover))
-        .child(glyph(copied ? "check" : "copy", 12)).on_click((_event, cx) => {
+        .child(glyph(copied ? "check" : "copy", 12, t.foreground)).on_click((_event, cx) => {
           cx.write_to_clipboard(code)
           onCopy(cx)
         })))
