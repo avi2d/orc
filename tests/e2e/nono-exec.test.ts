@@ -7,9 +7,9 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { shellInAgent } from "../../packages/run/src/shared/sandbox/agent-exec"
-import { openNonoExec } from "../../packages/run/src/shared/sandbox/nono-exec"
 import { standinHelper } from "../../packages/run/src/entities/heavy-queue/index"
 import { makeNonoFixtureDir } from "../lib/nono-home"
+import { openWithEnvToolchain } from "../lib/nono-shell"
 
 const git = (cwd: string, args: ReadonlyArray<string>): void => {
   const result = Bun.spawnSync(["git", "-c", "user.name=orc", "-c", "user.email=orc@example.com", ...args], { cwd, env: { PATH: Bun.env.PATH ?? "", HOME: Bun.env.HOME ?? "", GIT_CONFIG_NOSYSTEM: "1" } })
@@ -30,7 +30,7 @@ const seedCopy = async (dir: string): Promise<void> => {
 
 const runInNono = (dir: string, home: string, command: string) =>
   Effect.runPromise(Effect.scoped(Effect.gen(function*() {
-    const exec = yield* openNonoExec({
+    const exec = yield* openWithEnvToolchain({
       worktree: join(dir, "copy"),
       piSessionDir: join(dir, "run", "session"),
       sessionsDir: join(dir, "run", "sessions"),

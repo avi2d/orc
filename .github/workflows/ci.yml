@@ -256,7 +256,7 @@ jobs:
       - run: sudo dpkg -i nono.deb
       - run: npm install --global @earendil-works/pi-coding-agent@1.6.0
       - run: bun run bundle
-      - run: bun test ./tests/e2e/nono.test.ts ./tests/e2e/nono-agent.test.ts ./tests/e2e/nono-heavy.test.ts
+      - run: bun test ./tests/e2e/nono.test.ts ./tests/e2e/nono-agent.test.ts ./tests/e2e/nono-heavy.test.ts ./tests/e2e/nono-exec.test.ts
       - id: test
         run: bun run test:live
       - if: ${{ !cancelled() }}

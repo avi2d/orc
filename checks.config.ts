@@ -80,7 +80,7 @@ export default defineConfig({
         "sudo dpkg -i nono.deb",
         "npm install --global @earendil-works/pi-coding-agent@1.6.0",
         "bun run bundle",
-        "bun test ./tests/e2e/nono.test.ts ./tests/e2e/nono-agent.test.ts ./tests/e2e/nono-heavy.test.ts",
+        "bun test ./tests/e2e/nono.test.ts ./tests/e2e/nono-agent.test.ts ./tests/e2e/nono-heavy.test.ts ./tests/e2e/nono-exec.test.ts",
       ],
       run: "bun run test:live",
     },
