@@ -2,6 +2,7 @@ import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { monospace } from "./fonts"
 import { linkedText } from "./links-view"
+import { messageMarkdown } from "./message-view"
 import { card } from "./nova-orc"
 import type { Reading } from "./orc-read"
 import type { palette } from "./nova-theme"
@@ -67,7 +68,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
         .on_click((_event, cx) => act.toggleThinking(turn.id, cx))
         .child(`${thinkingOpen ? "▾" : "▸"} Thinking`))
       .when(thinkingOpen, (column) => column.child(v_flex().pl(14).text_color(t.muted).italic().children(turnLines(`thinking-text-${turn.id}`, turn.thinking))))))
-    .when(turn.text !== "", (block) => block.child(v_flex().children(turnLines(`turn-text-${turn.id}`, turn.text))))
+    .when(turn.text !== "", (block) => block.child(messageMarkdown(t, `turn-text-${turn.id}`, turn.text)))
     .when(turn.calls.length > 0, (block) => block.child(v_flex().gap(2).children(turn.calls.map((call) => callView(t, call, open.calls.has(call.id), act)))))
 }
 

@@ -4,6 +4,7 @@ import { optionView, type Sent } from "./ask-view"
 import { questionnaire, trace, type PickControls, type PickQuestion } from "./conversation-kit"
 import { waitsOnLabel } from "./inbox"
 import { linkedText } from "./links-view"
+import { messageMarkdown } from "./message-view"
 import { novaSpinner } from "./nova-spinner"
 import type { Palette } from "./nova-theme-values"
 import { threadRow } from "./thread-row"
@@ -92,7 +93,7 @@ export class ThreadTimeline {
   private entry(t: Palette, id: string, card: ThreadCard, actions?: ThreadActions): Element {
     const { ask } = card
     const form = v_flex().w_full().min_w_0().gap(8)
-    if (ask === null) form.child(linkedText(id, card.line.text))
+    if (ask === null) form.child(messageMarkdown(t, id, card.line.text))
     else form.child(this.question(t, id, card, ask, actions))
     if (actions !== undefined && card.reply !== null) {
       const reply = actions.reply(card)

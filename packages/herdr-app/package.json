@@ -21,5 +21,8 @@
   },
   "devDependencies": {
     "@avi2dg/checks": "0.121.1"
+  },
+  "dependencies": {
+    "marked": "17.0.1"
   }
 }

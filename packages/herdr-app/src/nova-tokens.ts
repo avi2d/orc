@@ -88,10 +88,13 @@ export const nova = {
   },
   "font": {
     "sans": "OrcNovaMatched",
+    // OrcNovaMatched has no italic face, and TextView cannot synthesize one.
+    "richText": "Helvetica Neue",
     "mono": "Geist Mono"
   },
   "size": {
     "xs": 12,
+    "body": 13,
     "sm": 14,
     "base": 16,
     "lg": 18,
@@ -105,7 +108,7 @@ export const nova = {
     "8xl": 96,
     "9xl": 128
   },
-  "lineHeight": { xs: 16, sm: 20, base: 24, lg: 28, xl: 28, "2xl": 32, "3xl": 36, "4xl": 40, "5xl": 48, "6xl": 60, "7xl": 72, "8xl": 96, "9xl": 128 },
+  "lineHeight": { xs: 16, body: 20, sm: 20, base: 24, lg: 28, xl: 28, "2xl": 32, "3xl": 36, "4xl": 40, "5xl": 48, "6xl": 60, "7xl": 72, "8xl": 96, "9xl": 128 },
   "weight": {
     "normal": 400,
     "medium": 500,
