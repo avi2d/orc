@@ -149,8 +149,8 @@ for (const [name, colors] of presets) {
     const menu = menuPanel(t, "project", [{ name: "All", count: 8 }, { name: "Orchard", count: 3 }],
       (choice) => choice.name === "Orchard", () => undefined, () => undefined)
     const panel = find(menu, "project-menu")
-    const idle = panel === null ? null : find(panel, "project-All")
-    const selected = panel === null ? null : find(panel, "project-Orchard")
+    const idle = find(menu, "project-All")
+    const selected = find(menu, "project-Orchard")
     if (panel === null || idle === null || selected === null) throw new Error("Missing project menu")
     const surfaces = [setting(panel, "bg"), setting(stateStyle(idle, "hover"), "bg"), setting(selected, "bg")]
     for (const [row, surface] of [[idle, surfaces[0]], [idle, surfaces[1]], [selected, surfaces[2]]] as const) {
