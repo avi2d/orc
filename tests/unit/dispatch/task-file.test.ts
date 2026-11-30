@@ -19,7 +19,7 @@ const frontmatter = (kindLine: string): string =>
 describe("task files", () => {
   test("merge schema normalizes legacy input instead of exposing the banned basis", () => {
     const record = Schema.decodeUnknownSync(MergeRecord)({ basis: "captain-word", head: "abc", green: ["test"], stage: "checks-running" })
-    const expected = { basis: "owner-word", head: "abc", green: ["test"], stage: "checks-running" }
+    const expected = { basis: "owner-word", head: "abc", green: ["test"], stage: "checks-running" } as const
     expect(record).toEqual(expected)
     expect(Schema.encodeSync(MergeRecord)(record)).toEqual(expected)
   })
