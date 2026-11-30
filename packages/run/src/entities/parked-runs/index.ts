@@ -1,3 +1,4 @@
+export { parkedReplacement } from "./parked-replacement"
 export { answersFor, answerTask, askStartedTask, correctionsDue, markCorrectionsQueued, handAnswersToResume, latestPerId, markAnswersRelayed, parkStartedTask, parkForReviewerQuota, type AskedQuestion, type ExpectedDecision } from "./parked"
 export { carryRecordedAnswers } from "./item-answers"
 export { addSendBackWords, isSendBackQuestion, sendBackClosedTask } from "./send-back"

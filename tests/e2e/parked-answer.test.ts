@@ -192,6 +192,35 @@ describe("a parked run", () => {
     })
   }, runnerTimeout)
 
+  test("a stale replacement guard rejects answering a newer question with a reused ID", async () => {
+    await withFixture(async (fixture) => {
+      await orcOk(fixture, ["backlog", "add", "orc", "task.md"])
+      const file = join(fixture.home, "backlog", "new", "orc-1.md")
+      const original = (await readFile(file, "utf8")).replace(/^---\n/, "---\nparked_branch: orc/orc-1\n")
+      const question = { id: "question-1", text: "Which dates?", asked_at: "2026-11-02T09:00:00.000Z" }
+      const agent = { answer: "ISO dates", answered_at: "2026-11-02T09:05:00.000Z", decider: "agent", answered_by: "decider" }
+      const parked = (value: typeof question & Partial<typeof agent>): string =>
+        original.replace(/^---\n/, "---\nparked_questions: " + JSON.stringify([value]) + "\n")
+      await writeFile(file, parked({ ...question, ...agent }))
+      const told: unknown = JSON.parse(await orcOk(fixture, ["backlog", "thread", "orc-1", "--json"]))
+      const answer = isRecord(told) && Array.isArray(told.entries)
+        ? told.entries.find((line: unknown) => isRecord(line) && line.kind === "answer")
+        : undefined
+      if (!isRecord(answer) || !isRecord(answer.replacement) || typeof answer.replacement.revision !== "string") {
+        throw new Error("Thread did not expose the agent answer revision")
+      }
+      const newer = parked({ ...question, asked_at: "2026-11-02T09:10:00.000Z" })
+      await writeFile(file, newer)
+      const result = await runOrc(fixture, ["backlog", "answer", "orc-1", "--replace-parked", answer.replacement.revision, "question-1=Local dates"])
+      expect(result.exitCode).not.toBe(0)
+      expect(result.stderr).toContain("the parked question or answer changed")
+      expect(await readFile(file, "utf8")).toBe(newer)
+      expect(await backlogTaskOne(fixture)).toMatchObject({
+        parked: { questions: [{ id: "question-1", asked: "2026-11-02T09:10:00.000Z", answer: null }] }
+      })
+    })
+  }, runnerTimeout)
+
   test("an answer that names no parked question is refused instead of recorded", async () => {
     await withFixture(async (fixture) => {
       await startOnLinux(fixture)

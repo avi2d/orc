@@ -2,6 +2,7 @@ import { Array as Arr, Effect, FileSystem } from "effect"
 import { type AnswerWords, type Decider } from "../../shared/lib/index"
 import type { OpenQuestion } from "../review-gate/index"
 import { openReviewQuestions } from "../attention/index"
+import { changedParkedAnswer, matchesParkedReplacement } from "./parked-replacement"
 import { repeatHold, repeatsResume } from "./repeat-hold"
 import { answerDecision, choicesOf, findTask, type Rewrite, rewriteNew, rewriteTaken, taskBranch, BacklogError, platformFailure, publishOnce, takenGrab, type Hold, type HoldQuestion, isHeld, isDeciderAnswer, openQuestions, type Parked, type OwnerAnswer, type DeciderAnswer, type ParkedAnswer, type ParkedQuestion, parseTaskFile, type TaskFileError, type TaskRecord, renderTaskFile } from "../backlog/index"
 
@@ -220,7 +221,10 @@ const givenAnswer = (answer: typeof AnswerWords.Type, by: AnswerBy, before: Park
   return before !== null && isDeciderAnswer(before) ? { ...recorded, overturned: before } : recorded
 }
 
-const answerQuestionOn = (id: string, words: string, at: string, fresh: TaskRecord & { readonly parked: Parked }, by: AnswerBy): Effect.Effect<Rewrite<AnswerOutcome>, BacklogError> => {
+const answerQuestionOn = (id: string, words: string, at: string, fresh: TaskRecord & { readonly parked: Parked }, by: AnswerBy, revision: string | undefined): Effect.Effect<Rewrite<AnswerOutcome>, BacklogError> => {
+  if (revision !== undefined && (by !== "owner" || !matchesParkedReplacement(fresh, words, revision))) {
+    return Effect.fail(changedParkedAnswer(id))
+  }
   if (fresh.state.kind === "closed") {
     return Effect.fail(new BacklogError({ detail: id + " is closed, so the answers its run took stand" }))
   }
@@ -242,7 +246,7 @@ const releasedWords = (questions: ReadonlyArray<HoldQuestion>): string =>
 
 export type ExpectedDecision =
   | { readonly kind: "held"; readonly generation: number }
-  | { readonly kind: "parked" }
+  | { readonly kind: "parked"; readonly revision?: string }
 
 const heldGenerationOf = (hold: Hold): number => hold.history?.length ?? 0
 
@@ -291,8 +295,9 @@ const answerOn = (id: string, words: string, at: string, expected: ExpectedDecis
     if (expected !== undefined && expected.kind !== "parked") {
       return Effect.fail(new BacklogError({ detail: id + " moved while orc read it, so run the command again" }))
     }
-    return answerQuestionOn(id, words, at, { ...fresh, parked: fresh.parked }, by)
+    return answerQuestionOn(id, words, at, { ...fresh, parked: fresh.parked }, by, expected?.revision)
   }
+  if (expected?.kind === "parked" && expected.revision !== undefined) return Effect.fail(changedParkedAnswer(id))
   if (by !== "owner") {
     return Effect.fail(new BacklogError({ detail: id + " is not parked, and the decider answers only a parked question" }))
   }
@@ -372,6 +377,7 @@ export const answerTask = (
   Effect.gen(function*() {
     const record = yield* findTask(root, id)
     if (record.spec.kind === "decision") {
+      if (expected?.kind === "parked" && expected.revision !== undefined) return yield* changedParkedAnswer(id)
       if (record.state.kind === "closed") {
         return yield* new BacklogError({ detail: id + " is a decision already closed " + record.state.closing.outcome + ": " + record.state.closing.reason })
       }

@@ -1,3 +1,4 @@
+import { type AgentDecision, agentDecisions } from "./agent-decisions"
 import { type AttentionItem, type AttentionQueue, type DecidedAttention, attention } from "./guard-attention"
 import { type InboxItem, inboxItems } from "./inbox"
 import { type Reading, readJson } from "./orc-read"
@@ -11,12 +12,16 @@ export interface AgentAttention {
 
 export interface InboxDocuments {
   readonly items: ReadonlyArray<InboxItem>
-  readonly agent: AgentAttention
+  readonly decisions: ReadonlyArray<AgentDecision>
 }
 
-export const inboxDocuments = (backlog: ReadonlyArray<TaskDetail>, queue: AttentionQueue): InboxDocuments => ({
+export const agentAttention = (queue: AttentionQueue): AgentAttention => ({
+  pending: queue.items.filter((item) => item.owner === "decider"), decided: queue.decided
+})
+
+const inboxDocuments = (backlog: ReadonlyArray<TaskDetail>, queue: AttentionQueue): InboxDocuments => ({
   items: inboxItems(backlog, queue.items),
-  agent: { pending: queue.items.filter((item) => item.owner === "decider"), decided: queue.decided }
+  decisions: agentDecisions(backlog, queue.decided)
 })
 
 export const readInbox = (): Promise<Reading<InboxDocuments>> =>

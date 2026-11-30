@@ -259,11 +259,6 @@ test("an Inbox choice sends the option text to the right question once instead o
   view.answers = new InboxAnswers(() => undefined)
   view.reading = { kind: "ok", value: inbox }
   const element = view.render()
-  expect(wordsOf(element)).not.toContain("Two retries")
-  click(find(element, "toggle-agent-attention"))
-  const opened = wordsOf(view.render())
-  expect(wordsUnder(view.render(), "decided-by-agent")).toContain("Two retries")
-  expect(opened).toContain("The task says to retry twice.\ntask garden-10: “Retry a failed upload twice.”")
   const command = "orc backlog answer garden-8 ask-1=Narrow"
   documents.set(command, "answered")
   executed.length = 0
@@ -281,13 +276,13 @@ test("an Inbox choice sends the option text to the right question once instead o
 })
 
 
-test("the Inbox registers its option, Send and fold handlers outside a virtual list row, which the App refuses and then draws nothing", async () => {
+test("the Inbox registers its option, Send and decision handlers outside a virtual list row, which the App refuses and then draws nothing", async () => {
   const { default: OrcInbox } = await import("../../../packages/herdr-app/mods/orc-inbox/main")
   const { inbox } = await loadAttention()
   const view = new OrcInbox()
   view.reading = { kind: "ok", value: inbox }
   view.answers.sync(cx, inbox.items)
-  expect(find(view.render(), "toggle-agent-attention")).not.toBeNull()
+  expect(find(view.render(), "agent-decisions")).not.toBeNull()
   expect(handlersInRows(view.render())).toEqual([])
 })
 
@@ -478,9 +473,9 @@ test("an Inbox question with options also sends a typed answer instead of offeri
   }
 })
 
-test("an answer you gave in place of the agent's stays in the collapsed Agent attention section instead of above it", async () => {
-  const { default: OrcInbox } = await import("../../../packages/herdr-app/mods/orc-inbox/main")
-  const { inboxDocuments } = await import("../../../packages/herdr-app/src/inbox-read")
+test("an answer you gave in place of the agent's stays in the Agents tab’s collapsed Agent attention section instead of above it", async () => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const { agentAttention } = await import("../../../packages/herdr-app/src/inbox-read")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { attention } = await import("../../../packages/herdr-app/src/guard-attention")
   const replaced = {
@@ -489,8 +484,9 @@ test("an answer you gave in place of the agent's stays in the collapsed Agent at
   }
   const queue = guardJson(JSON.stringify(replaced), attention)
   if (queue.kind !== "ok") throw new Error(queue.reason)
-  const view = new OrcInbox()
-  view.reading = { kind: "ok", value: inboxDocuments([], queue.value) }
+  const view = new OrcAgents()
+  view.list = { kind: "ok", cards: [queued], reread: null }
+  view.agent = agentAttention(queue.value)
   const closed = wordsOf(view.render())
   expect(closed).not.toContain("Decided by the owner")
   expect(closed).not.toContain("Three retries")
@@ -504,8 +500,8 @@ test("an answer you gave in place of the agent's stays in the collapsed Agent at
 })
 
 test("an owner answer and an agent answer open under their own Decided by headings, with the agent's basis, rather than in one mixed list", async () => {
-  const { default: OrcInbox } = await import("../../../packages/herdr-app/mods/orc-inbox/main")
-  const { inboxDocuments } = await import("../../../packages/herdr-app/src/inbox-read")
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const { agentAttention } = await import("../../../packages/herdr-app/src/inbox-read")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { attention } = await import("../../../packages/herdr-app/src/guard-attention")
   const ownerAnswered = {
@@ -514,8 +510,9 @@ test("an owner answer and an agent answer open under their own Decided by headin
   }
   const queue = guardJson(JSON.stringify({ ...fixture, decided: [...fixture.decided, ownerAnswered] }), attention)
   if (queue.kind !== "ok") throw new Error(queue.reason)
-  const view = new OrcInbox()
-  view.reading = { kind: "ok", value: inboxDocuments([], queue.value) }
+  const view = new OrcAgents()
+  view.list = { kind: "ok", cards: [queued], reread: null }
+  view.agent = agentAttention(queue.value)
   click(find(view.render(), "toggle-agent-attention"))
   const owner = wordsUnder(view.render(), "decided-by-owner")
   const agent = wordsUnder(view.render(), "decided-by-agent")
@@ -526,8 +523,8 @@ test("an owner answer and an agent answer open under their own Decided by headin
 })
 
 test("an agent escalation the owner then answered lists under Decided by the agent with its basis, not only the owner's answer", async () => {
-  const { default: OrcInbox } = await import("../../../packages/herdr-app/mods/orc-inbox/main")
-  const { inboxDocuments } = await import("../../../packages/herdr-app/src/inbox-read")
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const { agentAttention } = await import("../../../packages/herdr-app/src/inbox-read")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { attention } = await import("../../../packages/herdr-app/src/guard-attention")
   const escalated = {
@@ -538,8 +535,9 @@ test("an agent escalation the owner then answered lists under Decided by the age
   }
   const queue = guardJson(JSON.stringify({ ...fixture, decided: [...fixture.decided, escalated] }), attention)
   if (queue.kind !== "ok") throw new Error(queue.reason)
-  const view = new OrcInbox()
-  view.reading = { kind: "ok", value: inboxDocuments([], queue.value) }
+  const view = new OrcAgents()
+  view.list = { kind: "ok", cards: [queued], reread: null }
+  view.agent = agentAttention(queue.value)
   click(find(view.render(), "toggle-agent-attention"))
   const owner = wordsUnder(view.render(), "decided-by-owner")
   const agent = wordsUnder(view.render(), "decided-by-agent")

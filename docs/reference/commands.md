@@ -421,6 +421,8 @@ Examples:
 ```text
 Usage: orc backlog answer <task-id> [--expect <held|parked>] [--generation <n>]
            <words|question-id=text>
+       orc backlog answer <task-id> --replace-parked <revision>
+           <question-id=text>
 
 Answers a held task, a parked run's question, a run waiting at its gate or a
 decision. Give question-id=text to answer one open question, or plain words to
@@ -429,10 +431,13 @@ answer go into the run of each task that depends on it. A word that starts with
 a dash is read as a flag, so put -- before words that start with one.
 
 Options:
-  --expect <held|parked>  Answer only when the task waits in this decision, so a
-                          stale answer is refused.
-  --generation <n>        The hold generation the answer is for. Needed with
-                          --expect held.
+  --expect <held|parked>    Answer only when the task waits in this decision, so
+                            a stale answer is refused.
+  --generation <n>          The hold generation the answer is for. Needed with
+                            --expect held.
+  --replace-parked <revision>
+                            Replace only the parked agent answer with this
+                            revision from orc backlog thread --json.
 
 Examples:
   orc backlog answer orc-9 use the REST API
