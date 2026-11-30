@@ -9,7 +9,7 @@ import { novaSeparator } from "./nova-separator"
 import { novaSpinner } from "./nova-spinner"
 import { novaCardFrame, novaText } from "./nova-surfaces"
 import type { Palette } from "./nova-theme-values"
-import { nova, space } from "./nova-tokens"
+import { space } from "./nova-tokens"
 import { speakerAvatar } from "./thread-row"
 
 export const inboxWidth = space(252)
