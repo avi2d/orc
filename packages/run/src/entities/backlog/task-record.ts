@@ -334,12 +334,9 @@ export const parseTaskFile = (file: string, folder: TaskFolder, text: string): E
       try: () => Bun.YAML.parse(parts.head),
       catch: () => new TaskFileError({ file, detail: "the frontmatter is no YAML orc can read" })
     })
-    const decoded = yield* Schema.decodeUnknownEffect(Frontmatter)(raw).pipe(
+    const front = yield* Schema.decodeUnknownEffect(Frontmatter)(raw).pipe(
       Effect.mapError((error) => new TaskFileError({ file, detail: error.message }))
     )
-    const front = decoded.merge?.basis === "captain-word"
-      ? { ...decoded, merge: { ...decoded.merge, basis: "owner-word" as const } }
-      : decoded
     const kind = front.kind ?? "ship"
     if (!isTaskKind(kind)) {
       return yield* new TaskFileError({ file, detail: unknownKind(kind) })
