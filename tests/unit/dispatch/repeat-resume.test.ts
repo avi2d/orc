@@ -108,10 +108,10 @@ describe("a resumed run that parks again", () => {
       await writeFile(join(root, "projects.json"), JSON.stringify({ projects: [{ name: "orc", checkouts: { mac: root } }] }))
       const report = await run(runBeat(root, root, quietSources()))
       const lines = formatBeat(report).split("\n")
-      expect(lines).not.toContain("parked orc-1 on orc/orc-1 for the captain's answer to r2")
+      expect(lines).not.toContain("parked orc-1 on orc/orc-1 for the owner's answer to r2")
       if (newQuestion) {
         expect(report.actions).toContainEqual({ kind: "parked", task: "orc-1", machine: "mac", branch: "orc/orc-1", questions: ["r3"], decider: [] })
-        expect(lines).toContain("parked orc-1 on orc/orc-1 for the captain's answer to r3")
+        expect(lines).toContain("parked orc-1 on orc/orc-1 for the owner's answer to r3")
       } else {
         const reason = (await current(root)).hold?.reason ?? ""
         expect(reason).toContain("run-2")
@@ -127,7 +127,7 @@ describe("a resumed run that parks again", () => {
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       expect(parked.hold?.reason).toContain("run-2")
       expect(parked.hold?.reason).toContain(lint)
-      expect(answerWait(parked, () => false)).toStartWith("held for the captain: ")
+      expect(answerWait(parked, () => false)).toStartWith("held for the owner: ")
     })
   })
   test("an answer given during the run resumes it instead of holding it", async () => {
@@ -140,14 +140,14 @@ describe("a resumed run that parks again", () => {
       expect(answerWait(parked, () => false)).toBeNull()
     })
   })
-  test("a new question parks it for the captain instead of holding it", async () => {
+  test("a new question parks it for the owner instead of holding it", async () => {
     await withResumed(async (root) => {
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ id: "r3", text: "Drop the old docs?", asked: "2026-10-27T10:30:00.000Z" }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       expect(parked.hold).toBeNull()
-      expect(answerWait(parked, () => false)).toBe("parked on orc/orc-1 for the captain's answer to r3")
+      expect(answerWait(parked, () => false)).toBe("parked on orc/orc-1 for the owner's answer to r3")
     })
   })
-  test("the captain's answer releases the hold instead of refusing a parked task with no open question", async () => {
+  test("the owner's answer releases the hold instead of refusing a parked task with no open question", async () => {
     await withResumed(async (root) => {
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       expect(await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
@@ -159,7 +159,7 @@ describe("a resumed run that parks again", () => {
       const question = { id: "ask-1", text: "Pick a color?", asked: "2026-10-27T10:30:00.000Z", blocks: false }
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, question], "2026-10-27T10:35:00.000Z", "run-2", lint))
       expect(parked.hold?.reason).toBe("the resumed run run-2 ended with no new blocking question and no answer given during it (" + lint + "), so the beat stops resuming it with the same answers")
-      expect(answerWait(parked, () => false)).toStartWith("held for the captain: ")
+      expect(answerWait(parked, () => false)).toStartWith("held for the owner: ")
       expect(await run(answerTask(root, "orc-1", "try the blue one", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(answerWait(await current(root), () => false)).toBeNull()
     })
@@ -192,7 +192,7 @@ describe("a resumed run that parks again", () => {
       expect(await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       const after = await queued()
       expect(after.body).toBe(before.body)
-      expect(after.body).not.toContain("Held for the captain")
+      expect(after.body).not.toContain("Held for the owner")
       expect(after.answers).toEqual([{ question: "r2", answer: "Keep it", decider: "owner" }, { question: "hold-release", answer: "Current guidance: fix the lint finding first", decider: "owner" }])
     })
   })
@@ -207,7 +207,7 @@ describe("a resumed run that parks again", () => {
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       const fixerAsks = { id: "ask-1", text: "Pin the linter version?", asked: "2026-10-27T10:50:00.000Z", blocks: true }
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, fixerAsks], "2026-10-27T10:55:00.000Z", "run-3", lint))
-      expect(answerWait(parked, () => false)).not.toStartWith("held for the captain: ")
+      expect(answerWait(parked, () => false)).not.toStartWith("held for the owner: ")
       await run(answerTask(root, "orc-1", "ask-1=Pin it", "2026-10-27T11:00:00.000Z"))
       expect((await queued()).answers).toEqual([
         { question: "r2", answer: "Keep it", decider: "owner" },
@@ -343,7 +343,7 @@ describe("a resumed run that parks again", () => {
       const file = join(root, "new", "orc-1.md")
       const queued = () => run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
       const first = await queued()
-      expect(first.body).toContain("The captain answered: Which format?: JSON")
+      expect(first.body).toContain("The owner answered: Which format?: JSON")
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:35:00.000Z", "run-2", lint))

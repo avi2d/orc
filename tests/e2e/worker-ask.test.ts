@@ -82,7 +82,7 @@ const answerLive = async (fixture: NoSandboxFixture, words: string): Promise<unk
   return asking
 }
 
-describe("orc run with Pi asking the captain mid-run", () => {
+describe("orc run with Pi asking the owner mid-run", () => {
   test("a blocking ask with no answer in the wait stops Pi and leaves ask-1 open for the park, instead of waiting on or guessing", async () => {
     await withNoSandboxFixture(async (fixture) => {
       await askingPi(fixture, true)

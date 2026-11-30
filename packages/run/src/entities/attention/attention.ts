@@ -221,7 +221,7 @@ const overdueWait = (task: TaskRecord, at: string): { readonly id: string; reado
     : Number.NaN
   const generation = hold.history?.length ?? 0
   const id = generation === 0 ? itemId(task.spec.id, "overdue-wait", hold.until) : itemId(task.spec.id, "overdue-wait", hold.until, String(generation))
-  const text = "held for the captain: " + hold.reason + ", until " + hold.until + " passed"
+  const text = "held for the owner: " + hold.reason + ", until " + hold.until + " passed"
   const options = choice(
     "the hold on " + task.spec.id + ": " + hold.reason,
     { text: "answer", outcome: "orc backlog answer " + task.spec.id + " <words> answers the hold, and the task can start" },

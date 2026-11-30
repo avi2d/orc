@@ -25,7 +25,7 @@ describe("the failure streak", () => {
 })
 
 describe("the loop answer", () => {
-  test("resumes Pi on an answer that opens with continue, keeping the captain's guidance", () => {
+  test("resumes Pi on an answer that opens with continue, keeping the owner's guidance", () => {
     expect(readLoopAnswer("Continue, but run the tests one file at a time")).toEqual({ kind: "continue", words: "Continue, but run the tests one file at a time" })
   })
 

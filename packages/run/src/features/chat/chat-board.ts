@@ -176,7 +176,7 @@ const staleRefusal = (tasks: ReadonlyArray<BacklogTask>, record: BoardRecord, ca
 const recordPrompt = (host: BoardHost, record: BoardRecord, prompt: BoardPrompt): Effect.Effect<string> =>
   Effect.gen(function*() {
     if (prompt.tag !== answerTag) {
-      host.say("On " + record.task + "'s decision board the captain wrote: " + prompt.text)
+      host.say("On " + record.task + "'s decision board the owner wrote: " + prompt.text)
       return "orc passed this to the chat"
     }
     const matched = yield* matchAnswer(record, prompt)
@@ -269,7 +269,7 @@ const watchOnce = (host: BoardHost, dir: string, sem: Semaphore.Semaphore): Effe
 
 const openedLine = (record: BoardRecord, cards: number, url: string, networkWarning: string): string => {
   const base = "opened " + record.task + "'s decision board with " + cards + " cards at " + url +
-    ". orc records each answer the captain sends from it, word for word, and keeps the task " + record.waits + " until every card is answered."
+    ". orc records each answer the owner sends from it, word for word, and keeps the task " + record.waits + " until every card is answered."
   if (networkWarning !== "") {
     return base + " " + networkWarning
   }
@@ -277,7 +277,7 @@ const openedLine = (record: BoardRecord, cards: number, url: string, networkWarn
   if (host === "127.0.0.1" || host === "localhost" || host === "::1") {
     return base + " The board opens only on this machine."
   }
-  return base + " Anyone on the same network who holds the link can open it and submit answers, which orc records as the captain's, because the page has no login."
+  return base + " Anyone on the same network who holds the link can open it and submit answers, which orc records as the owner's, because the page has no login."
 }
 
 type BoardFibers = Map<string, { readonly dir: string; readonly fiber: Fiber.Fiber<void>; readonly sem: Semaphore.Semaphore }>
@@ -352,7 +352,7 @@ export const decisionBoards = (host: BoardHost): Boards => {
       const tasks = yield* host.tasks
       const task = openFrom(tasks, input.id)
       if (task === null) {
-        return yield* refuse(input.id + " is neither held nor parked for the captain, so it takes no decision board")
+        return yield* refuse(input.id + " is neither held nor parked for the owner, so it takes no decision board")
       }
       const cards = yield* cardsFor(task, input.cards)
       const record: BoardRecord = { task: task.id, title: task.title, waits: task.waits, reason: task.reason, openedAt: host.now().toISOString(), board: crypto.randomUUID(), cards, generation: task.generation }

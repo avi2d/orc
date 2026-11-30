@@ -51,7 +51,7 @@ const noParameters = { type: "object", properties: {}, additionalProperties: fal
 const closedPollMillis = 15_000
 
 const heldLine = (task: OpenHeld): string =>
-  task.id + " " + task.title + " is held for the captain: " + task.hold.reason + (task.hold.until === null ? "" : ", until " + task.hold.until)
+  task.id + " " + task.title + " is held for the owner: " + task.hold.reason + (task.hold.until === null ? "" : ", until " + task.hold.until)
 
 // Delivered is false only when Pi took none of the lines, so the caller tries the whole list again.
 const postOpenHeld = (env: Env, deliver: Deliver, state: PostState): Effect.Effect<boolean> =>
@@ -88,7 +88,7 @@ const attentionTools = (env: Env): ReadonlyArray<ChatTool> => [
     name: "orc_attention",
     label: "Read the orc attention queue",
     description:
-      "Returns orc attention --json: every open item that waits on the captain or the decider, oldest first, with its id, kind, task, text, asked time and owner. Besides review questions it holds the check-red item for a PR whose check is red, the run-died item for a run that died on its machine, the machine-unreached item for a dispatch machine unreachable for 10 minutes, and the pr-ready item for a PR whose checks are green. orc_backlog_answer does not answer a check-red, run-died, machine-unreached, or pr-ready item; orc_attention_answer does.",
+      "Returns orc attention --json: every open item that waits on the owner or the decider, oldest first, with its id, kind, task, text, asked time and owner. Besides review questions it holds the check-red item for a PR whose check is red, the run-died item for a run that died on its machine, the machine-unreached item for a dispatch machine unreachable for 10 minutes, and the pr-ready item for a PR whose checks are green. orc_backlog_answer does not answer a check-red, run-died, machine-unreached, or pr-ready item; orc_attention_answer does.",
     parameters: noParameters,
     execute: () => Effect.runPromise(runOrc(env, ["attention", "--json"], null).pipe(Effect.map(textResult)))
   },
@@ -96,7 +96,7 @@ const attentionTools = (env: Env): ReadonlyArray<ChatTool> => [
     name: "orc_attention_answer",
     label: "Answer an orc attention item",
     description:
-      "Records the captain's words through orc attention answer, word for word, and closes the one item named. Use it for a check-red, run-died, machine-unreached, or pr-ready item, which orc_backlog_answer does not answer. A review question, a worker question or an overdue wait is answered with orc_backlog_answer instead, and orc attention answer leaves it open.",
+      "Records the owner's words through orc attention answer, word for word, and closes the one item named. Use it for a check-red, run-died, machine-unreached, or pr-ready item, which orc_backlog_answer does not answer. A review question, a worker question or an overdue wait is answered with orc_backlog_answer instead, and orc attention answer leaves it open.",
     parameters: Schema.toJsonSchemaDocument(AttentionAnswerInput).schema,
     execute: (_toolCallId, params) =>
       runTool(AttentionAnswerInput, "orc_attention_answer", params, env, (input) => ["attention", "answer", input.id, input.words])
@@ -116,7 +116,7 @@ const chatTools = (env: Env, boards: Boards): ReadonlyArray<ChatTool> => [
     name: "orc_backlog_add",
     label: "Add to the orc backlog",
     description:
-      "Adds one task to the orc backlog through orc backlog add, and returns what orc prints, which names the new task's id. When a planner model is set and the request is over budget, orc adds it as a parent with one child per slice instead, prints one line per task, and the beat starts the independent children together. The task has no priority, so no beat starts it or its children until the captain sets one with orc backlog priority, never for a decision. When the task closes, orc chat posts its outcome and its PR, or its report for a scout or task, and later posts when its PR turns green and when it merges.",
+      "Adds one task to the orc backlog through orc backlog add, and returns what orc prints, which names the new task's id. When a planner model is set and the request is over budget, orc adds it as a parent with one child per slice instead, prints one line per task, and the beat starts the independent children together. The task has no priority, so no beat starts it or its children until the owner sets one with orc backlog priority, never for a decision. When the task closes, orc chat posts its outcome and its PR, or its report for a scout or task, and later posts when its PR turns green and when it merges.",
     parameters: Schema.toJsonSchemaDocument(AddTaskInput).schema,
     execute: (_toolCallId, params) =>
       Effect.runPromise(
@@ -148,9 +148,9 @@ const chatTools = (env: Env, boards: Boards): ReadonlyArray<ChatTool> => [
   },
   {
     name: "orc_backlog_hold",
-    label: "Hold an orc task for the captain",
+    label: "Hold an orc task for the owner",
     description:
-      "Holds one new task through orc backlog hold, so no beat starts it until the captain answers. A passed until date does not release it; only orc_backlog_answer does. Holding a held task again keeps the first reason. A hold with questions waits for an answer to each one, and orc_decision_board puts them on cards for the captain.",
+      "Holds one new task through orc backlog hold, so no beat starts it until the owner answers. A passed until date does not release it; only orc_backlog_answer does. Holding a held task again keeps the first reason. A hold with questions waits for an answer to each one, and orc_decision_board puts them on cards for the owner.",
     parameters: Schema.toJsonSchemaDocument(HoldInput).schema,
     execute: (_toolCallId, params) =>
       runTool(HoldInput, "orc_backlog_hold", params, env, (input) => [
@@ -184,7 +184,7 @@ const chatTools = (env: Env, boards: Boards): ReadonlyArray<ChatTool> => [
     name: "orc_backlog_answer",
     label: "Answer a held, parked or decision orc task",
     description:
-      "Records the captain's words through orc backlog answer, word for word. On a held task it releases the task for the next beat, or on a hold with questions answers the one named and releases the task once every question is answered. On a parked task it answers the one question named, and the beat resumes the run on its branch once every question is answered. On a decision it closes the decision done with the answer, and the tasks that depend on it may start with its question and answer in their run.",
+      "Records the owner's words through orc backlog answer, word for word. On a held task it releases the task for the next beat, or on a hold with questions answers the one named and releases the task once every question is answered. On a parked task it answers the one question named, and the beat resumes the run on its branch once every question is answered. On a decision it closes the decision done with the answer, and the tasks that depend on it may start with its question and answer in their run.",
     parameters: Schema.toJsonSchemaDocument(AnswerInput).schema,
     execute: (_toolCallId, params) =>
       runTool(AnswerInput, "orc_backlog_answer", params, env, (input) =>
@@ -195,7 +195,7 @@ const chatTools = (env: Env, boards: Boards): ReadonlyArray<ChatTool> => [
     name: "merge_task",
     label: "Merge an orc task's PR",
     description:
-      "Squash-merges a closed task's PR through orc merge, which merges nothing and says why when the PR is not open or a check is red or has not reported. When the branch is behind its base, requests GitHub's update-branch and returns without waiting for CI or merging. Call merge_task again once the new head's checks are green. Do not poll or wait for CI in a tool call. When the update conflicts or a check is red, it merges nothing and sends the task back for a fix. Call it only when asked to merge that PR, with basis captain-word on the captain's explicit word, or with basis yolo-green when asked about a yolo project's PR and the PR is green. orc refuses yolo-green for a project without yolo true.",
+      "Squash-merges a closed task's PR through orc merge, which merges nothing and says why when the PR is not open or a check is red or has not reported. When the branch is behind its base, requests GitHub's update-branch and returns without waiting for CI or merging. Call merge_task again once the new head's checks are green. Do not poll or wait for CI in a tool call. When the update conflicts or a check is red, it merges nothing and sends the task back for a fix. Call it only when asked to merge that PR, with basis owner-word on the owner's explicit word, or with basis yolo-green when asked about a yolo project's PR and the PR is green. orc refuses yolo-green for a project without yolo true.",
     parameters: Schema.toJsonSchemaDocument(MergeInput).schema,
     execute: (_toolCallId, params) =>
       runTool(MergeInput, "merge_task", params, env, (input) => ["merge", input.id, "--basis", input.basis, "--no-wait"])
@@ -204,7 +204,7 @@ const chatTools = (env: Env, boards: Boards): ReadonlyArray<ChatTool> => [
     name: "orc_decision_board",
     label: "Open a decision board for a held or parked orc task",
     description:
-      "Builds a Lavish decision board for one held or parked task, with one card per open question on its hold or park, each with options and the option you recommend, and returns its link for the captain; it opens no browser. Anyone on the same network who holds the link can open it and submit answers, which orc records as the captain's through orc backlog answer, word for word, because the page has no login. orc posts what it recorded here, and releases the task only once every card is answered. The board is never published through lavish-axi share, a third-party host, or a public tunnel.",
+      "Builds a Lavish decision board for one held or parked task, with one card per open question on its hold or park, each with options and the option you recommend, and returns its link for the owner; it opens no browser. Anyone on the same network who holds the link can open it and submit answers, which orc records as the owner's through orc backlog answer, word for word, because the page has no login. orc posts what it recorded here, and releases the task only once every card is answered. The board is never published through lavish-axi share, a third-party host, or a public tunnel.",
     parameters: Schema.toJsonSchemaDocument(BoardInput).schema,
     execute: (_toolCallId, params) =>
       Effect.runPromise(decodeInput(BoardInput, "orc_decision_board", params).pipe(Effect.flatMap(boards.open), Effect.map(textResult)))

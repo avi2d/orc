@@ -124,7 +124,7 @@ The beat prints `retry <task-id> on <machine> from run <run-id>` when it returns
 ## Hold a task for an answer
 
 Run `orc backlog hold <task-id> --reason <text> [--until <YYYY-MM-DD>]` to pause a new task for your decision.
-The beat reports `waits <task-id>: held for the captain: <reason>`, with the date if set, and creates an [attention item](attention-queue.md).
+The beat reports `waits <task-id>: held for the owner: <reason>`, with the date if set, and creates an [attention item](attention-queue.md).
 The date is a reminder, not an automatic release.
 
 Run `orc backlog answer <task-id> <words>` to release the hold.

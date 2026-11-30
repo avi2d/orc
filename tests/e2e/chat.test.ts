@@ -132,7 +132,7 @@ describe("orc chat tools", () => {
       const first = piFor(fixture, 50)
       await first.add({ project: "orc", task: "# Pick the API\n" })
       expect(await first.call("orc_backlog_hold", { id: "orc-1", reason: "REST or gRPC", until: "2026-12-01" })).toBe("held orc-1: REST or gRPC, until 2026-12-01")
-      const heldPost = { customType: "orc-held-decision", content: "orc-1 Pick the API is held for the captain: REST or gRPC, until 2026-12-01", display: true }
+      const heldPost = { customType: "orc-held-decision", content: "orc-1 Pick the API is held for the owner: REST or gRPC, until 2026-12-01", display: true }
       first.fire("session_start", { isIdle: () => true })
       await until(() => first.sent.length > 0, 10_000)
       await waitPolls(first)
@@ -145,7 +145,7 @@ describe("orc chat tools", () => {
       expect([first.sent, reopened.sent]).toEqual([[{ message: heldPost, options: { triggerTurn: false } }], [{ message: heldPost, options: { triggerTurn: false } }]])
       expect((await runOrc(fixture, ["backlog", "priority", "orc-1", "0"])).exitCode).toBe(0)
       const beat = await runOrc(fixture, ["beat"])
-      expect(beat.stdout).toContain("waits orc-1: held for the captain: REST or gRPC, until 2026-12-01")
+      expect(beat.stdout).toContain("waits orc-1: held for the owner: REST or gRPC, until 2026-12-01")
       expect(await Bun.file(join(fixture.home, "backlog", "new", "orc-1.md")).exists()).toBe(true)
     })
   }, 60_000)
@@ -155,7 +155,7 @@ describe("orc chat tools", () => {
       const first = piFor(fixture, 50)
       await first.add({ project: "orc", task: "# Pick the API\n" })
       await parkTask(fixture, "orc-1", [{ id: "question-4", text: "REST or gRPC?" }])
-      const parkedPost = { customType: "orc-parked-question", content: "orc-1 Pick the API is parked on orc/orc-1 for the captain's answer to question-4: REST or gRPC?", display: true }
+      const parkedPost = { customType: "orc-parked-question", content: "orc-1 Pick the API is parked on orc/orc-1 for the owner's answer to question-4: REST or gRPC?", display: true }
       first.fire("session_start", { isIdle: () => true })
       await until(() => first.sent.length > 0, 10_000)
       await waitPolls(first)
@@ -183,8 +183,8 @@ describe("orc chat tools", () => {
       await waitPolls(pi)
       pi.fire("session_shutdown")
       expect(pi.sent.map((sent) => sent.message)).toEqual([
-        { customType: "orc-parked-question", content: "orc-1 Pick the API is parked on orc/orc-1 for the captain's answer to question-4: REST or gRPC?", display: true },
-        { customType: "orc-parked-question", content: "orc-1 Pick the API is parked on orc/orc-1 for the captain's answer to question-5", display: true }
+        { customType: "orc-parked-question", content: "orc-1 Pick the API is parked on orc/orc-1 for the owner's answer to question-4: REST or gRPC?", display: true },
+        { customType: "orc-parked-question", content: "orc-1 Pick the API is parked on orc/orc-1 for the owner's answer to question-5", display: true }
       ])
     })
   }, 60_000)
@@ -202,11 +202,11 @@ describe("orc chat tools", () => {
       await until(() => pi.sent.length > 0, 10_000)
       await waitPolls(pi)
       pi.fire("session_shutdown")
-      expect(pi.sent.map((sent) => sent.message)).toEqual([{ customType: "orc-held-decision", content: "orc-1 Pick the API is held for the captain: REST or gRPC", display: true }])
+      expect(pi.sent.map((sent) => sent.message)).toEqual([{ customType: "orc-held-decision", content: "orc-1 Pick the API is held for the owner: REST or gRPC", display: true }])
     })
   }, 60_000)
 
-  test("an answered decision is not listed at chat start and the answer tool keeps the captain's words whole", async () => {
+  test("an answered decision is not listed at chat start and the answer tool keeps the owner's words whole", async () => {
     await withFixture(orchestratorConfig, 0, async (fixture) => {
       const pi = piFor(fixture, 50)
       await pi.add({ project: "orc", task: "# Pick the API\n" })
@@ -219,7 +219,7 @@ describe("orc chat tools", () => {
       await until(() => pi.sent.length > 0, 10_000)
       await waitPolls(pi)
       pi.fire("session_shutdown")
-      expect(pi.sent.map((sent) => sent.message)).toEqual([{ customType: "orc-held-decision", content: "orc-2 Pick the store is held for the captain: SQLite or Postgres", display: true }])
+      expect(pi.sent.map((sent) => sent.message)).toEqual([{ customType: "orc-held-decision", content: "orc-2 Pick the store is held for the owner: SQLite or Postgres", display: true }])
       expect(await readFile(join(fixture.home, "backlog", "new", "orc-1.md"), "utf8")).toContain("answer: " + JSON.stringify(words))
     })
   }, 60_000)

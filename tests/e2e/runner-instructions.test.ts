@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { binPath, fakeQuota, type Fixture, mainToken, orcOk, orcThere, queuedArgs, runnerTimeout, withFixture } from "./runner-helpers"
 
-const instructionsText = "Answer the captain in Russian. Check word: PELICAN-7.\n"
+const instructionsText = "Answer the owner in Russian. Check word: PELICAN-7.\n"
 
 const writeProject = async (fixture: Fixture, start: ReadonlyArray<string>): Promise<void> => {
   await writeFile(join(fixture.home, "backlog", "atlas-rules.md"), instructionsText)

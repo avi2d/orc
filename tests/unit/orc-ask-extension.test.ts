@@ -100,7 +100,7 @@ describe("the orc_ask tool inside Pi", () => {
     })
   })
 
-  test("an option without an outcome is refused and never asked, instead of reaching the captain without what it leads to", async () => {
+  test("an option without an outcome is refused and never asked, instead of reaching the owner without what it leads to", async () => {
     await withAskDir(async (dir) => {
       const { tool } = loadAsk(dir)
       const result = await tool.execute("call-3", { ...colour, options: [{ text: "Red", outcome: "The page turns red" }, { text: "Blue", outcome: "  " }], blocks: true })
@@ -109,7 +109,7 @@ describe("the orc_ask tool inside Pi", () => {
     })
   })
 
-  test("a recommendation that names no listed option is refused and never asked, instead of reaching the captain without a pick", async () => {
+  test("a recommendation that names no listed option is refused and never asked, instead of reaching the owner without a pick", async () => {
     await withAskDir(async (dir) => {
       const { tool } = loadAsk(dir)
       const missing = await tool.execute("call-4", { ...colour, recommendation: "Green", blocks: true })

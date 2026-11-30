@@ -113,7 +113,7 @@ describe("a relayed answer", () => {
       const kept = { ...r2, asked: first, blocks: true, answer: { decider: "owner" as const, words: "keep", at: "2026-10-27T10:05:00.000Z", relayedTo: first } }
       const repeated = { ...r2, asked: second, blocks: true, answer: null }
       await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", questions: [kept, repeated] } }))
-      expect(answerWait(await current(root), () => false)).toBe("parked on orc/orc-1 for the captain's answer to r2")
+      expect(answerWait(await current(root), () => false)).toBe("parked on orc/orc-1 for the owner's answer to r2")
       expect(await run(answerTask(root, "orc-1", "r2=drop", "2026-10-27T10:36:00.000Z"))).toMatchObject({ kind: "question", question: "r2", open: [] })
       const answered = await current(root)
       expect(answered.parked?.questions).toEqual([kept, { ...repeated, answer: { decider: "owner" as const, words: "drop", at: "2026-10-27T10:36:00.000Z", relayedTo: null } }])
@@ -185,15 +185,15 @@ describe("a relayed answer", () => {
       { ...r2, asked: second, blocks: true, answer: { decider: "owner" as const, words: "drop", at: "2026-10-27T10:36:00.000Z", relayedTo: null } }
     ])
   })
-  test("a captain answer to an id holding a captain answer and a later decider answer overturns the decider's instead of refusing it", async () => {
+  test("a owner answer to an id holding a owner answer and a later decider answer overturns the decider's instead of refusing it", async () => {
     await withBacklog(async (root) => {
       const added = await run(addTask(root, spec))
-      const captainKept = { ...r2, asked: first, blocks: true, answer: { decider: "owner" as const, words: "keep", at: "2026-10-27T10:05:00.000Z", relayedTo: first } }
+      const ownerKept = { ...r2, asked: first, blocks: true, answer: { decider: "owner" as const, words: "keep", at: "2026-10-27T10:05:00.000Z", relayedTo: first } }
       const deciderDrop = { ...r2, asked: second, blocks: true, answer: { decider: "agent" as const, words: "drop", at: "2026-10-27T10:25:00.000Z", relayedTo: second, by: "decider" as const } }
-      await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", questions: [captainKept, deciderDrop] } }))
+      await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", questions: [ownerKept, deciderDrop] } }))
       expect(await run(answerTask(root, "orc-1", "r2=final", "2026-10-27T10:36:00.000Z"))).toMatchObject({ kind: "question", question: "r2", open: [] })
       expect((await current(root)).parked?.questions).toEqual([
-        captainKept,
+        ownerKept,
         { ...deciderDrop, answer: { decider: "owner" as const, words: "final", at: "2026-10-27T10:36:00.000Z", relayedTo: null, overturned: deciderDrop.answer } }
       ])
     })

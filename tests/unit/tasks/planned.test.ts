@@ -101,7 +101,7 @@ describe("a planned ticket held for the reader", () => {
   });
 
   test("still says held for you when the reporter sends the hold under its older kind, rather than failing the report", () => {
-    const lines = drawTasks({ levels: harborLevels("captain"), zone: utc }, { focus: "task", project: "harbor", task: "north harbor-asked", detail: 0 }, 120, 30).block.map(plain);
+    const lines = drawTasks({ levels: harborLevels("owner"), zone: utc }, { focus: "task", project: "harbor", task: "north harbor-asked", detail: 0 }, 120, 30).block.map(plain);
     expect(lines.some((line) => line.includes("\u2298 held for you"))).toBe(true);
   });
 });

@@ -145,7 +145,7 @@ const undeliveredAnswers = (dir: string, waiting: ReadonlySet<string>): Readonly
 const parameters = {
   type: "object",
   properties: {
-    question: { type: "string", description: "The question, in one or two sentences the captain can answer without reading the code" },
+    question: { type: "string", description: "The question, in one or two sentences the owner can answer without reading the code" },
     context: { type: "string", description: "What you found that makes the question come up" },
     options: {
       type: "array",
@@ -167,7 +167,7 @@ const parameters = {
 }
 
 const description = [
-  "Ask the captain a question when the decision is theirs and a guess could waste the run.",
+  "Ask the owner a question when the decision is theirs and a guess could waste the run.",
   "With blocks true the tool waits up to 10 minutes and returns the answer; when none comes, orc stops you and later resumes this session with the answer.",
   "With blocks false the tool returns at once, and the answer is added to the result of a later tool call."
 ].join(" ")
@@ -242,7 +242,7 @@ export default (pi: AskHost, interval = pollMillis): void => {
   }
   pi.registerTool({
     name: askToolName,
-    label: "Ask the captain",
+    label: "Ask the owner",
     description,
     parameters,
     execute: async (toolCallId, params, signal) => {
@@ -257,7 +257,7 @@ export default (pi: AskHost, interval = pollMillis): void => {
       const stem = askFileStem(toolCallId)
       writeFileSync(join(dir, stem + askSuffix), JSON.stringify(normalized))
       if (!normalized.blocks) {
-        return textResult("orc put the question to the captain. Carry on with the task; the answer is added to the result of a later tool call.")
+        return textResult("orc put the question to the owner. Carry on with the task; the answer is added to the result of a later tool call.")
       }
       waiting.add(stem)
       try {

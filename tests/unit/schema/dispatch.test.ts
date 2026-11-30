@@ -271,7 +271,7 @@ describe("the dispatch view", () => {
     });
   });
 
-  test("reads a decision the captain answered as closed instead of an unreadable file with no claim", async () => {
+  test("reads a decision the owner answered as closed instead of an unreadable file with no claim", async () => {
     await withBacklog(async (root) => {
       const backlog = join(root, "backlog");
       const question = { title: "Which button goes first", project: "orc", kind: "decision" as const, internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: null, created: "2026-10-27T10:00:00.000Z", body: "# Which button goes first\n" };

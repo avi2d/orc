@@ -5,7 +5,7 @@ import { runOrc, sessionFor } from "./chat-helpers"
 import { closedWithPr, foreignHead, forgeSteps, ghCalls, head, mergeCalls, newHead, passed, prUrl, red, type Rollup, running, stubGh, stubRunner, taskFile, updateCall, viewJson, withMergeFixture, writeProject } from "./merge-helpers"
 
 describe("chat merge returns without waiting for CI", () => {
-  for (const basis of ["captain-word", "yolo-green"] as const) {
+  for (const basis of ["owner-word", "yolo-green"] as const) {
     test(basis + " returns after requesting an update instead of polling CI or merging in the same call", async () => {
       await withMergeFixture(async (fixture) => {
         await writeProject(fixture, { yolo: true })
@@ -39,8 +39,8 @@ describe("chat merge returns without waiting for CI", () => {
     await withMergeFixture(async (fixture) => {
       await closedWithPr(fixture)
       await stubGh(fixture, { behind: 1 })
-      const requested = await runOrc(fixture, ["merge", "orc-1", "--basis", "captain-word", "--no-wait"])
-      expect(requested.stdout).toContain("Run orc merge orc-1 --basis captain-word --no-wait again")
+      const requested = await runOrc(fixture, ["merge", "orc-1", "--basis", "owner-word", "--no-wait"])
+      expect(requested.stdout).toContain("Run orc merge orc-1 --basis owner-word --no-wait again")
     })
   }, 60_000)
 
@@ -49,14 +49,14 @@ describe("chat merge returns without waiting for CI", () => {
       await closedWithPr(fixture)
       await stubGh(fixture, { behind: 1, checks: [passed("lint"), status("ci/deploy")], afterUpdate: [{ head: newHead, checks: [passed("lint")] }] })
       const session = sessionFor(fixture)
-      expect(await session.call("merge_task", { id: "orc-1", basis: "captain-word" })).toContain("requested branch update for orc-1")
+      expect(await session.call("merge_task", { id: "orc-1", basis: "owner-word" })).toContain("requested branch update for orc-1")
 
-      const refused = await session.call("merge_task", { id: "orc-1", basis: "captain-word" }).then(String, refusalOf)
+      const refused = await session.call("merge_task", { id: "orc-1", basis: "owner-word" }).then(String, refusalOf)
       expect(refused).toContain("the check ci/deploy was green before the update and has not reported green on its new head " + newHead)
       expect(await mergeCalls(fixture)).toEqual([])
 
       await writeFile(join(fixture.dir, "views", "after-last.json"), viewJson("OPEN", { head: newHead, checks: [passed("lint"), status("ci/deploy")] }))
-      expect(await session.call("merge_task", { id: "orc-1", basis: "captain-word" })).toBe("merged orc-1 " + prUrl)
+      expect(await session.call("merge_task", { id: "orc-1", basis: "owner-word" })).toBe("merged orc-1 " + prUrl)
       expect(await mergeCalls(fixture)).toEqual(["pr merge " + prUrl + " --squash --match-head-commit " + newHead])
     })
   }, 60_000)
@@ -71,7 +71,7 @@ describe("chat merge returns without waiting for CI", () => {
         afterUpdate: [{ head, checks: [passed("lint")] }, { head: newHead, checks: [passed("lint")] }]
       })
       const session = sessionFor(fixture)
-      const merge = () => session.call("merge_task", { id: "orc-1", basis: "captain-word" })
+      const merge = () => session.call("merge_task", { id: "orc-1", basis: "owner-word" })
       expect(await merge()).toContain("requested branch update for orc-1")
       expect(await merge().then(String, refusalOf)).toContain("duplicate update request")
       expect(await merge().then(String, refusalOf)).toContain("the check ci/deploy was green before the update and has not reported green")
@@ -89,9 +89,9 @@ describe("chat merge returns without waiting for CI", () => {
       await stubRunner(fixture)
       await stubGh(fixture, { behind: 1, afterUpdate: [{ head: newHead, checks: [passed("lint"), red("test")] }] })
       const session = sessionFor(fixture)
-      expect(await session.call("merge_task", { id: "orc-1", basis: "captain-word" })).toContain("requested branch update for orc-1")
+      expect(await session.call("merge_task", { id: "orc-1", basis: "owner-word" })).toContain("requested branch update for orc-1")
 
-      const refused = await session.call("merge_task", { id: "orc-1", basis: "captain-word" }).then(String, refusalOf)
+      const refused = await session.call("merge_task", { id: "orc-1", basis: "owner-word" }).then(String, refusalOf)
       expect(refused).toContain("the check ci/test is red on its new head " + newHead)
       expect(refused).toContain("sent orc-1 back")
       expect(await mergeCalls(fixture)).toEqual([])
@@ -103,9 +103,9 @@ describe("chat merge returns without waiting for CI", () => {
       await closedWithPr(fixture)
       await stubGh(fixture, { behind: 1, parents: foreignHead })
       const session = sessionFor(fixture)
-      expect(await session.call("merge_task", { id: "orc-1", basis: "captain-word" })).toContain("requested branch update for orc-1")
+      expect(await session.call("merge_task", { id: "orc-1", basis: "owner-word" })).toContain("requested branch update for orc-1")
 
-      const refused = await session.call("merge_task", { id: "orc-1", basis: "captain-word" }).then(String, refusalOf)
+      const refused = await session.call("merge_task", { id: "orc-1", basis: "owner-word" }).then(String, refusalOf)
       expect(refused).toContain("changed after its checks were read")
       expect(await mergeCalls(fixture)).toEqual([])
     })
@@ -118,14 +118,14 @@ describe("chat merge returns without waiting for CI", () => {
       await stubGh(fixture, { behind: 1, update: "conflicts", parents: foreignHead, afterUpdate: [{ head: newHead, checks: [passed("lint"), passed("test")] }] })
       const closed = await taskFile(fixture)
       const session = sessionFor(fixture)
-      const sentBack = await session.call("merge_task", { id: "orc-1", basis: "captain-word" }).then(String, refusalOf)
+      const sentBack = await session.call("merge_task", { id: "orc-1", basis: "owner-word" }).then(String, refusalOf)
       expect(sentBack).toContain("has a merge conflict with main")
       expect(sentBack).toContain("sent orc-1 back")
 
       await rm(join(fixture.home, "backlog", "new", "orc-1.md"))
       await writeFile(join(fixture.home, "backlog", "closed", "orc-1.md"), closed)
       await writeFile(join(fixture.dir, "views", "updated"), "")
-      expect(await session.call("merge_task", { id: "orc-1", basis: "captain-word" })).toBe("merged orc-1 " + prUrl)
+      expect(await session.call("merge_task", { id: "orc-1", basis: "owner-word" })).toBe("merged orc-1 " + prUrl)
       expect(await mergeCalls(fixture)).toEqual(["pr merge " + prUrl + " --squash --match-head-commit " + newHead])
     })
   }, 60_000)
@@ -137,14 +137,14 @@ describe("chat merge returns without waiting for CI", () => {
       const unitRunning = { head: newHead, checks: [passed("lint"), running("unit")] }
       await stubGh(fixture, { behind: 1, afterUpdate: [unitRunning, unitRunning, unitRunning, { head: newHead, checks: [passed("lint"), unitGreen] }] })
       const session = sessionFor(fixture)
-      expect(await session.call("merge_task", { id: "orc-1", basis: "captain-word" })).toContain("requested branch update for orc-1")
+      expect(await session.call("merge_task", { id: "orc-1", basis: "owner-word" })).toContain("requested branch update for orc-1")
 
-      const refused = await session.call("merge_task", { id: "orc-1", basis: "captain-word" }).then(String, refusalOf)
+      const refused = await session.call("merge_task", { id: "orc-1", basis: "owner-word" }).then(String, refusalOf)
       expect(refused).toContain("the check test was green before the update and has not reported green on its new head " + newHead)
-      expect(refused).toContain("or run orc merge orc-1 --basis captain-word to wait for the new head's own checks")
+      expect(refused).toContain("or run orc merge orc-1 --basis owner-word to wait for the new head's own checks")
       expect(await mergeCalls(fixture)).toEqual([])
 
-      const merged = await runOrc(fixture, ["merge", "orc-1", "--basis", "captain-word"])
+      const merged = await runOrc(fixture, ["merge", "orc-1", "--basis", "owner-word"])
       expect(merged.stdout.trim()).toEndWith("merged orc-1 " + prUrl)
       expect(await forgeSteps(fixture)).toEqual(["view", "update", "view", "view", "view", "view", "pr merge " + prUrl + " --squash --match-head-commit " + newHead])
     })

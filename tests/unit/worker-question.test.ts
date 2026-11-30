@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { sentBackAnswersOf, sentBackContinuePrompt, sentBackGuidance } from "../../packages/run/src/features/running-a-task/worker-question"
 
 describe("the guidance for a sent-back pull request", () => {
-  test("names the owner as the one who sent it back, not the captain by default", () => {
+  test("names the owner as the one who sent it back, not the owner by default", () => {
     expect(sentBackGuidance([{ question: "send-back", answer: "rename the flag", decider: "owner" }]))
       .toBe("Owner sent back the pull request this branch opened: rename the flag\nChange the branch to answer that review, and commit the change on it.")
   })
@@ -24,7 +24,7 @@ describe("the guidance for a sent-back pull request", () => {
   test("does not credit anyone when the answer records no decider", () => {
     const guidance = sentBackGuidance([{ question: "send-back", answer: "rename the flag" }])
     expect(guidance).toStartWith("The pull request this branch opened was sent back: rename the flag")
-    expect(guidance).not.toMatch(/Owner|Agent|captain/)
+    expect(guidance).not.toMatch(/Owner|Agent|owner/)
   })
 
   test("takes only the send-back answers of a run", () => {

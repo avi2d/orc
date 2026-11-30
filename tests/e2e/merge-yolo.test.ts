@@ -14,7 +14,7 @@ describe("the merge_task chat tool", () => {
       await closedWithPr(fixture)
       await stubGh(fixture, {})
       const refused = await rejection(sessionFor(fixture).call("merge_task", { id: "orc-1", basis: "yolo-green" }))
-      expect(refused).toBe("orc: orc merge refused orc-1 on yolo-green and merged nothing: the project orc has no yolo true, so its PRs merge only on the captain's word")
+      expect(refused).toBe("orc: orc merge refused orc-1 on yolo-green and merged nothing: the project orc has no yolo true, so its PRs merge only on the owner's word")
       expect(await readFile(ghCalls(fixture), "utf8")).toBe("")
     })
   }, 60_000)
@@ -28,7 +28,7 @@ describe("the merge_task chat tool", () => {
     })
   }, 60_000)
 
-  test("yolo-green on a yolo project's green PR merges it instead of waiting for the captain", async () => {
+  test("yolo-green on a yolo project's green PR merges it instead of waiting for the owner", async () => {
     await withMergeFixture(async (fixture) => {
       await writeProject(fixture, { yolo: true })
       await closedWithPr(fixture)
@@ -38,11 +38,11 @@ describe("the merge_task chat tool", () => {
     })
   }, 60_000)
 
-  test("captain-word on a project without yolo merges the green PR instead of refusing it", async () => {
+  test("owner-word on a project without yolo merges the green PR instead of refusing it", async () => {
     await withMergeFixture(async (fixture) => {
       await closedWithPr(fixture)
       await stubGh(fixture, {})
-      expect(await sessionFor(fixture).call("merge_task", { id: "orc-1", basis: "captain-word" })).toBe("merged orc-1 " + prUrl)
+      expect(await sessionFor(fixture).call("merge_task", { id: "orc-1", basis: "owner-word" })).toBe("merged orc-1 " + prUrl)
     })
   }, 60_000)
 
@@ -79,7 +79,7 @@ describe("owner-word changes cannot change a branch on yolo-green", () => {
           const result = await runOrc(fixture, ["merge", "orc-1", "--basis", "yolo-green", ...(noWait ? ["--no-wait"] : [])])
           expect(result.exitCode).not.toBe(0)
           expect(result.stdout).toBe("")
-          expect(result.stderr).toContain("changes the workflow file .github/workflows/ci.yml, which waits for the captain's merge word")
+          expect(result.stderr).toContain("changes the workflow file .github/workflows/ci.yml, which waits for the owner's merge word")
           if (pendingHead === foreignHead) {
             expect(result.stderr).toContain("the check ci/test is red")
           }

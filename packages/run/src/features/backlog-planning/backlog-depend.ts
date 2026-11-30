@@ -64,7 +64,7 @@ const dependOn = (id: string, dependsOn: ReadonlyArray<string>) => (fresh: TaskR
     return Effect.fail(new BacklogError({ detail: id + " is " + fresh.state.kind + ", and only a new or held task takes other dependencies" }))
   }
   if (openQuestions(fresh).length > 0) {
-    return Effect.fail(new BacklogError({ detail: id + " is parked for the captain's answer, and only a new or held task takes other dependencies" }))
+    return Effect.fail(new BacklogError({ detail: id + " is parked for the owner's answer, and only a new or held task takes other dependencies" }))
   }
   if (sameIds(fresh.spec.dependsOn, dependsOn)) {
     return Effect.succeed({ kind: "keep", result: "unchanged" })

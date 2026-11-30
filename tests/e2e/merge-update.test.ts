@@ -9,11 +9,11 @@ describe("orc merge compares the two sides of a PR behind its base", () => {
     await withMergeFixture(async (fixture) => {
       await closedWithPr(fixture)
       await stubGh(fixture, { behind: 1 })
-      const result = await runOrc(fixture, ["merge", "orc-1", "--basis", "captain-word", "--no-wait"])
+      const result = await runOrc(fixture, ["merge", "orc-1", "--basis", "owner-word", "--no-wait"])
       expect(result.exitCode).toBe(0)
       const text = await taskFile(fixture)
       const front: unknown = Bun.YAML.parse(text.split("---\n")[1])
-      expect(front).toMatchObject({ merge: { basis: "captain-word", head, green: ["lint", "test"], stage: "checks-running" } })
+      expect(front).toMatchObject({ merge: { basis: "owner-word", head, green: ["lint", "test"], stage: "checks-running" } })
     })
   }, 60_000)
   test("updates a disjoint PR rejected as out of date instead of refusing every retry", async () => {
@@ -116,14 +116,14 @@ describe("orc merge compares the two sides of a PR behind its base", () => {
       const sent = await sentBackTask(fixture)
       expect(sent).toContain("update-branch reported a merge conflict between " + head + " and main")
       const front: unknown = Bun.YAML.parse(sent.split("---\n")[1])
-      expect(front).toMatchObject({ merge: { basis: "captain-word", head, stage: "conflicted", detail: "main" } })
+      expect(front).toMatchObject({ merge: { basis: "owner-word", head, stage: "conflicted", detail: "main" } })
     })
   }, 60_000)
 
-  test("a captain's send-back after a conflicted re-close drops the conflict instead of labelling the review a merge conflict", async () => {
+  test("a owner's send-back after a conflicted re-close drops the conflict instead of labelling the review a merge conflict", async () => {
     await withMergeFixture(async (fixture) => {
       expect(await sessionFor(fixture).call("orc_backlog_add", { project: "orc", task: "# Tidy the docs\n" })).toBe("added orc-1 for orc")
-      await closeTask(fixture, "orc-1", [...ranClosing("done", "", prUrl), "merge: { basis: captain-word, head: " + head + ", green: [lint], stage: conflicted, detail: main }"])
+      await closeTask(fixture, "orc-1", [...ranClosing("done", "", prUrl), "merge: { basis: owner-word, head: " + head + ", green: [lint], stage: conflicted, detail: main }"])
       await stubRunner(fixture)
       await stubGh(fixture, {})
       const sent = await runOrc(fixture, ["backlog", "send-back", "orc-1", "rename", "the", "flag"])

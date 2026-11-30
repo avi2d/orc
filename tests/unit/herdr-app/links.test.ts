@@ -319,7 +319,7 @@ test("draws the Approve step's PR address with an open action instead of plain t
     [{
       key: "orc-219/pr", kind: "pr", task: closed.id, title: closed.title, who: "beat", asked: null, link: address,
       ask: { question: "Merge the PR?", context: address, options: [] }, recommendation: null,
-      action: { kind: "merge", argv: ["merge", closed.id, "--basis", "captain-word"] }
+      action: { kind: "merge", argv: ["merge", closed.id, "--basis", "owner-word"] }
     }]
   )
   const waiting = card.standing.status === "Awaiting you" ? card.standing.waiting : null

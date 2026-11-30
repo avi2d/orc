@@ -40,7 +40,7 @@ export const stopNow = (
       : yield* readResultThrough(through, id, label).pipe(Effect.catchTag("RunnerError", () => Effect.succeed(null)))
     const closed = after?.run ?? null
     const at = DateTime.formatIso(yield* DateTime.now)
-    yield* closeStartedTask(root, id, "stopped", closed?.endReason ?? "the captain stopped " + id, { pr: closed?.prLink ?? null, report: null }, at)
+    yield* closeStartedTask(root, id, "stopped", closed?.endReason ?? "the owner stopped " + id, { pr: closed?.prLink ?? null, report: null }, at)
     yield* withdrawTaskItems(root, [id], at)
     return line
   })

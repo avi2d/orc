@@ -112,7 +112,7 @@ const workflowFiles = filesOf([{ status: "modified", path: ".github/workflows/ci
 const noFiles = filesOf([{ status: "modified", path: "src/example.ts", previous: null, patch: "+example" }])
 
 describe("the beat merges a yolo project's green PR", () => {
-  test("a green open PR of a yolo project is ready instead of waiting for the captain", () => {
+  test("a green open PR of a yolo project is ready instead of waiting for the owner", () => {
     expect(beatReady(true, view())).toBe(true)
     expect(ownerWordChanges([changed("packages/run/src/a.ts"), changed("docs/a.md", "added")])).toEqual([])
   })
@@ -129,17 +129,17 @@ describe("the beat merges a yolo project's green PR", () => {
     expect(beatReady(false, view())).toBe(false)
   })
 
-  test("a workflow change waits for the captain instead of being merged", () => {
+  test("a workflow change waits for the owner instead of being merged", () => {
     expect(ownerWordChanges([changed(".github/workflows/ci.yml")])).toEqual([
-      "changes the workflow file .github/workflows/ci.yml, which waits for the captain's merge word"
+      "changes the workflow file .github/workflows/ci.yml, which waits for the owner's merge word"
     ])
   })
 
-  test("a release, a deletion and a secret change wait for the captain instead of being merged", () => {
+  test("a release, a deletion and a secret change wait for the owner instead of being merged", () => {
     expect(ownerWordChanges([changed("CHANGELOG.md"), changed("packages/run/package.json", "modified", true), changed("src/old.ts", "removed"), changed(".env.production")])).toEqual([
-      "is a release, as it changes CHANGELOG.md, packages/run/package.json, which waits for the captain's merge word",
-      "deletes src/old.ts, which waits for the captain's merge word",
-      "changes the secret file .env.production, which waits for the captain's merge word"
+      "is a release, as it changes CHANGELOG.md, packages/run/package.json, which waits for the owner's merge word",
+      "deletes src/old.ts, which waits for the owner's merge word",
+      "changes the secret file .env.production, which waits for the owner's merge word"
     ])
   })
 
@@ -149,13 +149,13 @@ describe("the beat merges a yolo project's green PR", () => {
 
   test("a workflow file moved away still waits instead of merging as a docs change", () => {
     expect(ownerWordChanges([changed("docs/deploy.yml.bak", "renamed", false, ".github/workflows/deploy.yml")])).toEqual([
-      "changes the workflow file .github/workflows/deploy.yml->docs/deploy.yml.bak, which waits for the captain's merge word"
+      "changes the workflow file .github/workflows/deploy.yml->docs/deploy.yml.bak, which waits for the owner's merge word"
     ])
   })
 
   test("a secret file moved away still waits instead of merging as a rename", () => {
     expect(ownerWordChanges([changed("docs/notes.md", "renamed", false, ".env.production")])).toEqual([
-      "changes the secret file .env.production->docs/notes.md, which waits for the captain's merge word"
+      "changes the secret file .env.production->docs/notes.md, which waits for the owner's merge word"
     ])
   })
 
@@ -168,7 +168,7 @@ describe("the beat merges a yolo project's green PR", () => {
       const layer = ghLayer(view(), filesOf([{ status: "modified", path: "package.json", previous: null, patch, version: false }]), [])
       const files = await Effect.runPromise(readChangedFiles(pr).pipe(Effect.provide(Layer.merge(BunServices.layer, layer))))
       expect(ownerWordChanges(files)).toEqual([
-        "is a release, as it changes package.json, which waits for the captain's merge word"
+        "is a release, as it changes package.json, which waits for the owner's merge word"
       ])
     })
   }
@@ -179,11 +179,11 @@ describe("the beat merges a yolo project's green PR", () => {
     { path: "setup.cfg", patch: "-version = 1.0.0\n+version = 1.1.0" },
     { path: "orc.gemspec", patch: '-  spec.version = "1.0.0"\n+  spec.version = "1.1.0"' }
   ]) {
-    test("a " + path + " version bump waits for the captain instead of merging without the owner's word", async () => {
+    test("a " + path + " version bump waits for the owner instead of merging without the owner's word", async () => {
       const layer = ghLayer(view(), filesOf([{ status: "modified", path, previous: null, patch }]), [])
       const files = await Effect.runPromise(readChangedFiles(pr).pipe(Effect.provide(Layer.merge(BunServices.layer, layer))))
       expect(ownerWordChanges(files)).toEqual([
-        "is a release, as it changes " + path + ", which waits for the captain's merge word"
+        "is a release, as it changes " + path + ", which waits for the owner's merge word"
       ])
     })
   }
@@ -195,9 +195,9 @@ describe("the beat merges a yolo project's green PR", () => {
   })
 
   for (const path of [".envrc", "deploy/prod.env", "id_rsa", ".ssh/id_ed25519", ".npmrc", ".netrc", "config/credentials.json", "android/release.jks", "app.keystore"]) {
-    test("a change to " + path + " waits for the captain instead of merging without the owner's word", () => {
+    test("a change to " + path + " waits for the owner instead of merging without the owner's word", () => {
       expect(ownerWordChanges([changed(path)])).toEqual([
-        "changes the secret file " + path + ", which waits for the captain's merge word"
+        "changes the secret file " + path + ", which waits for the owner's merge word"
       ])
     })
   }

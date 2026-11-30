@@ -50,7 +50,7 @@ const finishAnswer = (id: string, options: AnswerOptions): DispatchArgs => {
   }
   const said = options.cursor.join(" ")
   if (said.trim() === "") {
-    return { kind: "UsageError", detail: "orc backlog answer takes a task id and the captain's words" }
+    return { kind: "UsageError", detail: "orc backlog answer takes a task id and the owner's words" }
   }
   return options.expect === undefined && options.generation === undefined
     ? { kind: "AnswerTask", id, words: said }

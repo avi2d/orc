@@ -88,8 +88,8 @@ The next beat resumes the task's run on its branch for a fix pass.
 
 A project in `projects.json` may add `"yolo": true`, and a project with no `yolo` reads as `false`.
 Orc refuses any `yolo` other than `true` or `false` with `the project <name> names yolo <value>, which is not true or false`.
-`orc merge` takes `--basis captain-word`, the default, or `--basis yolo-green`.
-The chat merges with `captain-word` only when you said to merge that PR.
+`orc merge` takes `--basis owner-word`, the default, or `--basis yolo-green`.
+The chat merges with `owner-word` only when you said to merge that PR.
 It merges with `yolo-green` when you ask it to merge a yolo project's PR and the PR is green.
 Orc refuses `yolo-green` for a project without `yolo` true.
 Either basis meets every refusal above.
@@ -101,5 +101,5 @@ Either basis meets every refusal above.
 - A workflow file change under `.github/workflows/`.
 - A secret change, to a file named `.env`, `.env.<name>`, `*.env`, `.envrc`, `id_rsa`, `id_ed25519`, `.npmrc`, `.netrc`, `credentials.json`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, or a name with `secret` in it.
 
-Each such refusal ends `which waits for the captain's merge word`.
+Each such refusal ends `which waits for the owner's merge word`.
 The beat also merges a yolo project's green PR by itself, as [Automatic PR merges](beat-runs.md#automatic-pr-merges) in the beat reference describes.

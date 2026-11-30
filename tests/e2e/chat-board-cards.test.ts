@@ -25,7 +25,7 @@ describe("orc chat decision boards", () => {
       await holdTwo(chat.call)
       const board = join(fixture.home, "boards", "orc-1", "board.html")
       expect(await chat.call("orc_decision_board", twoCards)).toBe(
-        "opened orc-1's decision board with 2 cards at http://127.0.0.1:4387/session/board-1. orc records each answer the captain sends from it, word for word, and keeps the task held until every card is answered. The board opens only on this machine."
+        "opened orc-1's decision board with 2 cards at http://127.0.0.1:4387/session/board-1. orc records each answer the owner sends from it, word for word, and keeps the task held until every card is answered. The board opens only on this machine."
       )
       expect(lavish.opened).toEqual([board])
       lavish.answer("question-1", "gRPC")
@@ -69,7 +69,7 @@ describe("orc chat decision boards", () => {
         { question: "question-4", options: ["keep three", "drop them"], recommended: "keep three" },
         { question: "question-5", options: ["30s", "2m"], recommended: "30s" }
       ]
-      expect(await chat.call("orc_decision_board", { id: "orc-1", cards })).toBe("opened orc-1's decision board with 2 cards at http://127.0.0.1:4387/session/board-1. orc records each answer the captain sends from it, word for word, and keeps the task parked until every card is answered. The board opens only on this machine.")
+      expect(await chat.call("orc_decision_board", { id: "orc-1", cards })).toBe("opened orc-1's decision board with 2 cards at http://127.0.0.1:4387/session/board-1. orc records each answer the owner sends from it, word for word, and keeps the task parked until every card is answered. The board opens only on this machine.")
       lavish.answer("question-4", "drop them")
       await until(() => chat.boardLines().length === 1)
       expect(chat.boardLines()).toEqual(["From orc-1's decision board, Keep the retries? drop them: answered question-4 on orc-1, and it stays parked for question-5"])
@@ -137,7 +137,7 @@ describe("orc chat decision boards", () => {
     })
   }, 60_000)
 
-  test("words the captain adds to an option are recorded after it as written instead of dropped or trimmed", async () => {
+  test("words the owner adds to an option are recorded after it as written instead of dropped or trimmed", async () => {
     await withFixture(null, 0, async (fixture) => {
       const lavish = fakeLavish(join(fixture.home, "boards"))
       const chat = boardChat(fixture, lavish)

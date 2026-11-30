@@ -12,7 +12,7 @@ The decider owns `gate-cap`.
 ## A waiting run
 
 The next beat writes the questions into the started task's `parked_questions`.
-It prints `asking <task-id> on <machine>: the run waits until <time> for the captain's answer to <question-ids>` only for the questions the attention queue owns for you.
+It prints `asking <task-id> on <machine>: the run waits until <time> for the owner's answer to <question-ids>` only for the questions the attention queue owns for you.
 `orc backlog` shows that task as `started asking (<question-ids>)`.
 The chat posts only the questions the attention queue owns for you, as it does a parked task's.
 Each question also waits in `orc attention` until an answer or a withdraw takes it out, as [The attention queue](attention-queue.md) shows.
@@ -29,10 +29,10 @@ The beat moves the task back to `new` with `parked_branch`, `parked_origin`, `pa
 The origin records the machine and run id.
 `parked_at` records when the run parked.
 Each question keeps its id, text, blocking flag, and the time it was asked.
-It prints `parked <task-id> on <branch> for the captain's answer to <question-ids>`.
+It prints `parked <task-id> on <branch> for the owner's answer to <question-ids>`.
 When every question has an answer, it omits the `for …` suffix.
 A question the attention queue owns for the decider shows as `the decider's answer to <question-ids>` instead, after an `and` when you answer the others.
-Each later beat prints `waits <task-id>: parked on <branch> for the captain's answer to <question-ids>` and never starts it.
+Each later beat prints `waits <task-id>: parked on <branch> for the owner's answer to <question-ids>` and never starts it.
 That line names a question the attention queue owns for the decider the same way, as `the decider's answer to <question-ids>`, and so does the `wait` that `orc backlog --json` gives the task.
 
 If the work merged elsewhere, [close the parked task with the merged PR URL](backlog-tasks.md#close-a-parked-task-whose-work-merged-elsewhere) instead of resuming it.
@@ -82,7 +82,7 @@ A resumed run can park again with no open blocking question and no answer given 
 Resuming it again would hand it the same answers, so the beat holds the task for you instead.
 The hold reason names the run and its end reason.
 The closing beat prints `held <task-id> on <machine>: <reason>`.
-Each later beat prints `waits <task-id>: held for the captain: <reason>`.
+Each later beat prints `waits <task-id>: held for the owner: <reason>`.
 Run `orc backlog answer <task-id> <words>` to release the hold, and the next beat resumes the task.
 The first resume after a release gets a fresh budget of three fix attempts without repeating a passed implement step.
 A release counts as new until a run parks after it, by the task's `parked_at`.

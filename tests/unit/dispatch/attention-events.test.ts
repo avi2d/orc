@@ -87,7 +87,7 @@ describe("run events in the attention queue", () => {
       await run(openRunDeaths(root, [
         { kind: "closed", task: "orc-1", machine: "mac", outcome: "failed", reason: "exit 1", pr: null, report: null },
         { kind: "closed", task: "orc-2", machine: "mac", outcome: "done", reason: "", pr: null, report: null },
-        { kind: "closed", task: "orc-3", machine: "mac", outcome: "stopped", reason: "the captain stopped orc-3", pr: null, report: null },
+        { kind: "closed", task: "orc-3", machine: "mac", outcome: "stopped", reason: "the owner stopped orc-3", pr: null, report: null },
         { kind: "start-failed", task: "orc-4", machine: "mac", reason: "the start command did not run" }
       ], "2026-10-27T12:00:00.000Z"))
       expect((await run(openItems(root))).map(({ item }) => [item.kind, item.task, item.owner])).toEqual([["run-died", "orc-1", "user"], ["run-died", "orc-4", "user"]])
@@ -162,7 +162,7 @@ describe("overdue waits in the attention queue", () => {
         expect(await run(openItems(root))).toEqual([])
         await run(routeTaskItems(root, [heldTask("2026-12-01", null)], "2026-12-02T00:01:00.000Z"))
         expect((await run(openItems(root))).map(({ item }) => item)).toMatchObject([{
-          kind: "overdue-wait", task: "orc-2", text: "held for the captain: REST or gRPC, until 2026-12-01 passed", asked: "2026-12-02T00:00:00.000Z", owner: "user", state: { kind: "open" }
+          kind: "overdue-wait", task: "orc-2", text: "held for the owner: REST or gRPC, until 2026-12-01 passed", asked: "2026-12-02T00:00:00.000Z", owner: "user", state: { kind: "open" }
         }])
       })
     } finally {

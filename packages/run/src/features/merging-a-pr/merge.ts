@@ -288,7 +288,7 @@ const yoloRefusal = (place: { readonly root: string }, project: string) =>
     if (found === undefined) {
       return "the project " + project + " is not in " + paths.projects + ", so it has no yolo true"
     }
-    return isYolo(found) ? null : "the project " + project + " has no yolo true, so its PRs merge only on the captain's word"
+    return isYolo(found) ? null : "the project " + project + " has no yolo true, so its PRs merge only on the owner's word"
   })
 
 const openPullRequest = (root: string, id: string, basis: MergeBasis) =>

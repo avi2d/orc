@@ -67,8 +67,8 @@ test("sends no answer for a blank box instead of an empty one", () => {
   expect(answerArgv("orc-34", { kind: "hold" }, "   ")).toBeNull()
 })
 
-test("merges with the captain's word as basis instead of no basis", () => {
-  expect(mergeArgv("orc-34")).toEqual(["merge", "orc-34", "--basis", "captain-word"])
+test("merges with the owner's word as basis instead of no basis", () => {
+  expect(mergeArgv("orc-34")).toEqual(["merge", "orc-34", "--basis", "owner-word"])
 })
 
 test("finds a task's runs by its exact branch instead of a branch it prefixes", () => {

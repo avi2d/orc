@@ -27,7 +27,7 @@ const answer = (id: string, who: InboxAnswer["who"] = "worker"): InboxAnswer => 
 const approval: InboxApproval = {
   key: "orc-48/pr", kind: "pr", task: "orc-48", title: "task orc-48", who: "beat", asked: null,
   link: "https://github.com/o/r/pull/48", ask: askText("Merge the PR https://github.com/o/r/pull/48?"), recommendation: null,
-  action: { kind: "merge", argv: ["merge", "orc-48", "--basis", "captain-word"] }
+  action: { kind: "merge", argv: ["merge", "orc-48", "--basis", "owner-word"] }
 }
 
 const board = buildCards(
@@ -43,7 +43,7 @@ const board = buildCards(
 )
 
 describe("sending a PR back", () => {
-  test("a sent-back conflict names the conflict on its Sent back card instead of turning into an approval the captain cannot press", () => {
+  test("a sent-back conflict names the conflict on its Sent back card instead of turning into an approval the owner cannot press", () => {
     const id = "20261113-090000-aaaaaa"
     const prRun = run(id, { status: "succeeded", branch: "orc/orc-48", prLink: approval.link })
     const cards = buildCards(runs([prRun]), backlog([task("orc-48", { status: "new", parked: 0, parkedOrigin: id, merge: { stage: "conflicted", detail: "main" } })]))
@@ -67,7 +67,7 @@ describe("sending a PR back", () => {
   })
   const prRun = run("20261113-090000-aaaaaa", { status: "succeeded", branch: "orc/orc-48", prLink: "https://github.com/o/r/pull/48" })
 
-  test("a closed task's open PR offers send-back with the captain's words, not an empty review", () => {
+  test("a closed task's open PR offers send-back with the owner's words, not an empty review", () => {
     const [card] = buildCards(runs([prRun]), backlog([task("orc-48", { status: "closed" })]), [approval])
     expect(card.sendBack).toBe("orc-48")
     expect(sendBackArgs({ sendBack: "orc-48" }, "  rename the flag ")).toEqual(["backlog", "send-back", "orc-48", "rename the flag"])

@@ -11,7 +11,7 @@ import { type AnsweredHold, type HoldQuestion, migrateHold, StoredAnsweredHold }
 import { closedWithUnansweredQuestion, heldWhileActive, priorPrOf, splitFrontmatter } from "./task-record-parts"
 
 export { isDeciderAnswer } from "./task-record-answer"
-export type { CaptainAnswer, DeciderAnswer, ParkedAnswer } from "./task-record-answer"
+export type { OwnerAnswer, DeciderAnswer, ParkedAnswer } from "./task-record-answer"
 export type { ParkedQuestion } from "./task-record-question"
 export type { HoldQuestion } from "./task-record-hold"
 

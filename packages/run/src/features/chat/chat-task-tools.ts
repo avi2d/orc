@@ -18,7 +18,7 @@ export const taskTools = (env: Env): ReadonlyArray<ChatTool> => [
     name: "orc_backlog_stop",
     label: "Stop an orc task's run",
     description:
-      "Kills a started task's run through the machine that started it with orc backlog stop, and closes the task stopped. orc refuses a task that is not started, and a task on a machine it cannot reach, which the captain closes by hand. A new task ends with orc_backlog_drop instead.",
+      "Kills a started task's run through the machine that started it with orc backlog stop, and closes the task stopped. orc refuses a task that is not started, and a task on a machine it cannot reach, which the owner closes by hand. A new task ends with orc_backlog_drop instead.",
     parameters: Schema.toJsonSchemaDocument(StopInput).schema,
     execute: (_toolCallId, params) => runTool(StopInput, "orc_backlog_stop", params, env, (input) => ["backlog", "stop", input.id])
   },
@@ -41,7 +41,7 @@ export const taskTools = (env: Env): ReadonlyArray<ChatTool> => [
     name: "orc_backlog_send_back",
     label: "Send an orc task's PR back",
     description:
-      "Moves a closed task whose PR is still open back to new through orc backlog send-back, parked on its branch with the captain's words as the review. The next beat resumes its run on that branch, and the push updates the same PR. Sending it back again before the beat starts it adds more words. orc refuses a task that is neither closed nor sent back, names no PR, or whose PR is merged or closed.",
+      "Moves a closed task whose PR is still open back to new through orc backlog send-back, parked on its branch with the owner's words as the review. The next beat resumes its run on that branch, and the push updates the same PR. Sending it back again before the beat starts it adds more words. orc refuses a task that is neither closed nor sent back, names no PR, or whose PR is merged or closed.",
     parameters: Schema.toJsonSchemaDocument(SendBackInput).schema,
     execute: (_toolCallId, params) => runTool(SendBackInput, "orc_backlog_send_back", params, env, (input) => ["backlog", "send-back", input.id, input.words])
   },
@@ -57,7 +57,7 @@ export const taskTools = (env: Env): ReadonlyArray<ChatTool> => [
     name: "orc_backlog_depend",
     label: "Change the tasks an orc task waits for",
     description:
-      "Replaces the whole list of tasks a new or held task waits for through orc backlog depend, or empties it. orc refuses a task that is taken, started, closed or parked for the captain's answer, an id the backlog does not hold, and a dependency that would wait on itself in a loop.",
+      "Replaces the whole list of tasks a new or held task waits for through orc backlog depend, or empties it. orc refuses a task that is taken, started, closed or parked for the owner's answer, an id the backlog does not hold, and a dependency that would wait on itself in a loop.",
     parameters: Schema.toJsonSchemaDocument(DependInput).schema,
     execute: (_toolCallId, params) =>
       runTool(DependInput, "orc_backlog_depend", params, env, (input) =>

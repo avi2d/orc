@@ -13,7 +13,7 @@ export const unknownKind = (word: string): string => "the kind " + word + " is n
 
 export const unknownRunKind = (word: string): string =>
   word === "decision"
-    ? "orc run takes no --kind decision: a decision is the captain's to answer through orc backlog answer, so it never runs"
+    ? "orc run takes no --kind decision: a decision is the owner's to answer through orc backlog answer, so it never runs"
     : "the kind " + word + " is not ship, scout, task or parent"
 
 export const agentReportFileName = "agent-report.md"
