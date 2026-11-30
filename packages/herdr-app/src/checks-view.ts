@@ -65,7 +65,7 @@ const checkView = (t: Palette, check: CheckSummary, shown: ChecksShown): Element
   if (outcome.kind !== "failed" && outcome.kind !== "interrupted") {
     return novaDisclosureStill(row.id(id))
   }
-  const toggle = novaDisclosureTrigger(t.mode, id, check.name, row, open, cx => shown.flip(key, cx)).w_full()
+  const toggle = novaDisclosureTrigger(t.mode, id, `${check.name}, ${outcome.kind}`, row, open, cx => shown.flip(key, cx)).w_full()
   return open ? v_flex().child(toggle).child(failureView(t, key, outcome.failure)) : toggle
 }
 
