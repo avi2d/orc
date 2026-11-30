@@ -274,7 +274,7 @@ test("keeps failed test names and error lines readable on the surface each sits 
     const view = checksView(t, { kind: "ok", value: [check] }, shown, ScrollHandle.new(), () => div())
     const links = linksOnSurfaces(view, null)
     expect(links.map(({ link }) => argument(link, "href"))).toEqual([job, otherJob])
-    expect(links.map(({ surface }) => surface)).toEqual([t.raised, t.chrome])
+    expect(links.map(({ surface }) => surface)).toEqual([t.raised, t.fill])
     for (const { link, surface } of links) {
       if (surface === null) throw new Error("Missing link surface")
       checkLinkContrast(link, [surface])
