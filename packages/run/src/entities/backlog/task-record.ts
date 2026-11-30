@@ -11,7 +11,7 @@ import { type AnsweredHold, type HoldQuestion, migrateHold, StoredAnsweredHold }
 import { closedWithUnansweredQuestion, heldWhileActive, priorPrOf, splitFrontmatter } from "./task-record-parts"
 
 export { isDeciderAnswer } from "./task-record-answer"
-export type { CaptainAnswer, DeciderAnswer, ParkedAnswer } from "./task-record-answer"
+export type { OwnerAnswer, DeciderAnswer, ParkedAnswer } from "./task-record-answer"
 export type { ParkedQuestion } from "./task-record-question"
 export type { HoldQuestion } from "./task-record-hold"
 
@@ -334,9 +334,12 @@ export const parseTaskFile = (file: string, folder: TaskFolder, text: string): E
       try: () => Bun.YAML.parse(parts.head),
       catch: () => new TaskFileError({ file, detail: "the frontmatter is no YAML orc can read" })
     })
-    const front = yield* Schema.decodeUnknownEffect(Frontmatter)(raw).pipe(
+    const decoded = yield* Schema.decodeUnknownEffect(Frontmatter)(raw).pipe(
       Effect.mapError((error) => new TaskFileError({ file, detail: error.message }))
     )
+    const front = decoded.merge?.basis === "captain-word"
+      ? { ...decoded, merge: { ...decoded.merge, basis: "owner-word" as const } }
+      : decoded
     const kind = front.kind ?? "ship"
     if (!isTaskKind(kind)) {
       return yield* new TaskFileError({ file, detail: unknownKind(kind) })

@@ -12,15 +12,15 @@ export interface DeciderAnswer extends RelayedAnswer {
   readonly by: typeof deciderAnswerKinds[number]
 }
 
-export interface CaptainAnswer extends RelayedAnswer {
-  readonly by?: "captain"
+export interface OwnerAnswer extends RelayedAnswer {
+  readonly by?: "owner"
   readonly overturned?: DeciderAnswer
   readonly correctionQueued?: boolean
 }
 
-export type ParkedAnswer = CaptainAnswer | DeciderAnswer
+export type ParkedAnswer = OwnerAnswer | DeciderAnswer
 
-export const isDeciderAnswer = (answer: ParkedAnswer): answer is DeciderAnswer => answer.by !== undefined && answer.by !== "captain"
+export const isDeciderAnswer = (answer: ParkedAnswer): answer is DeciderAnswer => answer.by !== undefined && answer.by !== "owner"
 
 export const OverturnedFront = Schema.Struct({
   answer: Schema.String,

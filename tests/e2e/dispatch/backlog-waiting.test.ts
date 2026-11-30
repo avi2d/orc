@@ -38,7 +38,7 @@ test("backlog --json says why each new task waits and that a PR merged, instead 
     expect(beat).toContain("waits orc-5: no machine with a checkout of orc has room")
     const after = await waiting()
     expect(after.get("orc-1")).toEqual({ kind: "no-priority", detail: "no priority" })
-    expect(after.get("orc-2")).toEqual({ kind: "held", detail: "held for the captain: which API shape" })
+    expect(after.get("orc-2")).toEqual({ kind: "held", detail: "held for the owner: which API shape" })
     expect(after.get("orc-3")).toEqual({ kind: "depends", detail: "waits on orc-4" })
     expect(after.get("orc-4")).toBeNull()
     expect(after.get("orc-5")).toMatchObject({ kind: "room", detail: "no machine with a checkout of orc has room" })

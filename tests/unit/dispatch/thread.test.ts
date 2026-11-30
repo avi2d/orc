@@ -63,7 +63,7 @@ describe("orc backlog thread", () => {
         state: { kind: "closed" as const, answer: { decider: "agent" as const, words: "Two retries", at: decided } }
       }
     }
-    const note = { at: "2026-11-02T10:25:00.000Z", who: "captain", text: "the upload server is slow today" }
+    const note = { at: "2026-11-02T10:25:00.000Z", who: "owner", text: "the upload server is slow today" }
     expect(threadEntries(task, [item], [note])).toEqual([
       { at: "2026-11-02T09:00:00.000Z", who: "user", kind: "hold", id: null, text: "Wait for the merge" },
       { at: "2026-11-02T09:10:00.000Z", who: "user", kind: "answer", id: null, text: "Merged" },
@@ -103,7 +103,7 @@ describe("orc backlog thread", () => {
     ])
   })
 
-  test("an answer that overturned the decider's shows both, the captain's naming the one it replaced, instead of only the last", () => {
+  test("an answer that overturned the decider's shows both, the owner's naming the one it replaced, instead of only the last", () => {
     const asked = "2026-11-02T10:20:00.000Z"
     const decided = "2026-11-02T10:30:00.000Z"
     const overturnedAt = "2026-11-02T10:40:00.000Z"
@@ -137,7 +137,7 @@ describe("orc backlog thread", () => {
       parked: null,
       state: { kind: "new" }
     }
-    const note = { at: "2026-11-02T10:00:00.000Z", who: "captain", text: "the merge waits on review" }
+    const note = { at: "2026-11-02T10:00:00.000Z", who: "owner", text: "the merge waits on review" }
     expect(shape(threadEntries(task, [], [note]))).toEqual([
       ["note", "user", "2026-11-02T10:00:00.000Z"],
       ["hold", "user", null],
@@ -166,7 +166,7 @@ describe("orc backlog thread", () => {
     ])
   })
 
-  test("a decider answer names the decider, and the captain's answer to an escalated question names the user", () =>
+  test("a decider answer names the decider, and the owner's answer to an escalated question names the user", () =>
     withBacklog(async (root) => {
       await startedTask(root)
       const asked = "2026-11-02T10:20:00.000Z"
@@ -279,12 +279,12 @@ describe("orc backlog thread", () => {
 
   test("an answer at a different time than the answered decision names user instead of decider", () => {
     const asked = "2026-11-02T10:20:00.000Z"
-    const captainAt = "2026-11-02T10:25:00.000Z"
+    const ownerAt = "2026-11-02T10:25:00.000Z"
     const deciderAt = "2026-11-02T10:30:00.000Z"
     const parked: TaskRecord = {
       spec,
       hold: null,
-      parked: { branch: "orc/orc-1", questions: [{ id: "r2", text: "How many retries?", asked, blocks: true, answer: { decider: "owner" as const, words: "Three", at: captainAt, relayedTo: null } }] },
+      parked: { branch: "orc/orc-1", questions: [{ id: "r2", text: "How many retries?", asked, blocks: true, answer: { decider: "owner" as const, words: "Three", at: ownerAt, relayedTo: null } }] },
       state: started
     }
     const open = {
@@ -296,7 +296,7 @@ describe("orc backlog thread", () => {
       }
     }
     expect(threadEntries(parked, [open], []).filter((line) => line.kind === "answer")).toEqual([
-      { at: captainAt, who: "user", kind: "answer", id: open.id, text: "Three" }
+      { at: ownerAt, who: "user", kind: "answer", id: open.id, text: "Three" }
     ])
     const replaced: TaskRecord = {
       spec,
@@ -309,11 +309,11 @@ describe("orc backlog thread", () => {
       item: {
         kind: "review-question" as const, task: "orc-1", text: "How many retries?", asked, owner: "decider" as const,
         decision: { kind: "answered" as const, decider: "agent" as const, reason: "the intent says twice", at: deciderAt },
-        state: { kind: "closed" as const, answer: { decider: "owner" as const, words: "Three", at: captainAt } }
+        state: { kind: "closed" as const, answer: { decider: "owner" as const, words: "Three", at: ownerAt } }
       }
     }
     expect(threadEntries(replaced, [closed], []).filter((line) => line.kind === "answer")).toEqual([
-      { at: captainAt, who: "user", kind: "answer", id: closed.id, text: "Three" }
+      { at: ownerAt, who: "user", kind: "answer", id: closed.id, text: "Three" }
     ])
   })
 
@@ -358,7 +358,7 @@ describe("orc backlog thread", () => {
   test("refuses a task id the backlog does not hold", () =>
     withBacklog(async (root) => {
       await run(addTask(root, spec))
-      await run(appendNote(root, "orc-9", { at: "2026-11-02T10:00:00.000Z", who: "captain", text: "stray" }))
+      await run(appendNote(root, "orc-9", { at: "2026-11-02T10:00:00.000Z", who: "owner", text: "stray" }))
       const refused = await run(threadText(root, "orc-9", false).pipe(Effect.flip))
       expect(refused).toMatchObject({ detail: "the backlog holds no orc-9" })
     }))
@@ -367,7 +367,7 @@ describe("orc backlog thread", () => {
     withBacklog(async (root) => {
       await startedTask(root)
       await run(closeStartedTask(root, "orc-1", "done", "", { pr: null, report: null }, "2026-11-02T11:00:00.000Z"))
-      await run(appendNote(root, "orc-1", { at: "2026-11-02T12:00:00.000Z", who: "captain", text: "merged by hand" }))
+      await run(appendNote(root, "orc-1", { at: "2026-11-02T12:00:00.000Z", who: "owner", text: "merged by hand" }))
       expect(JSON.parse(await run(threadText(root, "orc-1", true)))).toEqual({
         schema: "orc.thread.v1",
         task: "orc-1",

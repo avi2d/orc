@@ -42,7 +42,7 @@ const rowsShown = async (entries: ReadonlyArray<{ readonly text: string }>): Pro
 test("shows the 15:01 decision before the 17:27 answer instead of drawing the answer first under the 14:58 question", async () => {
   expect(await rowsShown(exchange.entries)).toEqual([
     ["Question changelog-not-updated", "Change `CHANGELOG.md`?\n- Accept\n- Edit by hand"],
-    ["Decision changelog-not-updated", "escalated: Release needs the captain."],
+    ["Decision changelog-not-updated", "escalated: Release needs the owner."],
     ["Answer changelog-not-updated", "Owner 2026-11-20: Accept."]
   ])
 })
@@ -55,7 +55,7 @@ test("names its own question on a late answer instead of leaving it as a bare An
   const note = { at: "2026-11-20T16:00:00.000Z", who: "user", kind: "note", id: null, text: "The release is still waiting." }
   expect(await rowsShown([...exchange.entries.slice(0, 2), laterQuestion, note, ...exchange.entries.slice(2)])).toEqual([
     ["Question changelog-not-updated", "Change `CHANGELOG.md`?\n- Accept\n- Edit by hand"],
-    ["Decision changelog-not-updated", "escalated: Release needs the captain."],
+    ["Decision changelog-not-updated", "escalated: Release needs the owner."],
     ["Question tag-missing", "Which tag should we use?"],
     ["Note", "The release is still waiting."],
     ["Answer changelog-not-updated", "Owner 2026-11-20: Accept."]
@@ -69,15 +69,15 @@ test("names each question on decisions and answers made for two questions asked 
   expect(await rowsShown([
     line("14:58", "worker", "question", first, "Change the changelog?"),
     line("14:58", "worker", "question", second, "Which tag should we use?"),
-    line("15:01", "decider", "decision", first, "escalated: the changelog needs the captain."),
-    line("15:01", "decider", "decision", second, "escalated: the tag needs the captain."),
+    line("15:01", "decider", "decision", first, "escalated: the changelog needs the owner."),
+    line("15:01", "decider", "decision", second, "escalated: the tag needs the owner."),
     line("17:27", "user", "answer", first, "Accept."),
     line("17:30", "user", "answer", second, "Use v2.")
   ])).toEqual([
     ["Question changelog-not-updated", "Change the changelog?"],
     ["Question tag-missing", "Which tag should we use?"],
-    ["Decision changelog-not-updated", "escalated: the changelog needs the captain."],
-    ["Decision tag-missing", "escalated: the tag needs the captain."],
+    ["Decision changelog-not-updated", "escalated: the changelog needs the owner."],
+    ["Decision tag-missing", "escalated: the tag needs the owner."],
     ["Answer changelog-not-updated", "Accept."],
     ["Answer tag-missing", "Use v2."]
   ])

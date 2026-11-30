@@ -69,19 +69,19 @@ describe("orc run with Pi failing one command", () => {
       await pausedRun(fixture)
       const stopped = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "none", "--answer", "looping=stop"], fixture.repo, fixture.env)
       expect(stopped.exitCode).not.toBe(0)
-      expect(stopped.stdout).toContain("The captain stopped the run when it paused on a failing command, answering: stop")
+      expect(stopped.stdout).toContain("The owner stopped the run when it paused on a failing command, answering: stop")
       expect(await piRuns(fixture)).toBe(1)
     })
   }, 60_000)
 
-  test("a continue answer resumes the same Pi session with the captain's guidance, instead of a fresh session", async () => {
+  test("a continue answer resumes the same Pi session with the owner's guidance, instead of a fresh session", async () => {
     await withNoSandboxFixture(async (fixture) => {
       await pausedRun(fixture)
       const resumed = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "none", "--answer", "looping=continue, run one test file at a time"], fixture.repo, { ...fixture.env, ORC_ANSWER_WAIT_SECONDS: "0" })
       expect(resumed.exitCode).not.toBe(0)
       expect(await piRuns(fixture)).toBe(2)
       expect(await readFile(join(fixture.fakeBin, "resumed-argv"), "utf8")).toContain(sessionId)
-      expect(await readFile(join(fixture.fakeBin, "resumed-prompt"), "utf8")).toContain("the captain answered: continue, run one test file at a time")
+      expect(await readFile(join(fixture.fakeBin, "resumed-prompt"), "utf8")).toContain("the owner answered: continue, run one test file at a time")
     })
   }, 30_000)
 })

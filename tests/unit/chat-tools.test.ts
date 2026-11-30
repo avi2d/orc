@@ -29,14 +29,14 @@ describe("the parked-question listing", () => {
       const posted: Array<string> = []
       const session = chatSession(env, () => true, (text) => { posted.push(text) })
       await session.postParked()
-      expect(posted).toEqual(["task-1 Pick the API is parked on orc/task-1 for the captain's answer to question-2: Choice?"])
+      expect(posted).toEqual(["task-1 Pick the API is parked on orc/task-1 for the owner's answer to question-2: Choice?"])
       await writeFile(attention, JSON.stringify({ items: [], decided: [
         { id: "task-1.question-1.2026-11-02T10_20_00_000Z", owner: "decider" }
       ] }))
       session.listParkedAgain()
       posted.length = 0
       await session.postParked()
-      expect(posted).toEqual(["task-1 Pick the API is parked on orc/task-1 for the captain's answer to question-2: Choice?"])
+      expect(posted).toEqual(["task-1 Pick the API is parked on orc/task-1 for the owner's answer to question-2: Choice?"])
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -71,7 +71,7 @@ describe("the parked-question listing", () => {
       open = true
       await session.postParked()
       await session.postParked()
-      expect(posted.slice(1)).toEqual([{ text: "task-1 Pick the API is parked on orc/task-1 for the captain's answer to question-4: REST or gRPC?", kind: "parked" }])
+      expect(posted.slice(1)).toEqual([{ text: "task-1 Pick the API is parked on orc/task-1 for the owner's answer to question-4: REST or gRPC?", kind: "parked" }])
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -120,7 +120,7 @@ describe("the startup held-decision listing", () => {
       env[orcCommandVar] = JSON.stringify(["sh", "-c", "cat " + fixture])
       expect(await session.postHeld()).toBe(true)
       expect(posted).toHaveLength(2)
-      expect(posted[1]).toEqual({ text: "task-1 Pick the API is held for the captain: REST or gRPC", kind: "held" })
+      expect(posted[1]).toEqual({ text: "task-1 Pick the API is held for the owner: REST or gRPC", kind: "held" })
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -153,7 +153,7 @@ describe("the chat's backlog tools", () => {
     expect(await orcArgv("orc_attention", {})).toEqual(["attention", "--json"])
   })
 
-  test("orc_attention_answer passes the captain's words as one argument instead of splitting them", async () => {
+  test("orc_attention_answer passes the owner's words as one argument instead of splitting them", async () => {
     expect(await orcArgv("orc_attention_answer", { id: "orc-9.run-died", words: "restarted it  by hand" })).toEqual(["attention", "answer", "orc-9.run-died", "restarted it  by hand"])
   })
 

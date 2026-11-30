@@ -27,7 +27,7 @@ export interface Decision {
   readonly generation: number
 }
 
-export const parkedReason = (branch: string): string => "Parked on " + branch + " for the captain's answers."
+export const parkedReason = (branch: string): string => "Parked on " + branch + " for the owner's answers."
 
 export const decisionFor = (task: BacklogTask, waits: "held" | "parked"): Decision | null => {
   if (waits === "parked") {

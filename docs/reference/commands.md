@@ -292,7 +292,7 @@ Options:
   --kind <ship|scout|task|parent|decision>
                             What the task ends in. Defaults to ship, or to the
                             kind the task file names. A decision is a question
-                            for the captain that never runs and takes no
+                            for the owner that never runs and takes no
                             --priority or --machine.
   --internal                Mark a ship task internal-only, which a
                             no-mistakes-prod-only project ships as direct-PR.
@@ -603,7 +603,7 @@ Examples:
 ### orc merge
 
 ```text
-Usage: orc merge <task-id> [--basis <captain-word|yolo-green>] [--no-wait]
+Usage: orc merge <task-id> [--basis <owner-word|yolo-green>] [--no-wait]
 
 Merges the PR of a closed task with a squash at the head it checked, and refuses
 a PR that is not open or not green. When the PR is behind its base and the two
@@ -616,8 +616,8 @@ or turns red while waiting, merges nothing and sends the task back for a fix as
 orc backlog send-back does.
 
 Options:
-  --basis <captain-word|yolo-green>
-                            Why the merge is allowed. Defaults to captain-word,
+  --basis <owner-word|yolo-green>
+                            Why the merge is allowed. Defaults to owner-word,
                             and yolo-green needs a project with yolo set.
   --no-wait                 When behind, return after requesting a branch update
                             without waiting for CI or merging. Run merge again

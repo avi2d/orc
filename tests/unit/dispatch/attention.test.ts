@@ -38,7 +38,7 @@ const closedTask = (id: string): TaskRecord => ({
   state: {
     kind: "closed",
     claim: { beat: "beat-1", machine: "linux", account: "acme", takenAt: "2026-11-02T10:30:00.000Z" },
-    closing: { outcome: "stopped", started: { at: "2026-11-02T10:05:00.000Z", log: "orc-1.log" }, reason: "the captain stopped orc-1", pr: null, report: null },
+    closing: { outcome: "stopped", started: { at: "2026-11-02T10:05:00.000Z", log: "orc-1.log" }, reason: "the owner stopped orc-1", pr: null, report: null },
     closedAt: "2026-11-02T10:40:00.000Z",
     postedAt: null
   }
@@ -166,7 +166,7 @@ describe("the attention queue", () => {
       const asking = parkedTask("orc-1", question("r2", "Keep the old flag?", "2026-11-02T10:20:00.000Z", null), [], { kind: "new" })
       const id = "orc-1.r2.2026-11-02T10_20_00_000Z"
       await run(routeTaskItems(root, [asking], "2026-11-02T10:20:00.000Z"))
-      await run(recordDecision(root, id, { kind: "escalated", decider: "agent", reason: "only the captain merges", at: "2026-11-02T10:21:00.000Z" }))
+      await run(recordDecision(root, id, { kind: "escalated", decider: "agent", reason: "only the owner merges", at: "2026-11-02T10:21:00.000Z" }))
       await run(routeTaskItems(root, [{ ...asking, parked: null }], "2026-11-02T10:22:00.000Z"))
       expect(await run(openItems(root))).toEqual([])
       await run(routeTaskItems(root, [asking], "2026-11-02T10:23:00.000Z"))
@@ -207,7 +207,7 @@ describe("the attention queue", () => {
         state: { kind: "closed", answer: { words: "Keep it", at: "2026-11-02T10:25:00.000Z" } }
       })
       expect((await run(readAttention(root, [answered]))).decided.map((entry) => entry.id)).toEqual([id])
-      await run(recordDecision(root, id, { kind: "escalated", decider: "agent", reason: "only the captain merges", at: "2026-11-02T10:26:00.000Z" }))
+      await run(recordDecision(root, id, { kind: "escalated", decider: "agent", reason: "only the owner merges", at: "2026-11-02T10:26:00.000Z" }))
       expect(JSON.parse(await readFile(join(root, "attention", id + ".json"), "utf8"))).toMatchObject({
         decision: { kind: "answered", reason: "the flag stays" }
       })

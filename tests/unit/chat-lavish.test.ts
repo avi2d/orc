@@ -111,7 +111,7 @@ describe("the board host choice", () => {
   })
 
   test("ORC_BOARD_HOST names the bound address as given instead of the picked LAN address", async () => {
-    expect(boardHostAddress({ ORC_BOARD_HOST: "captain.lan" }, table)).toBe("captain.lan")
+    expect(boardHostAddress({ ORC_BOARD_HOST: "owner.lan" }, table)).toBe("owner.lan")
     expect(boardHostAddress({ ORC_BOARD_HOST: "127.0.0.1" }, table)).toBe("127.0.0.1")
     expect(boardHostAddress({ ORC_BOARD_HOST: "  " }, table)).toBe("192.168.1.62")
     expect(boardHostAddress({}, { lo: table.lo })).toBe("127.0.0.1")
@@ -133,11 +133,11 @@ describe("the board host choice", () => {
   }
 
   test("the launcher hands its bound address to lavish-axi in LAVISH_AXI_HOST instead of leaving it unset", async () => {
-    expect(await seenHost({ ORC_BOARD_HOST: "captain.lan" })).toBe("captain.lan")
+    expect(await seenHost({ ORC_BOARD_HOST: "owner.lan" })).toBe("owner.lan")
   })
 
   test("a shell LAVISH_AXI_HOST never changes the bound address, which ORC_BOARD_HOST or the picked LAN names", async () => {
-    expect(await seenHost({ ORC_BOARD_HOST: "captain.lan", LAVISH_AXI_HOST: "someone-else" })).toBe("captain.lan")
+    expect(await seenHost({ ORC_BOARD_HOST: "owner.lan", LAVISH_AXI_HOST: "someone-else" })).toBe("owner.lan")
     expect(await seenHost({ LAVISH_AXI_HOST: "someone-else" })).not.toBe("someone-else")
   })
 })

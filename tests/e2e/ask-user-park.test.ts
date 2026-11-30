@@ -21,14 +21,14 @@ test("a timed-out image allowance question parks with its structured choices ins
     }
     await startOnLinux(fixture)
     await refuseOnQuestions(fixture, [question], "implement")
-    expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1 for the captain's answer to ask-1")
+    expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1 for the owner's answer to ask-1")
     expect(await backlogTaskOne(fixture)).toMatchObject({
       id: "orc-1",
       status: "new",
       parked: { branch: "orc/orc-1", questions: [{ ...question, answer: null }] }
     })
 
-    expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the captain's answer to ask-1")
+    expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the owner's answer to ask-1")
     const dispatches = async () => (await readFile(join(fixture.pueue, "added-tasks"), "utf8")).trimEnd().split("\n")
       .filter((line) => line.startsWith(fixture.home + " orc-1 orc "))
     expect(await dispatches()).toEqual([fixture.home + " orc-1 orc 77"])
@@ -82,7 +82,7 @@ describe("an ask-user finding parks as a question", () => {
         db.close()
       }
       const parked = await orcOk(fixture, ["beat"])
-      expect(parked).toContain("parked orc-1 on orc/orc-1 for the captain's answer to r2")
+      expect(parked).toContain("parked orc-1 on orc/orc-1 for the owner's answer to r2")
       expect(parked).not.toContain("closed orc-1")
       const backlog: unknown = JSON.parse(await orcOk(fixture, ["backlog", "--json"]))
       const task = typeof backlog === "object" && backlog !== null && "tasks" in backlog && Array.isArray(backlog.tasks) ? backlog.tasks[0] : null

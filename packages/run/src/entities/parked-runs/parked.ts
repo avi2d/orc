@@ -3,7 +3,7 @@ import { type AnswerWords, type Decider } from "../../shared/lib/index"
 import type { OpenQuestion } from "../review-gate/index"
 import { openReviewQuestions } from "../attention/index"
 import { repeatHold, repeatsResume } from "./repeat-hold"
-import { answerDecision, choicesOf, findTask, type Rewrite, rewriteNew, rewriteTaken, taskBranch, BacklogError, platformFailure, publishOnce, takenGrab, type Hold, type HoldQuestion, isHeld, isDeciderAnswer, openQuestions, type Parked, type CaptainAnswer, type DeciderAnswer, type ParkedAnswer, type ParkedQuestion, parseTaskFile, type TaskFileError, type TaskRecord, renderTaskFile } from "../backlog/index"
+import { answerDecision, choicesOf, findTask, type Rewrite, rewriteNew, rewriteTaken, taskBranch, BacklogError, platformFailure, publishOnce, takenGrab, type Hold, type HoldQuestion, isHeld, isDeciderAnswer, openQuestions, type Parked, type OwnerAnswer, type DeciderAnswer, type ParkedAnswer, type ParkedQuestion, parseTaskFile, type TaskFileError, type TaskRecord, renderTaskFile } from "../backlog/index"
 
 // An answer handed to an asking that ended went into the run, so only one never handed out or handed to this asking still answers it.
 const answersAsking = (answer: ParkedAnswer, asking: string | null): boolean => answer.relayedTo === null || answer.relayedTo === asking
@@ -194,7 +194,7 @@ const answerOneOf = <Q extends { readonly id: string; readonly answer: { readonl
   const named = questions.filter((candidate) => candidate.id === question)
   const asked = named.find((candidate) => candidate.answer === null) ?? named.find((candidate) => candidate.answer !== null && overturns(candidate.answer)) ?? named.at(0)
   if (asked === undefined || text.trim() === "") {
-    return Effect.fail(new BacklogError({ detail: id + " is " + waits + " for the captain's answer to " + open.map((candidate) => candidate.id).join(", ") + ", so answer one as <question-id>=<text>" }))
+    return Effect.fail(new BacklogError({ detail: id + " is " + waits + " for the owner's answer to " + open.map((candidate) => candidate.id).join(", ") + ", so answer one as <question-id>=<text>" }))
   }
   if (asked.answer !== null && !overturns(asked.answer)) {
     return Effect.fail(new BacklogError({ detail: id + " already has an answer to " + question + ": " + asked.answer.words }))
@@ -205,16 +205,16 @@ const answerOneOf = <Q extends { readonly id: string; readonly answer: { readonl
   return Effect.succeed({ asked, answer: { words: text, at } })
 }
 
-export type AnswerBy = "captain" | "decider" | "asked-back"
+export type AnswerBy = "owner" | "decider" | "asked-back"
 
-// Only the captain has the last word, so a captain's answer replaces a decider's and nothing replaces a captain's.
-const overturnedBy = (by: AnswerBy) => (answer: ParkedAnswer): boolean => by === "captain" && isDeciderAnswer(answer)
+// Only the owner can replace a decider's answer.
+const overturnedBy = (by: AnswerBy) => (answer: ParkedAnswer): boolean => by === "owner" && isDeciderAnswer(answer)
 
-const deciderOf = (by: AnswerBy): Decider => by === "captain" ? "owner" : "agent"
+const deciderOf = (by: AnswerBy): Decider => by === "owner" ? "owner" : "agent"
 
 const givenAnswer = (answer: typeof AnswerWords.Type, by: AnswerBy, before: ParkedAnswer | null): ParkedAnswer => {
   const recorded = { ...answer, decider: deciderOf(by), relayedTo: null }
-  if (by !== "captain") {
+  if (by !== "owner") {
     return { ...recorded, by }
   }
   return before !== null && isDeciderAnswer(before) ? { ...recorded, overturned: before } : recorded
@@ -293,7 +293,7 @@ const answerOn = (id: string, words: string, at: string, expected: ExpectedDecis
     }
     return answerQuestionOn(id, words, at, { ...fresh, parked: fresh.parked }, by)
   }
-  if (by !== "captain") {
+  if (by !== "owner") {
     return Effect.fail(new BacklogError({ detail: id + " is not parked, and the decider answers only a parked question" }))
   }
   return answerHoldOn(id, words, at, expected, fresh)
@@ -339,7 +339,7 @@ export const markAnswersRelayed = (
       return question
     }))
 
-type Corrected = ParkedQuestion & { readonly answer: CaptainAnswer & { readonly overturned: DeciderAnswer & { readonly relayedTo: string } } }
+type Corrected = ParkedQuestion & { readonly answer: OwnerAnswer & { readonly overturned: DeciderAnswer & { readonly relayedTo: string } } }
 
 const isDueCorrection = (question: ParkedQuestion): question is Corrected => {
   const answer = question.answer
@@ -367,7 +367,7 @@ export const answerTask = (
   words: string,
   at: string,
   expected?: ExpectedDecision,
-  by: AnswerBy = "captain"
+  by: AnswerBy = "owner"
 ): Effect.Effect<AnswerOutcome, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const record = yield* findTask(root, id)

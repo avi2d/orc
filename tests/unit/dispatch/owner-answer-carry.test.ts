@@ -54,7 +54,7 @@ describe("a parked run re-reporting a question of the asking it resumes", () => 
       await resumeOnce(root, "orc-1")
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r4, asked: laterAsking, asking: laterAsking }, { ...r1, asked: firstAsking, asking: firstAsking }], "2026-11-20T16:00:00.000Z"))
       expect(parked.parked?.questions.map((question) => question.id + "=" + (question.answer?.words ?? "unanswered"))).toEqual(["R4=unanswered", "R1=Keep it"])
-      expect(answerWait(parked, () => false)).toBe("parked on orc/orc-1 for the captain's answer to R4")
+      expect(answerWait(parked, () => false)).toBe("parked on orc/orc-1 for the owner's answer to R4")
     })
   })
 })
@@ -120,7 +120,7 @@ const r3AnswerAfterCarry = async (root: string, carry: Carry): Promise<string | 
 describe("the beat carrying a recorded owner answer into its task file", () => {
   test("writes the answer of the closed item into the parked question instead of leaving the task waiting on it", async () => {
     await withParked174(async (root) => {
-      expect(answerWait(await current(root), () => false)).toBe("parked on orc/orc-174 for the captain's answer to R3")
+      expect(answerWait(await current(root), () => false)).toBe("parked on orc/orc-174 for the owner's answer to R3")
       expect(await r3AnswerAfterCarry(root, carryRecordedAnswers)).toBe(ownerAnswer.words)
       const carried = await current(root)
       expect(carried.parked?.questions.find((question) => question.id === "R3")?.answer).toEqual({ ...ownerAnswer, relayedTo: null })
@@ -131,7 +131,7 @@ describe("the beat carrying a recorded owner answer into its task file", () => {
   test("the same check fails a carry that leaves the answer out of the task file", async () => {
     await withParked174(async (root) => {
       expect(await r3AnswerAfterCarry(root, leavesAnswerOutOfTaskFile)).toBeNull()
-      expect(answerWait(await current(root), () => false)).toBe("parked on orc/orc-174 for the captain's answer to R3")
+      expect(answerWait(await current(root), () => false)).toBe("parked on orc/orc-174 for the owner's answer to R3")
     })
   })
 

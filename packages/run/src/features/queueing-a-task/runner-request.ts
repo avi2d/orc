@@ -83,7 +83,7 @@ const holdNotes = (record: TaskRecord): ReadonlyArray<DecidedNote> => {
   const decisions = hold === null ? [] : [...hold.history ?? [], hold]
   return decisions.flatMap((decision) => decision.answer === null || decision.repeat === true ? [] : [{
     decider: decision.answer.decider,
-    text: "Held for the captain: " + decision.reason + "\n" + (decision.answer.decider === "owner" ? "The captain" : "The agent") + " answered: " + decision.answer.words
+    text: "Held for the owner: " + decision.reason + "\n" + (decision.answer.decider === "owner" ? "The owner" : "The agent") + " answered: " + decision.answer.words
   }])
 }
 

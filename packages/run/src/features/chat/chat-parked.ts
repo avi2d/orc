@@ -50,7 +50,7 @@ const parkedLines = (task: ParkedTask, deciderOwned: ReadonlySet<string>): Reado
     question.answer === null && !deciderOwned.has(reviewQuestionId(task.id, question.id, question.asked))
       ? [{
         key: JSON.stringify([task.id, branch, question.id, question.text, question.asked]),
-        line: task.id + " " + task.title + " is parked on " + branch + " for the captain's answer to " + question.id + (question.text === "" ? "" : ": " + question.text)
+        line: task.id + " " + task.title + " is parked on " + branch + " for the owner's answer to " + question.id + (question.text === "" ? "" : ": " + question.text)
       }]
       : []
   )

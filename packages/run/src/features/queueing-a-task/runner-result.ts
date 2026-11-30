@@ -384,7 +384,7 @@ const runLine = (task: string, run: RunSummary | null): string =>
     ? "orc holds no run on " + taskBranch(task) + " or " + parentBranch(task)
     : "orc run " + run.id + " " + run.status + (run.prLink === null ? "" : ", PR " + run.prLink) + (run.report === undefined ? "" : ", report " + run.report) +
       (run.endReason === null ? "" : ": " + run.endReason) +
-      (run.asking === undefined || !hasBlockingQuestion(run.asking) ? "" : ", waiting until " + run.asking.until + " for the captain's answer to " + run.asking.questions.filter(isBlockingQuestion).map((question) => question.id).join(", ")) +
+      (run.asking === undefined || !hasBlockingQuestion(run.asking) ? "" : ", waiting until " + run.asking.until + " for the owner's answer to " + run.asking.questions.filter(isBlockingQuestion).map((question) => question.id).join(", ")) +
       (run.failing === undefined ? "" : ", " + failingText(run.failing) + " since " + run.failing.since)
 
 export const formatResult = (result: RunnerResult): string =>

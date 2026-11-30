@@ -150,4 +150,4 @@ export const answerArgv = (task: string, target: AnswerTarget, text: string): Re
   return ["backlog", "answer", task, ...(said.startsWith("-") ? ["--"] : []), said]
 }
 
-export const mergeArgv = (task: string): ReadonlyArray<string> => ["merge", task, "--basis", "captain-word"]
+export const mergeArgv = (task: string): ReadonlyArray<string> => ["merge", task, "--basis", "owner-word"]

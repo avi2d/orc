@@ -77,7 +77,7 @@ For an overdue hold, type an answer, or click **drop** and give a reason to run 
 To merge a PR that waits:
 
 1. Click **merge**, or **Merge PR** when Orc recorded no options.
-1. Confirm the dialog, and the Inbox runs `orc merge <task> --basis captain-word`.
+1. Confirm the dialog, and the Inbox runs `orc merge <task> --basis owner-word`.
 
 Click **hold** to leave the PR open, and the Inbox runs `orc attention answer <item> hold`.
 A failed command shows the first line of its error on its card.

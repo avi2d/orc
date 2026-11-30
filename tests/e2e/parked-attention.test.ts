@@ -113,7 +113,7 @@ describe("a parked run", () => {
     })
   }, runnerTimeout)
 
-  test("a run paused on a looping command parks for the captain's continue or stop, without handing it to the decider", async () => {
+  test("a run paused on a looping command parks for the owner's continue or stop, without handing it to the decider", async () => {
     await withFixture(async (fixture) => {
       await startOnLinux(fixture)
       await writeFile(join(fixture.home, "config.json"), JSON.stringify({ providers: [], models: { decider: "acme/small" } }))
@@ -121,7 +121,7 @@ describe("a parked run", () => {
       await writeFile(pi, "#!/bin/sh\ntouch " + join(fixture.dir, "decider-asked") + "\nprintf '%s\\n' '" + JSON.stringify({ decision: "answer", answer: "continue", rule: "With a body that holds", reason: "keep going" }) + "'\n")
       await chmod(pi, 0o755)
       await refuseOnQuestions(fixture, [loopQuestion], "implement")
-      expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1 for the captain's answer to looping")
+      expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1 for the owner's answer to looping")
       expect(await openAttention(fixture)).toMatchObject([{ kind: "review-question", task: "orc-1", text: loopQuestion.text, owner: "user" }])
       expect(await readFile(join(fixture.dir, "decider-asked"), "utf8").catch(() => null)).toBeNull()
       expect(await orcOk(fixture, ["backlog", "answer", "orc-1", "looping=continue, run one test file at a time"])).toBe("answered looping on orc-1, so the beat resumes it on orc/orc-1\n")

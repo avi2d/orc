@@ -150,7 +150,7 @@ describe("resumed runs publish inherited progress atomically", () => {
   })
 })
 
-describe("a run sent back with the captain's review", () => {
+describe("a run sent back with the owner's review", () => {
   test("resumes the passed implement session with the review and reruns checks, instead of inheriting the finished work", async () => {
     await withHome(async (home) => {
       const db = await openDb(home)
@@ -235,7 +235,7 @@ const answerOnceAsked = async (runDir: string, answer: string): Promise<void> =>
 }
 
 describe("a run Pi loops in", () => {
-  test("asks the captain on the step and ends unfinished when no answer comes, instead of reading the stop as done", async () => {
+  test("asks the owner on the step and ends unfinished when no answer comes, instead of reading the stop as done", async () => {
     await withLoopRun(0, async (db, run) => {
       let calls = 0
       const ops = fakeOps({
@@ -254,7 +254,7 @@ describe("a run Pi loops in", () => {
     })
   })
 
-  test("resumes the same Pi session with the captain's guidance on continue, instead of starting Pi afresh", async () => {
+  test("resumes the same Pi session with the owner's guidance on continue, instead of starting Pi afresh", async () => {
     await withLoopRun(30, async (db, run) => {
       const runs: Array<AgentRun> = []
       const ops = fakeOps({
@@ -271,7 +271,7 @@ describe("a run Pi loops in", () => {
       await Effect.runPromiseExit(runFull(run, ops, freshPlan, runLoopCheckpoints(db, run)))
       expect(runs.length).toBe(2)
       expect(runs[1]?.resumeSession).toBe("/sessions/first.jsonl")
-      expect(runs[1]?.prompt).toContain("the captain answered: Continue, run one test file at a time")
+      expect(runs[1]?.prompt).toContain("the owner answered: Continue, run one test file at a time")
       expect(await Effect.runPromise(openQuestionsForRun(db, run.runId))).toEqual([])
     })
   }, 20_000)
@@ -485,7 +485,7 @@ describe("a hold release reaches the resumed worker", () => {
       expect(prompts.length).toBeGreaterThan(1)
       expect(prompts.every((prompt) => prompt.includes("Fix the lint failure first"))).toBe(true)
       expect(prompts.some((prompt) => prompt.includes("orc paused you"))).toBe(false)
-      expect(prompts.some((prompt) => prompt.includes("The captain answered your question"))).toBe(false)
+      expect(prompts.some((prompt) => prompt.includes("The owner answered your question"))).toBe(false)
     })
   })
 

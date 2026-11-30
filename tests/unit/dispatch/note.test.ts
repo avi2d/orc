@@ -35,14 +35,14 @@ describe("orc backlog note", () => {
     withBacklog(async (root) => {
       const long = "x".repeat(200_000)
       await run(Effect.all([
-        appendNote(root, "orc-1", { at: "2026-10-27T10:00:00.000Z", who: "captain", text: "a" + long }),
+        appendNote(root, "orc-1", { at: "2026-10-27T10:00:00.000Z", who: "owner", text: "a" + long }),
         appendNote(root, "orc-1", { at: "2026-10-27T10:00:01.000Z", who: "decider", text: "b" + long })
       ], { concurrency: "unbounded" }))
       const lines = (await readFile(join(root, "notes", "orc-1.jsonl"), "utf8")).split("\n")
       expect(lines).toHaveLength(3)
       expect(lines[2]).toBe("")
       const notes = await run(readNotes(root, "orc-1"))
-      expect(notes.map((note) => note.who).sort()).toEqual(["captain", "decider"])
+      expect(notes.map((note) => note.who).sort()).toEqual(["owner", "decider"])
       expect(notes.map((note) => note.text.length)).toEqual([long.length + 1, long.length + 1])
     }))
 
@@ -58,7 +58,7 @@ describe("orc backlog note", () => {
               (handle) => ({ ...handle, write: (buffer: Uint8Array) => handle.write(buffer.subarray(0, 1)) })
             )
         }
-        return yield* appendNote(root, "orc-1", { at: "2026-10-27T10:00:00.000Z", who: "captain", text: "hello" }).pipe(
+        return yield* appendNote(root, "orc-1", { at: "2026-10-27T10:00:00.000Z", who: "owner", text: "hello" }).pipe(
           Effect.provideService(FileSystem.FileSystem, short),
           Effect.flip
         )
@@ -82,6 +82,6 @@ describe("orc backlog note", () => {
       await run(writeTaken(root, { spec: record.spec, hold: null, parked: null, state: { kind: "started", claim, started: { at: "2026-10-27T10:02:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(closeStartedTask(root, record.spec.id, "done", "", { pr: null, report: null }, "2026-10-27T11:00:00.000Z"))
       expect(await run(noteTask(root, "orc-1", "merged by hand", "2026-10-27T12:00:00.000Z"))).toBe("noted on orc-1")
-      expect(await run(readNotes(root, "orc-1"))).toEqual([{ at: "2026-10-27T12:00:00.000Z", who: "captain", text: "merged by hand" }])
+      expect(await run(readNotes(root, "orc-1"))).toEqual([{ at: "2026-10-27T12:00:00.000Z", who: "owner", text: "merged by hand" }])
     }))
 })

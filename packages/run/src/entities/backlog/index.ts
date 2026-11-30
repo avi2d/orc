@@ -93,7 +93,7 @@ export type {
   SplitMark,
   Claim,
   Started,
-  CaptainAnswer,
+  OwnerAnswer,
   DeciderAnswer,
   ParkedAnswer,
   ParkedQuestion,

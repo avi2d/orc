@@ -28,7 +28,7 @@ describe("closed chat line", () => {
     expect(closedLine(closed({ outcome: "failed", reason: "CI is red" }))).toBe("orc-1 Fix the typo closed failed: CI is red, PR " + url)
   })
   test("a stopped task with a PR names its full PR address", () => {
-    expect(closedLine(closed({ outcome: "stopped", reason: "the captain stopped orc-1" }))).toBe("orc-1 Fix the typo closed stopped: the captain stopped orc-1, PR " + url)
+    expect(closedLine(closed({ outcome: "stopped", reason: "the owner stopped orc-1" }))).toBe("orc-1 Fix the typo closed stopped: the owner stopped orc-1, PR " + url)
   })
   test("a dropped task with a PR names its full PR address", () => {
     expect(closedLine(closed({ outcome: "dropped", reason: "not needed" }))).toBe("orc-1 Fix the typo closed dropped: not needed, PR " + url)

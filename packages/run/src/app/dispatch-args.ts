@@ -223,7 +223,7 @@ const parseHold = (rest: ReadonlyArray<string>): DispatchArgs => {
     return { kind: "UsageError", detail: taken.error }
   }
   if (taken.reason === null || taken.reason.trim() === "") {
-    return { kind: "UsageError", detail: "orc backlog hold takes --reason and why the task waits for the captain" }
+    return { kind: "UsageError", detail: "orc backlog hold takes --reason and why the task waits for the owner" }
   }
   if (taken.until !== null && !isCalendarDate(taken.until)) {
     return { kind: "UsageError", detail: "orc backlog hold takes a YYYY-MM-DD date after --until, got \"" + taken.until + "\"" }
@@ -293,13 +293,13 @@ const parseMerge = (rest: ReadonlyArray<string>): DispatchArgs => {
   }
   const remaining = flags.filter((flag) => flag !== "--no-wait")
   if (remaining.length === 0) {
-    return { kind: "MergeTask", id, basis: "captain-word", noWait }
+    return { kind: "MergeTask", id, basis: "owner-word", noWait }
   }
   const [flag, basis = "", ...extra] = remaining
-  if (flag !== "--basis" || !isMergeBasis(basis)) {
+  if (flag !== "--basis" || (!isMergeBasis(basis) && basis !== "captain-word")) {
     return { kind: "UsageError", detail: "orc merge takes --basis once, with " + mergeBases.join(" or ") }
   }
-  return extra.length === 0 ? { kind: "MergeTask", id, basis, noWait } : unexpected(extra[0])
+  return extra.length === 0 ? { kind: "MergeTask", id, basis: basis === "captain-word" ? "owner-word" : basis, noWait } : unexpected(extra[0])
 }
 
 const attentionSubcommands = {

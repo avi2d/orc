@@ -21,7 +21,7 @@ export const unaskedQuestion = (task: TaskRecord, unasked: ReadonlyArray<ParkedQ
   const id = task.spec.id
   const since = unasked.reduce((earliest, question) => question.asked < earliest ? question.asked : earliest, first.asked)
   const named = unasked.map((question) => question.id)
-  const text = id + " is parked for the captain's answer to " + named.join(", ") + ", and no open item asks it, so the task does not resume until each has an answer: " +
+  const text = id + " is parked for the owner's answer to " + named.join(", ") + ", and no open item asks it, so the task does not resume until each has an answer: " +
     unasked.map((question) => question.id + ": " + question.text).join(" ")
   return {
     id: itemId(id, "unasked-question", since),

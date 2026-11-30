@@ -31,7 +31,7 @@ const holdOn = (id: string, ask: HoldAsk, at: string) => (fresh: TaskRecord): Ef
     return Effect.fail(new BacklogError({ detail: refused }))
   }
   if (fresh.parked !== null) {
-    return Effect.fail(new BacklogError({ detail: id + " is parked for the captain's answer, so it cannot be held" }))
+    return Effect.fail(new BacklogError({ detail: id + " is parked for the owner's answer, so it cannot be held" }))
   }
   if (fresh.hold !== null && fresh.hold.answer === null) {
     return holdAgain(id, fresh.hold, ask)
