@@ -6,13 +6,15 @@ import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, card
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
 import { type Reading, readJson } from "../../src/orc-read"
-import { novaControl } from "../../src/nova-button"
-import { novaBadge, novaCardFrame } from "../../src/nova-surfaces"
+import { novaDisclosureTrigger } from "../../src/nova-controls"
+import { button, tab } from "../../src/nova-orc"
+import { novaBadge, novaCardFrame, novaDivider, novaHighlight } from "../../src/nova-surfaces"
 import { nova } from "../../src/nova-tokens"
 import { palette } from "../../src/nova-theme"
 
 type Palette = ReturnType<typeof palette>
 const taskBlock = "orc-task"
+const laneWidth = { folded: 160, open: 260 } as const
 
 const perLane = <T>(make: () => T): Record<Lane, T> =>
   ({ Backlog: make(), Planned: make(), "Awaiting you": make(), Running: make(), Done: make() })
@@ -91,23 +93,18 @@ export default class OrcBoard extends View {
     cx.notify()
   }
 
-  chip(t: Palette, id: string, label: string, selected: boolean, action: (cx: Context) => void): Element {
-    return novaControl(t.mode, id, label, "ghost", action).px(8).py(3).text_size(13)
-      .pressed(selected).bg(selected ? t.selected : t.surface).text_color(selected ? t.foreground : t.muted)
-  }
-
   render(): Element {
     this.syncPanel()
     const t = palette()
-    const root = this.closeOnEscape(v_flex().id("root").size_full().bg(t.surface).text_size(13).text_color(t.foreground))
+    const root = this.closeOnEscape(v_flex().id("root").size_full().bg(t.background).text_size(13).text_color(t.foreground))
     if (this.reading.kind === "failed") return root.child(div().p(16).text_color(t.blocked).child(this.reading.reason))
     if (this.reading.kind === "reading") return root.child(div().p(16).text_color(t.muted).child("Reading the backlog"))
     const { backlog, awaiting } = this.reading.value
     const queued = this.queue.kind === "ok" ? this.queue.value : []
     const filters = h_flex().id("filters").gap(4).px(12).py(8).flex_wrap().items_center()
       .child(div().text_color(t.dim).child("Project"))
-      .child(this.chip(t, "project-all", "All", this.project === null, (cx) => { this.project = null; cx.notify() }))
-      .children((backlog.projects ?? []).map((project) => this.chip(t, `project-${project}`, project, this.project === project, (cx) => { this.project = project; cx.notify() })))
+      .child(tab(t, "project-all", "All", this.project === null, (cx) => { this.project = null; cx.notify() }))
+      .children((backlog.projects ?? []).map((project) => tab(t, `project-${project}`, project, this.project === project, (cx) => { this.project = project; cx.notify() })))
     return root.child(filters)
       .children(backlog.projects === null ? [div().px(12).text_color(t.blocked).child("Projects could not be read")] : [])
       .children(this.queue.kind === "failed" ? [div().px(12).text_color(t.blocked).child("Queue could not be read")] : [])
@@ -116,20 +113,17 @@ export default class OrcBoard extends View {
   }
 
   count(t: Palette, lane: Lane, count: number): Element {
-    const shown = div().text_color(t.muted).child(String(count))
-    if (lane !== "Awaiting you") return shown
-    return shown.id("inbox-count").px(4).rounded(4).hover((style) => style.bg(t.hover).text_color(t.foreground))
-      .on_click((_event, cx) => openInbox(cx))
+    if (lane !== "Awaiting you") return div().text_color(t.muted).child(String(count))
+    return button(t, "inbox-count", String(count), "ghost", 24, openInbox).px(4).accessibility_label(`Open Inbox, ${count} awaiting you`)
   }
 
   lane(t: Palette, lane: Lane, tasks: ReadonlyArray<BoardTask>, queued: ReadonlyArray<QueuedRun>): Element {
     const folded = this.folded.has(lane)
-    const header = h_flex().id(`toggle-${lane}`).h(44).flex_shrink_0().px(8).gap(6).items_center().cursor_pointer()
-      .hover((style) => style.bg(t.hover)).on_click((_event, cx) => this.toggle(cx, lane))
-      .child(div().flex_1().child(lane)).child(this.count(t, lane, tasks.length))
-      .child(div().text_color(t.muted).child(folded ? "»" : "«"))
-    const column = v_flex().id(`lane-${lane}`).h_full().min_h_0().flex_shrink_0().w(folded ? 110 : 260)
-      .bg(t.chrome).border_r(1).border_color(t.border).child(header)
+    const fold = novaDisclosureTrigger(t.mode, `toggle-${lane}`, lane, div().min_w_0().truncate().child(lane), !folded,
+      cx => this.toggle(cx, lane)).flex_1().min_w_0()
+    const header = h_flex().id(`header-${lane}`).h(44).flex_none().px(8).gap(6).items_center().child(fold).child(this.count(t, lane, tasks.length))
+    const column = novaDivider(t.mode, v_flex().id(`lane-${lane}`).h_full().min_h_0().flex_shrink_0().w(folded ? laneWidth.folded : laneWidth.open), "right")
+      .child(header)
     if (folded) return column
     const waiting = tasks.map((task) => queueLine(queued, task.id))
     const heights = waiting.map(cardHeight)
@@ -153,10 +147,8 @@ export default class OrcBoard extends View {
 
   card(t: Palette, task: BoardTask, waiting: string | null): Element {
     const selected = this.selected() === task.id
-    return novaCardFrame(t.mode).id(`card-${task.id}`).h(cardHeight(waiting)).p(7).gap(4).rounded(nova.radius.md)
-      .cursor_pointer().flex_shrink_0()
-      .when(selected, panel => panel.bg(t.selected))
-      .hover((style) => style.bg(selected ? t.selected : t.hover))
+    return novaHighlight(t.mode, novaCardFrame(t.mode), selected).id(`card-${task.id}`).h(cardHeight(waiting)).p(7).gap(4)
+      .rounded(nova.radius.md).flex_shrink_0()
       .on_click(() => {
         this.focusHandle?.focus()
         setShared(selectedTaskKey, clickedSelection(this.selected(), task.id))

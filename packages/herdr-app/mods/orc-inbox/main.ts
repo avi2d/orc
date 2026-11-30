@@ -1,7 +1,8 @@
 import { type AsyncContext, type Context, type Element, View, div } from "gpui-kit"
 import { ScrollHandle, v_flex } from "gpui-base"
 import { openOverlay } from "herdr"
-import { AgentAttentionSection } from "../../src/agent-attention-view"
+import { decisionPage, decisionsGroup, inboxGroupLabel, inboxWidth } from "../../src/agent-decisions-view"
+import { DecisionReview } from "../../src/decision-review"
 import { runMerge } from "../../src/agents-merge"
 import { listenFor } from "../../src/ask-view"
 import type { InboxApproval } from "../../src/inbox"
@@ -10,6 +11,8 @@ import { InboxScroll, inboxGap, inboxPadding } from "../../src/inbox-scroll"
 import { InboxAnswers } from "../../src/inbox-view"
 import type { Reading } from "../../src/orc-read"
 import { palette } from "../../src/nova-theme"
+import { novaText } from "../../src/nova-surfaces"
+import { nova, space } from "../../src/nova-tokens"
 import { refreshWhenShown, reloadNow } from "../../src/views"
 
 export default class OrcInbox extends View {
@@ -19,12 +22,15 @@ export default class OrcInbox extends View {
   busy = false
   stale = false
   answers = new InboxAnswers((cx) => reloadNow(cx, this))
-  agentAttention = new AgentAttentionSection()
+  decisionReview = new DecisionReview((cx) => reloadNow(cx, this))
   merging: InboxApproval | null = null
 
   scroll = ScrollHandle.new()
   window = new InboxScroll()
-  load = readInbox
+  load = async (): Promise<Reading<InboxDocuments>> => {
+    const [, reading] = await Promise.all([this.decisionReview.seen.read(), readInbox()])
+    return reading
+  }
 
   override init(_props: unknown, cx: AsyncContext): void {
     refreshWhenShown("orc-inbox", 10_000, cx, this)
@@ -33,6 +39,7 @@ export default class OrcInbox extends View {
   }
 
   tick(cx: Context): void {
+    this.decisionReview.acknowledge(cx)
     if (this.reading.kind !== "ok") return
     this.answers.sync(cx, this.reading.value.items)
     if (this.visible && this.window.leftDrawnBand(this.scroll)) cx.notify()
@@ -70,15 +77,22 @@ export default class OrcInbox extends View {
   render(): Element {
     const t = palette()
     const root = v_flex().id("root").size_full().min_w_0().bg(t.background).text_size(13).text_color(t.foreground)
+    const detail = decisionPage(t, this.decisionReview)
+    if (detail !== null) {
+      return root.child(v_flex().id("decision-scroll").flex_1().min_h_0().items_center().overflow_y_scrollbar().p(inboxPadding).child(detail))
+    }
     if (this.reading.kind === "failed") return root.child(div().p(16).text_color(t.blocked).child(this.reading.reason))
     if (this.reading.kind === "reading") return root.child(div().p(16).text_color(t.muted).child("Reading the inbox"))
-    const { items, agent } = this.reading.value
+    const { items, decisions } = this.reading.value
     const row = this.window.rows(this.scroll, items)
-    const history = this.agentAttention.expanded ? "expanded-history" : "collapsed-history"
-    return root.child(v_flex().id("items").flex_1().min_h_0().overflow_y_scrollbar().track_scroll(this.scroll).p(inboxPadding).gap(inboxGap)
-      .children(items.length === 0 ? [div().text_color(t.muted).child("No task awaits you")] : items.map((item) =>
-        row(item.key, () => this.answers.item(t, item, (approval) => this.askMerge(approval)))))
-      .children(items.length === 0 ? this.agentAttention.render(t, agent) : this.agentAttention.shows(agent) ? [row(history, () =>
-        v_flex().id("agent-section").flex_shrink_0().children(this.agentAttention.render(t, agent)))] : []))
+    return root.child(v_flex().id("items").flex_1().min_h_0().items_center().overflow_y_scrollbar().track_scroll(this.scroll).p(inboxPadding)
+      .child(v_flex().w_full().max_w(inboxWidth).gap(inboxGap)
+        .child(v_flex().gap(space(1))
+          .child(novaText("Inbox", "base", "semibold").text_size(nova.size["2xl"]).line_height(`${nova.lineHeight["2xl"]}px`))
+          .child(novaText("Answer questions that need you. Review decisions already made.").text_color(t.muted)))
+        .child(inboxGroupLabel(t, "Waiting on you", items.length))
+        .children(items.length === 0 ? [div().text_color(t.muted).child("No task awaits you")] : items.map((item) =>
+          row(item.key, () => this.answers.item(t, item, (approval) => this.askMerge(approval)))))
+        .child(decisionsGroup(t, this.decisionReview.unseen(decisions), this.decisionReview))))
   }
 }

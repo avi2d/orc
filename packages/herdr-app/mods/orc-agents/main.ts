@@ -2,8 +2,6 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { InputState, h_flex } from "gpui-base"
 import { watchFieldFocus } from "../../src/nova-orc"
 import { layout, run, setShared, shared } from "herdr"
-import { AgentAttentionSection } from "../../src/agent-attention-view"
-import type { AgentAttention } from "../../src/inbox-read"
 import { type Card, type CardStatus, type Filter, approvalOf, cardAttention, filterCards, goesOn, openedFilter, recordedStatus, unfoldedCards } from "../../src/agents"
 import { type RunFacts, runFacts } from "../../src/run-agent"
 import { type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents, sameLocalAgents } from "../../src/agents-read"
@@ -19,6 +17,7 @@ import { InboxAnswers, threadBoxes } from "../../src/inbox-view"
 import { type Reading, readJson } from "../../src/orc-read"
 import { readRunFacts } from "../../src/run-facts-read"
 import { palette } from "../../src/nova-theme"
+import { TurnRows } from "../../src/turns-view"
 import { StepOutput } from "../../src/step-output"
 import { thread } from "../../src/task-guard"
 import type { Thread } from "../../src/thread"
@@ -52,6 +51,7 @@ export default class OrcAgents extends View {
   foldedGroups = new Set<CardStatus>()
   steps: Keyed<Show> | null = null
   told: Keyed<Thread> | null = null
+  readonly turnRows = new TurnRows()
   output = new StepOutput()
   openThinking = new Set<string>()
   openCalls = new Set<string>()
@@ -72,8 +72,6 @@ export default class OrcAgents extends View {
   sent: Keyed<string> | null = null
   readonly timeline = new ThreadTimeline()
   answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
-  agent: AgentAttention = { pending: [], decided: [] }
-  agentAttention = new AgentAttentionSection()
 
   override init(_props: unknown, cx: AsyncContext): void {
     watchFieldFocus(this.find)
@@ -87,9 +85,10 @@ export default class OrcAgents extends View {
     this.refresh(cx)
     cx.spawn((task) => watchMerges(task, (spot, id) => this.startMerge(spot, id)))
     cx.timer.every(everyMs, (tick) => {
-      if (shown()) {
-        this.refresh(tick)
-      }
+      if (shown()) this.refresh(tick)
+    })
+    cx.timer.every(32, (tick) => {
+      if (this.turnRows.leftDrawnBand(this.output.turnsScroll) && shown()) tick.notify()
     })
     // Taking an Open run ask notifies, which the App refuses during render.
     cx.timer.every(150, (tick) => this.openAsked(tick))
@@ -132,7 +131,6 @@ export default class OrcAgents extends View {
     if (this.local === null) return
     const documents = agentsDocuments(this.local, this.questions)
     this.list = { kind: "ok", cards: withMerges(documents.cards, this.attempts), reread }
-    this.agent = documents.agent
     this.answers.sync(cx, documents.cards.flatMap(cardAttention))
   }
 
@@ -271,9 +269,7 @@ export default class OrcAgents extends View {
   }
 
   currentSteps(card: Card): Reading<Show> | null {
-    if (card.runId === null) {
-      return null
-    }
+    if (card.runId === null) return null
     return this.steps?.of === card.runId ? this.steps.reading : { kind: "reading" }
   }
 
@@ -290,9 +286,7 @@ export default class OrcAgents extends View {
   stepShown(): ShownStep | null {
     const card = this.selectedCard()
     const target = this.target()
-    if (card === null || target?.kind !== "step") {
-      return null
-    }
+    if (card === null || target?.kind !== "step") return null
     return this.recordedSteps(card).find((step) => step.id === target.id) ?? null
   }
 
@@ -347,6 +341,7 @@ export default class OrcAgents extends View {
   }
 
   render(): Element {
+    this.turnRows.hide()
     const t = palette()
     const card = this.selectedCard()
     this.shownKey = card?.key ?? null
@@ -361,11 +356,10 @@ export default class OrcAgents extends View {
       choose: (spot, chosen) => this.choose(spot, chosen),
       askMerge: (_asked, approval) => { if (!refuseBlocked(this.attempts, approval)) askMerge(approval, `${thisView}.${mergeCommand}${confirmationKey(approval)}`) }
     }
-    return h_flex().id("root").size_full().bg(t.surface).text_size(13).text_color(t.foreground)
+    return h_flex().id("root").size_full().bg(t.background).text_size(13).text_color(t.foreground)
       .child(runsColumn(t, {
         list: this.list, filter: this.filter, find: this.find, menuOpen: this.menuOpen, selectedKey: card?.key ?? null,
-        facts: this.facts, now: Date.now(), folded: this.folded, foldedGroups: this.foldedGroups,
-        ...(this.agentAttention.shows(this.agent) ? { agentAttention: () => this.agentAttention.render(t, this.agent) } : {})
+        facts: this.facts, now: Date.now(), folded: this.folded, foldedGroups: this.foldedGroups
       }, act))
       .child(detailView(t, card, act, this.shownDetail(t, card, act)))
   }
@@ -388,6 +382,7 @@ export default class OrcAgents extends View {
       thinking: this.openThinking,
       calls: this.openCalls,
       checks: this.flippedChecks,
+      turnRows: this.turnRows,
       turnsScroll: this.output.turnsScroll,
       logScroll: this.output.logScroll,
       checksScroll: this.output.checksScroll,

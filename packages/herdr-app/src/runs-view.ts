@@ -2,7 +2,8 @@ import { type Context, type Element, div } from "gpui-kit"
 import { type InputState, h_flex, v_flex } from "gpui-base"
 import { type Card, type CardStatus, type Filter, cardStatuses, filterCards, railLabel, unfoldedCards } from "./agents"
 import { type RowFacts, rowFacts } from "./agent-row"
-import { type AlertAction, type AlertShown, alert, button, field, groupRow, listRowHeight, menuPanel, runRow, selectPopup, selectTrigger, statusDot } from "./nova-orc"
+import { type AlertAction, type AlertShown, alert, field, groupRow, iconButton, listRowHeight, menuPanel, runRow, selectPopup, selectTrigger, statusDot } from "./nova-orc"
+import { novaDivider, novaItemRow } from "./nova-surfaces"
 import type { palette } from "./nova-theme"
 import type { RunFacts } from "./run-agent"
 import { projectMenu, runsHeader } from "./run-menus"
@@ -43,7 +44,6 @@ export interface RunsShown {
   readonly now: number
   readonly folded: boolean
   readonly foldedGroups: ReadonlySet<CardStatus>
-  readonly agentAttention?: () => ReadonlyArray<Element>
 }
 
 type ListRow =
@@ -70,7 +70,6 @@ const { controlHeight, selectorWidth, foldWidth } = runsHeader
 const headerPadding = runsHeader.padding
 const headerTop = runsHeader.top
 const headerGap = runsHeader.gap
-const panelBorder = 1
 
 const findWords = (shown: RunsShown): string => shown.find.value().trim()
 
@@ -133,9 +132,6 @@ const listRow = (t: Palette, shown: RunsShown, row: ShownRow): Element =>
 const notesView = (t: Palette, notes: ReadonlyArray<Note>): ReadonlyArray<Element> =>
   notes.length === 0 ? [] : [v_flex().px(12).pt(12).gap(8).flex_none().children(notes.map((note) => alert(t, `list-${note.key}`, note.shown)))]
 
-const attentionView = (t: Palette, shown: RunsShown): ReadonlyArray<Element> =>
-  shown.agentAttention === undefined ? [] : [v_flex().id("agent-attention-scroll").flex_none().max_h(320).overflow_y_scroll().px(12).py(8).border_t(1).border_color(t.border).children(shown.agentAttention())]
-
 const projectSelector = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown, act: RunsActions): Element => {
   const menu = projectMenu(all, shown.filter)
   const dismiss = (cx: Context): void => act.openMenu(cx, false)
@@ -151,19 +147,17 @@ const projectSelector = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown,
 const titleRow = 28
 
 const header = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown, act: RunsActions): Element =>
-  h_flex().px(headerPadding).pt(headerTop).pb(8).gap(headerGap).items_center().border_b(1).border_color(t.border)
+  novaDivider(t.mode, h_flex().px(headerPadding).pt(headerTop).pb(8).gap(headerGap).items_center(), "bottom")
     .child(field(t, shown.find, controlHeight))
     .child(projectSelector(t, all, shown, act))
-    .child(button(t, "fold", "«", "ghost", 24, act.toggleFold).w(foldWidth))
+    .child(iconButton(t, "fold", "chevron-left", "Fold run list", act.toggleFold).w(foldWidth))
 
 const rail = (t: Palette, shown: RunsShown, act: RunsActions): Element => {
   const cards = shown.list.kind === "ok" ? unfoldedCards(filterCards(shown.list.cards, shown.filter, findWords(shown)), shown.foldedGroups) : []
-  return v_flex().id("rail").w(railWidth).h_full().flex_shrink_0().bg(t.chrome).border_r(1).border_color(t.border)
-    .child(h_flex().h(titleRow + headerTop * 2).px(8).items_center().child(button(t, "unfold", "»", "ghost", 24, act.toggleFold)))
+  return novaDivider(t.mode, v_flex().id("rail").w(railWidth).h_full().flex_shrink_0().bg(t.background), "right")
+    .child(h_flex().h(titleRow + headerTop * 2).px(8).items_center().child(iconButton(t, "unfold", "right", "Unfold run list", act.toggleFold)))
     .child(uniformRows("rail-ids", cards, (card) => card.key, (card) =>
-      h_flex().id(`rail-${card.key}`).h(listRowHeight).px(6).gap(6).items_center().rounded(6).cursor_pointer()
-        .when(card.key === shown.selectedKey, (row) => row.bg(t.selected))
-        .hover((style) => style.bg(card.key === shown.selectedKey ? t.selected : t.hover))
+      novaItemRow(t.mode, card.key === shown.selectedKey).id(`rail-${card.key}`).h(listRowHeight).px(6).gap(6)
         .child(statusDot(t, card.standing.status).tooltip(card.standing.status))
         .child(div().min_w_0().truncate().child(railLabel(card))), { x: 6, y: 0 }, (card, cx) => act.select(cx, card.key)))
 }
@@ -172,7 +166,7 @@ export const runsColumn = (t: Palette, shown: RunsShown, act: RunsActions): Elem
   if (shown.folded) return rail(t, shown, act)
   const all = shown.list.kind === "ok" ? shown.list.cards : []
   const body = listBody(shown, act)
-  return v_flex().w(listWidth).h_full().flex_shrink_0().bg(t.chrome).border_r(panelBorder).border_color(t.border)
+  return novaDivider(t.mode, v_flex().w(listWidth).h_full().flex_shrink_0().bg(t.background), "right")
     .on_key_down((event, cx) => {
       if (event.key !== "escape" || !shown.menuOpen) return
       act.openMenu(cx, false)
@@ -181,5 +175,4 @@ export const runsColumn = (t: Palette, shown: RunsShown, act: RunsActions): Elem
     .child(header(t, all, shown, act))
     .children(notesView(t, body.notes))
     .child(uniformRows("cards", body.rows.map(shownRow(shown)), rowKey, (row) => listRow(t, shown, row), { x: 6, y: 6 }, pickRow(act)))
-    .children(attentionView(t, shown))
 }

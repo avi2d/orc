@@ -84,11 +84,16 @@ A failed command shows the first line of its error on its card.
 
 ## Read agent decisions
 
-Questions the agent owns, and the answered questions, stay in the collapsed **Agent attention** section at the end.
-The answers sit in two groups, **Decided by the owner** and **Decided by the agent**.
-Each agent answer shows its basis, or `Not recorded` when the item holds none.
-An agent decision with no agent answer, such as an escalation you then answered, also lists under the agent group with its basis.
-Where you replaced an agent's answer, your answer sits under the owner group and the replaced one under the agent group.
+Below **Waiting on you**, **Agent decisions** lists automatic answers you have not opened in this App.
+Open a row to see the question, the answer, and the reason Orc recorded.
+Choose **Back** to return to the Inbox.
+The App clears a row once its detail opens, even if you do not change the answer.
+The task's Thread keeps the full history.
+
+If the parked question has another recorded choice, choose **Replace answer**, pick the alternative, and choose **Save replacement**.
+Orc refuses the save if the question or its answer has changed.
+After a save, the detail shows both answers and keeps the reason for the previous one.
+A save records the replacement without confirming that the run received it.
 
 ## Holds that wait on tasks
 

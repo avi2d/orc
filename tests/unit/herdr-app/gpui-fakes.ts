@@ -312,7 +312,9 @@ export const dialog = {
 
 void mock.module("herdr", () => ({
   run: (name: string, args: unknown) => ran.push({ name, args }),
+  appHome: () => "/scratch/herdr-app",
   readTextFile: (file: string) => Promise.resolve(sessionFiles.get(file) ?? null),
+  writeTextFile: (file: string, body: string) => { sessionFiles.set(file, body); return Promise.resolve(null) },
   exec: (command: string, args: ReadonlyArray<string>) => {
     const line = [command, ...args].join(" ")
     executed.push(line)
@@ -346,7 +348,7 @@ export const openTask = (id: string): OpenTask => ({
 })
 
 export const setAttentionDocuments = (): void => {
-  documents.set("orc backlog --json", { schema: "orc.backlog.v1", tasks: fixture.items.map((item) => openTask(item.task)) })
+  documents.set("orc backlog --json", { schema: "orc.backlog.v1", tasks: [...new Set([...fixture.items, ...fixture.decided].map((item) => item.task))].map(openTask) })
   documents.set("orc attention --json", fixture)
   documents.set("orc runs --json --local", { schema: "orc.runs.v1", runs: [] })
 }

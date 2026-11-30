@@ -1,9 +1,10 @@
 import { type Context, type Element, div } from "gpui-kit"
-import { Button, InputState, h_flex, v_flex } from "gpui-base"
+import { InputState, h_flex, v_flex } from "gpui-base"
 import { GalleryNova } from "./gallery-nova"
 import { GalleryConversation } from "./gallery-conversation"
 import { visibleGalleryRows } from "./gallery-selection"
 import { type GalleryStory, isNovaSpecimen } from "./gallery-stories"
+import { novaControl } from "./nova-button"
 import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectPopup, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./nova-orc"
 import { linkedText } from "./links-view"
 import type { LinkPalette } from "./nova-theme"
@@ -105,7 +106,7 @@ export class GalleryExample {
 
   private rows(t: Palette, story: Extract<GalleryStory, { component: "uniformRows" }>): Element {
     const rows = visibleGalleryRows(story, this.folded)
-    return v_flex().h(198).w_full().bg(t.chrome).border(1).border_color(t.border).rounded(8)
+    return card(t).h(198).w_full()
       .children(rows.length === 0 ? [div().p(8).text_color(t.muted).child("No runs in this example.")] : [])
       .child(uniformRows(story.id, rows, (row) => row.key, (row) => row.kind === "group"
         ? groupRow(t, row.key, row.status, row.count, this.folded.has(row.key))
@@ -162,12 +163,11 @@ export class GalleryExample {
       case "kbd": return kbd(t, story.key)
       case "radio": {
         const checked = this.checkedRadio ?? story.checked
-        return Button.new(story.id).pressed(checked).child(h_flex().gap(6).items_center()
-          .child(radio(t, checked)).child(checked ? "Checked" : "Unchecked"))
-          .on_click((_event, cx) => {
-            this.checkedRadio = !checked
-            this.record(checked ? "Sample choice cleared." : "Sample choice checked.", cx)
-          })
+        return novaControl(t.mode, story.id, h_flex().gap(6).items_center()
+          .child(radio(t, checked)).child(checked ? "Checked" : "Unchecked"), "ghost", cx => {
+          this.checkedRadio = !checked
+          this.record(checked ? "Sample choice cleared." : "Sample choice checked.", cx)
+        }).pressed(checked)
       }
       case "statusDot": return h_flex().gap(6).items_center().child(statusDot(t, story.status)).child(story.status)
       case "checkIcon": return h_flex().gap(6).items_center().child(checkIcon(t, story.state)).child(story.label)

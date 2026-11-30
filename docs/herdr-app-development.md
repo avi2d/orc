@@ -63,6 +63,24 @@ Each component page shows all its variants.
 
 Use the story ID, theme name, and preview width in each capture's filename.
 
+## Choose a Nova surface
+
+Use the same surface role in Paper and Graphite.
+The light and dark values come from [shadcn Nova](https://ui.shadcn.com/docs/theming) in `packages/herdr-app/src/nova-tokens.ts`.
+
+| Token | Where to use it |
+| --- | --- |
+| `background` | The workspace canvas, including the toolbar, board lanes, docked panes, rails, and gallery page. Use Nova dividers to separate adjacent regions. |
+| `card` | A bordered group of related content on the canvas, such as a task, turn, alert, or gallery specimen. |
+| `muted` | A quiet inset within a surface, such as tool output, an avatar fallback, or a progress track. |
+| `popover` | A surface that floats over the workspace, such as a menu, popover, or dialog. The docked Orc chat drawer is part of the canvas. |
+| `accent` | The highlight for a hovered or selected control or row, not a resting pane. |
+
+Use the matching foreground token for each surface.
+Orc rails use `background` and a Nova divider to separate them from the next pane.
+The gallery's Sidebar specimen shows the shadcn component on its own `sidebar`, `sidebar-foreground`, and `sidebar-accent` tokens.
+Use status colours for status marks and diff lines, not for the canvas or its panes.
+
 ## Check the shadcn components
 
 Open **Project selector** in the gallery and choose the select example that shows an open list.

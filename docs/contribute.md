@@ -2,12 +2,18 @@
 kind: how-to
 ---
 # Contribute
-To run the checks:
+To run the same checks as CI, start at the repository root:
 
+1. Select the [Bun](https://bun.com) version in `.bun-version` and check it with `bun --version`.
+1. Run `bun install --frozen-lockfile` to install the checks from `bun.lock`.
 1. Run `bun run build` to build the workspace.
 1. Run `bun run lint` to lint it.
 1. Run `bun run typecheck` to typecheck it.
 1. Run `bun run test` to test it.
+
+If lint asks for a different Bun version or reports [Effect](https://effect.website) scope drift after you switch branches, repeat the first two steps before editing workflows or `tsconfig.json`.
+If lint reports a missing changelog, run `git cat-file -t HEAD:CHANGELOG.md` in the same checkout.
+The result should be `blob` because the release commits the changelog.
 
 The e2e tests start `orc` from the `packages/run/dist/bin.js` bundle, and `bun run test` builds it first through `bun run bundle`.
 To run one e2e file with `bun test`, run `bun run bundle` first and again after each change to `packages/run/src`.
