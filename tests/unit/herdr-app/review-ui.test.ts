@@ -24,7 +24,7 @@ const threadKit = async () => ({
 })
 
 for (const background of ["#17191d", "#ffffff"]) {
-  const t = resolvePalette({ background, foreground: "#123456", muted: "#654321" })
+  const t = resolvePalette({ background, foreground: "#123456", muted: "#654321", border: "#abcdef", solid: "#fedcba" })
 
   test(`${background} project counts stay separate and do not change choice IDs`, async () => {
     const { menuPanel } = await import("../../../packages/herdr-app/src/kit")

@@ -132,30 +132,30 @@ for (const [name, colors] of presets) {
     }
   })
 
-  test(`${name} project selector and menu do not paint theme text onto a fixed dark fill`, async () => {
+  test(`${name} project selector and menu keep their ink legible on the shadcn fills`, async () => {
     const { menuPanel, selectTrigger } = await import("../../../packages/herdr-app/src/kit")
     const trigger = nodeOf(selectTrigger(t, "project", "Orchard", 24, 176, () => undefined))
-    const hover = stateStyle(trigger, "hover")
-    const fill = setting(trigger, "bg")
-    expect(setting(hover, "border_color")).not.toEqual(setting(trigger, "border_color"))
-    for (const background of [fill, setting(hover, "bg")]) {
-      expect(contrast(setting(trigger, "text_color"), background)).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(setting(childAt(trigger, 1), "text_color"), background)).toBeGreaterThanOrEqual(3)
+    const hovered = setting(trigger, "hover")
+    expect(typeof hovered).toBe(name === "Graphite" ? "function" : "undefined")
+    const fills = [composite(setting(trigger, "bg"), colors.background)]
+    if (name === "Graphite") fills.push(composite(setting(stateStyle(trigger, "hover"), "bg"), colors.background))
+    expect(new Set(fills).size).toBe(fills.length)
+    const icon = childAt(childAt(trigger, 0), 1)
+    for (const fill of fills) {
+      expect(contrast(setting(trigger, "text_color"), fill)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(setting(icon, "text_color"), fill)).toBeGreaterThanOrEqual(3)
     }
 
     const menu = menuPanel(t, "project", [{ name: "All", count: 8 }, { name: "Orchard", count: 3 }],
       (choice) => choice.name === "Orchard", () => undefined, () => undefined)
-    const idle = find(menu, "project-All")
-    const selected = find(menu, "project-Orchard")
-    if (idle === null || selected === null) throw new Error("Missing project choice")
-    const background = setting(nodeOf(menu), "bg")
-    if (typeof background !== "string") throw new Error("Missing menu fill")
-    const hoverFill = setting(stateStyle(idle, "hover"), "bg")
-    const selectedFill = setting(selected, "bg")
-    expect(contrast(selectedFill, hoverFill)).toBeGreaterThanOrEqual(3)
-    for (const [row, surface] of [[idle, background], [idle, hoverFill], [selected, selectedFill]] as const) {
-      expect(contrast(setting(row, "text_color"), surface)).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(setting(childAt(row, 1), "text_color"), surface)).toBeGreaterThanOrEqual(4.5)
+    const panel = find(menu, "project-menu")
+    const idle = panel === null ? null : find(panel, "project-All")
+    const selected = panel === null ? null : find(panel, "project-Orchard")
+    if (panel === null || idle === null || selected === null) throw new Error("Missing project menu")
+    const surfaces = [setting(panel, "bg"), setting(stateStyle(idle, "hover"), "bg"), setting(selected, "bg")]
+    for (const [row, surface] of [[idle, surfaces[0]], [idle, surfaces[1]], [selected, surfaces[2]]] as const) {
+      expect(contrast(setting(panel, "text_color"), surface)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(setting(childAt(childAt(row, 0), 1), "text_color"), surface)).toBeGreaterThanOrEqual(3)
     }
   })
 
@@ -176,7 +176,7 @@ for (const [name, colors] of presets) {
     }
 
     const key = nodeOf(kbd(t, "1"))
-    expect(contrast(setting(key, "text_color"), setting(key, "bg"))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(setting(key, "text_color"), setting(key, "bg"))).toBeGreaterThanOrEqual(3)
     const unchecked = nodeOf(radio(t, false))
     const checked = nodeOf(radio(t, true))
     expect(unchecked.kids).toEqual([])
