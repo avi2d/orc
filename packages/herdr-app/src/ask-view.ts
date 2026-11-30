@@ -65,7 +65,7 @@ export const optionView = (t: Palette, id: string, option: AskOption, control: (
 }
 
 export const actionButton = (t: Palette, id: string, label: string, busy: boolean, press: (cx: Context) => void): Element =>
-  actionControl(t, id, label, "secondary", busy ? null : press).flex_shrink_0().px(12).py(4).rounded(6).line_height(16)
+  actionControl(t, id, label, "secondary", busy ? null : press).flex_shrink_0().px(12).py(4).rounded(6).line_height("16px")
 
 export const failureLine = (t: Palette, sent: Sent | undefined): ReadonlyArray<Element> =>
   sent?.kind === "failed" ? [div().text_color(t.blocked).child(sent.reason)] : []

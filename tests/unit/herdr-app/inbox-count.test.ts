@@ -571,6 +571,7 @@ test("the task panel Thread lists an owner answer and an agent answer under thei
   if (told.kind !== "ok") throw new Error(told.reason)
   const panel = new OrcTask()
   panel.reading = { kind: "ok", value: { tasks: tasks.value, runs: [], queued: [], local: [], thread: told } }
+  click(find(panel.tabBody(palette(), tasks.value[0], []), "garden-12-decided"))
   const body = panel.tabBody(palette(), tasks.value[0], [])
   const owner = wordsUnder(body, "decided-by-owner")
   const agent = wordsUnder(body, "decided-by-agent")

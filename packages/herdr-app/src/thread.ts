@@ -1,4 +1,4 @@
-import type { AnswerTarget, TaskDetail } from "./task"
+import { descriptionOf, type AnswerTarget, type TaskDetail } from "./task"
 
 export const threadWhos = ["user", "decider", "worker", "beat"] as const
 export const threadKinds = ["hold", "question", "decision", "answer", "delivered", "withdrawn", "note"] as const
@@ -40,7 +40,7 @@ export interface ThreadCard {
   readonly waitsOn: ReadonlyArray<string>
 }
 
-const whoLabels: Readonly<Record<ThreadLine["who"], string>> = { user: "Captain", decider: "Decider", worker: "Worker", beat: "Beat" }
+const whoLabels: Readonly<Record<ThreadLine["who"], string>> = { user: "Owner", decider: "Decider", worker: "Worker", beat: "Beat" }
 const kindLabels: Readonly<Record<ThreadLine["kind"], string>> = {
   hold: "Hold", question: "Question", decision: "Decision", answer: "Answer", delivered: "Delivered", withdrawn: "Withdrawn", note: "Note"
 }
@@ -155,7 +155,12 @@ export const threadDecisions = (thread: Thread): ThreadDecisions => {
 }
 
 export const threadCards = (thread: Thread, task: TaskDetail, waitsOn: ReadonlyArray<string> = []): ReadonlyArray<ThreadCard> => {
-  const events = keyedLines(thread)
+  const prompt = task.kind === "decision" ? {
+    key: `decision-${task.id}`,
+    line: { at: task.created, who: "beat", kind: "question", id: task.id,
+      text: [task.title, descriptionOf(task.body)].filter(Boolean).join("\n") } satisfies ThreadLine
+  } : null
+  const events = [...(prompt === null ? [] : [prompt]), ...keyedLines(thread)]
   const questions = questionKeys(events)
   const settled = settledQuestionIds(thread)
   const open = task.state.status !== "closed"
@@ -168,7 +173,7 @@ export const threadCards = (thread: Thread, task: TaskDetail, waitsOn: ReadonlyA
       what: lineWhat(line),
       ask: isQuestion ? askText(line.text) : null,
       questionKey: !isQuestion && line.id !== null ? questions.get(line.id) ?? null : null,
-      reply: !open ? null : key === held ? waitsOn.length === 0 ? { kind: "hold" } : null : questionReply(line, settled),
+      reply: !open ? null : key === prompt?.key && !settled.has(task.id) ? { kind: "decision" } : key === held ? waitsOn.length === 0 ? { kind: "hold" } : null : questionReply(line, settled),
       waitsOn: key === held ? waitsOn : []
     }
   })

@@ -8,12 +8,15 @@ export type GalleryRow =
   | { readonly kind: "group"; readonly key: string; readonly status: CardStatus }
   | { readonly kind: "run"; readonly key: string } & RunRowShown
 
+export type ConversationSpecimen = "trace" | "questionnaire" | "message" | "codeBlock" | "button" | "collapsible"
+
 type ThreadReply =
   | { readonly kind: "read-only" }
   | { readonly kind: "ready" }
   | { readonly kind: "failed"; readonly reason: string }
 
 type Example =
+  | { readonly component: "conversation"; readonly specimen: ConversationSpecimen }
   | { readonly component: "button"; readonly look: ButtonLook; readonly size: ControlSize; readonly disabled: boolean }
   | { readonly component: "field"; readonly size: ControlSize; readonly value: string }
   | { readonly component: "fieldWithButton"; readonly value: string; readonly action: "send" | "sending" }
@@ -78,6 +81,12 @@ const runs: ReadonlyArray<GalleryRow> = [
 
 export const galleryStories: ReadonlyArray<GalleryStory> = [
   ...buttonStories,
+  { id: "conversation.button", label: "Button", component: "conversation", specimen: "button" },
+  { id: "conversation.collapsible", label: "Collapsible", component: "conversation", specimen: "collapsible" },
+  { id: "conversation.trace", label: "Trace", component: "conversation", specimen: "trace" },
+  { id: "conversation.pick", label: "Questionnaire", component: "conversation", specimen: "questionnaire" },
+  { id: "conversation.message", label: "Message", component: "conversation", specimen: "message" },
+  { id: "conversation.code", label: "Code Block", component: "conversation", specimen: "codeBlock" },
   { id: "field.24.empty", label: "24 px empty", component: "field", size: 24, value: "" },
   { id: "field.24.typed", label: "24 px typed", component: "field", size: 24, value: "Garden" },
   { id: "field.32.empty", label: "32 px empty", component: "field", size: 32, value: "" },

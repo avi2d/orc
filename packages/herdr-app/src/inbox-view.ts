@@ -220,7 +220,7 @@ export class InboxAnswers {
 
   askCard(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
     const ask = item.ask
-    const asked = [`${whoLabel(item)} ${askVerb[item.kind]}`, ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
+    const asked = [this.look.pick === "fill" ? inboxKind[item.kind] : `${whoLabel(item)} ${askVerb[item.kind]}`,  ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
     return card(t).id(`ask-${item.key}`).p(12).gap(8).min_w_0().flex_shrink_0()
       .child(h_flex().gap(8).text_size(12).flex_wrap()
         .child(div().text_color(t.muted).child(asked))

@@ -14,6 +14,7 @@ import { type MergeAttempt, confirmationKey, mergeCommand, mergeShown, mergedNot
 import { type RunChanges, changesKey } from "../../src/changes"
 import { readChanges } from "../../src/changes-read"
 import { show, type Show, type ShownStep } from "../../src/guard-show"
+import { ThreadTimeline } from "../../src/thread-timeline"
 import { InboxAnswers, threadBoxes } from "../../src/inbox-view"
 import { type Reading, readJson } from "../../src/orc-read"
 import { readRunFacts } from "../../src/run-facts-read"
@@ -69,6 +70,7 @@ export default class OrcAgents extends View {
   listed = new Date().toISOString()
   review = InputState.new({ placeholder: "What to change before this PR merges" })
   sent: Keyed<string> | null = null
+  readonly timeline = new ThreadTimeline()
   answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
   agent: AgentAttention = { pending: [], decided: [] }
   agentAttention = new AgentAttentionSection()

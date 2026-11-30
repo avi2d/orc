@@ -1,5 +1,6 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Button, InputState, h_flex, v_flex } from "gpui-base"
+import { GalleryConversation } from "./gallery-conversation"
 import { visibleGalleryRows } from "./gallery-selection"
 import type { GalleryStory } from "./gallery-stories"
 import { type MenuChoice, alert, button, card, checkIcon, field, fieldWithButton, groupRow, kbd, menuPanel, radio, runRow, selectPopup, selectTrigger, statusDot, tab, vendorLogo, watchFieldFocus } from "./kit"
@@ -22,10 +23,11 @@ const threadWidth = 460
 const specimenWidths = {
   button: null, field: 320, fieldWithButton: threadWidth, selectTrigger: null, card: threadWidth, tab: null, kbd: null, radio: null,
   statusDot: null, checkIcon: null, vendorLogo: null, alert: threadWidth, uniformRows: runsHeader.width, linkedText: threadWidth,
-  threadEntry: threadWidth, threadDecided: threadWidth
+  conversation: threadWidth, threadEntry: threadWidth, threadDecided: threadWidth
 } as const satisfies Record<GalleryStory["component"], number | null>
 
 export class GalleryExample {
+  private conversation = new GalleryConversation()
   input = watchFieldFocus(InputState.new({ placeholder: "Write a sample answer" }))
   receipt: string | null = null
   selectedTab: boolean | null = null
@@ -36,6 +38,7 @@ export class GalleryExample {
   selectedRun: string | null = null
 
   reset(story: GalleryStory, cx: Context): void {
+    this.conversation = new GalleryConversation()
     this.receipt = null
     this.selectedTab = null
     this.checkedRadio = null
@@ -126,6 +129,12 @@ export class GalleryExample {
 
   private draw(t: Palette, links: LinkPalette, story: GalleryStory): Element {
     switch (story.component) {
+      case "conversation": {
+        const slug = story.specimen === "codeBlock" ? "code-block" : story.specimen
+        return v_flex().gap(16).child(this.conversation.specimen(t, story.id, story.specimen))
+          .child(button(t, `${story.id}-original`, `Open shadcn ${story.label}`, "ghost", 24, (cx) =>
+            cx.open_url(`https://ui.shadcn.com/docs/components/base/${slug}`)))
+      }
       case "button": return button(t, story.id, "Run example", story.look, story.size,
         story.disabled ? null : (cx) => this.record("Example button pressed.", cx))
       case "field": return h_flex().child(field(t, this.input, story.size))

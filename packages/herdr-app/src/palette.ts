@@ -16,6 +16,8 @@ const channel = (color: string, at: number): number => {
 
 const luminance = (color: string): number => 0.2126 * channel(color, 1) + 0.7152 * channel(color, 3) + 0.0722 * channel(color, 5)
 
+export const colorMode = (background: Color): "light" | "dark" => luminance(background) > 0.179 ? "light" : "dark"
+
 const contrast = (first: number, second: number): number =>
   (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 

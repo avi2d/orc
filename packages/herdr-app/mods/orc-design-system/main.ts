@@ -1,6 +1,6 @@
 import { type AsyncContext, type Color, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
-import { run, themes } from "herdr"
+import { props, run, themes } from "herdr"
 import { monospace } from "../../src/fonts"
 import { GalleryExample } from "../../src/gallery-example"
 import { type GalleryComponent, findGalleryComponents, galleryComponents } from "../../src/gallery-selection"
@@ -76,6 +76,7 @@ export default class OrcDesignSystem extends View {
   private page: Page = "Examples"
   private preview: Preview = "active"
   private narrow = false
+  private story: string | null = null
   private pressedHeight: ControlHeight | null = null
   private component: GalleryComponent = galleryComponents[0]
   private readonly search = InputState.new({ placeholder: "Find a component" })
@@ -84,6 +85,15 @@ export default class OrcDesignSystem extends View {
   private focusHandle: FocusHandle | null = null
 
   override init(_props: unknown, cx: AsyncContext): void {
+    const settings: unknown = props()
+    const story = settings !== null && typeof settings === "object" && "story" in settings ? settings.story : null
+    if (typeof story === "string") {
+      const start = galleryComponents.find((page) => page.stories.some((entry) => entry.id === story))
+      if (start !== undefined) {
+        this.component = start
+        this.story = story
+      }
+    }
     this.focusHandle = cx.focus_handle()
     this.focusHandle.focus()
     const available = themes()
@@ -144,6 +154,7 @@ export default class OrcDesignSystem extends View {
             if (page === this.component) return
             this.dismissSelect(cx)
             this.prepare(page, cx)
+            this.story = null
             this.component = page
             cx.notify()
           }))))
@@ -166,7 +177,13 @@ export default class OrcDesignSystem extends View {
       .child(heading(this.component.label))
       .child(h_flex().gap(4).flex_wrap().children(widths.map((width) =>
         tab(t, width.id, width.label, this.narrow === width.narrow, (cx) => { this.narrow = width.narrow; cx.notify() }))))
-      .children(this.component.stories.flatMap((story) => {
+      .children(this.component.component === "conversation" ? [
+        h_flex().gap(4).flex_wrap().children(this.component.stories.map((entry) =>
+          tab(t, `gallery-case-${entry.id}`, entry.label, entry.id === (this.story ?? this.component.stories[0].id),
+            (cx) => { this.story = entry.id; cx.notify() })))
+      ] : [])
+      .children(this.component.stories.filter((entry) => this.component.component !== "conversation"
+        || entry.id === (this.story ?? this.component.stories[0].id)).flatMap((story) => {
         const fixture = this.fixtures.get(story.id)
         return fixture === undefined ? [] : [this.specimen(t, links, story, fixture)]
       }))

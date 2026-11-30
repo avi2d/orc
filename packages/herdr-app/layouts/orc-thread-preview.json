@@ -1,0 +1,7 @@
+{
+  "id": "orc-thread-preview",
+  "type": "row",
+  "children": [
+    { "id": "thread-preview", "type": "block", "content": { "mod": "orc-thread-preview" } }
+  ]
+}
