@@ -13,6 +13,7 @@ The e2e tests start `orc` from the `packages/run/dist/bin.js` bundle, and `bun r
 To run one e2e file with `bun test`, run `bun run bundle` first and again after each change to `packages/run/src`.
 
 The `sandbox-live` CI job runs the nono sandbox tests and the `tests/live` tier with `ORC_NONO_E2E=1` set.
+It sets `ORC_TOOLCHAIN_DIRS` to the folder of the Bun that the runner installs, so the sandbox tests grant it as [toolchain folders](run/toolchain-folders.md) say.
 It installs the [nono](https://nono.sh) release `.deb` that the digest in `.github/nono.sha256` pins.
 Change the nono version in the `extraTestJobs` setting of `checks.config.ts` and the digest together, then regenerate `.github/workflows/ci.yml` through the kit, never by hand.
 

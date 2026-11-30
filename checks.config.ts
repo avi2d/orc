@@ -73,7 +73,7 @@ export default defineConfig({
   extraTestJobs: [
     {
       name: "sandbox-live",
-      env: { ORC_NONO_E2E: "1" },
+      env: { ORC_NONO_E2E: "1", ORC_TOOLCHAIN_DIRS: "/home/runner/.bun" },
       setup: [
         "curl -fsSL -o nono.deb https://github.com/nolabs-ai/nono/releases/download/v0.80.0/nono-cli_0.80.0_amd64.deb",
         "sha256sum --check .github/nono.sha256",
