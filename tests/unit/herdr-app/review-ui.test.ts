@@ -56,7 +56,7 @@ for (const background of ["#17191d", "#ffffff"]) {
       { who: "worker", kind: "question", text: "Which export?\nContext: A timeout blocks the full export.\nA) Sample\nB) Full", id, at: null },
       { who: "decider", kind: "decision", text: "answered: Avoid the timeout.", id, at: null },
       { who: "decider", kind: "answer", text: "Sample", id, at: null },
-      { who: "user", kind: "answer", text: "Full", id, at: null }
+      { who: "user", kind: "answer", text: "Full (replaces the agent's answer \"Sample\")", id, at: null }
     ] as const
     const timeline = new ThreadTimeline()
     const cards = threadCards({ task: task.id, entries }, task)
@@ -71,7 +71,7 @@ for (const background of ["#17191d", "#ffffff"]) {
     expect(words(render())).toContain("Full")
     click(find(render(), "garden-42-decided"))
     const expanded = render()
-    expect(words(expanded).some(text => /Decided by the owner|Decided by the agent/.test(text))).toBe(false)
+    expect(words(expanded).some(text => /\b(owner|agent)\b/i.test(text))).toBe(false)
     expect(words(expanded)).toContain("answered: Avoid the timeout.")
     const authors = descendants(expanded).flatMap(node => node.calls.filter(call => call.name === "accessibility_label").map(call => call.args[0]))
     expect(authors).toContain("Author: Owner")
@@ -127,7 +127,7 @@ for (const background of ["#17191d", "#ffffff"]) {
     const submitted: string[] = []
     const actions = {
       draft: () => draft,
-      choose: (_card: unknown, words: string) => { draft = words },
+      choose: (_card: unknown, choice: string) => { draft = choice },
       submit: () => { submitted.push(draft) },
       sent: () => undefined,
       reply: () => [],

@@ -31,7 +31,23 @@ const selectedChoice = (ask: AskText, words: string): number | null => {
 }
 
 const selectedAnswer = (ask: AskText, words: string): number | null =>
-  selectedChoice(ask, words) ?? selectedChoice(ask, words.replace(/ \(replaces the (?:owner|agent)'s answer "(?:[^"\\]|\\.)*"\)$| \(attribution inferred\)$/, ""))
+  selectedChoice(ask, words) ?? selectedChoice(ask, words.replace(/ \(attribution inferred\)$/, ""))
+
+const displayAnswers = (cards: readonly ThreadCard[]): readonly ThreadCard[] => {
+  const prior = new Map<string, ThreadCard["line"]>()
+  return cards.map(card => {
+    const { line } = card
+    if (line.kind !== "answer" || line.id === null) return card
+    const previous = prior.get(line.id)
+    prior.set(line.id, line)
+    if (previous === undefined) return card
+    const author = previous.who === "user" ? "owner" : "agent"
+    const suffix = ` (replaces the ${author}'s answer ${JSON.stringify(previous.text)})`
+    return line.text.endsWith(suffix)
+      ? { ...card, line: { ...line, text: line.text.slice(0, -suffix.length) } }
+      : card
+  })
+}
 
 export class ThreadTimeline {
   private readonly expanded = new Set<string>()
@@ -44,7 +60,8 @@ export class ThreadTimeline {
     }, body)
   }
 
-  rows(t: Palette, task: string, cards: readonly ThreadCard[], actions?: ThreadActions): Element[] {
+  rows(t: Palette, task: string, history: readonly ThreadCard[], actions?: ThreadActions): Element[] {
+    const cards = displayAnswers(history)
     const questions = new Map(cards.flatMap(card => card.ask === null ? [] : [[card.key, card.ask] as const]))
     const answered = new Set(cards.flatMap(({ line, questionKey }) => line.kind === "answer" && questionKey !== null ? [questionKey] : []))
     const rows = cards.filter(card => !answered.has(card.key)).map(card => {
