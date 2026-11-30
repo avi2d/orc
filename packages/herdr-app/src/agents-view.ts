@@ -2,7 +2,7 @@ import { type Context, type Element, div } from "gpui-kit"
 import { type InputState, type ScrollHandle, TextView, h_flex, v_flex } from "gpui-base"
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
-import { monospace } from "./fonts"
+import { novaCodeWell, novaDivider } from "./nova-surfaces"
 import { type Card, type StepTab, approvalOf, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
 import { type Chosen, primaryOf, runPane } from "./agents-target"
@@ -59,7 +59,7 @@ const stepTabView = (t: Palette, step: StepTab, index: number, target: Chosen | 
 }
 
 const tabRow = (t: Palette, card: Card, reading: Reading<Show> | null, target: Chosen | null, act: AgentsActions): Element => {
-  const tabs = h_flex().id("tabs").px(16).pb(8).gap(4).flex_shrink_0().overflow_x_scroll().border_b(1).border_color(t.border)
+  const tabs = novaDivider(t.mode, h_flex().id("tabs").px(16).pb(8).gap(4).flex_shrink_0().overflow_x_scroll(), "bottom")
   const kind = runPane(card)
   const primary = primaryOf(target, kind)
   tabs.child(tab(t, "tab-thread", "Thread", primary === "thread", (cx) => act.choose(cx, { kind: "thread" })))
@@ -131,8 +131,7 @@ const logBody = (t: Palette, reading: Reading<string>, scroll: ScrollHandle): El
   if (reading.kind === "failed") return note(t, "log-failed", { tone: "error", title: "Could not read the step's output", body: reading.reason })
   if (reading.kind === "reading") return note(t, "log-reading", { tone: "info", title: "Reading the step's output" })
   if (reading.value === "") return note(t, "log-empty", { tone: "neutral", title: "Nothing written yet" })
-  return v_flex().id("log").flex_1().min_h_0().overflow_y_scrollbar().track_scroll(scroll).px(20).py(12)
-    .font_family(monospace()).text_size(12)
+  return novaCodeWell(t.mode).id("log").flex_1().min_h_0().overflow_y_scrollbar().track_scroll(scroll).m(12)
     .children(logLines(reading.value).map((text, index) => linkedText(`log-${index}`, text === "" ? " " : text)))
 }
 

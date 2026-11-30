@@ -1,5 +1,6 @@
-import { div, svg, type Context, type Element } from "gpui-kit"
+import { div, type Context, type Element } from "gpui-kit"
 import { Button, h_flex, v_flex } from "gpui-base"
+import { novaIcon } from "./nova-icon"
 import { mediumShadow } from "./nova-shadow"
 import { nova, novaColors, space, type NovaMode } from "./nova-tokens"
 
@@ -25,7 +26,7 @@ export const novaSelectTrigger = (mode: NovaMode, id: string, label: string, hei
     })
   return text(mode === "light" ? trigger : trigger.hover(style => style.bg("#ffffff13"))).child(h_flex().w_full().gap(space(1.5)).items_center()
       .child(div().flex_1().min_w_0().truncate().child(label))
-      .child(svg("mods/orc-design-system/icons/down.svg").size(space(4)).text_color(colors["muted-foreground"])))
+      .child(novaIcon("down", space(4), colors["muted-foreground"])))
 }
 
 export const novaSelectMenu = <A>(mode: NovaMode, id: string, width: number, choices: readonly A[], name: (choice: A) => string,
@@ -42,6 +43,6 @@ export const novaSelectMenu = <A>(mode: NovaMode, id: string, width: number, cho
         .child(div().flex_1().min_w_0().truncate().child(label))
         .children(count === null ? [] : [div().flex_none().ml(space(2)).text_color(colors["muted-foreground"]).child(String(count(choice)))])
         .children(chosen(choice)
-          ? [svg("mods/orc-design-system/icons/check.svg").size(space(4)).text_color(colors.foreground)] : []))
+          ? [novaIcon("check", space(4), colors.foreground)] : []))
     })))
 }

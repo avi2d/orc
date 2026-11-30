@@ -112,6 +112,9 @@
     "packages/herdr-app": {
       "name": "@avi2dg/orc-herdr-app",
       "version": "0.0.0",
+      "dependencies": {
+        "marked": "17.0.1",
+      },
       "devDependencies": {
         "@avi2dg/checks": "0.121.1",
       },

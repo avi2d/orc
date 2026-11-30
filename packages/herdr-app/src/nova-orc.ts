@@ -1,4 +1,4 @@
-import { type Color, type Context, type Element, div, image, svg } from "gpui-kit"
+import { type Color, type Context, type Element, div, image } from "gpui-kit"
 import { Input, type InputState, Popup, h_flex } from "gpui-base"
 import type { CardStatus } from "./agents"
 import { novaButton, novaControl, type NovaButtonLook } from "./nova-button"
@@ -6,13 +6,14 @@ import { novaEditorFrame, novaRadioMark, novaTab } from "./nova-controls"
 import { novaSelectMenu, novaSelectTrigger } from "./nova-select"
 import { novaSpinner } from "./nova-spinner"
 import { novaKbd } from "./nova-kbd"
-import { novaCardFrame } from "./nova-surfaces"
+import { novaIcon, type NovaIcon } from "./nova-icon"
+import { novaCardFrame, novaItemRow } from "./nova-surfaces"
 import { nova, novaColors, space } from "./nova-tokens"
 import type { Palette } from "./nova-theme-values"
 
 type Press = (cx: Context) => void
 
-const markWidth = 14
+export const markWidth = 14
 
 export const statusDot = (t: Palette, status: CardStatus): Element => {
   const colors = { "Awaiting you": t.blocked, Running: t.working, Queued: t.muted, Failed: t.ansi1, Done: t.done }
@@ -23,17 +24,8 @@ export const statusDot = (t: Palette, status: CardStatus): Element => {
 
 type IconName = "circle-check" | "circle-x" | "circle-alert" | "circle-dashed" | "spinner"
 
-const iconPaths: Readonly<Record<Exclude<IconName, "spinner">, string>> = {
-  "circle-check": "mods/workspace-chrome/circle-check.svg",
-  "circle-x": "mods/orc-agents/icons/circle-x.svg",
-  "circle-alert": "mods/orc-agents/icons/circle-alert.svg",
-  "circle-dashed": "mods/orc-agents/icons/circle-dashed.svg"
-}
-
-const icon = (name: IconName, size: number, colour: Color): Element => {
-  if (name === "spinner") return novaSpinner(colour, size)
-  return svg(iconPaths[name]).size(size).flex_none().text_color(colour)
-}
+const statusIcon = (name: IconName, size: number, colour: Color): Element =>
+  name === "spinner" ? novaSpinner(colour, size) : novaIcon(name, size, colour)
 
 export type Vendor = "claude" | "openai"
 
@@ -47,7 +39,7 @@ export type CheckState = "running" | "passed" | "failed"
 const checkIcons = { running: "spinner", passed: "circle-check", failed: "circle-x" } as const
 
 export const checkIcon = (t: Palette, state: CheckState): Element =>
-  icon(checkIcons[state], markWidth, state === "running" ? t.working : state === "passed" ? t.done : t.ansi1)
+  statusIcon(checkIcons[state], markWidth, state === "running" ? t.working : state === "passed" ? t.done : t.ansi1)
 
 export type ControlSize = 24 | 32
 export type ButtonLook = NovaButtonLook
@@ -79,6 +71,10 @@ export const field = (t: Palette, state: InputState, size: ControlSize, shape: "
   return focused ? input.border(2).px(space(2.5) - 1).border_color(t.foreground) : input
 }
 
+export const iconButton = (t: Palette, id: string, icon: NovaIcon, label: string, press: Press): Element =>
+  novaControl(t.mode, id, novaIcon(icon, space(4), t.foreground), "ghost", press)
+    .size(24).px(0).flex_none().accessibility_label(label).tooltip(label)
+
 export const fieldWithButton = (t: Palette, state: InputState, action: Element): Element =>
   h_flex().gap(8).items_center().min_w_0().child(field(t, state, 32)).child(action)
 
@@ -101,10 +97,9 @@ export const menuPanel = <A extends MenuChoice>(t: Palette, id: string, choices:
 export const listRowHeight = 26
 
 export const groupRow = (t: Palette, id: string, label: string, count: number, folded: boolean): Element =>
-  h_flex().id(id).h(listRowHeight).px(8).gap(6).items_center().rounded(nova.radius.md).text_size(12).text_color(t.muted).cursor_pointer()
-    .hover((style) => style.text_color(t.foreground))
+  novaItemRow(t.mode).id(id).h(listRowHeight).px(8).gap(6).text_size(12).text_color(t.muted)
     .child(`${label} (${count.toString()})`)
-    .children(folded ? [div().text_color(t.dim).child("▸")] : [])
+    .children(folded ? [novaIcon("right", space(3), t.muted)] : [])
 
 export interface RunRowShown {
   readonly status: CardStatus
@@ -115,9 +110,7 @@ export interface RunRowShown {
 }
 
 export const runRow = (t: Palette, id: string, shown: RunRowShown, selected: boolean): Element =>
-  h_flex().id(id).h(listRowHeight).px(8).gap(8).items_center().rounded(nova.radius.md).text_size(13).cursor_pointer()
-    .when(selected, (row) => row.bg(t.selected))
-    .hover((style) => style.bg(selected ? t.selected : t.hover))
+  novaItemRow(t.mode, selected).id(id).h(listRowHeight).px(8).gap(8).text_size(13)
     .child(statusDot(t, shown.status).tooltip(shown.status))
     .child(vendorLogo(shown.vendor))
     .child(div().flex_1().min_w_0().truncate().text_color(t.foreground).child(shown.title))
@@ -170,7 +163,7 @@ export const alert = (t: Palette, id: string, shown: AlertShown): Element => {
   const actions = shown.actions ?? []
   return card(t).id(id).gap(4).px(14).py(12).text_size(13).min_w_0().flex_shrink_0()
     .child(h_flex().gap(alertGap).items_center()
-      .child(icon(alertIcons[shown.tone], alertIcon, mark))
+      .child(statusIcon(alertIcons[shown.tone], alertIcon, mark))
       .child(div().flex_1().min_w_0().font_weight(700).text_color(t.foreground).whitespace_normal().child(shown.title)))
     .children(shown.body === undefined ? [] : [div().pl(alertIcon + alertGap).text_color(t.foreground).whitespace_normal().child(shown.body)])
     .children(actions.length === 0 ? [] : [h_flex().pt(8).gap(8).justify_end()

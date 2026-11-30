@@ -199,7 +199,7 @@ test("draws a card on the theme's raised surface with links readable on it, neve
       const cardSurface = colorOf(cardNode, "bg")
       expect(cardSurface).toBe(t.raised)
       checkLinkContrast(cardLink, [cardSurface])
-      checkLinkContrast(themedLink, [t.background, t.surface, t.chrome, t.raised])
+      checkLinkContrast(themedLink, [t.background, t.raised, t.fill])
       expect(colorOf(cardLink, "text_color")).toBe(cardLinks[themeName])
       for (const link of [themedLink, cardLink]) {
         expect(statusColors).not.toContain(colorOf(link, "text_color"))
