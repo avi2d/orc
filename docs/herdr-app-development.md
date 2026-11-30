@@ -55,6 +55,9 @@ Each component page shows all its variants.
    Fold the first group and check that its run hides while the other group still scrolls.
 1. In **Project selector**, open the menu in `select-trigger.24`.
    Check that Escape closes the menu before it leaves the gallery.
+1. Open **shadcn components**, choose the **select** tab and check that its list is open.
+   Press Escape and check that the list closes before the gallery does.
+   Repeat on **popover**, **dropdown-menu**, **tooltip**, **alert-dialog**, **sheet** and **drawer** with **Reset example**.
 1. Compare `thread.delivered` in **Thread entries** and `linked-text.wrapped` in **Links** at **Full width** and **320 px preview**.
    The sample link should show its destination in the gallery without opening a browser.
 1. Capture **Colours** and the examples in the active theme, then with **Graphite** and **Paper** selected.
