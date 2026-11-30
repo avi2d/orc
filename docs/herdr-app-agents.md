@@ -44,59 +44,55 @@ A Thread that cannot be read shows the same kind of card with **Retry**.
 Select a run to open it on the right.
 Its header shows the task's title and a status dot with what the run waits on or why it stopped.
 It also shows the project, route and run ID.
-Below the header, one row of tabs holds **Thread** first, then one tab per step, then **Approve** or **Send back** while a PR is open.
-Steps that share a name are numbered by their place in the run, such as **Checks 1** and **Checks 2**.
-Steps still to come are dim.
-If a step's model differs from the Agent step's, point at its tab to see the model.
+A ship run has **Thread**, **Agent**, and **Review** tabs.
+A scout or task run has **Report** instead of **Review**.
+**Report** shows the run's Markdown report when one has been saved.
 
-A run opens on the tab that needs you:
+A run with an open question opens on **Thread**.
+A ship run with a recorded review or an open PR to act on opens on **Review**.
+A finished scout or task opens on **Report**.
+Other runs open on the latest step, or the failed step if the run failed.
 
-| Run | Opens on |
-| --- | --- |
-| Awaiting you, with a question | Thread |
-| Awaiting you, with a PR to approve | Approve |
-| Queued | Thread |
-| Running | the step that runs now |
-| Failed | the step that failed |
-| Done, with an open PR | Send back |
-| Done otherwise | the last step |
-
+In **Agent**, select a step such as **Checks 1** or **Fix 1** to open it.
 [Pi](https://pi.dev) steps show a card for each reply.
 If a Pi step has no replies yet, it shows its log when it keeps one.
 Checks steps show one row per check, as [Read a Checks step](herdr-app.md#read-a-checks-step) describes.
-Other steps show their log when they keep one.
-Without a log or Pi replies, the tab shows the recorded step status.
+Without a log or Pi replies, the step shows its recorded status.
 A passed **PR** step shows the pull request link.
 
-![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](images/herdr-agents-thread.png)
+### Follow a review
+
+**Review** shows the current round and its reviewer.
+After the review ends, it shows what the last round found and which findings still need your decision.
+Orc does not pause the run for those findings.
+If a fix round finished, **Not reported after a fix** counts findings sent to the fixer that a later review did not report again.
+The count does not prove the fixes worked.
+Select **View round** to see that round's findings and numbered Pi turns.
 
 ### Answer a run's question
 
 The **Thread** tab shows the task's thread, then the open question of the run.
 Each option shows its outcome and its number, and the recommended option says **Recommended**.
 
+![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](images/herdr-agents-thread.png)
+
 1. Select an option, or type its number into the empty answer box.
    Its text fills the box, and the option is marked.
 1. Change the words if you need to, or type your own answer.
 1. Press Enter or select **Send**.
 
-When the step that asked is running, its tab names the question with **Open in Thread**.
+When a run waits for an answer, **Open in Thread** takes you to the question.
 
 ### Approve a run's PR
 
-In the Agents tab, merge from the **Approve** tab with **Approve and merge**.
+In the Agents tab, select **Review**, then **Approve and merge**.
+If the PR is listed without a local run, use its **Approve** tab instead.
 On the Inbox page, select **merge** on the PR's **Awaiting you** card and confirm the dialog.
 Select **hold** on that Inbox card to leave the PR open and clear the request.
 Select the PR address to open it in your browser.
 To send the task back instead, write what to change in the box under **What to change before this PR merges** and select **Send back**.
 
-![Agents tab on the Approve tab of a run whose PR waits](images/herdr-agents-approve.png)
-
-To merge the PR:
-
-1. Select the **Approve** tab.
-1. Select Approve and merge.
-1. Confirm the dialog to squash the PR into its base branch.
+Confirm the dialog to squash the PR into its base branch.
 
 ### Watch a merge
 

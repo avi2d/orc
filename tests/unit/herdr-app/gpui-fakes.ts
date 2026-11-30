@@ -245,7 +245,9 @@ void mock.module("gpui-base", () => ({
     return element
   } },
   Popup: { new: (id: string | number, trigger: object) => elementFor({ calls: [{ name: "id", args: [id] }, { name: "trigger", args: [trigger] }], kids: [trigger] }) },
-  TextView: { markdown: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
+  TextView: { markdown: (id: string, source: string) =>
+    elementFor({ calls: [{ name: "id", args: [id] }, { name: "markdown", args: [source] }], kids: [] }) },
+  Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
   ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
   InputState: { new: () => {
     allowStateCreation()

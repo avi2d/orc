@@ -1,10 +1,13 @@
 import { type Context, type Element, div } from "gpui-kit"
-import { type InputState, type ScrollHandle, h_flex, v_flex } from "gpui-base"
+import { type InputState, type ScrollHandle, TextView, h_flex, v_flex } from "gpui-base"
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
 import { monospace } from "./fonts"
 import { type Card, type StepTab, approvalOf, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
+import { type Chosen, primaryOf, runPane } from "./agents-target"
+import type { RunReview } from "./run-review"
+import { reviewRound, runReviewView } from "./run-review-view"
 import { type ChecksSummary, logLines } from "./checks"
 import { checksView } from "./checks-view"
 import type { RunsActions } from "./runs-view"
@@ -19,8 +22,6 @@ import { type TurnRows, turnsView } from "./turns-view"
 
 type Palette = ReturnType<typeof palette>
 
-export type Chosen = { readonly kind: "thread" } | { readonly kind: "step"; readonly id: number } | { readonly kind: "approve" }
-
 export interface AgentsActions extends RunsActions {
   readonly choose: (cx: Context, chosen: Chosen) => void
   readonly askMerge: (card: Card, approval: InboxApproval) => void
@@ -28,7 +29,8 @@ export interface AgentsActions extends RunsActions {
 
 const sameTarget = (a: Chosen, b: Chosen | null): boolean => {
   if (b === null) return false
-  return a.kind === "step" ? b.kind === "step" && b.id === a.id : a.kind === b.kind
+  if (a.kind === "step" || a.kind === "review-turn") return b.kind === a.kind && b.id === a.id
+  return a.kind === b.kind
 }
 
 const pane = (t: Palette, parts: ReadonlyArray<Element>): Element =>
@@ -57,14 +59,21 @@ const stepTabView = (t: Palette, step: StepTab, index: number, target: Chosen | 
 }
 
 const tabRow = (t: Palette, card: Card, reading: Reading<Show> | null, target: Chosen | null, act: AgentsActions): Element => {
+  const tabs = h_flex().id("tabs").px(16).pb(8).gap(4).flex_shrink_0().overflow_x_scroll().border_b(1).border_color(t.border)
+  const kind = runPane(card)
+  const primary = primaryOf(target, kind)
+  tabs.child(tab(t, "tab-thread", "Thread", primary === "thread", (cx) => act.choose(cx, { kind: "thread" })))
+  if (kind !== "legacy") {
+    const last = kind === "ship" ? { kind: "review", label: "Review" } as const : { kind: "report", label: "Report" } as const
+    return tabs.child(tab(t, "tab-agent", "Agent", primary === "agent", (cx) => act.choose(cx, { kind: "agent" })))
+      .child(tab(t, `tab-${last.kind}`, last.label, primary === last.kind, (cx) => act.choose(cx, { kind: last.kind })))
+  }
   const steps = reading?.kind === "ok" ? reading.value.steps : []
   const shownSteps = card.runId === null || reading?.kind !== "ok" ? [] : stepTabs(card.standing, steps, card.kind, card.delivery)
   const models = namedModels(steps)
   const last = lastTab(card)
-  const thread: Chosen = { kind: "thread" }
   const approve: Chosen = { kind: "approve" }
-  return h_flex().id("tabs").px(16).pb(8).gap(4).flex_shrink_0().overflow_x_scroll().border_b(1).border_color(t.border)
-    .child(tab(t, "tab-thread", "Thread", sameTarget(thread, target), (cx) => act.choose(cx, thread)))
+  return tabs
     .children(shownSteps.map((step, index) => stepTabView(t, step, index, target, models, act)))
     .children(last === null ? [] : [tab(t, "tab-approve", last, sameTarget(approve, target), (cx) => act.choose(cx, approve))])
 }
@@ -137,6 +146,8 @@ const askedLine = (t: Palette, card: Card, act: AgentsActions): ReadonlyArray<El
 export interface DetailShown {
   readonly reading: Reading<Show> | null
   readonly target: Chosen | null
+  readonly reviewHistory: Reading<RunReview>
+  readonly report: Reading<string | null>
   readonly merge: MergeOutcome | null
   readonly mergeBlocked: string | null
   readonly step: ShownStep | null
@@ -207,13 +218,66 @@ const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
   return stepBody(t, card, card.runId, reading.value.prLink, step, shown, act)
 }
 
+const agentBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+  const steps = shown.reading?.kind === "ok" ? shown.reading.value.steps.filter((step) => step.name !== "review") : []
+  const choices = stepTabs(card.standing, steps, card.kind, card.delivery).filter((step) => step.kind === "step")
+  return [
+    ...(choices.length < 2 ? [] : [h_flex().id("agent-steps").px(20).py(8).flex_wrap().gap(4).flex_shrink_0()
+      .children(choices.map((step) => button(t, `agent-step-${step.id}`, step.label,
+        shown.step?.id === step.id ? "secondary" : "ghost", 24, (cx) => act.choose(cx, { kind: "step", id: step.id }))))]),
+    ...runBody(t, card, shown, act)
+  ]
+}
+
+const reviewActions = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
+  const approval = approvalOf(card)
+  if (approval !== null) return [approveBody(t, card, approval, shown.merge, shown.mergeBlocked, act), ...sendBackBody(t, card, shown.back, false)]
+  if (card.standing.status === "Awaiting you" && card.standing.waiting.on === "answer") return [
+    kitCard(t).p(12).gap(8).items_start()
+      .child(div().whitespace_normal().child(card.where))
+      .child(button(t, "open-thread", "Open in Thread", "secondary", 24, (cx) => act.choose(cx, { kind: "thread" })))
+  ]
+  return sendBackBody(t, card, shown.back, true)
+}
+
+const reportBody = (t: Palette, card: Card, reading: Reading<string | null>, act: AgentsActions): Element => {
+  if (reading.kind === "reading") return note(t, "report-reading", { tone: "info", title: "Reading the report" })
+  if (reading.kind === "failed") return note(t, "report-failed", {
+    tone: "error", title: "Could not read the report", body: reading.reason, actions: [{ id: "report-retry", label: "Retry", press: act.retry }]
+  })
+  if (reading.value === null || reading.value.trim() === "") return note(t, "report-empty", {
+    tone: "neutral", title: card.standing.status === "Done" || card.standing.status === "Failed" ? "No report was recorded" : "No report yet"
+  })
+  return v_flex().id("run-report").flex_1().min_h_0().overflow_y_scrollbar().p(20)
+    .child(TextView.markdown(`report-${card.runId}`, reading.value))
+}
+
+const reviewTurnBody = (t: Palette, shown: DetailShown, id: number, act: AgentsActions): ReadonlyArray<Element> => [
+  h_flex().px(20).py(10).flex_shrink_0()
+    .child(button(t, "review-back", "Back to review", "ghost", 24, (cx) => act.choose(cx, { kind: "review" }))),
+  reviewRound(t, shown.reviewHistory, id),
+  div().flex_1().min_h_0().child(turnsView(t, shown.turns, { thinking: shown.thinking, calls: shown.calls }, {
+    toggleThinking: shown.flipThinking, toggleCall: shown.flipCall
+  }, shown.turnsScroll, { reading: "Reading review turns", empty: "No numbered turns were recorded for this round." }, shown.turnRows))
+]
+
 const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
   switch (shown.target?.kind) {
     case "thread":
       return [v_flex().id("thread").flex_1().min_h_0().overflow_y_scrollbar().p(20).gap(12).text_size(13).children(shown.thread)]
     case "approve":
       return [approveTab(t, card, shown, act)]
+    case "review":
+      return [runReviewView(t, shown.reviewHistory, act.choose, reviewActions(t, card, shown, act),
+        approvalOf(card) !== null || card.standing.status === "Awaiting you")]
+    case "review-turn":
+      return reviewTurnBody(t, shown, shown.target.id, act)
+    case "report":
+      return [reportBody(t, card, shown.report, act)]
+    case "agent":
+      return agentBody(t, card, shown, act)
     case "step":
+      return runPane(card) === "legacy" ? runBody(t, card, shown, act) : agentBody(t, card, shown, act)
     case undefined:
       return runBody(t, card, shown, act)
   }

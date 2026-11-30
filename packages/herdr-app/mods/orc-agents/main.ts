@@ -6,7 +6,7 @@ import { type Card, type CardStatus, type Filter, approvalOf, cardAttention, fil
 import { type RunFacts, runFacts } from "../../src/run-agent"
 import { type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents, sameLocalAgents } from "../../src/agents-read"
 import type { AttentionQueue } from "../../src/guard-attention"
-import { type AgentsActions, type Chosen, type DetailShown, type Keyed, askMerge, detailView, submitSendBack } from "../../src/agents-view"
+import { type AgentsActions, type DetailShown, type Keyed, askMerge, detailView, submitSendBack } from "../../src/agents-view"
 import { type ListReading, type Reread, runsColumn } from "../../src/runs-view"
 import { type MergeAttempt, confirmationKey, mergeCommand, mergeShown, mergedNote, refuseBlocked, runMerge, watchMerges, withMerges } from "../../src/agents-merge"
 import { type RunChanges, changesKey } from "../../src/changes"
@@ -21,7 +21,8 @@ import { TurnRows } from "../../src/turns-view"
 import { StepOutput } from "../../src/step-output"
 import { thread } from "../../src/task-guard"
 import type { Thread } from "../../src/thread"
-import { targetOf } from "../../src/agents-target"
+import { type Chosen, agentStep, targetOf } from "../../src/agents-target"
+import { type RunPanel, readRunPanel, runPanelReading } from "../../src/run-panel"
 import { threadShown } from "../../src/agents-thread"
 import { activeChild, agentsOpenKey, openAsk, viewsStack } from "../../src/views"
 
@@ -51,6 +52,7 @@ export default class OrcAgents extends View {
   foldedGroups = new Set<CardStatus>()
   steps: Keyed<Show> | null = null
   told: Keyed<Thread> | null = null
+  panel: RunPanel | null = null
   readonly turnRows = new TurnRows()
   output = new StepOutput()
   openThinking = new Set<string>()
@@ -182,19 +184,24 @@ export default class OrcAgents extends View {
     const runId = this.selectedCard()?.runId ?? null
     if (runId === null) {
       this.steps = null
+      this.panel = null
       this.output = new StepOutput()
       return Promise.resolve()
     }
-    return readJson("orc", ["show", runId, "--json"], show).then((showReading) => {
-      this.steps = { of: runId, reading: showReading }
+    return readJson("orc", ["show", runId, "--json"], show).then(async (showReading) => {
       const card = this.selectedCard()
-      if (showReading.kind !== "ok" || card?.runId !== runId) return
-      this.facts.set(runId, runFacts(showReading.value))
-      const step = this.stepShown()
-      if (step === null) return
-      const of = `${runId}/${step.id}`
-      const status = recordedStatus(step.status, card.standing.status)
-      return this.output.read(of, runId, { ...step, status }, showReading.value.taskFile)
+      if (card?.runId !== runId) return
+      this.steps = { of: runId, reading: showReading }
+      if (showReading.kind !== "ok") return
+      const value = showReading.value
+      this.facts.set(runId, runFacts(value))
+      const target = this.target()
+      const step = agentStep(target, value.steps)
+      const output = step === null ? null : this.output.read(`${runId}/${step.id}`, runId, { ...step, status: recordedStatus(step.status, card.standing.status) }, value.taskFile)
+      const panel = readRunPanel(runId, card, target, value).then((next) => {
+        if (next !== null && this.selectedCard()?.runId === runId) this.panel = next
+      })
+      await Promise.all([output, panel])
     })
   }
 
@@ -285,9 +292,7 @@ export default class OrcAgents extends View {
 
   stepShown(): ShownStep | null {
     const card = this.selectedCard()
-    const target = this.target()
-    if (card === null || target?.kind !== "step") return null
-    return this.recordedSteps(card).find((step) => step.id === target.id) ?? null
+    return card === null ? null : agentStep(this.target(), this.recordedSteps(card))
   }
 
   moveSelection(cx: Context, change: () => void, before: string | null = this.selectedCard()?.key ?? null): void {
@@ -368,9 +373,9 @@ export default class OrcAgents extends View {
     const step = card === null ? null : this.stepShown()
     const runId = card?.runId ?? null
     const of = step === null || runId === null ? null : `${runId}/${step.id}`
+    const reading = card === null ? null : this.currentSteps(card)
     return {
-      reading: card === null ? null : this.currentSteps(card),
-      target: this.target(),
+      reading, target: this.target(), ...runPanelReading(card, reading, this.panel),
       ...mergeShown(this.attempts, card),
       step,
       thread: threadShown(t, card, act, this),
