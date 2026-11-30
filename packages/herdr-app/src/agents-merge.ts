@@ -3,7 +3,7 @@ import { exec, nextCommand, notify } from "herdr"
 import { type MergeOutcome } from "./approval-stage"
 import { type Card, prNumber } from "./agents"
 import type { InboxApproval } from "./inbox"
-import { exitReason } from "./orc-read"
+import { actionError } from "./orc-read"
 import { mergeArgv } from "./task"
 
 export type MergeAttempt =
@@ -59,10 +59,10 @@ const mergeTimeoutMs = 25 * 60 * 1000
 
 export const runMerge = (task: string): Promise<string | null> =>
   exec("orc", [...mergeArgv(task)], { timeout: mergeTimeoutMs }).then(
-    (result) => result.code === 0 ? null : exitReason(`orc merge ${task}`, result),
+    (result) => result.code === 0 ? null : actionError(result),
     (reason: unknown) => {
       const said = reason instanceof Error ? reason.message : String(reason)
-      return /timed? ?out/i.test(said) ? `orc merge ${task} timed out waiting for checks.` : `orc merge ${task} did not finish: ${said}.`
+      return /timed? ?out/i.test(said) ? "The merge timed out waiting for checks." : `The merge could not start: ${said}`
     }
   )
 

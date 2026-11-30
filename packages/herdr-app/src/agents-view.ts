@@ -76,7 +76,7 @@ const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: Mer
   const merging = merge?.kind === "merging"
   const shown = approvalShown(merge, card.merge)
   return kitCard(t).p(12).gap(8)
-    .child(div().text_size(12).text_color(t.muted).child(`Approve and merge runs orc ${approval.action.argv.join(" ")}.`))
+    .child(div().text_size(12).text_color(t.muted).child(`Approve and merge the pull request for ${approval.task}.`))
     .child(linkedCardText(`approve-${card.key}`, approval.link))
     .child(h_flex().pt(4).gap(8).justify_end()
       .child(openOnGitHub(t, approval.link))
@@ -237,7 +237,7 @@ export const askMerge = (approval: InboxApproval, command: string): void => {
     height: 190,
     props: {
       title: `Merge ${pr}?`,
-      detail: `orc ${approval.action.argv.join(" ")} squashes ${pr} into its base branch.`,
+      detail: `This squashes the pull request for ${approval.task} into its base branch.`,
       command: { name: command }
     }
   })

@@ -97,7 +97,7 @@ export default class OrcTask extends View {
       kind: "dialog",
       width: 420,
       height: 180,
-      props: { title: `Merge the PR of ${task}?`, detail: `orc ${mergeArgv(task).join(" ")}`, command: { name: "orc-task.merge" } }
+      props: { title: `Merge the pull request for ${task}?`, detail: "This squashes the pull request into its base branch.", command: { name: "orc-task.merge" } }
     })
   }
 

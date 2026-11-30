@@ -58,7 +58,8 @@ type ControlHeight = typeof galleryControlHeights[number]
 const typeAndSpacing = (t: Palette, pressedHeight: ControlHeight | null, press: (height: ControlHeight, cx: Context) => void): Element =>
   v_flex().gap(12)
     .child(heading("Typography"))
-    .child(div().text_size(nova.size.sm).child(`${nova.size.sm} px · Body and standard controls`))
+    .child(div().text_size(nova.size.sm).child(`${nova.size.sm} px · Standard controls`))
+    .child(div().text_size(13).child("13 px · Orc body text"))
     .child(div().text_size(nova.size.xs).child(`${nova.size.xs} px · Metadata and compact controls`))
     .child(div().text_size(12).font_family(monospace()).child(`12 px · Tool output · ${monospace()}`))
     .child(heading("Control heights"))

@@ -96,9 +96,7 @@ To merge the PR:
 
 1. Select the **Approve** tab.
 1. Select Approve and merge.
-1. Confirm the dialog.
-
-The App runs `orc merge <task> --basis captain-word`.
+1. Confirm the dialog to squash the PR into its base branch.
 
 ### Watch a merge
 

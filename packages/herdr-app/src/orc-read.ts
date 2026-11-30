@@ -8,8 +8,13 @@ export type Reading<A> =
 
 const firstLine = (text: string): string => text.trim().split("\n")[0] ?? ""
 
-export const exitReason = (line: string, result: ExecResult): string => {
-  const said = firstLine(result.stderr) || firstLine(result.stdout)
+const firstOutputLine = (result: ExecResult): string => firstLine(result.stderr) || firstLine(result.stdout)
+
+export const actionError = (result: ExecResult): string =>
+  firstOutputLine(result) || `The command exited with code ${result.code}.`
+
+const exitReason = (line: string, result: ExecResult): string => {
+  const said = firstOutputLine(result)
   return said === "" ? `${line} exited ${result.code}` : `${line} exited ${result.code}: ${said}`
 }
 

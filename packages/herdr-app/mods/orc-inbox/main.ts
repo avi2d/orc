@@ -45,7 +45,7 @@ export default class OrcInbox extends View {
       kind: "dialog",
       width: 420,
       height: 180,
-      props: { title: `Merge the PR of ${item.task}?`, detail: `orc ${item.action.argv.join(" ")}`, command: { name: "orc-inbox.merge" } }
+      props: { title: `Merge the pull request for ${item.task}?`, detail: "This squashes the pull request into its base branch.", command: { name: "orc-inbox.merge" } }
     })
   }
 

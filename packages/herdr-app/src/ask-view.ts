@@ -4,7 +4,7 @@ import { actionControl } from "./nova-orc"
 import { hasLinks } from "./links"
 import { linkedText } from "./links-view"
 import { exec, nextCommand } from "herdr"
-import { exitReason } from "./orc-read"
+import { actionError } from "./orc-read"
 import type { LinkPalette, palette } from "./nova-theme"
 import { type AskOption, optionShape } from "./thread"
 
@@ -25,7 +25,7 @@ export const sendOrc = (host: OrcSender, cx: Context, key: string, argv: Readonl
         host.sent.delete(key)
         done()
       } else if (current()) {
-        host.sent.set(key, { kind: "failed", reason: exitReason(`orc ${argv.join(" ")}`, result) })
+        host.sent.set(key, { kind: "failed", reason: actionError(result) })
       }
       host.reload(task)
       task.notify()
