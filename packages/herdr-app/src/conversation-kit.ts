@@ -1,9 +1,9 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Button, h_flex, v_flex } from "gpui-base"
 import { novaButton, novaControl } from "./nova-button"
-import { novaDisclosureTrigger, novaRadioMark } from "./nova-controls"
+import { novaDisclosureGuide, novaDisclosureTrigger, novaRadioMark } from "./nova-controls"
 import { novaIcon } from "./nova-icon"
-import { novaCardFrame, novaDivider, novaHighlight, novaSpeakerAvatar } from "./nova-surfaces"
+import { novaCardFrame, novaHighlight, novaSpeakerAvatar } from "./nova-surfaces"
 import { nova } from "./nova-tokens"
 import { monospace } from "./fonts"
 import type { Palette } from "./nova-theme-values"
@@ -25,7 +25,7 @@ export const collapsible = (trigger: Element, open: boolean, details: () => Elem
 
 export const trace = (t: Palette, id: string, title: string, open: boolean, toggle: Press, details: () => Element): Element =>
   collapsible(novaDisclosureTrigger(t.mode, id, title, div().whitespace_normal().child(title), open, toggle).text_size(14).text_color(t.muted),
-    open, () => novaDivider(t.mode, v_flex().ml(7).pl(16), "left").child(details()))
+    open, () => novaDisclosureGuide(t.mode, details()))
 
 export interface PickQuestion {
   readonly title: string | Element

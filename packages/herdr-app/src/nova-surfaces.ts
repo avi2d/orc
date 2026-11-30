@@ -40,7 +40,6 @@ export const novaAvatarFallback = (mode: NovaMode, initials: string): Element =>
 interface ProgressStyle {
   readonly height?: number
   readonly fill?: Color
-  readonly marker?: number
 }
 
 export const novaProgress = (mode: NovaMode, value: number, style: ProgressStyle = {}): Element => {
@@ -48,14 +47,8 @@ export const novaProgress = (mode: NovaMode, value: number, style: ProgressStyle
   const fraction = Math.max(0, Math.min(1, value))
   const height = style.height ?? space(1)
   const radius = height / 2
-  const track = div().w_full().h(height).rounded(radius).bg(colors.muted)
+  return div().w_full().h(height).rounded(radius).bg(colors.muted)
     .child(div().h_full().w(`${fraction * 100}%`).rounded_l(radius).rounded_r(fraction === 1 ? radius : 0).bg(style.fill ?? colors.primary))
-  if (style.marker === undefined) return track
-  const marker = Math.max(0, Math.min(1, style.marker))
-  return div().relative().w_full().h(height * 2).flex().items_center().child(track)
-    .child(div().absolute().inset_0().pr(2)
-      .child(div().w(`${marker * 100}%`).h_full().relative()
-        .child(div().absolute().left_full().w(2).h_full().bg(colors.foreground))))
 }
 
 export const novaAlert = (mode: NovaMode, title: string, detail: string): Element => {

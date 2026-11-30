@@ -13,6 +13,7 @@ const everyMs = 60_000
 const subscriptionReport = "subscription-overview"
 const machineReport = "machine-overview"
 const barWidth = 120
+const notchWidth = 2
 
 const column = (width: number, content: Element | string): Element => div().w(width).flex_none().child(content)
 
@@ -20,9 +21,12 @@ const header = (t: Palette, names: ReadonlyArray<readonly [string, number]>): El
   h_flex().gap(16).text_color(t.muted).text_size(12).children(names.map(([name, width]) => column(width, name)))
 
 const bar = (t: Palette, row: WindowRow): Element =>
-  div().w(barWidth).h(12).flex_none().flex().items_center()
-    .child(novaProgress(t.mode, row.filled, { height: 6, fill: row.red ? t.ansi1 : t.done,
-      ...(row.notch === null ? {} : { marker: row.notch }) }))
+  div().relative().w(barWidth).h(12).flex_none().flex().items_center()
+    .child(novaProgress(t.mode, row.filled, { height: 6, fill: row.red ? t.ansi1 : t.done }))
+    .children(row.notch === null ? [] : [
+      div().absolute().top(0).left(Math.round((barWidth - notchWidth) * row.notch))
+        .w(notchWidth).h_full().bg(t.foreground)
+    ])
 
 const used = (t: Palette, row: WindowRow): Element =>
   h_flex().gap(8).items_center()

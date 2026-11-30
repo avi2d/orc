@@ -135,7 +135,7 @@ for (const [name, colors] of presets) {
     expect(setting(selected, "border_color")).not.toEqual(selectedRing)
     for (const surrounding of [t.background]) {
       const otherHover = composite(setting(hover, "bg"), surrounding)
-      expect(contrast(setting(unselected, "text_color"), surrounding)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(composite(setting(unselected, "text_color"), surrounding), surrounding)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(setting(hover, "text_color"), otherHover)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(unselectedRing, surrounding)).toBeGreaterThanOrEqual(3)
       expect(contrast(unselectedRing, otherHover)).toBeGreaterThanOrEqual(3)
@@ -148,6 +148,14 @@ for (const [name, colors] of presets) {
         expect(contrast(fill, ink)).toBeGreaterThanOrEqual(4.5)
       }
     }
+  })
+
+  test(`${name} grouped tabs do not render low-contrast inactive labels on the track`, async () => {
+    const { novaTabs } = await import("../../../packages/herdr-app/src/nova-controls")
+    const track = nodeOf(novaTabs(t.mode, ["All", "Orc"], "All", () => undefined))
+    const inactive = childAt(track, 1)
+    const fill = composite(setting(track, "bg"), t.background)
+    expect(contrast(composite(setting(inactive, "text_color"), fill), fill)).toBeGreaterThanOrEqual(4.5)
   })
 
   test(`${name} project selector and menu keep their ink legible on the shadcn fills`, async () => {

@@ -14,6 +14,7 @@ import { palette } from "../../src/nova-theme"
 
 type Palette = ReturnType<typeof palette>
 const taskBlock = "orc-task"
+const laneWidth = { folded: 160, open: 260 } as const
 
 const perLane = <T>(make: () => T): Record<Lane, T> =>
   ({ Backlog: make(), Planned: make(), "Awaiting you": make(), Running: make(), Done: make() })
@@ -121,7 +122,7 @@ export default class OrcBoard extends View {
     const fold = novaDisclosureTrigger(t.mode, `toggle-${lane}`, lane, div().min_w_0().truncate().child(lane), !folded,
       cx => this.toggle(cx, lane)).flex_1().min_w_0()
     const header = h_flex().id(`header-${lane}`).h(44).flex_none().px(8).gap(6).items_center().child(fold).child(this.count(t, lane, tasks.length))
-    const column = novaDivider(t.mode, v_flex().id(`lane-${lane}`).h_full().min_h_0().flex_shrink_0().w(folded ? 110 : 260), "right")
+    const column = novaDivider(t.mode, v_flex().id(`lane-${lane}`).h_full().min_h_0().flex_shrink_0().w(folded ? laneWidth.folded : laneWidth.open), "right")
       .child(header)
     if (folded) return column
     const waiting = tasks.map((task) => queueLine(queued, task.id))
