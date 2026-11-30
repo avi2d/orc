@@ -218,9 +218,8 @@ describe("the policy nono resolves from the profile", () => {
       const readFiles = await Effect.runPromise(runtimeReadFiles.pipe(Effect.provide(BunServices.layer)))
       const platform = await Effect.runPromise(buildNonoProfile(resolvedRoots, noHost).pipe(Effect.provide(BunServices.layer)))
       const platformReadFiles = process.platform === "darwin" ? platform.platform_overrides.macos.filesystem.read_file : []
-      const platformReadDirectories = process.platform === "linux" ? platform.platform_overrides.linux.filesystem.read : []
       const expected = new Set([
-        ...[...systemReadPaths, ...defaultToolchainFolders, ...platformReadDirectories].map((path) => `read directory ${path}`),
+        ...[...systemReadPaths, ...defaultToolchainFolders].map((path) => `read directory ${path}`),
         ...[...readFiles, ...platformReadFiles].map((path) => `read file ${path}`),
         ...Object.values(resolvedRoots).map((root) => `readwrite directory ${root}`),
         "write file /dev/null"
