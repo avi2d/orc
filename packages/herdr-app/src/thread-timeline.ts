@@ -30,6 +30,9 @@ const selectedChoice = (ask: AskText, words: string): number | null => {
   return selected < 0 ? null : selected
 }
 
+const selectedAnswer = (ask: AskText, words: string): number | null =>
+  selectedChoice(ask, words) ?? selectedChoice(ask, words.replace(/ \(replaces the (?:owner|agent)'s answer "(?:[^"\\]|\\.)*"\)$| \(attribution inferred\)$/, ""))
+
 export class ThreadTimeline {
   private readonly expanded = new Set<string>()
 
@@ -50,7 +53,7 @@ export class ThreadTimeline {
       const source = line.kind === "answer" && card.questionKey !== null ? questions.get(card.questionKey) : undefined
       const body = source === undefined ? this.entry(t, id, card, actions) : this.disclosure(t, id,
         `${line.who === "user" ? "You chose" : "Chose"}: ${line.text}`,
-        () => questionnaire(t, id, original(t, id, source), { mode: "review", selected: selectedChoice(source, line.text) }))
+        () => questionnaire(t, id, original(t, id, source), { mode: "review", selected: selectedAnswer(source, line.text) }))
       return threadRow(t, whoLabel(line), line.who === "user" ? "user-round" : "bot", body)
     })
     const decisions = threadDecided(t, { task, entries: cards.map(card => card.line) })

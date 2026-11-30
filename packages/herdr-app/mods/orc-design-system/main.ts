@@ -1,6 +1,6 @@
 import { type AsyncContext, type Color, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
-import { props, run, themes } from "herdr"
+import { run, themes } from "herdr"
 import { monospace } from "../../src/fonts"
 import { GalleryExample } from "../../src/gallery-example"
 import { type GalleryComponent, findGalleryComponents, galleryComponents } from "../../src/gallery-selection"
@@ -85,15 +85,6 @@ export default class OrcDesignSystem extends View {
   private focusHandle: FocusHandle | null = null
 
   override init(_props: unknown, cx: AsyncContext): void {
-    const settings: unknown = props()
-    const story = settings !== null && typeof settings === "object" && "story" in settings ? settings.story : null
-    if (typeof story === "string") {
-      const start = galleryComponents.find((page) => page.stories.some((entry) => entry.id === story))
-      if (start !== undefined) {
-        this.component = start
-        this.story = story
-      }
-    }
     this.focusHandle = cx.focus_handle()
     this.focusHandle.focus()
     const available = themes()

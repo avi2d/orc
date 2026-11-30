@@ -1,0 +1,34 @@
+{
+  "schema": "orc.thread.v1",
+  "task": "garden-42",
+  "entries": [
+    {
+      "who": "user",
+      "kind": "note",
+      "id": null,
+      "at": null,
+      "text": "Prepare the account export for Support."
+    },
+    {
+      "who": "worker",
+      "kind": "question",
+      "id": "garden-42.format.2026-11-13T11_00_00_000Z",
+      "at": null,
+      "text": "Which file format should we write?\nContext: Support opens the export in a spreadsheet. The importer also accepts JSON.\nA) CSV for spreadsheets\nB) JSON for the importer"
+    },
+    {
+      "who": "user",
+      "kind": "answer",
+      "id": "garden-42.format.2026-11-13T11_00_00_000Z",
+      "at": null,
+      "text": "CSV for spreadsheets"
+    },
+    {
+      "who": "worker",
+      "kind": "question",
+      "id": "garden-42.accounts.2026-11-13T11_00_00_000Z",
+      "at": null,
+      "text": "Which accounts should the export include?\nContext: The full export exceeds the request timeout. A sample lets us check the file before running the full job.\nA) Export a sample first\nB) Run the full export in the background"
+    }
+  ]
+}

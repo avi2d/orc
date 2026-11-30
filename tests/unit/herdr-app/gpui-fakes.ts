@@ -48,6 +48,22 @@ const paths = (element: object | string, parents: ReadonlyArray<Node> = []): Rea
   return [path, ...made.kids.flatMap((kid) => paths(kid, path))]
 }
 
+let rendering = false
+
+export const renderFrame = <T>(draw: () => T): T => {
+  const previous = rendering
+  rendering = true
+  try {
+    return draw()
+  } finally {
+    rendering = previous
+  }
+}
+
+const allowStateCreation = (): void => {
+  if (rendering) throw new Error("Native input state cannot be created during render")
+}
+
 export const press = (view: { render(cx: Context): object }, target: string): void => {
   const rendered = paths(view.render(cx))
   const under = rendered.find((path) => path.at(-1)?.calls.some((call) => call.name === "id" && call.args[0] === target))
@@ -217,7 +233,7 @@ export const pressRow = (element: object, listId: string, key: string): void => 
 void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image: node, svg: node }))
 void mock.module("gpui-base", () => ({
   h_flex: node, v_flex: node, h_resizable: node, resizable_panel: node,
-  Textarea: { new: node }, TextareaState: { new: () => ({ release: () => undefined }) }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },
+  Textarea: { new: node }, TextareaState: { new: () => { allowStateCreation(); return { release: () => undefined } } }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },
   Button: { new: (id: string | number) => {
     const element = node()
     nodes.get(element)?.calls.push({ name: "id", args: [id] })
@@ -227,6 +243,7 @@ void mock.module("gpui-base", () => ({
   TextView: { markdown: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
   ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
   InputState: { new: () => {
+    allowStateCreation()
     let typed = ""
     const handlers = new Map<string, Array<(event: object, cx: Context) => void>>()
     const on = (event: string, handler: (event: object, cx: Context) => void) => {

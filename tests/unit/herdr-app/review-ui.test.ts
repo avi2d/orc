@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
+import preview from "../../fixtures/herdr-app/thread-preview.json"
+import { thread } from "../../../packages/herdr-app/src/task-guard"
 import { resolvePalette } from "../../../packages/herdr-app/src/palette-values"
-import { type Node, appSettings, click, cx, find, nodes, press } from "./gpui-fakes"
+import { type Node, appSettings, click, cx, find, nodes, press, renderFrame } from "./gpui-fakes"
 
 const descendants = (element: object | string): Node[] => {
   if (typeof element === "string") return []
@@ -78,35 +80,111 @@ for (const background of ["#17191d", "#ffffff"]) {
     expect(find(expanded, "decided-by-agent")).not.toBeNull()
   })
 
+  test(`${background} reopening annotated answers does not lose the chosen option`, async () => {
+    const { ThreadTimeline } = await import("../../../packages/herdr-app/src/thread-timeline")
+    const { threadCards } = await import("../../../packages/herdr-app/src/thread")
+    const { div } = await import("gpui-kit")
+    const task = { id: "garden-42", title: "Export", kind: "ship", body: "", created: "2026-11-13T11:00:00Z",
+      priority: null, parent: null, dependsOn: [], prState: null, hold: null, parked: null, state: { status: "new" } } as const
+    const id = "garden-42.ask-1.2026-11-13T11_00_00_000Z"
+    for (const [answer, expected, extraChoice] of [
+      ['Full (replaces the agent\'s answer "Sample")', "Full", false],
+      ["Full (attribution inferred)", "Full", false],
+      ["Sample", "Sample", false],
+      ["Neither", null, false],
+      ["Full (attribution inferred)", "Full (attribution inferred)", true],
+      ["Full (attribution inferred) (attribution inferred)", "Full (attribution inferred)", true]
+    ] as const) {
+      const timeline = new ThreadTimeline()
+      const entries = [
+        { who: "worker", kind: "question", text: "Which export?\nContext: A timeout blocks the full export.\nA) Sample\nB) Full" + (extraChoice ? "\nC) Full (attribution inferred)" : ""), id, at: null },
+        { who: "decider", kind: "answer", text: "Sample", id, at: null },
+        { who: "user", kind: "answer", text: answer, id, at: null }
+      ] as const
+      const cards = threadCards({ task: task.id, entries }, task)
+      const render = () => div().children(timeline.rows(t, task.id, cards))
+      click(find(render(), "garden-42-event-2"))
+      const expanded = render()
+      const selected = descendants(expanded).filter(node =>
+        node.calls.some(call => call.name === "min_h" && call.args[0] === 44)
+        && node.calls.some(call => call.name === "border_color" && call.args[0] === t.solid))
+      expect(selected.map(node => node.kids.flatMap(words).join(""))).toEqual(expected === null ? [] : [expected])
+      expect(words(expanded)).toContain("A timeout blocks the full export.")
+    }
+  })
+
+  test(`${background} retained Thread preview uses real choose, submit, and reopen paths instead of a second state machine`, async () => {
+    const { ThreadTimeline } = await import("../../../packages/herdr-app/src/thread-timeline")
+    const { threadCards } = await import("../../../packages/herdr-app/src/thread")
+    const { div } = await import("gpui-kit")
+    const told = thread(preview, "")
+    if (told.kind !== "ok") throw new Error(told.reason)
+    const task = { id: told.value.task, title: "Account export", kind: "ship", body: "", created: "2026-11-13T11:00:00Z",
+      priority: null, parent: null, dependsOn: [], prState: null, hold: null, parked: null, state: { status: "new" } } as const
+    const timeline = new ThreadTimeline()
+    let cards = threadCards(told.value, task)
+    let draft = ""
+    const submitted: string[] = []
+    const actions = {
+      draft: () => draft,
+      choose: (_card: unknown, words: string) => { draft = words },
+      submit: () => { submitted.push(draft) },
+      sent: () => undefined,
+      reply: () => [],
+      failure: () => []
+    }
+    const render = () => div().children(timeline.rows(t, task.id, cards, actions))
+    expect(words(render())).toContain("You chose: CSV for spreadsheets")
+    click(find(render(), "garden-42-event-2"))
+    expect(words(render())).toContain("Support opens the export in a spreadsheet. The importer also accepts JSON.")
+    const question = cards.find(card => card.reply !== null)
+    if (question === undefined) throw new Error("Missing open question in review fixture")
+    const row = `${task.id}-${question.key}`
+    click(find(render(), `${row}-0`))
+    expect(draft).toBe("Export a sample first")
+    click(find(render(), `${row}-submit`))
+    expect(submitted).toEqual(["Export a sample first"])
+    cards = threadCards({ task: task.id, entries: [...told.value.entries,
+      { who: "user", kind: "answer", id: question.line.id, at: null, text: submitted[0] }]
+    }, task)
+    expect(find(render(), `${row}-submit`)).toBeNull()
+    expect(words(render())).toContain("You chose: Export a sample first")
+    click(find(render(), "garden-42-event-4"))
+    expect(words(render())).toContain("The full export exceeds the request timeout. A sample lets us check the file before running the full job.")
+  })
+
   test(`${background} Design System keeps every shadcn example instead of dropping the removed catalog's specimens`, async () => {
     const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
     const gallery = new DesignSystem()
+    const view = { render: () => renderFrame(() => gallery.render()) }
     const previous = appSettings["theme"]
     appSettings["theme"] = background === "#ffffff" ? "Paper" : "Graphite"
     try {
       gallery.init({}, cx)
-      press(gallery, "choose-conversation")
+      press(view, "choose-conversation")
       for (const specimen of ["select", "button-group", "kbd", "separator", "badge", "avatar", "progress", "label", "input",
         "textarea", "input-group", "field", "radio-group", "tabs", "card", "alert", "empty", "item", "table", "attachment",
         "typography", "spinner", "scroll-area", "resizable", "sidebar", "popover", "tooltip", "dropdown-menu", "alert-dialog", "sheet", "drawer"]) {
-        press(gallery, `gallery-case-nova.${specimen}`)
-        expect(find(gallery.render(), `specimen-nova.${specimen}`)).not.toBeNull()
-        expect(find(gallery.render(), `nova.${specimen}-original`)).not.toBeNull()
+        press(view, `gallery-case-nova.${specimen}`)
+        expect(find(view.render(), `specimen-nova.${specimen}`)).not.toBeNull()
+        expect(find(view.render(), `nova.${specimen}-original`)).not.toBeNull()
+        press(view, `reset-nova.${specimen}`)
+        expect(find(view.render(), `specimen-nova.${specimen}`)).not.toBeNull()
       }
       for (const specimen of ["button", "collapsible", "trace", "pick", "message", "code"]) {
-        press(gallery, `gallery-case-conversation.${specimen}`)
-        expect(find(gallery.render(), `specimen-conversation.${specimen}`)).not.toBeNull()
+        press(view, `gallery-case-conversation.${specimen}`)
+        expect(find(view.render(), `specimen-conversation.${specimen}`)).not.toBeNull()
       }
-      press(gallery, "gallery-case-nova.select")
-      press(gallery, "reset-nova.select")
-      expect(find(gallery.render(), "projects-menu")).not.toBeNull()
-      press(gallery, "project")
-      expect(find(gallery.render(), "projects-menu")).toBeNull()
-      press(gallery, "project")
-      expect(find(gallery.render(), "projects-menu")).not.toBeNull()
-      press(gallery, "projects-Orc")
-      expect(find(gallery.render(), "projects-menu")).toBeNull()
-      expect(words(gallery.render())).toContain("Orc")
+      press(view, "gallery-case-nova.select")
+      press(view, "reset-nova.select")
+      expect(find(view.render(), "projects-menu")).not.toBeNull()
+      press(view, "project")
+      expect(find(view.render(), "projects-menu")).toBeNull()
+      press(view, "project")
+      expect(find(view.render(), "projects-menu")).not.toBeNull()
+      press(view, "projects-Orc")
+      expect(find(view.render(), "projects-menu")).toBeNull()
+      expect(words(view.render())).toContain("Orc")
     } finally {
       gallery.close(cx)
       appSettings["theme"] = previous

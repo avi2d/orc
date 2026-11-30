@@ -42,7 +42,7 @@ export class GalleryExample {
 
   reset(story: GalleryStory, cx: Context): void {
     this.nova?.close()
-    this.nova = null
+    this.nova = story.component === "conversation" && isNovaSpecimen(story.specimen) ? new GalleryNova() : null
     this.conversation = new GalleryConversation()
     this.receipt = null
     this.selectedTab = null
@@ -143,7 +143,7 @@ export class GalleryExample {
         const slug = story.specimen === "codeBlock" ? "code-block" : story.specimen
         let specimen: Element
         if (isNovaSpecimen(story.specimen)) {
-          this.nova ??= new GalleryNova()
+          if (this.nova === null) throw new Error("Prepare the Nova example before rendering")
           specimen = this.nova.render(colorMode(t.background), story.specimen)
         } else specimen = this.conversation.specimen(t, story.id, story.specimen)
         return v_flex().gap(16).child(specimen)
