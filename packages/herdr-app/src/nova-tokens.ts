@@ -88,8 +88,6 @@ export const nova = {
   },
   "font": {
     "sans": "OrcNovaMatched",
-    // OrcNovaMatched has no italic face, and TextView cannot synthesize one.
-    "richText": "Helvetica Neue",
     "mono": "Geist Mono"
   },
   "size": {

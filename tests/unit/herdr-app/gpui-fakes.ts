@@ -19,6 +19,7 @@ export const node = (): object => elementFor({ calls: [], kids: [] })
 const elementFor = (made: Node): object => {
   const element: object = new Proxy({}, {
     get: (_target, name) => (...args: ReadonlyArray<unknown>) => {
+      if (name === "when") return args[0] && typeof args[1] === "function" ? args[1](element) : element
       if (name === "track_focus") return elementFor({ calls: [...made.calls, { name, args }], kids: [...made.kids] })
       const kids: ReadonlyArray<unknown> = name === "child" || name === "content" ? [args[0]] : name === "children" && Array.isArray(args[0]) ? args[0] : []
       made.kids.push(...kids.filter(isKid))

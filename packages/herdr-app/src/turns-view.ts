@@ -67,7 +67,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_event, cx) => act.toggleThinking(turn.id, cx))
         .child(`${thinkingOpen ? "▾" : "▸"} Thinking`))
-      .when(thinkingOpen, (column) => column.child(v_flex().pl(14).text_color(t.muted).italic().children(turnLines(`thinking-text-${turn.id}`, turn.thinking))))))
+      .when(thinkingOpen, (column) => column.child(v_flex().pl(14).text_color(t.muted).child(messageMarkdown(t, `thinking-text-${turn.id}`, turn.thinking))))))
     .when(turn.text !== "", (block) => block.child(messageMarkdown(t, `turn-text-${turn.id}`, turn.text)))
     .when(turn.calls.length > 0, (block) => block.child(v_flex().gap(2).children(turn.calls.map((call) => callView(t, call, open.calls.has(call.id), act)))))
 }
