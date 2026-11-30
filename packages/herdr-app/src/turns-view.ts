@@ -2,6 +2,7 @@ import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { MeasuredRows } from "./measured-rows"
 import { linkedText } from "./links-view"
+import { messageMarkdown } from "./message-view"
 import { novaDisclosureInset, novaDisclosureStill, novaDisclosureTrigger } from "./nova-controls"
 import { novaIcon } from "./nova-icon"
 import { card, checkIcon } from "./nova-orc"
@@ -77,8 +78,9 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
     .when(turn.thinking !== "", (block) => block.child(v_flex().gap(4)
       .child(novaDisclosureTrigger(t.mode, `thinking-${turn.id}`, "Thinking", div().child("Thinking"), thinkingOpen,
         cx => act.toggleThinking(turn.id, cx)).text_color(t.muted))
-      .when(thinkingOpen, (column) => column.child(v_flex().pl(novaDisclosureInset).text_color(t.muted).italic().children(turnLines(`thinking-text-${turn.id}`, turn.thinking))))))
-    .when(turn.text !== "", (block) => block.child(v_flex().children(turnLines(`turn-text-${turn.id}`, turn.text))))
+      .when(thinkingOpen, (column) => column.child(v_flex().pl(novaDisclosureInset).text_color(t.muted)
+        .child(messageMarkdown(t, `thinking-text-${turn.id}`, turn.thinking))))))
+    .when(turn.text !== "", (block) => block.child(messageMarkdown(t, `turn-text-${turn.id}`, turn.text)))
     .when(turn.calls.length > 0, (block) => block.child(v_flex().gap(2).children(turn.calls.map((call) => callView(t, call, open.calls.has(call.id), act)))))
 }
 

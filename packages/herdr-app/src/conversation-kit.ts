@@ -24,7 +24,7 @@ export const collapsible = (trigger: Element, open: boolean, details: () => Elem
   v_flex().gap(8).min_w_0().items_start().child(trigger).children(open ? [details()] : [])
 
 export const trace = (t: Palette, id: string, title: string, open: boolean, toggle: Press, details: () => Element): Element =>
-  collapsible(novaDisclosureTrigger(t.mode, id, title, div().whitespace_normal().child(title), open, toggle).text_size(14).text_color(t.muted),
+  collapsible(novaDisclosureTrigger(t.mode, id, title, div().whitespace_normal().child(title), open, toggle).text_size(nova.size.body).text_color(t.muted),
     open, () => novaDisclosureGuide(t.mode, details()))
 
 export interface PickQuestion {
@@ -42,8 +42,8 @@ export type PickControls = { readonly mode: "review"; readonly selected: number 
 
 export const questionnaire = (t: Palette, id: string, question: PickQuestion, controls: PickControls): Element =>
   v_flex().w_full().min_w_0().gap(16)
-    .child(v_flex().gap(16).child(div().text_size(16).font_medium().whitespace_normal().child(question.title))
-      .children(question.description === null ? [] : [div().text_size(14).text_color(t.muted).whitespace_normal().child(question.description)]))
+    .child(v_flex().gap(16).child(div().text_size(nova.size.sm).font_medium().whitespace_normal().child(question.title))
+      .children(question.description === null ? [] : [div().text_size(nova.size.body).text_color(t.muted).whitespace_normal().child(question.description)]))
     .child(v_flex().gap(8).children(question.choices.map((label, index) => {
       const checked = controls.selected === index
       const frame = controls.mode === "review" ? h_flex() : Button.new(`${id}-${index}`).pressed(checked)
@@ -51,7 +51,7 @@ export const questionnaire = (t: Palette, id: string, question: PickQuestion, co
       return novaHighlight(t.mode, frame.bg(t.raised), checked, controls.mode !== "review").w_full().min_h(44).px(12).py(10)
         .rounded(nova.radius.md).border(nova.border).border_color(checked ? t.solid : t.border).justify_start().child(h_flex().w_full().gap(10).items_center()
           .child(novaRadioMark(t.mode, checked))
-          .child(div().min_w_0().flex_1().text_size(14).whitespace_normal().child(label)))
+          .child(div().min_w_0().flex_1().text_size(nova.size.body).whitespace_normal().child(label)))
     })))
     .children(controls.mode === "review" ? [] : [h_flex().justify_end().child(primaryButton(t, `${id}-submit`, "Submit",
       controls.selected === null ? null : controls.submit))])
@@ -64,4 +64,4 @@ export const codeBlock = (t: Palette, id: string, title: string, code: string, c
         cx.write_to_clipboard(code)
         onCopy(cx)
       }).size(24).accessibility_label(copied ? "Copied" : "Copy").tooltip(copied ? "Copied" : "Copy")))
-    .child(div().id(`${id}-source`).px(12).py(12).min_w_0().overflow_x_scrollbar().font_family(monospace()).text_size(14).child(code))
+    .child(div().id(`${id}-source`).px(12).py(12).min_w_0().overflow_x_scrollbar().font_family(monospace()).text_size(nova.size.sm).whitespace_nowrap().child(code))
