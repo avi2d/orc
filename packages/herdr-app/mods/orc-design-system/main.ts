@@ -4,7 +4,7 @@ import { run, themes } from "herdr"
 import { monospace } from "../../src/fonts"
 import { GalleryExample } from "../../src/gallery-example"
 import { type GalleryComponent, findGalleryComponents, galleryComponents } from "../../src/gallery-selection"
-import { galleryReference } from "../../src/gallery-reference"
+import { galleryReference, referenceSlug } from "../../src/gallery-reference"
 import { type GalleryStory, galleryControlHeights, galleryFrame, isNovaSpecimen } from "../../src/gallery-stories"
 import { button, field, tab, watchFieldFocus } from "../../src/nova-orc"
 import { nova, novaColors } from "../../src/nova-tokens"
@@ -28,7 +28,7 @@ const muted = (t: Palette, words: string): Element => div().text_size(12).text_c
 const previewWidth = 320
 
 const widths = [
-  { id: "gallery-width-full", label: "Full width", narrow: false },
+  { id: "gallery-width-full", label: `${galleryFrame.width} px preview`, narrow: false },
   { id: "gallery-narrow", label: `${previewWidth} px preview`, narrow: true }
 ] as const
 
@@ -148,7 +148,7 @@ export default class OrcDesignSystem extends View {
           }))))
   }
 
-  private specimen(t: Palette, links: LinkPalette, story: GalleryStory, fixture: GalleryExample): Element {
+  private specimen(t: Palette, links: LinkPalette, story: GalleryStory, fixture: GalleryExample, referenced: boolean): Element {
     const exactFrame = story.component === "conversation" && isNovaSpecimen(story.specimen)
     const frame = v_flex().id(`specimen-${story.id}`).items_start().bg(t.surface).overflow_x_scrollbar()
     const sample = exactFrame ? frame : frame.p(12).gap(8).rounded(nova.radius.md).border(nova.border).border_color(t.border)
@@ -157,11 +157,11 @@ export default class OrcDesignSystem extends View {
       .child(h_flex().items_center().gap(8)
         .child(div().flex_1().min_w_0().child(heading(story.label)).child(muted(t, story.id)))
         .child(button(t, `reset-${story.id}`, "Reset example", "ghost", 24, (cx) => fixture.reset(story, cx))))
-      .child(h_flex().w_full().gap(12).items_start().overflow_x_scrollbar()
+      .child(h_flex().id(`compare-${story.id}`).w_full().gap(12).items_start().overflow_x_scrollbar()
         .child(v_flex().w(this.narrow ? previewWidth : galleryFrame.width).flex_none().gap(6)
           .child(muted(t, "Orc"))
           .child(sample.w_full()))
-        .child(galleryReference(t, story)))
+        .children(referenced ? [galleryReference(t, story)] : []))
       .children(fixture.receipt === null ? [] : [muted(t, fixture.receipt)])
   }
 
@@ -184,9 +184,10 @@ export default class OrcDesignSystem extends View {
               cx.notify()
             })))
       ])
-      .children(this.component.stories.filter(entry => this.story === null || entry.id === this.story).flatMap((story) => {
+      .children(this.component.stories.filter(entry => this.story === null || entry.id === this.story).flatMap((story, index, shown) => {
         const fixture = this.fixtures.get(story.id)
-        return fixture === undefined ? [] : [this.specimen(t, links, story, fixture)]
+        const referenced = shown.findIndex(entry => referenceSlug(entry) === referenceSlug(story)) === index
+        return fixture === undefined ? [] : [this.specimen(t, links, story, fixture, referenced)]
       }))
   }
 

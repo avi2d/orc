@@ -8,10 +8,11 @@ export const novaText = (value: string, size: "xs" | "sm" | "base" = "sm", weigh
 
 export const novaLabel = (name: string): Element => novaText(name, "sm", "medium").line_height("14px")
 
-export const novaBadge = (mode: NovaMode, value: string): Element => {
+export const novaBadge = (mode: NovaMode, value: string, variant: "default" | "outline" = "default"): Element => {
   const colors = novaColors[mode]
-  return h_flex().items_center().justify_center().h(space(5)).px(space(2) + nova.border).rounded(space(2.5))
-    .bg(colors.primary).text_color(colors["primary-foreground"]).child(novaText(value, "xs", "medium"))
+  const badge = h_flex().items_center().justify_center().h(space(5)).rounded(space(2.5)).child(novaText(value, "xs", "medium"))
+  return variant === "default" ? badge.px(space(2) + nova.border).bg(colors.primary).text_color(colors["primary-foreground"])
+    : badge.px(space(2)).border(nova.border).border_color(colors.border).text_color(colors.foreground)
 }
 
 export const novaAvatar = (mode: NovaMode, size = space(8)): Element => {

@@ -15,7 +15,10 @@ export const novaSelectTrigger = (mode: NovaMode, id: string, label: string, hei
     .bg(mode === "light" ? "#00000000" : "#ffffff0b").pl(space(2.5)).pr(space(2)).cursor_pointer()
     .tab_stop(true).on_mouse_down("left", (_event, cx) => press(cx))
     .on_key_down((event, cx) => {
-      if (event.key === "escape" && dismiss !== undefined) {
+      if (event.key === "enter" || event.key === "space") {
+        press(cx)
+        cx.stop_propagation()
+      } else if (event.key === "escape" && dismiss !== undefined) {
         dismiss(cx)
         cx.stop_propagation()
       }

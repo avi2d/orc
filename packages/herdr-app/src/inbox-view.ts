@@ -198,7 +198,7 @@ export class InboxAnswers {
         .children(option.picture === null ? [] : [linkedCardText(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.muted).whitespace_normal()]))
       .children(index < keyedOptions ? [kbd(t, String(index + 1))] : [])
     return enabled
-      ? row.cursor_pointer().hover((style) => style.bg(t.background)).on_click((_event, cx) => this.pick(cx, item, option, askMerge))
+      ? row.cursor_pointer().hover((style) => style.bg(t.hover)).on_click((_event, cx) => this.pick(cx, item, option, askMerge))
       : row.opacity(0.5)
   }
 

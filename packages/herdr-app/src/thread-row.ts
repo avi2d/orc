@@ -5,7 +5,7 @@ import type { Palette } from "./nova-theme-values"
 
 export const speakerAvatar = (t: Palette, author: string, icon: "user-round" | "bot", size = 32): Element =>
   novaAvatar(t.mode, size).role("image").accessibility_label(author)
-    .child(svg(`mods/orc-design-system/icons/${icon}.svg`).size(size === 32 ? 20 : 12))
+    .child(svg(`mods/orc-design-system/icons/${icon}.svg`).size(size === 32 ? 20 : 12).text_color(t.muted))
 
 export const threadRow = (t: Palette, author: string, icon: "user-round" | "bot", body: Element): Element =>
   h_flex().w_full().items_start().gap(8).text_size(14)

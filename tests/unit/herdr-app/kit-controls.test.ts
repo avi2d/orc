@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
-import { type Node, appSettings, click, emitInput, find, node, nodes } from "./gpui-fakes"
+import { type Node, appSettings, click, cx, emitInput, find, node, nodes } from "./gpui-fakes"
 
 const nodeOf = (element: object): Node => {
   const drawn = nodes.get(element)
@@ -63,6 +63,21 @@ const contrast = (first: unknown, second: unknown): number => {
   return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05)
 }
 
+test("a focused select trigger opens on Enter and Space instead of ignoring them like other keys", async () => {
+  const { selectTrigger } = await import("../../../packages/herdr-app/src/nova-orc")
+  const opened: Array<string> = []
+  const dismissed: Array<string> = []
+  for (const key of ["enter", "space", "a", "escape"]) {
+    const trigger = nodeOf(selectTrigger(resolvePalette({ background: "#ffffff" }), "project", "Orchard", 24, 176,
+      () => opened.push(key), () => dismissed.push(key)))
+    const keyDown = setting(trigger, "on_key_down")
+    if (typeof keyDown !== "function") throw new Error("Select trigger has no key handler")
+    keyDown({ key }, cx)
+  }
+  expect(opened).toEqual(["enter", "space"])
+  expect(dismissed).toEqual(["escape"])
+})
+
 test("top-bar shortcuts do not override the selected label ink", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const root = nodeOf(new OrcTabs().render())
@@ -91,6 +106,7 @@ for (const [name, colors] of presets) {
       expect(setting(focused, "border")).toBe(2)
       expect(ring).not.toEqual(setting(hover, "border_color"))
       expect(setting(focused, "hover")).toBeUndefined()
+      expect(setting(stateStyle(focused, "focus"), "border_color")).toEqual(ring)
       expect(contrast(ring, t.background)).toBeGreaterThanOrEqual(3)
       expect(contrast(ring, t.raised)).toBeGreaterThanOrEqual(3)
       emitInput(input, "blur")
@@ -115,6 +131,7 @@ for (const [name, colors] of presets) {
     expect(setting(selected, "pressed")).toBe(true)
     expect(setting(unselected, "pressed")).toBe(false)
     expect(setting(selected, "border_color")).not.toEqual(setting(unselected, "border_color"))
+    expect(setting(selected, "border_color")).not.toEqual(selectedRing)
     for (const surrounding of [t.chrome, t.background, t.surface]) {
       const otherHover = composite(setting(hover, "bg"), surrounding)
       expect(contrast(setting(unselected, "text_color"), surrounding)).toBeGreaterThanOrEqual(4.5)

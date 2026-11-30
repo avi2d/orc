@@ -47,7 +47,7 @@ const callView = (t: Palette, call: TurnCall, open: boolean, act: TurnsActions):
   if (!open || call.result.kind === "running") return row
   const output = call.result.output === "" ? "No output" : outputStart(call.result.output, outputLines)
   return v_flex().child(row)
-    .child(v_flex().ml(26).my(4).px(10).py(6).rounded(4).bg(t.chrome).font_family(monospace()).text_size(12)
+    .child(v_flex().ml(26).my(4).px(10).py(6).rounded(4).bg(t.fill).font_family(monospace()).text_size(12)
       .text_color(call.result.kind === "failed" ? t.ansi1 : t.foreground)
       .children(turnLines(`call-output-${call.id}`, output)))
 }
@@ -58,7 +58,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
     .child(div().flex_1().min_w(0).child(turnHeader(turn)))
     .child(div().flex_shrink_0().child(clock(turn.at)))
   const thinkingOpen = open.thinking.has(turn.id)
-  return v_flex().id(`turn-${turn.id}`).gap(8).p(12).rounded(6).bg(t.raised)
+  return v_flex().id(`turn-${turn.id}`).gap(8).p(12).rounded(6).bg(t.raised).border(1).border_color(t.border)
     .child(header)
     .when(turn.thinking !== "", (block) => block.child(v_flex().gap(4)
       .child(div().id(`thinking-${turn.id}`).cursor_pointer().text_color(t.muted).hover((style) => style.text_color(t.foreground))

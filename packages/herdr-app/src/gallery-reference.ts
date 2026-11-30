@@ -23,13 +23,13 @@ const referenceFor = {
   threadDecided: "collapsible"
 } as const satisfies Record<Exclude<GalleryStory["component"], "conversation">, string>
 
-const slugOf = (story: GalleryStory): string => {
+export const referenceSlug = (story: GalleryStory): string => {
   if (story.component !== "conversation") return referenceFor[story.component]
   return story.specimen === "codeBlock" ? "code-block" : story.specimen
 }
 
 export const galleryReference = (t: Palette, story: GalleryStory): Element => {
-  const slug = slugOf(story)
+  const slug = referenceSlug(story)
   const src = `mods/orc-design-system/references/${slug}-${t.mode}.png`
   return v_flex().w(galleryFrame.width).flex_none().gap(6)
     .child(div().text_size(12).text_color(t.muted).child("shadcn reference"))

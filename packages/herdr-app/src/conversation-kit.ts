@@ -54,7 +54,7 @@ export const questionnaire = (t: Palette, id: string, question: PickQuestion, co
       const frame = controls.mode === "review" ? h_flex() : Button.new(`${id}-${index}`).pressed(checked).cursor_pointer()
         .on_click((_event, cx) => controls.select(index, cx)).hover((style) => style.bg(t.hover))
       return frame.w_full().min_h(44).px(12).py(10).rounded(nova.radius.md).border(nova.border).border_color(checked ? t.solid : t.border)
-        .justify_start().bg(checked ? t.raised : t.surface).child(h_flex().w_full().gap(10).items_center()
+        .justify_start().bg(checked ? t.fill : t.surface).child(h_flex().w_full().gap(10).items_center()
           .child(novaRadioMark(t.mode, checked))
           .child(div().min_w_0().flex_1().text_size(14).whitespace_normal().child(label)))
     })))

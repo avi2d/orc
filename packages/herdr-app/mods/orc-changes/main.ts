@@ -150,7 +150,7 @@ export default class OrcChanges extends View {
     const line = div().w_full().h(rowHeight).flex_none().px(12).truncate()
     switch (row.kind) {
       case "hunk":
-        return line.bg(t.raised).text_color(t.dim).child(row.text)
+        return line.bg(t.fill).text_color(t.dim).child(row.text)
       case "added":
         return line.bg(`${t.ansi2}18`).child(row.text)
       case "deleted":

@@ -27,6 +27,7 @@ const colorsFor = (mode: NovaMode) => {
     surface: colors.background,
     chrome: colors.sidebar,
     raised: colors.card,
+    fill: colors.muted,
     hover: colors.accent,
     selected: colors.accent,
     border: colors.border,

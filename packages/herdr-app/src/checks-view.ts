@@ -16,7 +16,7 @@ export interface ChecksShown {
 }
 
 const block = (t: Palette, id: string, lines: ReadonlyArray<string>): Element =>
-  v_flex().px(10).py(6).rounded(8).bg(t.chrome).font_family(monospace()).text_size(12)
+  v_flex().px(10).py(6).rounded(8).bg(t.fill).font_family(monospace()).text_size(12)
     .children(lines.map((line, index) => linkedText(`${id}-${index}`, line === "" ? " " : line)))
 
 const counts = (passCount: number | null, failCount: number | null): string =>

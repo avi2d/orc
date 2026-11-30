@@ -1,15 +1,15 @@
-import { div, type Context, type Element } from "gpui-kit"
+import { div, type Color, type Context, type Element } from "gpui-kit"
 import { Button, h_flex, Input, type InputState, Textarea, type TextareaState, v_flex } from "gpui-base"
 import { novaText } from "./nova-surfaces"
 import { nova, novaColors, space, type NovaMode } from "./nova-tokens"
 
 export type NovaEditor = { kind: "input"; state: InputState } | { kind: "textarea"; state: TextareaState }
 
-export const novaEditorFrame = (mode: NovaMode, input: Element): Element => {
+export const novaEditorFrame = (mode: NovaMode, input: Element, focusBorder: Color = novaColors[mode].ring): Element => {
   const colors = novaColors[mode]
   return input.min_w_0().rounded(nova.radius.lg).px(space(2.5)).border(nova.border).border_color(colors.input)
     .bg(mode === "dark" ? "#ffffff0b" : "#00000000").text_color(colors.foreground).font_family(nova.font.sans)
-    .text_size(nova.size.sm).font_weight(nova.weight.normal).focus(style => style.border_color(colors.ring))
+    .text_size(nova.size.sm).font_weight(nova.weight.normal).focus(style => style.border_color(focusBorder))
 }
 
 export const novaEditor = (mode: NovaMode, editor: NovaEditor): Element =>
@@ -47,7 +47,7 @@ export const novaTab = (mode: NovaMode, id: string, label: string, selected: boo
   const shown = selected ? trigger.bg(mode === "dark" ? "#ffffff0b" : c.background).shadow_sm() : trigger
   if (choose === null) return shown.disabled(true).opacity(0.5)
   return shown.cursor_pointer().hover(style => style.bg(c.accent).text_color(c.foreground))
-    .active(style => style.bg(c.border)).focus(style => style.border_color(c["muted-foreground"])).on_click((_event, cx) => choose(cx))
+    .active(style => style.bg(c.border)).focus(style => style.border_color(c.foreground)).on_click((_event, cx) => choose(cx))
 }
 
 export const novaTabs = (mode: NovaMode, labels: readonly string[], current: string, choose: (label: string, cx: Context) => void): Element =>

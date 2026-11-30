@@ -118,7 +118,7 @@ export default class OrcBoard extends View {
   count(t: Palette, lane: Lane, count: number): Element {
     const shown = div().text_color(t.muted).child(String(count))
     if (lane !== "Awaiting you") return shown
-    return shown.id("inbox-count").px(4).rounded(4).hover((style) => style.bg(t.raised).text_color(t.foreground))
+    return shown.id("inbox-count").px(4).rounded(4).hover((style) => style.bg(t.hover).text_color(t.foreground))
       .on_click((_event, cx) => openInbox(cx))
   }
 
@@ -162,7 +162,7 @@ export default class OrcBoard extends View {
         setShared(selectedTaskKey, clickedSelection(this.selected(), task.id))
       })
       .child(h_flex().gap(8).items_center().child(div().font_semibold().child(task.id))
-        .child(novaBadge(t.mode, kindLabel(task.kind)).h(16).px(6).bg(t.hover).text_color(t.muted)))
+        .child(novaBadge(t.mode, kindLabel(task.kind), "outline").h(16).px(6)))
       .child(div().h(titleClip.heightPx).line_height(`${titleClip.lineHeightPx}px`).overflow_hidden().child(task.title))
       .children(waiting === null ? [] : [div().text_color(t.muted).child(waiting)])
   }

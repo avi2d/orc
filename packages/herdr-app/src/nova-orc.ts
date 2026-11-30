@@ -74,7 +74,7 @@ export const watchFieldFocus = (state: InputState): InputState => {
 export const field = (t: Palette, state: InputState, size: ControlSize, shape: "standard" | "thread" = "standard"): Element => {
   const focused = focusedFields.has(state)
   const colors = novaColors[t.mode]
-  const input = novaEditorFrame(t.mode, Input.new(state).flex_1().h(size))
+  const input = novaEditorFrame(t.mode, Input.new(state).flex_1().h(size), t.foreground)
     .rounded(shape === "standard" ? nova.radius.lg : nova.radius.md)
     .text_size(size === 32 ? nova.size.sm : nova.size.xs).border_color(controlBoundary(t))
   return focused ? input.border(2).px(space(2.5) - 1).border_color(t.foreground)
