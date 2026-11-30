@@ -159,6 +159,9 @@ Below the timeline, the text view lists the answers again under **Decided by the
 An agent answer shows its basis, the decider's decision on the same question.
 An agent decision with no answer, such as an escalation, lists under the agent heading with its reason.
 A decision entry for an escalated question carries the decider's recommended option as `recommendation`.
+While its task is new or started, the answer entry of a parked question the agent answered carries `replacement`.
+It holds the parked `question` ID, the `revision` that `orc backlog answer --replace-parked` takes, and the question's recorded options as `choices` when it has options.
+An answer entry that replaced an earlier answer carries the new answer alone as `answerWords`, while its `text` also quotes the replaced answer.
 Its fields are defined in `packages/run/src/features/task-thread/thread.ts`.
 The thread includes closed tasks.
 Orc refuses an unknown task ID.

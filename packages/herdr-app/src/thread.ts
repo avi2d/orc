@@ -9,6 +9,8 @@ export interface ThreadLine {
   readonly kind: typeof threadKinds[number]
   readonly id: string | null
   readonly text: string
+  readonly replacement?: { readonly question: string; readonly revision: string; readonly choices?: ReadonlyArray<string> }
+  readonly answerWords?: string
 }
 
 export interface Thread {

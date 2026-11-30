@@ -5,7 +5,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { insertSignal, insertStep, openDatabase } from "../../packages/run/src/entities/run-history/index"
 import { type Fixture, isRecord, mainToken, orcOk, queuedArgs, runnerTimeout, runOrc, withFixture } from "./runner-helpers"
-import { askWhileRunning, backlogTaskOne, firstAsking, refuseOnQuestions, startOnLinux } from "./parked-helpers"
+import { askWhileRunning, backlogTaskOne, configureLinux, firstAsking, refuseOnQuestions, startOnLinux } from "./parked-helpers"
 
 const queuedSince = (fixture: Fixture): Promise<string | null> => readFile(join(fixture.pueue, "add-args"), "utf8").catch(() => null)
 
@@ -189,6 +189,36 @@ describe("a parked run", () => {
       expect(beat).toContain("started orc-1")
       const added = await queuedArgs(fixture)
       expect(added?.slice(added.indexOf("--answer"), added.indexOf("--answer") + 2)).toEqual(["--answer", "r2=Yes"])
+    })
+  }, runnerTimeout)
+
+  test("a stale replacement guard rejects answering a newer question with a reused ID", async () => {
+    await withFixture(async (fixture) => {
+      await configureLinux(fixture)
+      await orcOk(fixture, ["backlog", "add", "orc", "task.md"])
+      const file = join(fixture.home, "backlog", "new", "orc-1.md")
+      const original = (await readFile(file, "utf8")).replace(/^---\n/, "---\nparked_branch: orc/orc-1\n")
+      const question = { id: "question-1", text: "Which dates?", asked_at: "2026-11-02T09:00:00.000Z" }
+      const agent = { answer: "ISO dates", answered_at: "2026-11-02T09:05:00.000Z", decider: "agent", answered_by: "decider" }
+      const parked = (value: typeof question & Partial<typeof agent>): string =>
+        original.replace(/^---\n/, "---\nparked_questions: " + JSON.stringify([value]) + "\n")
+      await writeFile(file, parked({ ...question, ...agent }))
+      const told: unknown = JSON.parse(await orcOk(fixture, ["backlog", "thread", "orc-1", "--json"]))
+      const answer = isRecord(told) && Array.isArray(told.entries)
+        ? told.entries.find((line: unknown) => isRecord(line) && line.kind === "answer")
+        : undefined
+      if (!isRecord(answer) || !isRecord(answer.replacement) || typeof answer.replacement.revision !== "string") {
+        throw new Error("Thread did not expose the agent answer revision")
+      }
+      const newer = parked({ ...question, asked_at: "2026-11-02T09:10:00.000Z" })
+      await writeFile(file, newer)
+      const result = await runOrc(fixture, ["backlog", "answer", "orc-1", "--replace-parked", answer.replacement.revision, "question-1=Local dates"])
+      expect(result.exitCode).not.toBe(0)
+      expect(result.stderr).toContain("the parked question or answer changed")
+      expect(await readFile(file, "utf8")).toBe(newer)
+      expect(await backlogTaskOne(fixture)).toMatchObject({
+        parked: { questions: [{ id: "question-1", asked: "2026-11-02T09:10:00.000Z", answer: null }] }
+      })
     })
   }, runnerTimeout)
 

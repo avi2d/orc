@@ -5,6 +5,7 @@ const modFiles = [
   "fonts/OrcNovaMatched-Regular.ttf",
   "fonts/OrcNovaMatched-SemiBold.ttf",
   "icons/LICENSE-Lucide.txt",
+  "icons/arrow-left.svg",
   "icons/bot.svg",
   "icons/check.svg",
   "icons/copy.svg",

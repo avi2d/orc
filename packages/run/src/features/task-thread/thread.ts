@@ -1,5 +1,6 @@
 import { Effect, type FileSystem } from "effect"
 import { decisionText, reviewQuestionId, taskItems, type Decision, type OpenItem } from "../../entities/attention/index"
+import { parkedReplacement } from "../../entities/parked-runs/index"
 import { decisionAnswer, findTask, isDeciderAnswer, readNotes, type BacklogError, type Hold, type HoldQuestion, type ParkedQuestion, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
 import { type Decider, deciderHeadings, deciderLabel, formatTable, notRecordedBasis, oneLine } from "../../shared/lib/index"
 
@@ -17,6 +18,8 @@ interface ThreadEntry {
   readonly id: string | null
   readonly text: string
   readonly recommendation?: string
+  readonly replacement?: NonNullable<ReturnType<typeof parkedReplacement>>
+  readonly answerWords?: string
 }
 
 interface ThreadJson {
@@ -70,8 +73,8 @@ const holdExchanges = (hold: Hold | null): ReadonlyArray<Exchange> =>
 
 const whoDecided = (decider: Decider): ThreadWho => decider === "agent" ? "decider" : "user"
 
-const parkedExchange = (task: string, question: ParkedQuestion): Exchange => {
-  const id = reviewQuestionId(task, question.id, question.asked)
+const parkedExchange = (task: TaskRecord, question: ParkedQuestion): Exchange => {
+  const id = reviewQuestionId(task.spec.id, question.id, question.asked)
   const asked = entry(timeOrNull(question.asked), "worker", "question", id, question.text)
   const answer = question.answer
   if (answer === null) {
@@ -79,10 +82,13 @@ const parkedExchange = (task: string, question: ParkedQuestion): Exchange => {
   }
   const who = whoDecided(answer.decider)
   const replaced = isDeciderAnswer(answer) ? undefined : answer.overturned
+  const replacement = parkedReplacement(task, question)
   return [
     asked,
     ...(replaced === undefined ? [] : [entry(replaced.at, whoDecided(replaced.decider), "answer", id, replaced.words)]),
-    entry(answer.at, who, "answer", id, replaced === undefined ? answer.words : answer.words + " (replaces the " + replaced.decider + "'s answer " + JSON.stringify(replaced.words) + ")"),
+    { ...entry(answer.at, who, "answer", id, replaced === undefined ? answer.words : answer.words + " (replaces the " + replaced.decider + "'s answer " + JSON.stringify(replaced.words) + ")"),
+      ...(replacement === null ? {} : { replacement }),
+      ...(replaced === undefined ? {} : { answerWords: answer.words }) },
     ...(answer.relayedTo === null ? [] : [entry(null, "beat", "delivered", id, answer.relayedTo === "" ? "handed to the run that asked" : "handed to the run that asked at " + answer.relayedTo)])
   ]
 }
@@ -127,7 +133,7 @@ export const threadEntries = (
   const exchanges: ReadonlyArray<Exchange> = [
     ...holdExchanges(task.hold),
     ...(decision === null ? [] : [[entry(decision.at, whoDecided(decision.decider), "answer", task.spec.id, decision.words)]]),
-    ...(task.parked?.questions ?? []).map((question) => parkedExchange(task.spec.id, question)),
+    ...(task.parked?.questions ?? []).map((question) => parkedExchange(task, question)),
     ...items.flatMap(itemExchanges(mirroredItems(task, items))),
     ...notes.map((note) => [entry(note.at, noteWho(note.who), "note", null, note.text)])
   ]

@@ -2,7 +2,12 @@ import { isTaskId } from "../entities/backlog/index"
 import type { SendBack } from "../features/queueing-a-task/index"
 import type { DispatchArgs } from "./dispatch-args-runner"
 
-type FlagValues = { readonly expect: "held" | "parked" | undefined; readonly generation: string | undefined }
+const answerFlags = ["--expect", "--generation", "--replace-parked"] as const
+type AnswerFlag = typeof answerFlags[number]
+export const answerValueFlags = new Set<string>(answerFlags)
+const isAnswerFlag = (value: string | undefined): value is AnswerFlag => value !== undefined && answerValueFlags.has(value)
+
+type FlagValues = { readonly expect?: "held" | "parked"; readonly generation?: string; readonly revision?: string }
 
 type AnswerOptions = FlagValues & { readonly cursor: ReadonlyArray<string> }
 
@@ -12,20 +17,22 @@ const checkExpectFlag = (value: string): { readonly expect: "held" | "parked" } 
 const checkGenerationFlag = (value: string): { readonly generation: string } | { readonly detail: string } =>
   /^\d+$/.test(value) ? { generation: value } : { detail: "orc backlog answer takes a hold generation after --generation, got \"" + value + "\"" }
 
-const takeFlag = (flag: string, value: string, taken: FlagValues): FlagValues | { readonly detail: string } => {
-  const checked = flag === "--expect" ? checkExpectFlag(value) : checkGenerationFlag(value)
+const takeFlag = (flag: AnswerFlag, value: string, taken: FlagValues): FlagValues | { readonly detail: string } => {
+  const checked = flag === "--expect" ? checkExpectFlag(value)
+    : flag === "--generation" ? checkGenerationFlag(value)
+    : /^[a-f0-9]{64}$/.test(value) ? { revision: value }
+      : { detail: "orc backlog answer takes a parked answer revision after --replace-parked" }
   return "detail" in checked ? checked : { ...taken, ...checked }
 }
 
 const takeAnswerOptions = (after: ReadonlyArray<string>): AnswerOptions | { readonly detail: string } => {
-  let taken: FlagValues = { expect: undefined, generation: undefined }
+  let taken: FlagValues = {}
   let cursor = after
-  while (cursor[0] === "--expect" || cursor[0] === "--generation") {
+  while (isAnswerFlag(cursor[0])) {
+    const flag = cursor[0]
     const value = cursor.at(1)
-    if (value === undefined) {
-      return { detail: "orc backlog answer takes a decision kind after --expect and a hold generation after --generation" }
-    }
-    const next = takeFlag(cursor[0], value, taken)
+    if (value === undefined) return { detail: "orc backlog answer takes a value after " + flag }
+    const next = takeFlag(flag, value, taken)
     if ("detail" in next) {
       return next
     }
@@ -51,6 +58,11 @@ const finishAnswer = (id: string, options: AnswerOptions): DispatchArgs => {
   const said = options.cursor.join(" ")
   if (said.trim() === "") {
     return { kind: "UsageError", detail: "orc backlog answer takes a task id and the owner's words" }
+  }
+  if (options.revision !== undefined) {
+    return options.expect !== undefined || options.generation !== undefined
+      ? { kind: "UsageError", detail: "--replace-parked cannot be used with --expect or --generation" }
+      : { kind: "AnswerTask", id, words: said, expect: { kind: "parked", revision: options.revision } }
   }
   return options.expect === undefined && options.generation === undefined
     ? { kind: "AnswerTask", id, words: said }

@@ -1,4 +1,4 @@
-import { type Guard, type Guarded, absentOrString, arrayOf, boardKinds, child, fields, literal, nullableString, number, ok, oneOf, prStates, refused, runsHead, string } from "./guard"
+import { type Guard, type Guarded, absentOrString, arrayOf, boardKinds, child, fields, literal, nullableString, number, ok, oneOf, pair, prStates, refused, runsHead, string } from "./guard"
 import type { QueuedRun } from "./board"
 import { boardQueue } from "./guard-board"
 import type { Answer, Asked, TaskDetail, TaskHold, TaskParked, TaskRun, TaskState } from "./task"
@@ -184,6 +184,15 @@ export const taskRunsAndQueue: Guard<RunsAndQueue> = (value, at) => {
   return queued.kind === "refused" ? queued : ok({ runs: runs.value, queued: queued.value })
 }
 
+const replacement: Guard<NonNullable<ThreadLine["replacement"]>> = (value, at) => {
+  const record = fields(value, at)
+  if (record.kind === "refused") return record
+  const target = pair(record.value, at, "question", "revision", (question, revision) => ({ question, revision }))
+  if (target.kind === "refused" || record.value["choices"] === undefined) return target
+  const choices = arrayOf(record.value, "choices", at, words)
+  return choices.kind === "refused" ? choices : ok({ ...target.value, choices: choices.value })
+}
+
 const threadLine: Guard<ThreadLine> = (value, at) => {
   const record = fields(value, at)
   if (record.kind === "refused") return record
@@ -196,7 +205,15 @@ const threadLine: Guard<ThreadLine> = (value, at) => {
   const id = nullableString(record.value, "id", at)
   if (id.kind === "refused") return id
   const text = string(record.value, "text", at)
-  return text.kind === "refused" ? text : ok({ at: when.value, who: who.value, kind: kind.value, id: id.value, text: text.value })
+  if (text.kind === "refused") return text
+  const answerWords = absentOrString(record.value, "answerWords", at)
+  if (answerWords.kind === "refused") return answerWords
+  const replace = absentOr(record.value, "replacement", at, replacement)
+  return replace.kind === "refused" ? replace : ok({
+    at: when.value, who: who.value, kind: kind.value, id: id.value, text: text.value,
+    ...(answerWords.value === null ? {} : { answerWords: answerWords.value }),
+    ...(replace.value === null ? {} : { replacement: replace.value })
+  })
 }
 
 export const thread: Guard<Thread> = (value, at) => {
