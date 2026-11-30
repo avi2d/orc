@@ -100,6 +100,32 @@ test.each([
   }
 })
 
+test("a failed review with an empty Pi session does not hide its recorded failure reason", async () => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  const card = done("garden-1", "Plant herbs")
+  agents.list = { kind: "ok", cards: [{ ...card, delivery: "orc", standing: { status: "Failed" } }], reread: null }
+  const command = "orc show garden-1 --json"
+  const file = "/work/empty-review.jsonl"
+  const reason = "Agent could not start: provider unavailable"
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "/work/task.md" }, steps: [{
+    id: 1, name: "review", attempt: 1, status: "failed", model: "test/reviewer", thinking: null,
+    piSessionFile: file, from: null, evidence: [], signals: [{ name: "review-failure", value: reason }]
+  }] })
+  sessionFiles.set(file, "")
+  try {
+    executed.length = 0
+    await agents.readSelectedRun()
+    const words = wordsOf(agents.render())
+    expect(words).toContain("Review failed")
+    expect(words).toContain(reason)
+    expect(executed).not.toContain("orc log garden-1 1")
+  } finally {
+    documents.delete(command)
+    sessionFiles.delete(file)
+  }
+})
+
 test.each([true, false])("Find does not carry another run's draft or Changes into the result (draft: %s)", async (drafting) => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const agents = new OrcAgents()
@@ -195,7 +221,7 @@ test("a direct-PR run does not add step tabs or show the review JSON in its numb
       role: "assistant", content: [{ type: "text", text: raw }],
       usage: { input: 100, output: 30, cacheRead: 0, cacheWrite: 0 }, timestamp: 1796034600000
     }
-  }))
+  }) + "\n")
   try {
     expect(tabsOf(agents.render())).toEqual(["Thread", "Agent", "Review"])
     await agents.readSelectedRun()
@@ -208,7 +234,7 @@ test("a direct-PR run does not add step tabs or show the review JSON in its numb
     const round = agents.render()
     expect(tabsOf(round)).toEqual(["Thread", "Agent", "Review"])
     expect(find(round, "turn-review-reply")).not.toBeNull()
-    expect(wordsOf(round)).not.toContain(raw)
+    expect(agents.output.turns?.reading).toMatchObject({ kind: "ok", value: [{ number: 1, text: "" }] })
     expect(executed).not.toContain("orc log garden-1 3")
     click(find(round, "review-back"))
     expect(wordsOf(agents.render())).toContain("Review complete")

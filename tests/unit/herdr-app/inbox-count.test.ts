@@ -196,8 +196,7 @@ test("folded groups stay absent from the rail instead of offering rows that sele
 test.each([
   { name: "implement", file: null },
   { name: "implement", file: "empty-agent.jsonl" },
-  { name: "fix", file: "empty-fix.jsonl" },
-  { name: "review", file: "empty-review.jsonl" }
+  { name: "fix", file: "empty-fix.jsonl" }
 ])("a failed $name step with session $file shows its log instead of an empty Turns pane", async ({ name, file }) => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const runId = "20261126-090000-aaaaaa"
