@@ -61,7 +61,7 @@ export const relayAnswers = (home: string, task: string, stdin: Effect.Effect<st
         : relayInto(home, task, request.label ?? null, request))
   )
 
-// The answers travel on stdin, so a reach that joins its argv for a remote shell cannot split the captain's words.
+// The answers travel on stdin, so a reach that joins its argv for a remote shell cannot split the owner's words.
 const answerThrough = (command: Command, task: string, label: string | null, body: object): Effect.Effect<string, RunnerError, ChildProcessSpawner.ChildProcessSpawner> =>
   capture([...command, "runner", "answer", task], JSON.stringify({ ...(label === null ? {} : { label }), ...body })).pipe(
     Effect.flatMap((result) =>

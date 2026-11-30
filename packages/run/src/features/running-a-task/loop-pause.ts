@@ -29,7 +29,7 @@ const loopQuestionText = (label: string): string =>
 export const readLoopAnswer = (words: string): LoopAnswer =>
   /^\s*continue\b/i.test(words)
     ? { kind: "continue", words: words.trim() }
-    : { kind: "stop", reason: "The captain stopped the run when it paused on a failing command, answering: " + words.trim() }
+    : { kind: "stop", reason: "The owner stopped the run when it paused on a failing command, answering: " + words.trim() }
 
 export const loopAnswerOf = (answers: ReadonlyArray<QuestionAnswer>): LoopAnswer | null => {
   const answer = answers.find((entry) => entry.question === loopQuestionId)
@@ -63,7 +63,7 @@ export const askOnLoop = (runDir: string, waitSeconds: number, end: Looping): Ef
 
 export const loopGuidance = (words: string): string =>
   [
-    "orc paused you because one command failed " + pauseAfterFailures.toString() + " times in a row, and the captain answered: " + words,
+    "orc paused you because one command failed " + pauseAfterFailures.toString() + " times in a row, and the owner answered: " + words,
     "Find out why it fails, or reach the task another way."
   ].join("\n")
 

@@ -26,7 +26,7 @@ export const backlogVerbHelp: Record<BacklogVerb, HelpEntry> = {
     summary: "Add a task to the backlog",
     about: "Adds a task for a project that projects.json names, and prints its new id, such as orc-9. Give - as the task file to read the task from standard input.",
     options: [
-      { flag: "--kind <" + taskKinds.join("|") + ">", meaning: "What the task ends in. Defaults to ship, or to the kind the task file names. A decision is a question for the captain that never runs and takes no --priority or --machine." },
+      { flag: "--kind <" + taskKinds.join("|") + ">", meaning: "What the task ends in. Defaults to ship, or to the kind the task file names. A decision is a question for the owner that never runs and takes no --priority or --machine." },
       { flag: "--internal", meaning: "Mark a ship task internal-only, which a no-mistakes-prod-only project ships as direct-PR." },
       { flag: "--machine <name>", meaning: "Run the task on this machine only." },
       { flag: "--parent <task-id>", meaning: "Add the task as a child of a new parent task." },
@@ -181,7 +181,7 @@ export const mergeHelp: HelpEntry = {
   summary: "Merge a closed task's PR once its checks are green",
   about: "Merges the PR of a closed task with a squash at the head it checked, and refuses a PR that is not open or not green. When the PR is behind its base and the two sides changed no shared file, merges without updating. When they share a changed file, GitHub caps either file list or GitHub refuses the branch as out of date, runs GitHub's update-branch at the checked head. By default, waits up to 20 minutes for the checks on the new head and merges it once they are green. When update-branch reports a merge conflict, or a check is red on a --no-wait retry or turns red while waiting, merges nothing and sends the task back for a fix as orc backlog send-back does.",
   options: [
-    { flag: "--basis <" + mergeBases.join("|") + ">", meaning: "Why the merge is allowed. Defaults to captain-word, and yolo-green needs a project with yolo set." },
+    { flag: "--basis <" + mergeBases.join("|") + ">", meaning: "Why the merge is allowed. Defaults to owner-word, and yolo-green needs a project with yolo set." },
     { flag: "--no-wait", meaning: "When behind, return after requesting a branch update without waiting for CI or merging. Run merge again with the same basis once the new head checks are green. Without --no-wait, a later call drops the checks saved before the update and waits for the new head's own checks. The chat uses this option." }
   ],
   examples: ["orc merge orc-9", "orc merge orc-9 --basis yolo-green"]

@@ -231,7 +231,7 @@ describe("orc beat", () => {
     })
   }, beatTimeout)
 
-  test("the beat leaves a task held for the captain new instead of starting it", async () => {
+  test("the beat leaves a task held for the owner new instead of starting it", async () => {
     await withFixture({ mac: 1, linux: 1, floorPercent: 15 }, async (fixture) => {
       await addTasks(fixture, 1)
       const file = join(fixture.dir, "home", "backlog", "new", "orc-1.md")

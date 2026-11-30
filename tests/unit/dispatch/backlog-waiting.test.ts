@@ -68,16 +68,16 @@ describe("why a new task waits in backlog --json", () => {
   test("a task with no priority reads no-priority instead of room, so a board keeps it in Backlog rather than Planned", () => {
     expect(waitingOf([asNew("orc-1", {}, { priority: null })], "orc-1")).toEqual({ kind: "no-priority", detail: "no priority" })
   })
-  test("a decision reads decision instead of room, so a board shows it to the captain rather than as Planned", () => {
-    expect(waitingOf([asNew("orc-1", {}, { kind: "decision" })], "orc-1")).toEqual({ kind: "decision", detail: "decision for the captain" })
+  test("a decision reads decision instead of room, so a board shows it to the owner rather than as Planned", () => {
+    expect(waitingOf([asNew("orc-1", {}, { kind: "decision" })], "orc-1")).toEqual({ kind: "decision", detail: "decision for the owner" })
   })
-  test("a held task reads held with its reason instead of room, so a board shows it awaiting the captain rather than Planned", () => {
+  test("a held task reads held with its reason instead of room, so a board shows it awaiting the owner rather than Planned", () => {
     const hold = { reason: "which API shape", until: null, questions: [], answer: null, at: null }
-    expect(waitingOf([asNew("orc-1", { hold })], "orc-1")).toEqual({ kind: "held", detail: "held for the captain: which API shape" })
+    expect(waitingOf([asNew("orc-1", { hold })], "orc-1")).toEqual({ kind: "held", detail: "held for the owner: which API shape" })
   })
   test("a parked task reads parked instead of held, so a board names the open question rather than a hold", () => {
     const parked = { origin: { machine: "mac", run: "run-1" }, branch: "orc/orc-1", questions: [{ id: "q1", text: "Which table?", asked: "2026-10-27T10:03:00.000Z", blocks: true, answer: null }] } as const
-    expect(waitingOf([asNew("orc-1", { parked })], "orc-1")).toEqual({ kind: "parked", detail: "parked on orc/orc-1 for the captain's answer to q1" })
+    expect(waitingOf([asNew("orc-1", { parked })], "orc-1")).toEqual({ kind: "parked", detail: "parked on orc/orc-1 for the owner's answer to q1" })
   })
   test("a task on an open dependency reads depends instead of room, so a board keeps it behind that task rather than Planned", () => {
     const tasks = [asNew("orc-1", {}, { dependsOn: ["orc-2"] }), asNew("orc-2")]
@@ -128,7 +128,7 @@ describe("a task's PR state in backlog --json", () => {
       expect(await run(taskPrState(root, closedWithPr("orc-1", pr)))).toBeNull()
     })
   })
-  test("a PR with a merged event reads merged instead of open, so a board shows it Done rather than awaiting the captain", async () => {
+  test("a PR with a merged event reads merged instead of open, so a board shows it Done rather than awaiting the owner", async () => {
     await withBacklog(async (root) => {
       await recordEvent(root, "orc-1.merged")
       expect(await run(taskPrState(root, closedWithPr("orc-1", pr)))).toBe("merged")

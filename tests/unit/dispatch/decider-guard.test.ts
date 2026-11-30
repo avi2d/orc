@@ -90,7 +90,7 @@ describe("the decider guard", () => {
     }, [r4])
   })
 
-  test("a push question reaches the captain with no decider call, instead of letting the decider allow a push", async () => {
+  test("a push question reaches the owner with no decider call, instead of letting the decider allow a push", async () => {
     const push = { id: "ask-4", text: "Should I push the branch to main?" }
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
@@ -101,7 +101,7 @@ describe("the decider guard", () => {
     }, [push])
   })
 
-  test("a remove question reaches the captain with no decider call, instead of letting the decider allow a deletion", async () => {
+  test("a remove question reaches the owner with no decider call, instead of letting the decider allow a deletion", async () => {
     const remove = { id: "ask-4", text: "May I remove the old branch?" }
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
@@ -112,7 +112,7 @@ describe("the decider guard", () => {
     }, [remove])
   })
 
-  test("a question asking to delete a branch with unlanded work reaches the captain with no decider call, instead of being decided by the decider", async () => {
+  test("a question asking to delete a branch with unlanded work reaches the owner with no decider call, instead of being decided by the decider", async () => {
     const unlanded = { id: "ask-4", text: "May I delete the orc/orc-12 branch? It holds unlanded work that never reached main. Recommended: yes." }
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
@@ -256,7 +256,7 @@ describe("the decider guard", () => {
   ]
 
   for (const guarded of guardedTopics) {
-    test("a question about " + guarded.topic + " with a recommended option reaches the captain with no decider call, instead of letting the decider pick " + guarded.rejects, async () => {
+    test("a question about " + guarded.topic + " with a recommended option reaches the owner with no decider call, instead of letting the decider pick " + guarded.rejects, async () => {
       const question = { id: "ask-4", text: guarded.text }
       await withAskingTask(async (root) => {
         const heard: Array<DeciderRequest> = []
@@ -268,7 +268,7 @@ describe("the decider guard", () => {
     })
   }
 
-  test("a variable name question with a recommended option reaches the decider, instead of being kept for the captain", async () => {
+  test("a variable name question with a recommended option reaches the decider, instead of being kept for the owner", async () => {
     const naming = { id: "ask-4", text: "Should the retry counter variable be named retryCount or attempts? Recommended: retryCount." }
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []

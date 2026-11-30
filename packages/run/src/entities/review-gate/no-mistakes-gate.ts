@@ -14,7 +14,7 @@ export const isNewHoldRelease = (answers: ReadonlyArray<QuestionAnswer>): boolea
   answers.some((entry) => entry.question === holdReleaseId)
 
 export const holdReleaseGuidance = (words: ReadonlyArray<string>): string =>
-  "The captain released the repeat hold with: " + words.join("\nThe captain also wrote: ") + "\nFollow that guidance as you retry the task."
+  "The owner released the repeat hold with: " + words.join("\nThe owner also wrote: ") + "\nFollow that guidance as you retry the task."
 
 export interface NoMistakesFinding {
   readonly id: string

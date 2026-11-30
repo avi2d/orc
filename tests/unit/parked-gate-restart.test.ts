@@ -202,7 +202,7 @@ describe("a run parked on a gate orc cannot answer", () => {
       expect(kinds).toContain("waits:orc-1")
       expect(kinds.filter((kind) => kind === "started:orc-1")).toEqual([])
       const reason = later.actions.flatMap((action) => action.kind === "waits" && action.task === "orc-1" ? [action.reason] : [])
-      expect(reason).toEqual(["parked on orc/orc-1 for the captain's answer to review-1"])
+      expect(reason).toEqual(["parked on orc/orc-1 for the owner's answer to review-1"])
       expect(heard).toEqual([])
       expect(await openReviewItems(root)).toEqual(reported)
     })
@@ -318,7 +318,7 @@ describe("a run parked on a gate orc cannot answer", () => {
         expect(kinds.filter((kind) => kind === "started:orc-1")).toEqual([])
         expect(kinds).toContain("waits:orc-1")
         const waits = waiting.actions.flatMap((action) => action.kind === "waits" && action.task === "orc-1" ? [action.reason] : [])
-        expect(waits).toEqual(["parked on orc/orc-1 for the captain's answer to review-1"])
+        expect(waits).toEqual(["parked on orc/orc-1 for the owner's answer to review-1"])
         expect(waiting.actions.filter((action) => action.kind === "attention" && action.task === "orc-1")).toHaveLength(1)
       }
       expect(heard).toEqual([])

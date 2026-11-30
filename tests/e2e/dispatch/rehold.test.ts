@@ -26,7 +26,7 @@ test("answering an earlier hold does not prevent a new hold or erase its prior d
     }] })
     const readHold = async () => Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ tasks: Schema.Array(Schema.Struct({ hold: Schema.Unknown })) })))(await orcOk(fixture, ["backlog", "--json"])).tasks[0]?.hold
     const before = await readHold()
-    expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: held for the captain: Wait for the merge")
+    expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: held for the owner: Wait for the merge")
     await orcOk(fixture, ["backlog", "hold", "orc-1", "--reason", "Do not overwrite the gate"])
     expect(await readHold()).toEqual(before)
     await orcOk(fixture, ["backlog", "answer", "orc-1", "Merged"])
@@ -47,9 +47,9 @@ test("answering an earlier hold does not prevent a new hold or erase its prior d
     })
     expect(await readFile(join(fixture.home, "runner", "orc-1.md"), "utf8")).toEndWith([
       "Decided by the owner:", "",
-      "Held for the captain: Choose the format", "The captain answered: Which format?: JSON", "",
-      "Held for the captain: Wait for the merge", "The captain answered: Merged", "",
-      "Held for the captain: Wait for deployment", "The captain answered: Deployed", ""
+      "Held for the owner: Choose the format", "The owner answered: Which format?: JSON", "",
+      "Held for the owner: Wait for the merge", "The owner answered: Merged", "",
+      "Held for the owner: Wait for deployment", "The owner answered: Deployed", ""
     ].join("\n"))
   })
 }, runnerTimeout)

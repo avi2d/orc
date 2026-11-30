@@ -11,7 +11,7 @@ const closeDecision = (args: Extract<CommandArgs, { readonly kind: "CloseTask" }
     if (args.outcome === "done") {
       return yield* new BacklogError({ detail: args.id + " is a decision, so it closes done only by its answer: orc backlog answer " + args.id + " <words>" })
     }
-    const reason = args.reason.trim() === "" ? "the captain dropped the decision" : args.reason
+    const reason = args.reason.trim() === "" ? "the owner dropped the decision" : args.reason
     yield* dropTask(root, args.id, reason, at)
     return "dropped " + args.id + ": " + reason
   })

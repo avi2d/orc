@@ -333,7 +333,7 @@ const actionLine = (action: BeatAction): string => {
       return "held " + action.task + " on " + action.machine + ": " + action.reason
     }
     case "asking": {
-      return "asking " + action.task + " on " + action.machine + ": the run waits until " + action.until + " for the captain's answer to " + action.questions.join(", ")
+      return "asking " + action.task + " on " + action.machine + ": the run waits until " + action.until + " for the owner's answer to " + action.questions.join(", ")
     }
     case "answered": {
       return "handed " + action.questions.join(", ") + " to the run of " + action.task + " on " + action.machine

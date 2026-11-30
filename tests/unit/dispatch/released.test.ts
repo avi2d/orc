@@ -53,12 +53,12 @@ describe("a released run's input", () => {
   })
   const answeredBody = (body: string): void => {
     const asked = body.indexOf("REST or gRPC")
-    const answered = body.indexOf("The captain answered: REST")
+    const answered = body.indexOf("The owner answered: REST")
     expect(body).toContain("# Pick the API\nChoose.\n")
     expect(body.indexOf("# Pick the API\nChoose.\n")).toBeLessThan(asked)
     expect(asked).toBeLessThan(answered)
   }
-  test("a released run gets the task body with the captain's answer instead of the body alone", async () => {
+  test("a released run gets the task body with the owner's answer instead of the body alone", async () => {
     await withBacklog(async (root) => {
       const checkout = join(root, "checkout")
       await mkdir(checkout, { recursive: true })
@@ -74,7 +74,7 @@ describe("a released run's input", () => {
       answeredBody(await readFile(join(root, "runner", names[0] ?? ""), "utf8"))
     })
   })
-  test("a forwarded run gets the task body with the captain's answer instead of the body alone", async () => {
+  test("a forwarded run gets the task body with the owner's answer instead of the body alone", async () => {
     await withBacklog(async (root) => {
       const checkout = join(root, "checkout")
       await mkdir(checkout, { recursive: true })

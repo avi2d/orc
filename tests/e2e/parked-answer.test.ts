@@ -15,7 +15,7 @@ describe("a parked run", () => {
       await startOnLinux(fixture)
       await refuseOnQuestions(fixture)
       const parked = await orcOk(fixture, ["beat"])
-      expect(parked).toContain("parked orc-1 on orc/orc-1 for the captain's answer to question-4, question-5")
+      expect(parked).toContain("parked orc-1 on orc/orc-1 for the owner's answer to question-4, question-5")
       expect(parked).not.toContain("closed orc-1")
       expect(await backlogTaskOne(fixture)).toMatchObject({
         id: "orc-1",
@@ -25,26 +25,26 @@ describe("a parked run", () => {
           questions: [{ id: "question-4", text: "Which retries are allowed?", answer: null }, { id: "question-5", text: "", answer: null }]
         }
       })
-      expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the captain's answer to question-4, question-5")
+      expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the owner's answer to question-4, question-5")
       expect(await queuedSince(fixture)).toBeNull()
     })
   }, runnerTimeout)
 
-  test("a parked line names the decider's questions as the decider's, not the captain's", async () => {
+  test("a parked line names the decider's questions as the decider's, not the owner's", async () => {
     await withFixture(async (fixture) => {
       await startOnLinux(fixture)
       await writeFile(join(fixture.home, "config.json"), JSON.stringify({ providers: [], models: { decider: "acme/small" } }))
       const pi = join(fixture.dir, "bin", "pi")
       const answer = JSON.stringify({ decision: "answer", answer: "Two retries", rule: "When a question names a recommended option and the question is not on the never list, answer with that option even when it picks between product choices the intent leaves open or you are not sure.", reason: "the intent says twice" })
-      const escalate = JSON.stringify({ decision: "escalate", reason: "only the captain knows" })
+      const escalate = JSON.stringify({ decision: "escalate", reason: "only the owner knows" })
       await writeFile(pi, "#!/bin/sh\nif grep -q 'stopped on, question-4' ; then printf '%s\\n' '" + answer + "' ; else printf '%s\\n' '" + escalate + "' ; fi\n")
       await chmod(pi, 0o755)
       await refuseOnQuestions(fixture, [{ id: "question-4", text: "Which retries are allowed?\nRecommended: Two retries" }, { id: "question-5", text: "" }])
-      expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1 for the captain's answer to question-5 and the decider's answer to question-4")
+      expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1 for the owner's answer to question-5 and the decider's answer to question-4")
     })
   }, runnerTimeout)
 
-  test("a later beat's waits line names a question the decider is still deciding as the decider's, not the captain's", async () => {
+  test("a later beat's waits line names a question the decider is still deciding as the decider's, not the owner's", async () => {
     await withFixture(async (fixture) => {
       await startOnLinux(fixture)
       await refuseOnQuestions(fixture)
@@ -61,8 +61,8 @@ describe("a parked run", () => {
       const { decision: _decision, ...rest } = item
       await writeFile(join(folder, name), JSON.stringify({ ...rest, owner: "decider", deciding: { at: new Date().toISOString() } }))
       const beat = await orcOk(fixture, ["beat"])
-      expect(beat).toContain("waits orc-1: parked on orc/orc-1 for the captain's answer to question-5 and the decider's answer to question-4")
-      expect(await backlogTaskOne(fixture)).toMatchObject({ wait: "parked on orc/orc-1 for the captain's answer to question-5 and the decider's answer to question-4" })
+      expect(beat).toContain("waits orc-1: parked on orc/orc-1 for the owner's answer to question-5 and the decider's answer to question-4")
+      expect(await backlogTaskOne(fixture)).toMatchObject({ wait: "parked on orc/orc-1 for the owner's answer to question-5 and the decider's answer to question-4" })
     })
   }, runnerTimeout)
 
@@ -72,7 +72,7 @@ describe("a parked run", () => {
       await refuseOnQuestions(fixture)
       await orcOk(fixture, ["beat"])
       expect(await orcOk(fixture, ["backlog", "answer", "orc-1", "question-4=Two retries, then stop"])).toBe("answered question-4 on orc-1, and it stays parked for question-5\n")
-      expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the captain's answer to question-5")
+      expect(await orcOk(fixture, ["beat"])).toContain("waits orc-1: parked on orc/orc-1 for the owner's answer to question-5")
       expect(await queuedSince(fixture)).toBeNull()
       expect(await orcOk(fixture, ["backlog", "answer", "orc-1", "question-5=Only", "the", "wide", "scope"])).toBe("answered question-5 on orc-1, so the beat resumes it on orc/orc-1\n")
       expect(await orcOk(fixture, ["beat"])).toContain("started orc-1")
@@ -85,11 +85,11 @@ describe("a parked run", () => {
     })
   }, runnerTimeout)
 
-  test("a run waiting at its gate gets the captain's answer from the next beat instead of parking for a new dispatch", async () => {
+  test("a run waiting at its gate gets the owner's answer from the next beat instead of parking for a new dispatch", async () => {
     await withFixture(async (fixture) => {
       await startOnLinux(fixture)
       const runDir = await askWhileRunning(fixture)
-      expect(await orcOk(fixture, ["beat"])).toContain("asking orc-1 on linux: the run waits until 2026-11-02T10:50:00.000Z for the captain's answer to r2")
+      expect(await orcOk(fixture, ["beat"])).toContain("asking orc-1 on linux: the run waits until 2026-11-02T10:50:00.000Z for the owner's answer to r2")
       expect(await backlogTaskOne(fixture)).toMatchObject({ id: "orc-1", status: "started", parked: { branch: "orc/orc-1", questions: [{ id: "r2", text: "Keep the old flag?", asked: firstAsking.asked, answer: null }] } })
       expect(await orcOk(fixture, ["backlog"])).toContain("orc-1 P0 orc on linux started asking (r2)")
       expect(await orcOk(fixture, ["backlog", "answer", "orc-1", "r2=Keep", "it", "behind", "a", "flag"])).toBe("answered r2 on orc-1, so the next beat hands it to the run waiting on orc/orc-1\n")
@@ -185,7 +185,7 @@ describe("a parked run", () => {
       }
       const beat = await orcOk(fixture, ["beat"])
       expect(beat).toContain("parked orc-1 on orc/orc-1\n")
-      expect(beat).not.toContain("for the captain's answer to r2")
+      expect(beat).not.toContain("for the owner's answer to r2")
       expect(beat).toContain("started orc-1")
       const added = await queuedArgs(fixture)
       expect(added?.slice(added.indexOf("--answer"), added.indexOf("--answer") + 2)).toEqual(["--answer", "r2=Yes"])
@@ -199,7 +199,7 @@ describe("a parked run", () => {
       await orcOk(fixture, ["beat"])
       const refused = await runOrc(fixture, ["backlog", "answer", "orc-1", "question-9=Yes"])
       expect(refused.exitCode).not.toBe(0)
-      expect(refused.stderr).toContain("orc-1 is parked for the captain's answer to question-4, question-5, so answer one as <question-id>=<text>")
+      expect(refused.stderr).toContain("orc-1 is parked for the owner's answer to question-4, question-5, so answer one as <question-id>=<text>")
     })
   }, runnerTimeout)
 })

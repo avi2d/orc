@@ -13,7 +13,7 @@ import { parked } from "../lib/no-mistakes-fixture"
 const failedRun = [
   "run:",
   "  id: \"01M5EH9DXNBCAYWRHSF7VM1480\"",
-  "  branch: fm/orc-dash-captain-log",
+  "  branch: fm/orc-dash-owner-log",
   "  status: failed",
   "  steps[2]{step,status,findings,duration_ms}:",
   "    test,completed,0,582251",
@@ -223,7 +223,7 @@ describe("driveNoMistakes", () => {
     expect(record.deferredFindingIds).toEqual([])
   })
 
-  test("a fix converted to follow-ups does not report the captain's answer as applied", async () => {
+  test("a fix converted to follow-ups does not report the owner's answer as applied", async () => {
     const sent: Array<GateResponse> = []
     const fixReview = parked.replace("awaiting_approval", "fix_review").replace("r2,error", "r2,info")
     const deferred = [

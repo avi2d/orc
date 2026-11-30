@@ -135,7 +135,7 @@ describe("held task files", () => {
       const file = join(root, "new", "orc-1.md")
       const before = await readFile(file, "utf8")
       const failure = await run(Effect.flip(holdTask(root, "orc-1", { reason: "wait for budget", until: null, questions: [] })))
-      expect(failure.detail).toBe("orc-1 is parked for the captain's answer, so it cannot be held")
+      expect(failure.detail).toBe("orc-1 is parked for the owner's answer, so it cannot be held")
       expect(await readFile(file, "utf8")).toBe(before)
       expect((await run(listTasks(root)))[0]?.hold).toBeNull()
     } finally {

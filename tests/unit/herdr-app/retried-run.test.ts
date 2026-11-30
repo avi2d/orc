@@ -43,7 +43,7 @@ const succeededWithPr = (id: string, task: string, pr: number) => ({
 const seedBoard = async (root: string): Promise<void> => {
   const retried = await startTask(root, "Retried after its PR opened")
   await run(retryStartedTask(root, retried, "mac", retriedRun, "2026-11-26T10:30:00.000Z"))
-  const sent = await startTask(root, "Sent back by the captain")
+  const sent = await startTask(root, "Sent back by the owner")
   await run(closeStartedTask(root, sent, "done", "", { pr: "https://github.com/o/r/pull/49", report: null }, "2026-11-26T11:00:00.000Z"))
   await run(sendBackClosedTask(root, sent, "rename the flag", "2026-11-26T12:00:00.000Z", { machine: "mac", run: sentBackRun }, "cleared"))
   const tasks = await run(listTasks(root))
@@ -55,7 +55,7 @@ const seedBoard = async (root: string): Promise<void> => {
   documents.set("orc attention --json", { schema: "orc.attention.v1", items: [], decided: [] })
 }
 
-test("the Agents panel labels a run the beat retried after its PR opened Retried, not Sent back like the run the captain sent back", async () => {
+test("the Agents panel labels a run the beat retried after its PR opened Retried, not Sent back like the run the owner sent back", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-retried-run-"))
   try {
     await seedBoard(root)

@@ -1,15 +1,15 @@
 import { isHeld, openQuestions, type ParkedQuestion, type TaskRecord } from "./task-record"
 
 const heldReason = (task: TaskRecord): string | null =>
-  isHeld(task) ? "held for the captain: " + task.hold.reason + (task.hold.until === null ? "" : ", until " + task.hold.until) : null
+  isHeld(task) ? "held for the owner: " + task.hold.reason + (task.hold.until === null ? "" : ", until " + task.hold.until) : null
 
-export const decisionWait = "decision for the captain"
+export const decisionWait = "decision for the owner"
 
 export type DeciderOwns = (task: string, question: ParkedQuestion) => boolean
 
-export const answersAwaited = (captain: ReadonlyArray<string>, decider: ReadonlyArray<string>): string =>
+export const answersAwaited = (owner: ReadonlyArray<string>, decider: ReadonlyArray<string>): string =>
   [
-    ...(captain.length === 0 ? [] : ["the captain's answer to " + captain.join(", ")]),
+    ...(owner.length === 0 ? [] : ["the owner's answer to " + owner.join(", ")]),
     ...(decider.length === 0 ? [] : ["the decider's answer to " + decider.join(", ")])
   ].join(" and ")
 

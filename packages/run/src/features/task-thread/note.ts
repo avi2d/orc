@@ -9,6 +9,6 @@ export const noteTask = (
 ): Effect.Effect<string, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     yield* findTask(root, id)
-    yield* appendNote(root, id, { at, who: "captain", text: words })
+    yield* appendNote(root, id, { at, who: "owner", text: words })
     return "noted on " + id
   })

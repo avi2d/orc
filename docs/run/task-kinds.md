@@ -35,7 +35,7 @@ A scout or task marked for a machine waits for room there as any task does.
 A `decision` is a question for you, and no run ever answers it.
 Add it with `orc backlog add <project> <file|-> --kind decision`, whose body is the question.
 Orc refuses `--priority` and `--machine` on a decision, and `orc backlog priority` refuses one, since a decision never starts.
-The beat never starts a decision, and each beat prints `waits <task-id>: decision for the captain` for it.
+The beat never starts a decision, and each beat prints `waits <task-id>: decision for the owner` for it.
 To answer it, run `orc backlog answer <task-id> <words>`.
 The answer closes the decision done with the reason `answered`, and its task file keeps the words as `answer`, the time as `answered_at` and who answered as `decider`, which is `owner` for `orc backlog answer`.
 A task file stored before `decider` existed reads as an owner answer.

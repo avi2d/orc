@@ -178,7 +178,7 @@ describe("parseArgs", () => {
   test("run takes a branch and the word after a refusal", () => {
     expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--allow", "ask-user"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: ["ask-user"], answers: [] })
   })
-  test("run takes the captain answer after a refusal", () => {
+  test("run takes the owner answer after a refusal", () => {
     expect(parseArgs(["run", "task.md", "--branch", "orc/demo", "--answer", "question-3=Use the wide scope"])).toEqual({ kind: "RunAgent", taskFile: "task.md", taskKind: "ship", delivery: "no-mistakes", branch: "orc/demo", sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [{ question: "question-3", answer: "Use the wide scope" }] })
   })
   test("run takes the word and the answer after refusals", () => {
@@ -320,12 +320,13 @@ describe("parseArgs run flags", () => {
     expect(parseArgs(["backlog", "hold", "--help"])).toEqual({ kind: "PrintHelp", words: ["backlog", "hold"] })
     expect(parseArgs(["backlog", "--help"])).toEqual({ kind: "PrintHelp", words: ["backlog"] })
   })
-  test("merge takes the captain's word by default instead of yolo", () => {
-    expect(parseArgs(["merge", "task-4"])).toEqual({ kind: "Dispatch", args: { kind: "MergeTask", id: "task-4", basis: "captain-word", noWait: false } })
+  test("merge takes the owner's word by default instead of yolo", () => {
+    expect(parseArgs(["merge", "task-4"])).toEqual({ kind: "Dispatch", args: { kind: "MergeTask", id: "task-4", basis: "owner-word", noWait: false } })
     expect(parseArgs(["merge", "task-4", "--basis", "yolo-green"])).toEqual({ kind: "Dispatch", args: { kind: "MergeTask", id: "task-4", basis: "yolo-green", noWait: false } })
+  expect(parseArgs(["merge", "task-4", "--basis", "captain-word"])).toEqual({ kind: "Dispatch", args: { kind: "MergeTask", id: "task-4", basis: "owner-word", noWait: false } })
   })
   test("merge preserves no-wait instead of silently enabling a CI wait", () => {
-    expect(parseArgs(["merge", "task-4", "--no-wait"])).toEqual({ kind: "Dispatch", args: { kind: "MergeTask", id: "task-4", basis: "captain-word", noWait: true } })
+    expect(parseArgs(["merge", "task-4", "--no-wait"])).toEqual({ kind: "Dispatch", args: { kind: "MergeTask", id: "task-4", basis: "owner-word", noWait: true } })
     for (const flags of [["--no-wait", "--basis", "yolo-green"], ["--basis", "yolo-green", "--no-wait"]]) {
       expect(parseArgs(["merge", "task-4", ...flags])).toEqual({ kind: "Dispatch", args: { kind: "MergeTask", id: "task-4", basis: "yolo-green", noWait: true } })
     }
@@ -334,7 +335,7 @@ describe("parseArgs run flags", () => {
     expect(parseArgs(["merge", "task-4", "--no-wait", "--no-wait"])).toEqual({ kind: "UsageError", detail: "orc merge takes --no-wait once" })
   })
   test("merge refuses an unknown basis or a missing task id instead of merging", () => {
-    expect(parseArgs(["merge", "task-4", "--basis", "green"])).toEqual({ kind: "UsageError", detail: "orc merge takes --basis once, with captain-word or yolo-green" })
+    expect(parseArgs(["merge", "task-4", "--basis", "green"])).toEqual({ kind: "UsageError", detail: "orc merge takes --basis once, with owner-word or yolo-green" })
     expect(parseArgs(["merge"])).toEqual({ kind: "UsageError", detail: "orc merge takes a task id" })
     expect(parseArgs(["merge", "https://github.com/acme/orc/pull/8"])).toEqual({ kind: "UsageError", detail: "orc merge takes a task id, got \"https://github.com/acme/orc/pull/8\"" })
   })

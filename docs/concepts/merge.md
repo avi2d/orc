@@ -34,7 +34,7 @@ A merge carries a basis, the reason it is allowed.
 
 | Basis | When it applies |
 | --- | --- |
-| `captain-word`, the default | You said to merge that pull request |
+| `owner-word`, the default | You said to merge that pull request |
 | `yolo-green` | The project has `"yolo": true` in `projects.json`, and the beat finds its pull request green or you ask the chat to merge it |
 
 Either basis meets every refusal above.

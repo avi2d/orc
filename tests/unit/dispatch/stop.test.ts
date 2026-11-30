@@ -120,7 +120,7 @@ describe("stop and kill args", () => {
 })
 
 describe("backlog stop", () => {
-  test("backlog stop closes the killed run stopped with its PR instead of a bare captain close", async () => {
+  test("backlog stop closes the killed run stopped with its PR instead of a bare owner close", async () => {
     await withBacklog(async (root) => {
       const backlog = join(root, "backlog")
       await mkdir(backlog, { recursive: true })
@@ -218,13 +218,13 @@ describe("a task closed stopped", () => {
         throw new Error("the backlog holds no orc-1")
       }
       await run(writeTaken(root, { spec: first.spec, hold: null, parked: null, state: { kind: "started", claim, started: { at: oldStart, log: root + "/logs/orc-1.log" } } }))
-      await run(closeStartedTask(root, "orc-1", "stopped", "the captain stopped orc-1", { pr: null, report: null }, "2026-10-27T10:03:00.000Z"))
+      await run(closeStartedTask(root, "orc-1", "stopped", "the owner stopped orc-1", { pr: null, report: null }, "2026-10-27T10:03:00.000Z"))
       const closed = (await run(listTasks(root))).find((task) => task.spec.id === "orc-1")
       if (closed?.state.kind !== "closed") {
         throw new Error("orc-1 never closed")
       }
       expect(closed.state.closing.outcome).toBe("stopped")
-      expect(closed.state.closing.reason).toBe("the captain stopped orc-1")
+      expect(closed.state.closing.reason).toBe("the owner stopped orc-1")
       expect(renderTaskFile(closed)).toContain("outcome: \"stopped\"")
     })
   })

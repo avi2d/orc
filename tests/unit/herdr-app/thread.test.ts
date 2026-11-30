@@ -54,7 +54,7 @@ test("answers a clicked worker option through orc backlog answer with the ask id
 
 test("links a decision and late answer to the recorded ask instead of the intervening ask with the same short id", () => {
   const later = line("question", "worker", "orc-16.ask-1.2026-11-13T11_05_00_000Z", "Which tag?", "2026-11-13T11:05:00.000Z")
-  const decision = line("decision", "decider", askId, "escalated: needs the captain's eye", "2026-11-13T11:01:00.000Z")
+  const decision = line("decision", "decider", askId, "escalated: needs the owner's eye", "2026-11-13T11:01:00.000Z")
   const answer = line("answer", "user", askId, "Wide", "2026-11-13T11:10:00.000Z")
   const cards = threadCards({ task: "orc-16", entries: [pictureAsk, decision, later, answer] }, started)
   expect(cards.map((card) => [card.line.kind, card.questionKey, card.reply])).toEqual([

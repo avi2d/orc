@@ -35,7 +35,7 @@ const isRelease = (file: ChangedFile): boolean =>
   pathsOf(file).some((path) => baseName(path) === "CHANGELOG.md") || (file.version && pathsOf(file).some((path) => versionedName.test(baseName(path))))
 
 const waits = (what: string, files: ReadonlyArray<ChangedFile>): ReadonlyArray<string> =>
-  files.length === 0 ? [] : [what + " " + files.map(displayOf).join(", ") + ", which waits for the captain's merge word"]
+  files.length === 0 ? [] : [what + " " + files.map(displayOf).join(", ") + ", which waits for the owner's merge word"]
 
 export const ownerWordChanges = (files: ReadonlyArray<ChangedFile>): ReadonlyArray<string> => [
   ...waits("is a release, as it changes", files.filter(isRelease)),

@@ -1,8 +1,8 @@
 # Vision
 
 One chat runs every agent task across every machine and reports back what each one did.
-It serves a captain who directs fleets of AI workers from one place instead of tending each machine.
-It owns the loop from backlog to dashboard: a task waits, a machine with room runs it, the captain watches it land.
+It serves an owner who directs fleets of AI workers from one place instead of tending each machine.
+It owns the loop from backlog to dashboard: a task waits, a machine with room runs it, the owner watches it land.
 
 ## Prove it runs
 
@@ -12,12 +12,12 @@ It owns the loop from backlog to dashboard: a task waits, a machine with room ru
 
 - Panels, chat output and docs call the same thing by the same name, and a rename reaches every surface in the same change.
 
-## The captain decides
+## The owner decides
 
 - Orc pushes the task branch, opens the proposal and records the refusal.
-- The captain merges, except on a project with yolo true, where the beat merges a closed done task's PR once every check is green.
-- A release, a deletion, a workflow file change or a secret change still waits for the captain's merge word, even on a yolo project.
-- Only the captain pushes to main or deletes.
+- The owner merges, except on a project with yolo true, where the beat merges a closed done task's PR once every check is green.
+- A release, a deletion, a workflow file change or a secret change still waits for the owner's merge word, even on a yolo project.
+- Only the owner pushes to main or deletes.
 
 ## Small units that each end in a check
 

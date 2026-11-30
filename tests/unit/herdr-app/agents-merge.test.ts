@@ -4,8 +4,8 @@ import { type ExecReply, click, cx, dialog, documents, execReplies, executed, fi
 const task = "garden-8"
 const link = "https://github.com/example/garden/pull/8"
 const at = "2026-11-25T07:48:00Z"
-const command = "orc merge garden-8 --basis captain-word"
-const secondCommand = "orc merge garden-9 --basis captain-word"
+const command = "orc merge garden-8 --basis owner-word"
+const secondCommand = "orc merge garden-9 --basis owner-word"
 const pr = (number: number) => `https://github.com/example/garden/pull/${number}`
 const words = (el: object | string): ReadonlyArray<string> =>
   typeof el === "string" ? [el] : (nodes.get(el)?.kids ?? []).flatMap(words)

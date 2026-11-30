@@ -103,7 +103,7 @@ export const waitForAnswers = (runDir: string, waitSeconds: number, waiter: stri
       if (!(yield* writeWhole(asking, JSON.stringify({ asked, until, questions: merged })))) {
         return { asked: null, answers: [], askedAt: [] }
       }
-      yield* Console.log("orc: " + waiter + " waits until " + until + " for the captain's answer to " + missing.map((finding) => finding.id).join(", ") + ", read from " + relayed)
+      yield* Console.log("orc: " + waiter + " waits until " + until + " for the owner's answer to " + missing.map((finding) => finding.id).join(", ") + ", read from " + relayed)
       const answeredOf = (answers: ReadonlyArray<QuestionAnswer>) => answers.filter((entry) => missing.some((finding) => finding.id === entry.question))
       let answered = answeredOf(yield* readRelayed(relayed, asked))
       while (answered.length < missing.length && Date.now() < deadline) {

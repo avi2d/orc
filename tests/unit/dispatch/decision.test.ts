@@ -102,11 +102,11 @@ describe("a decision", () => {
     })
   })
 
-  test("the beat leaves a decision new and says it waits for the captain instead of starting it on a free machine", async () => {
+  test("the beat leaves a decision new and says it waits for the owner instead of starting it on a free machine", async () => {
     await withBacklog(async (root) => {
       await decisionBacklog(root)
       const report = await beatWith(root, noPueueTasks())
-      expect(formatBeat(report).split("\n").filter((line) => line.startsWith("waits "))).toEqual(["waits orc-1: decision for the captain"])
+      expect(formatBeat(report).split("\n").filter((line) => line.startsWith("waits "))).toEqual(["waits orc-1: decision for the owner"])
       expect(await backlogStates(root)).toEqual(["orc-1:new"])
     })
   })
@@ -133,7 +133,7 @@ describe("a decision", () => {
       await decisionBacklog(root)
       await run(addTask(root, { ...spec, title: "Build the button", dependsOn: ["orc-1"], body: "# Build the button\n" }))
       const before = await beatWith(root, noPueueTasks())
-      expect(formatBeat(before).split("\n").filter((line) => line.startsWith("waits "))).toEqual(["waits orc-2: waits on orc-1", "waits orc-1: decision for the captain"])
+      expect(formatBeat(before).split("\n").filter((line) => line.startsWith("waits "))).toEqual(["waits orc-2: waits on orc-1", "waits orc-1: decision for the owner"])
       await run(answerTask(root, "orc-1", "use the left one", answeredAt))
       const after = await beatWith(root, noPueueTasks())
       expect(after.actions.map((action) => action.kind + ":" + ("task" in action ? action.task : ""))).toEqual(["started:orc-2"])
@@ -164,7 +164,7 @@ describe("a decision", () => {
       await decisionBacklog(root)
       const refusal = "is a decision, so it takes no "
       expect(await failureDetail(holdTask(root, "orc-1", { reason: "wait", until: null, questions: [] }))).toContain("orc-1 " + refusal + "hold")
-      expect(await failureDetail(mergeTask(root, "orc-1", "captain-word", () => Effect.succeed("sent back")))).toContain("orc-1 " + refusal + "merge")
+      expect(await failureDetail(mergeTask(root, "orc-1", "owner-word", () => Effect.succeed("sent back")))).toContain("orc-1 " + refusal + "merge")
       expect(await backlogStates(root)).toEqual(["orc-1:new"])
     })
   })
