@@ -1,6 +1,8 @@
 const modFiles = [
   "fonts/OFL.txt",
   "fonts/OrcNovaMatched-Bold.ttf",
+  "fonts/OrcNovaMatched-BoldItalic.ttf",
+  "fonts/OrcNovaMatched-Italic.ttf",
   "fonts/OrcNovaMatched-Medium.ttf",
   "fonts/OrcNovaMatched-Regular.ttf",
   "fonts/OrcNovaMatched-SemiBold.ttf",

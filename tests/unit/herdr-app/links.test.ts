@@ -99,14 +99,21 @@ const styled = (link: Node, state: "hover" | "focus"): Node => {
   return result
 }
 
-test("passes exact report URLs to the native open action instead of plain text or punctuated targets", async () => {
+test("keeps exact report URLs clickable without swallowing punctuation in Inbox or Thread", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const answers = new InboxAnswers(() => undefined)
   const t = palette()
-  for (const view of [answers.item(t, inboxReport, () => undefined), answers.askCard(t, inboxReport, () => undefined)]) {
-    expect(nativeLinks(view).map((link) => argument(link, "href"))).toEqual([pull, pull, job, otherJob, run])
-  }
+  const expected = [pull, pull, job, otherJob, run]
+  const inbox = answers.item(t, inboxReport, () => undefined)
+  const reportViews = ["question", "context"].map(part => find(inbox, `${part}-${inboxReport.key}-text-0`))
+  const links = reportViews.flatMap(view => (view?.kids ?? [])
+    .flatMap(child => typeof child === "string" ? [...child.matchAll(/href="([^"]+)"/g)].map(match => match[1]) : []))
+  expect(links).toEqual(expected)
+  expect(reportViews.every(view => view?.calls.some(call => call.name === "on_link_click"))).toBe(true)
+
+  const thread = answers.askCard(t, inboxReport, () => undefined)
+  expect(nativeLinks(thread).map(link => argument(link, "href"))).toEqual(expected)
 })
 
 const clickThrough = (link: Node, parent: Node): void => {
