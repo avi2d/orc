@@ -59,7 +59,6 @@ test("a selected Awaiting you run shows its question, options and recommendation
   const data = await loadAttention()
   const agents = new OrcAgents()
   agents.list = { kind: "ok", cards: [...data.agents.cards, queued], reread: null }
-  agents.agent = data.agents.agent
   agents.selectedKey = "garden-8"
   const words = wordsOf(agents.render())
   expect(words).toContain("Thread")
@@ -125,18 +124,17 @@ test("a failed reread keeps its Could not reread card when the agents' questions
   }
 })
 
-test("an agent's question stays in the folded Agent attention section until it is opened, not in the run list", async () => {
+test("the Agents tab shows no folded Agent attention section of agent questions and answers, which the Inbox's Agent decisions replace", async () => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const data = await loadAttention()
   const agents = new OrcAgents()
   agents.list = { kind: "ok", cards: [...data.agents.cards, queued], reread: null }
-  agents.agent = data.agents.agent
   agents.selectedKey = queued.key
   const element = agents.render()
+  expect(find(element, "toggle-agent-attention")).toBeNull()
+  expect(wordsOf(element).some((said) => said.includes("Agent attention"))).toBe(false)
   expect(wordsOf(element)).not.toContain("Which file format should the export use?")
   expect(wordsOf(element)).not.toContain("Two retries")
-  click(find(element, "toggle-agent-attention"))
-  expect(wordsOf(agents.render())).toContain("Which file format should the export use?")
 })
 
 test("a run row in the Runs list registers no press handler of its own, which the App refuses inside a virtual list row", async () => {
@@ -144,8 +142,6 @@ test("a run row in the Runs list registers no press handler of its own, which th
   const data = await loadAttention()
   const agents = new OrcAgents()
   agents.list = { kind: "ok", cards: [...data.agents.cards, queued], reread: null }
-  agents.agent = data.agents.agent
-  click(find(agents.render(), "toggle-agent-attention"))
   expect(handlersInRows(agents.render())).toEqual([])
   agents.folded = true
   expect(handlersInRows(agents.render())).toEqual([])
@@ -471,80 +467,6 @@ test("an Inbox question with options also sends a typed answer instead of offeri
   } finally {
     documents.clear()
   }
-})
-
-test("an answer you gave in place of the agent's stays in the Agents tab’s collapsed Agent attention section instead of above it", async () => {
-  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
-  const { agentAttention } = await import("../../../packages/herdr-app/src/inbox-read")
-  const { guardJson } = await import("../../../packages/herdr-app/src/guard")
-  const { attention } = await import("../../../packages/herdr-app/src/guard-attention")
-  const replaced = {
-    ...fixture,
-    decided: fixture.decided.map((item) => ({ ...item, decision: { ...item.decision, decider: "agent" }, answer: { decider: "owner", words: "Three retries", at: "2026-11-25T07:59:00.000Z" }, overturned: { decider: "agent", words: "Two retries", at: "2026-11-25T07:58:00.000Z" } }))
-  }
-  const queue = guardJson(JSON.stringify(replaced), attention)
-  if (queue.kind !== "ok") throw new Error(queue.reason)
-  const view = new OrcAgents()
-  view.list = { kind: "ok", cards: [queued], reread: null }
-  view.agent = agentAttention(queue.value)
-  const closed = wordsOf(view.render())
-  expect(closed).not.toContain("Decided by the owner")
-  expect(closed).not.toContain("Three retries")
-  click(find(view.render(), "toggle-agent-attention"))
-  const owner = wordsUnder(view.render(), "decided-by-owner")
-  const agent = wordsUnder(view.render(), "decided-by-agent")
-  expect(owner).toContain("Three retries")
-  expect(owner).not.toContain("Two retries")
-  expect(agent).toContain("Two retries")
-  expect(agent).not.toContain("Three retries")
-})
-
-test("an owner answer and an agent answer open under their own Decided by headings, with the agent's basis, rather than in one mixed list", async () => {
-  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
-  const { agentAttention } = await import("../../../packages/herdr-app/src/inbox-read")
-  const { guardJson } = await import("../../../packages/herdr-app/src/guard")
-  const { attention } = await import("../../../packages/herdr-app/src/guard-attention")
-  const ownerAnswered = {
-    id: "garden-11.question-1.2026-11-25T07_50_00_000Z", kind: "review-question", task: "garden-11", text: "Which mulch goes on the bed?",
-    asked: "2026-11-25T07:50:00.000Z", owner: "user", answer: { decider: "owner", words: "Bark mulch", at: "2026-11-25T07:55:00.000Z" }
-  }
-  const queue = guardJson(JSON.stringify({ ...fixture, decided: [...fixture.decided, ownerAnswered] }), attention)
-  if (queue.kind !== "ok") throw new Error(queue.reason)
-  const view = new OrcAgents()
-  view.list = { kind: "ok", cards: [queued], reread: null }
-  view.agent = agentAttention(queue.value)
-  click(find(view.render(), "toggle-agent-attention"))
-  const owner = wordsUnder(view.render(), "decided-by-owner")
-  const agent = wordsUnder(view.render(), "decided-by-agent")
-  expect(owner).toEqual(expect.arrayContaining(["Decided by the owner", "garden-11", "Which mulch goes on the bed?", "Bark mulch"]))
-  expect(owner).not.toContain("Two retries")
-  expect(agent).toEqual(expect.arrayContaining(["Decided by the agent", "garden-10", "Two retries", "The task says to retry twice.\ntask garden-10: “Retry a failed upload twice.”"]))
-  expect(agent).not.toContain("Bark mulch")
-})
-
-test("an agent escalation the owner then answered lists under Decided by the agent with its basis, not only the owner's answer", async () => {
-  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
-  const { agentAttention } = await import("../../../packages/herdr-app/src/inbox-read")
-  const { guardJson } = await import("../../../packages/herdr-app/src/guard")
-  const { attention } = await import("../../../packages/herdr-app/src/guard-attention")
-  const escalated = {
-    id: "garden-7.question-3.2026-11-25T07_00_00_000Z", kind: "review-question", task: "garden-7", text: "Where does the bench go?",
-    asked: "2026-11-25T07:00:00.000Z", owner: "user",
-    decision: { kind: "escalated", reason: "The task does not say where the bench goes.", at: "2026-11-25T07:01:00.000Z", decider: "agent" },
-    answer: { decider: "owner", words: "By the pond", at: "2026-11-25T07:05:00.000Z" }
-  }
-  const queue = guardJson(JSON.stringify({ ...fixture, decided: [...fixture.decided, escalated] }), attention)
-  if (queue.kind !== "ok") throw new Error(queue.reason)
-  const view = new OrcAgents()
-  view.list = { kind: "ok", cards: [queued], reread: null }
-  view.agent = agentAttention(queue.value)
-  click(find(view.render(), "toggle-agent-attention"))
-  const owner = wordsUnder(view.render(), "decided-by-owner")
-  const agent = wordsUnder(view.render(), "decided-by-agent")
-  expect(owner).toEqual(expect.arrayContaining(["garden-7", "By the pond"]))
-  expect(owner).not.toContain("The task does not say where the bench goes.")
-  expect(agent).toEqual(expect.arrayContaining(["garden-7", "Where does the bench go?", "Escalated to the owner", "The task does not say where the bench goes."]))
-  expect(agent).not.toContain("By the pond")
 })
 
 test("the task panel Thread groups your answers separately from agent answers and their basis instead of mixing their records", async () => {

@@ -2,7 +2,6 @@ import { type Card, buildCards } from "./agents"
 import { type Backlog, type Guard, type Runs, backlog, ok, runs } from "./guard"
 import { type AttentionQueue, attention } from "./guard-attention"
 import { holdsOnTasks, inboxItems } from "./inbox"
-import { type AgentAttention, agentAttention } from "./inbox-read"
 import { type Reading, rememberedJson } from "./orc-read"
 import type { TaskDetail } from "./task"
 import { taskDetails } from "./task-guard"
@@ -16,7 +15,6 @@ const agentsBacklog: Guard<{ readonly backlog: Backlog; readonly details: Readon
 
 export interface AgentsDocuments {
   readonly cards: ReadonlyArray<Card>
-  readonly agent: AgentAttention
 }
 
 export interface LocalAgents {
@@ -42,7 +40,7 @@ export const readAgentQuestions = rememberedJson("orc", ["attention", "--json"],
 
 export const agentsDocuments = (local: LocalAgents, queue: AttentionQueue): AgentsDocuments => {
   const items = inboxItems(local.details, queue.items)
-  return { cards: buildCards(local.runs, local.backlog, items, holdsOnTasks(local.details)), agent: agentAttention(queue) }
+  return { cards: buildCards(local.runs, local.backlog, items, holdsOnTasks(local.details)) }
 }
 
 export const readAgents = (): Promise<Reading<AgentsDocuments>> =>
