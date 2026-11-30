@@ -82,7 +82,7 @@ export default defineConfig({
         "bun run bundle",
         "bun test ./tests/e2e/nono.test.ts ./tests/e2e/nono-agent.test.ts ./tests/e2e/nono-heavy.test.ts",
       ],
-      run: "bun scripts/check-live-tier.ts",
+      run: "bun run test:live",
     },
   ],
   releaseAssets: true,
