@@ -19,7 +19,8 @@ export class GalleryNova {
   private selected: string = projects[0]
   private readonly line = InputState.new({ value: "Orc" })
   private readonly area = TextareaState.new({ value: "Check the export", rows: 2 })
-  constructor(private readonly part: NovaSpecimen) {}
+  private readonly part: NovaSpecimen
+  constructor(part: NovaSpecimen) { this.part = part }
 
   close(): void { this.line.release(); this.area.release() }
 

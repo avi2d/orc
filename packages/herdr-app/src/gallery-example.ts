@@ -138,19 +138,21 @@ export class GalleryExample {
     return width === null ? drawn : v_flex().w_full().max_w(width).child(drawn)
   }
 
+  private conversationSpecimen(t: Palette, story: Extract<GalleryStory, { component: "conversation" }>): Element {
+    const slug = story.specimen === "codeBlock" ? "code-block" : story.specimen
+    let specimen: Element
+    if (isNovaSpecimen(story.specimen)) {
+      if (this.nova === null) throw new Error("Prepare the Nova example before rendering")
+      specimen = this.nova.render(colorMode(t.background))
+    } else specimen = this.conversation.specimen(t, story.id, story.specimen)
+    return v_flex().gap(16).child(specimen)
+      .child(button(t, `${story.id}-original`, `Open shadcn ${story.label}`, "ghost", 24, (cx) =>
+        cx.open_url(`https://ui.shadcn.com/docs/components/base/${slug}`)))
+  }
+
   private draw(t: Palette, links: LinkPalette, story: GalleryStory): Element {
     switch (story.component) {
-      case "conversation": {
-        const slug = story.specimen === "codeBlock" ? "code-block" : story.specimen
-        let specimen: Element
-        if (isNovaSpecimen(story.specimen)) {
-          if (this.nova === null) throw new Error("Prepare the Nova example before rendering")
-          specimen = this.nova.render(colorMode(t.background))
-        } else specimen = this.conversation.specimen(t, story.id, story.specimen)
-        return v_flex().gap(16).child(specimen)
-          .child(button(t, `${story.id}-original`, `Open shadcn ${story.label}`, "ghost", 24, (cx) =>
-            cx.open_url(`https://ui.shadcn.com/docs/components/base/${slug}`)))
-      }
+      case "conversation": return this.conversationSpecimen(t, story)
       case "button": return button(t, story.id, "Run example", story.look, story.size,
         story.disabled ? null : (cx) => this.record("Example button pressed.", cx))
       case "field": return h_flex().child(field(t, this.input, story.size))

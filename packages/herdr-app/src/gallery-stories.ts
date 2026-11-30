@@ -2,7 +2,7 @@ import type { CardStatus } from "./agents"
 import type { AlertShown, ButtonLook, CheckState, ControlSize, RunRowShown, Vendor } from "./kit"
 import type { AskOption, Thread, ThreadCard, ThreadLine } from "./thread"
 
-export const novaSpecimens = [
+const novaSpecimens = [
   "select", "button-group", "kbd", "separator", "badge", "avatar", "progress", "label", "input", "textarea",
   "input-group", "field", "radio-group", "tabs", "card", "alert", "empty", "item", "table", "attachment",
   "typography", "spinner", "scroll-area", "resizable", "sidebar", "popover", "tooltip", "dropdown-menu", "alert-dialog", "sheet", "drawer"

@@ -13,6 +13,16 @@ const descendants = (element: object | string): Node[] => {
 const words = (element: object | string): string[] =>
   typeof element === "string" ? [element] : nodes.get(element)?.kids.flatMap(words) ?? []
 
+const exportTask = { id: "garden-42", title: "Export", kind: "ship", body: "", created: "2026-11-13T11:00:00Z",
+  priority: null, parent: null, dependsOn: [], prState: null, hold: null, parked: null, state: { status: "new" } } as const
+const id = "garden-42.ask-1.2026-11-13T11_00_00_000Z"
+
+const threadKit = async () => ({
+  ...await import("../../../packages/herdr-app/src/thread-timeline"),
+  ...await import("../../../packages/herdr-app/src/thread"),
+  ...await import("gpui-kit")
+})
+
 for (const background of ["#17191d", "#ffffff"]) {
   const t = resolvePalette({ background, foreground: "#123456", muted: "#654321" })
 
@@ -46,12 +56,7 @@ for (const background of ["#17191d", "#ffffff"]) {
   })
 
   test(`${background} expanded Thread decisions keep authorship and context without visible role labels`, async () => {
-    const { ThreadTimeline } = await import("../../../packages/herdr-app/src/thread-timeline")
-    const { threadCards } = await import("../../../packages/herdr-app/src/thread")
-    const { div } = await import("gpui-kit")
-    const task = { id: "garden-42", title: "Export", kind: "ship", body: "", created: "2026-11-13T11:00:00Z",
-      priority: null, parent: null, dependsOn: [], prState: null, hold: null, parked: null, state: { status: "new" } } as const
-    const id = "garden-42.ask-1.2026-11-13T11_00_00_000Z"
+    const { ThreadTimeline, threadCards, div } = await threadKit()
     const entries = [
       { who: "worker", kind: "question", text: "Which export?\nContext: A timeout blocks the full export.\nA) Sample\nB) Full", id, at: null },
       { who: "decider", kind: "decision", text: "answered: Avoid the timeout.", id, at: null },
@@ -59,8 +64,8 @@ for (const background of ["#17191d", "#ffffff"]) {
       { who: "user", kind: "answer", text: "Full (replaces the agent's answer \"Sample\")", id, at: null }
     ] as const
     const timeline = new ThreadTimeline()
-    const cards = threadCards({ task: task.id, entries }, task)
-    const render = () => div().children(timeline.rows(t, task.id, cards))
+    const cards = threadCards({ task: exportTask.id, entries }, exportTask)
+    const render = () => div().children(timeline.rows(t, exportTask.id, cards))
     const titles = words(render())
     expect(titles).toContain("Chose: Sample")
     expect(titles).toContain("You chose: Full")
@@ -81,12 +86,7 @@ for (const background of ["#17191d", "#ffffff"]) {
   })
 
   test(`${background} reopening annotated answers does not lose the chosen option`, async () => {
-    const { ThreadTimeline } = await import("../../../packages/herdr-app/src/thread-timeline")
-    const { threadCards } = await import("../../../packages/herdr-app/src/thread")
-    const { div } = await import("gpui-kit")
-    const task = { id: "garden-42", title: "Export", kind: "ship", body: "", created: "2026-11-13T11:00:00Z",
-      priority: null, parent: null, dependsOn: [], prState: null, hold: null, parked: null, state: { status: "new" } } as const
-    const id = "garden-42.ask-1.2026-11-13T11_00_00_000Z"
+    const { ThreadTimeline, threadCards, div } = await threadKit()
     for (const [answer, expected, extraChoice] of [
       ['Full (replaces the agent\'s answer "Sample")', "Full", false],
       ["Full (attribution inferred)", "Full", false],
@@ -101,8 +101,8 @@ for (const background of ["#17191d", "#ffffff"]) {
         { who: "decider", kind: "answer", text: "Sample", id, at: null },
         { who: "user", kind: "answer", text: answer, id, at: null }
       ] as const
-      const cards = threadCards({ task: task.id, entries }, task)
-      const render = () => div().children(timeline.rows(t, task.id, cards))
+      const cards = threadCards({ task: exportTask.id, entries }, exportTask)
+      const render = () => div().children(timeline.rows(t, exportTask.id, cards))
       click(find(render(), "garden-42-event-2"))
       const expanded = render()
       const selected = descendants(expanded).filter(node =>
@@ -114,9 +114,7 @@ for (const background of ["#17191d", "#ffffff"]) {
   })
 
   test(`${background} retained Thread preview uses real choose, submit, and reopen paths instead of a second state machine`, async () => {
-    const { ThreadTimeline } = await import("../../../packages/herdr-app/src/thread-timeline")
-    const { threadCards } = await import("../../../packages/herdr-app/src/thread")
-    const { div } = await import("gpui-kit")
+    const { ThreadTimeline, threadCards, div } = await threadKit()
     const told = thread(preview, "")
     if (told.kind !== "ok") throw new Error(told.reason)
     const task = { id: told.value.task, title: "Account export", kind: "ship", body: "", created: "2026-11-13T11:00:00Z",

@@ -28,39 +28,39 @@ test("switching gallery pages does not show the other page's receipt or clear it
   }
 })
 
-test("Escape returns to the Orc layout after a control click instead of being lost on an unfocused root", async () => {
-  const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
-  const gallery = new DesignSystem()
-  const before = ran.length
-  try {
-    gallery.init({}, cx)
-    press(gallery, "gallery-page-2")
-    press(gallery, "control-height-24")
-    pressKey(gallery, "escape")
-    expect(ran.slice(before)).toEqual([toOrc])
-  } finally {
-    gallery.close(cx)
-  }
-})
+type Gallery = InstanceType<typeof import("../../../packages/herdr-app/mods/orc-design-system/main").default>
 
-test("Escape closes an open sample project menu first instead of leaving the gallery with it open", async () => {
+const escape = (gallery: Gallery, before: number, leaves: boolean): void => {
+  pressKey(gallery, "escape")
+  expect(ran.slice(before)).toEqual(leaves ? [toOrc] : [])
+}
+
+const withGallery = async (body: (gallery: Gallery, before: number) => void): Promise<void> => {
   const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
   const gallery = new DesignSystem()
   const before = ran.length
   try {
     gallery.init({}, cx)
-    press(gallery, "choose-selectTrigger")
-    press(gallery, "select-trigger.24")
-    expect(find(gallery.render(), "select-trigger.24-project-menu")).not.toBeNull()
-    pressKey(gallery, "escape")
-    expect(find(gallery.render(), "select-trigger.24-project-menu")).toBeNull()
-    expect(ran.slice(before)).toEqual([])
-    pressKey(gallery, "escape")
-    expect(ran.slice(before)).toEqual([toOrc])
+    body(gallery, before)
   } finally {
     gallery.close(cx)
   }
-})
+}
+
+test("Escape returns to the Orc layout after a control click instead of being lost on an unfocused root", () => withGallery((gallery, before) => {
+  press(gallery, "gallery-page-2")
+  press(gallery, "control-height-24")
+  escape(gallery, before, true)
+}))
+
+test("Escape closes an open sample project menu first instead of leaving the gallery with it open", () => withGallery((gallery, before) => {
+  press(gallery, "choose-selectTrigger")
+  press(gallery, "select-trigger.24")
+  expect(find(gallery.render(), "select-trigger.24-project-menu")).not.toBeNull()
+  escape(gallery, before, false)
+  expect(find(gallery.render(), "select-trigger.24-project-menu")).toBeNull()
+  escape(gallery, before, true)
+}))
 
 for (const [specimen, content] of [
   ["select", "All"],
@@ -71,49 +71,29 @@ for (const [specimen, content] of [
   ["sheet", "Close"],
   ["drawer", "Close"]
 ] as const) {
-  test(`Escape dismisses the visible Nova ${specimen} instead of leaving it open or dismissing hidden specimens`, async () => {
-    const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
-    const gallery = new DesignSystem()
-    const before = ran.length
-    try {
-      gallery.init({}, cx)
-      press(gallery, "choose-conversation")
-      press(gallery, `gallery-case-nova.${specimen}`)
-      press(gallery, `reset-nova.${specimen}`)
-      const contentVisible = () => specimen === "select"
-        ? find(gallery.render(), "projects-menu") !== null : shows(gallery.render(), content)
-      expect(contentVisible()).toBe(true)
-      pressKey(gallery, "escape")
-      expect(contentVisible()).toBe(false)
-      expect(ran.slice(before)).toEqual([])
-      press(gallery, `reset-nova.${specimen}`)
-      expect(contentVisible()).toBe(true)
-      pressKey(gallery, "escape")
-      expect(contentVisible()).toBe(false)
-      expect(ran.slice(before)).toEqual([])
-      pressKey(gallery, "escape")
-      expect(ran.slice(before)).toEqual([toOrc])
-    } finally {
-      gallery.close(cx)
-    }
-  })
+  test(`Escape dismisses the visible Nova ${specimen} instead of leaving it open or dismissing hidden specimens`, () => withGallery((gallery, before) => {
+    press(gallery, "choose-conversation")
+    press(gallery, `gallery-case-nova.${specimen}`)
+    press(gallery, `reset-nova.${specimen}`)
+    const contentVisible = () => specimen === "select"
+      ? find(gallery.render(), "projects-menu") !== null : shows(gallery.render(), content)
+    expect(contentVisible()).toBe(true)
+    escape(gallery, before, false)
+    expect(contentVisible()).toBe(false)
+    press(gallery, `reset-nova.${specimen}`)
+    expect(contentVisible()).toBe(true)
+    escape(gallery, before, false)
+    expect(contentVisible()).toBe(false)
+    escape(gallery, before, true)
+  }))
 }
 
-test("Escape leaves a static Nova specimen instead of consuming hidden open popups", async () => {
-  const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
-  const gallery = new DesignSystem()
-  const before = ran.length
-  try {
-    gallery.init({}, cx)
-    press(gallery, "choose-conversation")
-    press(gallery, "gallery-case-nova.badge")
-    expect(shows(gallery.render(), "Running")).toBe(true)
-    pressKey(gallery, "escape")
-    expect(ran.slice(before)).toEqual([toOrc])
-  } finally {
-    gallery.close(cx)
-  }
-})
+test("Escape leaves a static Nova specimen instead of consuming hidden open popups", () => withGallery((gallery, before) => {
+  press(gallery, "choose-conversation")
+  press(gallery, "gallery-case-nova.badge")
+  expect(shows(gallery.render(), "Running")).toBe(true)
+  escape(gallery, before, true)
+}))
 
 test("the Gallery Project selector uses the occluding popup instead of putting the options in the specimen flow", async () => {
   const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
