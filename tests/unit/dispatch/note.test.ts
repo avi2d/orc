@@ -42,7 +42,7 @@ describe("orc backlog note", () => {
       expect(lines).toHaveLength(3)
       expect(lines[2]).toBe("")
       const notes = await run(readNotes(root, "orc-1"))
-      expect(notes.map((note) => note.who).sort()).toEqual(["owner", "decider"])
+      expect(notes.map((note) => note.who).sort()).toEqual(["decider", "owner"])
       expect(notes.map((note) => note.text.length)).toEqual([long.length + 1, long.length + 1])
     }))
 
