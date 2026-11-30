@@ -33,7 +33,7 @@ The panel keeps its state when you switch tabs.
 | Tab | What it shows |
 | --- | --- |
 | Thread | Questions, answers, decisions, and notes in time order, each beside a person avatar for you or a robot avatar for the agent. A settled pick folds to one line, **You chose: …** or **Chose: …**, and opens to the question, context and options it was answered with. A closing **Decision record** folds the answers again under **You chose** and **Chose**, each agent answer with its basis or `Not recorded` |
-| Description | The task body |
+| Description | The task body, with Markdown formatting and a copy button on each code block |
 | Info | The account, run, and branch, then `Waits for reviewer` with the reason a parked task waits for a reviewer with room, then the PR, dependencies, times, priority, and assets |
 
 Select an answer option and select **Submit**, or open **Write a different answer**, type an answer and select Send.
@@ -67,7 +67,9 @@ An unreadable machine shows dashes and a reason below the table.
 Subscriptions and Machines read separately, so machines show before the slower quota read ends.
 Both refresh every minute, whichever tab is open.
 Each table shows when it was read and keeps its last rows during a refresh.
-When a refresh fails, the read time ends with `Refresh failed:` and the reason, and the last rows stay.
+When a refresh fails, **Refresh failed:** and the reason appear below the read time.
+The last rows stay.
+Resources formats Markdown in report warnings and errors.
 The tab reads the [overview reports](dash-resources.md#print-the-resources-tab-reports).
 
 ![Resources tab with the second machine unreachable](images/herdr-resources-unreachable.png)

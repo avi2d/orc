@@ -57,6 +57,7 @@ Select **Inbox** or press `cmd-4` to see everything Orc assigns to you, oldest f
 ![Inbox tab with an overdue event and decisions assigned across tasks](images/herdr-inbox.png)
 
 Each card shows the task ID and title, who asks, the subject, each option with its outcome, and the recommendation.
+The Inbox formats Markdown in the question under **About**, the options, and the other text on the card.
 An option with a picture shows as a tile, and others as buttons.
 The Inbox outlines the recommended option.
 If Orc did not record options, the card shows the original text and says **No options recorded**.
@@ -86,6 +87,7 @@ A failed command shows the first line of its error on its card.
 
 Below **Waiting on you**, **Agent decisions** lists automatic answers you have not opened in this App.
 Open a row to see the question, the answer, and the reason Orc recorded.
+The decision shows Markdown in the task title, question, answer, and reason.
 Choose **Back** to return to the Inbox.
 The App clears a row once its detail opens, even if you do not change the answer.
 The task's Thread keeps the full history.
