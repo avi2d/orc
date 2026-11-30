@@ -250,8 +250,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ github.event.pull_request.draft }}
         run: bunx checks-ci draft-hold
-      - run: curl -fsSL -o /tmp/nono.deb https://github.com/nolabs-ai/nono/releases/download/v0.80.0/nono-cli_0.80.0_amd64.deb
-      - run: sudo dpkg -i /tmp/nono.deb
+      - run: curl -fsSL -o nono.deb https://github.com/nolabs-ai/nono/releases/download/v0.80.0/nono-cli_0.80.0_amd64.deb
+      - run: sha256sum --check .github/nono.sha256
+      - run: sudo dpkg -i nono.deb
       - run: npm install --global @earendil-works/pi-coding-agent@1.6.0
       - id: test
         run: bun test ./tests/e2e/nono.test.ts ./tests/live

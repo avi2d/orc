@@ -41,7 +41,7 @@
     "effect": "4.1.6"
   },
   "devDependencies": {
-    "@avi2dg/checks": "0.121.1",
+    "@avi2dg/checks": "0.122.0",
     "@avi2dg/orc-schema": "workspace:*"
   }
 }
