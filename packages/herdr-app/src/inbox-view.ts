@@ -7,7 +7,7 @@ import { linkedCardText } from "./links-view"
 import type { palette } from "./nova-theme"
 import { shortTime } from "./task"
 import { type AskOption, whoLabel } from "./thread"
-import { speakerAvatar } from "./thread-row"
+import { novaHighlight, novaItemRow, novaSpeakerAvatar } from "./nova-surfaces"
 
 type Palette = ReturnType<typeof palette>
 
@@ -188,7 +188,7 @@ export class InboxAnswers {
     const checked = this.isPicked(item, option)
     const id = `option-${item.key}-${option.letter}`
     const outcome = option.outcome ?? "No outcome recorded"
-    const row = h_flex().id(id).gap(10).items_start().px(8).py(6).rounded(6).min_w_0()
+    const row = novaItemRow(t.mode, checked, enabled).id(id).gap(10).items_start().px(8).py(6).min_w_0()
       .child(div().h(20).flex().items_center().child(radio(t, checked)))
       .child(v_flex().flex_1().min_w_0().gap(2)
         .child(h_flex().gap(8).items_center()
@@ -198,7 +198,7 @@ export class InboxAnswers {
         .children(option.picture === null ? [] : [linkedCardText(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.muted).whitespace_normal()]))
       .children(index < keyedOptions ? [kbd(t, String(index + 1))] : [])
     return enabled
-      ? row.cursor_pointer().hover((style) => style.bg(t.hover)).on_click((_event, cx) => this.pick(cx, item, option, askMerge))
+      ? row.on_click((_event, cx) => this.pick(cx, item, option, askMerge))
       : row.opacity(0.5)
   }
 
@@ -220,7 +220,7 @@ export class InboxAnswers {
     const asked = [inboxKind[item.kind], ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
     return card(t).id(`ask-${item.key}`).p(12).gap(8).min_w_0().flex_shrink_0()
       .child(h_flex().gap(8).items_center().text_size(12).flex_wrap()
-        .children(this.look.pick === "fill" ? [] : [speakerAvatar(t, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16)])
+        .children(this.look.pick === "fill" ? [] : [novaSpeakerAvatar(t.mode, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16)])
         .child(div().text_color(t.muted).child(asked))
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))
       .child(linkedCardText(`ask-question-${item.key}`, ask.question).font_weight(600).whitespace_normal())
@@ -237,8 +237,8 @@ export class InboxAnswers {
   option(t: Palette, item: InboxItem, option: AskOption, askMerge: AskMerge): Element {
     const enabled = !this.busy(item.key) && choice(item, option).kind !== "unavailable"
     const display = optionView(t, `option-${item.key}-${option.letter}`, option, (control) => {
-      const shown = control.max_w_full().whitespace_normal().when(option.text === item.recommendation, (tile) => tile.border_color(t.accent))
-      return enabled ? shown.cursor_pointer().hover((style) => style.bg(t.hover))
+      const shown = control.max_w_full().whitespace_normal().when(option.text === item.recommendation, (tile) => tile.border_color(t.ring))
+      return enabled ? novaHighlight(t.mode, shown, false)
         .on_click((_event, cx) => this.choose(cx, item, option, askMerge)) : shown.text_color(t.dim)
     })
     return v_flex().gap(3).min_w_0().items_start()
@@ -264,7 +264,7 @@ export class InboxAnswers {
         .child(div().font_semibold().child(item.task))
         .child(linkedCardText(`title-${item.key}`, item.title).min_w_0().text_color(t.muted).whitespace_normal()))
       .child(h_flex().gap(6).items_center().text_size(12).flex_wrap()
-        .child(speakerAvatar(t, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16))
+        .child(novaSpeakerAvatar(t.mode, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16))
         .child(div().text_color(t.muted).child(inboxKind[item.kind]))
         .children(item.asked === null ? [] : [div().text_color(t.muted).child(shortTime(item.asked))])
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))

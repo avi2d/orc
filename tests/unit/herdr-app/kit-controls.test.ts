@@ -133,7 +133,7 @@ for (const [name, colors] of presets) {
     expect(setting(unselected, "pressed")).toBe(false)
     expect(setting(selected, "border_color")).not.toEqual(setting(unselected, "border_color"))
     expect(setting(selected, "border_color")).not.toEqual(selectedRing)
-    for (const surrounding of [t.chrome, t.background, t.surface]) {
+    for (const surrounding of [t.background, t.fill]) {
       const otherHover = composite(setting(hover, "bg"), surrounding)
       expect(contrast(setting(unselected, "text_color"), surrounding)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(setting(hover, "text_color"), otherHover)).toBeGreaterThanOrEqual(4.5)

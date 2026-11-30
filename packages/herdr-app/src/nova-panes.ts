@@ -2,7 +2,7 @@ import { div, type Context, type Element } from "gpui-kit"
 import { Button, h_flex, h_resizable, resizable_panel, v_flex } from "gpui-base"
 import { novaButton } from "./nova-button"
 import { mediumShadow } from "./nova-shadow"
-import { novaText } from "./nova-surfaces"
+import { novaDivider, novaItemRow, novaText } from "./nova-surfaces"
 import { nova, novaColors, space, type NovaMode } from "./nova-tokens"
 
 type Action = (cx: Context) => void
@@ -15,12 +15,12 @@ export const novaSplit = (id: string, left: Element, right: Element): Element =>
 
 export const novaSidebar = (mode: NovaMode, heading: string, labels: readonly string[], current: string, select: (value: string,cx: Context) => void): Element => {
   const c = novaColors[mode]
-  return v_flex().w(space(64)).h_full().p(space(2)).bg(c.sidebar).text_color(c["sidebar-foreground"])
+  return novaDivider(mode, v_flex().w(space(64)).h_full().p(space(2)).bg(c.background).text_color(c.foreground), "right")
     .child(h_flex().h(space(8)).items_center().px(space(2)).child(novaText(heading,"xs","medium").text_color(c["muted-foreground"])))
     .children(labels.map(label => {
-      const row = Button.new(`nav-${label}`).h(space(8)).w_full().justify_start().px(space(2)).rounded(nova.radius.md)
-        .hover(s => s.bg(c["sidebar-accent"])).child(novaText(label)).on_click((_e,cx) => select(label,cx))
-      return current === label ? row.bg(c["sidebar-accent"]) : row
+      return Button.new(`nav-${label}`).pressed(current === label).h(space(8)).w_full()
+        .child(novaItemRow(mode, current === label).h_full().px(space(2)).child(novaText(label)))
+        .on_click((_e,cx) => select(label,cx))
     }))
 }
 

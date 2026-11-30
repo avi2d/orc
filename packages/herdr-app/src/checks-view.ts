@@ -1,6 +1,7 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
-import { monospace } from "./fonts"
+import { novaDisclosureTrigger } from "./nova-controls"
+import { novaCodeWell, novaItemRow } from "./nova-surfaces"
 import { linkedCardText, linkedText } from "./links-view"
 import { type CheckFailure, type CheckSummary, type ChecksSummary, checkTime } from "./checks"
 import { type CheckState, alert, card, checkIcon } from "./nova-orc"
@@ -16,7 +17,7 @@ export interface ChecksShown {
 }
 
 const block = (t: Palette, id: string, lines: ReadonlyArray<string>): Element =>
-  v_flex().px(10).py(6).rounded(8).bg(t.fill).font_family(monospace()).text_size(12)
+  novaCodeWell(t.mode)
     .children(lines.map((line, index) => linkedText(`${id}-${index}`, line === "" ? " " : line)))
 
 const counts = (passCount: number | null, failCount: number | null): string =>
@@ -52,17 +53,15 @@ const checkView = (t: Palette, check: CheckSummary, shown: ChecksShown): Element
   const key = `${shown.of}/${check.name}`
   const open = (outcome.kind === "failed" || outcome.kind === "interrupted") && !shown.flipped.has(key)
   const label = outcome.kind === "running" ? "Running" : outcome.kind === "interrupted" ? "Interrupted" : checkTime(check.seconds)
-  const row = h_flex().id(`check-${check.name}`).h(24).gap(8).px(4).rounded(6).items_center()
+  const id = `check-${check.name}`
+  const row = novaItemRow(t.mode, false, false).h(24).gap(8).px(4)
     .child(checkIcon(t, checkState(check)))
     .child(div().flex_1().min_w(0).truncate().child(check.name))
     .child(div().flex_shrink_0().text_color(t.muted).child(label))
   if (outcome.kind !== "failed" && outcome.kind !== "interrupted") {
-    return row
+    return row.id(id)
   }
-  const toggle = row.cursor_pointer().hover((style) => style.bg(t.hover))
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_event, cx) => shown.flip(key, cx))
-    .child(div().w(12).flex_shrink_0().text_color(t.muted).child(open ? "▾" : "▸"))
+  const toggle = novaDisclosureTrigger(t.mode, id, check.name, row, open, cx => shown.flip(key, cx)).w_full()
   return open ? v_flex().child(toggle).child(failureView(t, key, outcome.failure)) : toggle
 }
 

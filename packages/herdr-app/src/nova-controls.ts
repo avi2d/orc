@@ -1,5 +1,6 @@
 import { div, type Color, type Context, type Element } from "gpui-kit"
 import { Button, h_flex, Input, type InputState, Textarea, type TextareaState, v_flex } from "gpui-base"
+import { novaChevron } from "./nova-icon"
 import { novaText } from "./nova-surfaces"
 import { nova, novaColors, space, type NovaMode } from "./nova-tokens"
 
@@ -25,6 +26,16 @@ export const novaInputGroup = (mode: NovaMode, state: InputState, prefix: string
 }
 
 type Action = (cx: Context) => void
+
+export const novaDisclosureTrigger = (mode: NovaMode, id: string, label: string, body: Element, open: boolean, toggle: Action): Element => {
+  const c = novaColors[mode]
+  return Button.new(id).pressed(open).accessibility_label(label).justify_start().px(space(1.5)).py(space(0.5))
+    .rounded(nova.radius.sm).cursor_pointer().hover(style => style.bg(c.accent)).focus(style => style.bg(c.accent))
+    .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
+    .on_click((_event, cx) => toggle(cx))
+    .child(h_flex().w_full().min_w_0().gap(space(1.5)).items_center()
+      .child(novaChevron(open, space(4), c["muted-foreground"])).child(body))
+}
 export const novaRadioMark = (mode: NovaMode, selected: boolean, mark = div()): Element => {
   const c = novaColors[mode]
   return mark.size(space(4)).flex_none().rounded(space(2)).flex().items_center().justify_center()

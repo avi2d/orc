@@ -1,7 +1,8 @@
 import { type Context, type Element, div } from "gpui-kit"
-import { h_flex, v_flex } from "gpui-base"
+import { v_flex } from "gpui-base"
 import { section } from "./ask-view"
-import { button, card } from "./nova-orc"
+import { novaDisclosureTrigger } from "./nova-controls"
+import { card } from "./nova-orc"
 import type { AttentionItem, DecidedAttention } from "./guard-attention"
 import type { AgentAttention } from "./inbox-read"
 import { linkedCardText } from "./links-view"
@@ -80,9 +81,10 @@ export class AgentAttentionSection {
 
   render(t: Palette, agent: AgentAttention): ReadonlyArray<Element> {
     if (!this.shows(agent)) return []
-    const label = `${this.expanded ? "▾" : "▸"} Agent attention (${attentionCount(agent)})`
+    const label = `Agent attention (${attentionCount(agent)})`
     return [v_flex().id("agent-attention").gap(6).items_stretch().flex_shrink_0()
-      .child(h_flex().child(button(t, "toggle-agent-attention", label, "ghost", 24, (cx: Context) => { this.expanded = !this.expanded; cx.notify() })))
+      .child(novaDisclosureTrigger(t.mode, "toggle-agent-attention", label, div().child(label), this.expanded,
+        (cx: Context) => { this.expanded = !this.expanded; cx.notify() }))
       .children(this.expanded ? [
         ...agent.pending.map((item) => pendingView(t, item)),
         ...decidedGroups(t, agent.decided)
