@@ -160,7 +160,7 @@ describe("a handover written after PR creation", () => {
           ...fixtureDelivery.opener,
           create: () => Effect.promise(async () => {
             await appendFile(logFile, "def5678\x1fFix B\n")
-            return { stdout: "https://example.com/pr/1", stderr: "", exitCode: 0 }
+            return { stdout: "https://example.com/o/r/pull/1", stderr: "", exitCode: 0 }
           })
         }
         const report = await Effect.runPromise(runWithHistory(db, { ...run, delivery: { ...fixtureDelivery, opener } }, fakeOps({

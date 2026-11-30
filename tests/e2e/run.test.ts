@@ -41,6 +41,7 @@ const writeAgents = async (agentsDir: string): Promise<void> => {
   await mkdir(agentsDir, { recursive: true })
   await writeFile(join(agentsDir, "implementer.md"), "---\nmodel: example.com/other-model\nthinking: low\ntools: read\n---\nDo it.\n")
   await writeFile(join(agentsDir, "fixer.md"), "---\nmodel: acme/coder\nthinking: high\ntools: read\n---\nFix it.\n")
+  await writeFile(join(agentsDir, "reviewer.md"), "---\nmodel: acme/coder\nthinking: low\ntools: read\n---\nReview it.\n")
 }
 
 describe("runAgentStep refusals", () => {

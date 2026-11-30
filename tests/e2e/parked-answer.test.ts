@@ -78,7 +78,7 @@ describe("a parked run", () => {
       expect(await orcOk(fixture, ["beat"])).toContain("started orc-1")
       const added = await queuedArgs(fixture)
       expect(added?.slice(added.indexOf("--branch"))).toEqual([
-        "--branch", "orc/orc-1", "--sandbox", "none", "--provider", "acme",
+        "--branch", "orc/orc-1", "--sandbox", "none", "--provider", "acme", "--delivery", "orc",
         "--answer", "question-4=Two retries, then stop", "--answer", "question-5=Only the wide scope",
         "--token-file", mainToken
       ])
