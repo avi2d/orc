@@ -7,13 +7,17 @@ import type { OpenQuestion } from "../../packages/run/src/entities/review-gate/i
 import { insertSignal, insertStep, openDatabase, recordRun } from "../../packages/run/src/entities/run-history/index"
 import { binPath, fakeQuota, type Fixture, mainToken, orcOk, queuedArgs } from "./runner-helpers"
 
-export const startOnLinux = async (fixture: Fixture): Promise<void> => {
+export const configureLinux = async (fixture: Fixture): Promise<void> => {
   await fakeQuota(fixture)
   await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify({
     machines: [{ name: "linux", slots: 1, start: [process.execPath, binPath, "runner", "start"] }],
     quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", tokenFile: mainToken }], floorPercent: 15 }
   }))
   await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({ tasks: {}, groups: {} }))
+}
+
+export const startOnLinux = async (fixture: Fixture): Promise<void> => {
+  await configureLinux(fixture)
   await orcOk(fixture, ["backlog", "add", "orc", "task.md", "--priority", "0", "--machine", "linux"])
   await orcOk(fixture, ["beat"])
   expect(await queuedArgs(fixture)).not.toBeNull()

@@ -5,7 +5,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { insertSignal, insertStep, openDatabase } from "../../packages/run/src/entities/run-history/index"
 import { type Fixture, isRecord, mainToken, orcOk, queuedArgs, runnerTimeout, runOrc, withFixture } from "./runner-helpers"
-import { askWhileRunning, backlogTaskOne, firstAsking, refuseOnQuestions, startOnLinux } from "./parked-helpers"
+import { askWhileRunning, backlogTaskOne, configureLinux, firstAsking, refuseOnQuestions, startOnLinux } from "./parked-helpers"
 
 const queuedSince = (fixture: Fixture): Promise<string | null> => readFile(join(fixture.pueue, "add-args"), "utf8").catch(() => null)
 
@@ -194,6 +194,7 @@ describe("a parked run", () => {
 
   test("a stale replacement guard rejects answering a newer question with a reused ID", async () => {
     await withFixture(async (fixture) => {
+      await configureLinux(fixture)
       await orcOk(fixture, ["backlog", "add", "orc", "task.md"])
       const file = join(fixture.home, "backlog", "new", "orc-1.md")
       const original = (await readFile(file, "utf8")).replace(/^---\n/, "---\nparked_branch: orc/orc-1\n")
