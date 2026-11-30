@@ -1,8 +1,9 @@
 import { type AsyncContext, type Context, type Element, View, div } from "gpui-kit"
-import { InputState, TextView, h_flex, v_flex } from "gpui-base"
+import { InputState, h_flex, v_flex } from "gpui-base"
 import { openOverlay, run, setShared, shared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
+import { messageMarkdown } from "../../src/message-view"
 import { field, iconButton, tab, watchFieldFocus } from "../../src/nova-orc"
 import { type Reading, readJson } from "../../src/orc-read"
 import { palette } from "../../src/nova-theme"
@@ -162,7 +163,7 @@ export default class OrcTask extends View {
   header(t: Palette, task: TaskDetail, open: string | null, waiting: string | null): Element {
     const facts = v_flex().flex_1().min_w_0().gap(4)
       .child(h_flex().gap(8).child(div().font_semibold().child(task.id)).child(div().text_color(t.dim).child(kindLabel(task.kind))))
-      .child(div().text_size(15).font_semibold().child(task.title))
+      .child(div().font_semibold().child(messageMarkdown(t, `task-title-${task.id}`, task.title)))
     const actions = open !== null ? [actionButton(t, "open-run", "Open run", false, () => {
       setShared(agentsOpenKey, { run: open, at: Date.now() })
       run("layout.select", { stack: viewsStack, child: "orc-agents" })
@@ -192,13 +193,15 @@ export default class OrcTask extends View {
         const description = descriptionOf(task.body)
         return description === ""
           ? body.child(div().text_color(t.muted).child("No description"))
-          : body.child(TextView.markdown(`description-${task.id}`, description))
+          : body.child(messageMarkdown(t, `description-${task.id}`, description))
       }
       case "Info":
         return body.gap(6).children(infoRows(task, runs).map((row) => {
           const line = h_flex().gap(12).items_start()
             .child(div().w(96).flex_shrink_0().text_color(t.dim).child(row.label))
-            .child(div().flex_1().min_w_0().child(linkedText(`info-${row.label}`, row.value)))
+            .child(div().flex_1().min_w_0().child(row.label === "Waits for reviewer"
+              ? messageMarkdown(t, "reviewer-wait", row.value)
+              : linkedText(`info-${row.label}`, row.value)))
           return row.label === "PR" && mergeablePr(task) !== null ? line.child(this.mergeButton(t, task.id)) : line
         })).children(failureLine(t, this.sent.get("merge")))
     }
