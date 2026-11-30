@@ -40,7 +40,7 @@ const isList = (token: Token): token is Tokens.List => token.type === "list"
 const isRich = (block: MessageBlock): boolean => block.kind === "rich"
 
 const structuredBlock = (token: Token): MessageBlock | null => {
-  if (isCode(token)) return { kind: "code", text: token.text, title: token.lang ?? "Code" }
+  if (isCode(token)) return { kind: "code", text: token.text, title: token.lang === undefined || token.lang === "" ? "Code" : token.lang }
   if (isQuote(token)) {
     const nested = blocksFromTokens(token.tokens)
     return nested.every(isRich) ? null : { kind: "quote", blocks: nested }
