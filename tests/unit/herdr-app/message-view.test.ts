@@ -21,6 +21,17 @@ const descendants = (element: object | string): Node[] => {
   return made === undefined ? [] : [made, ...made.kids.flatMap(descendants)]
 }
 
+test("draws one task marker per item with or without a fenced block", async () => {
+  const { messageMarkdown } = await import("../../../packages/herdr-app/src/message-view")
+  const t = resolvePalette({})
+  for (const source of ["- [x] done\n- [ ] todo", "- [x] done\n- [ ] todo\n\n  ```sh\n  echo next\n  ```"]) {
+    const text = descendants(messageMarkdown(t, "tasks", source)).flatMap(node => node.kids.filter(kid => typeof kid === "string")).join(" ")
+    expect(text.match(/[☑☐]/g)).toEqual(["☑", "☐"])
+    expect(text).not.toContain("<input")
+    expect(text).not.toContain("[x]")
+  }
+})
+
 test("copies each nested fence independently without stale feedback clearing a later copy", async () => {
   const { messageMarkdown } = await import("../../../packages/herdr-app/src/message-view")
   const t = resolvePalette({})
@@ -72,7 +83,7 @@ test("renders expanded Thinking as Markdown without changing tool output into Ma
     { toggleThinking: () => undefined, toggleCall: () => undefined }, ScrollHandle.new(), { reading: "Reading", empty: "Empty" })
   expect(find(render(false), "thinking-text-thought-text-0")).toBeNull()
   const open = render(true)
-  expect(find(open, "thinking-text-thought-text-0")?.kids).toEqual(["<p><strong>Checking</strong><br>next</p>\n"])
+  expect(find(open, "thinking-text-thought-text-0")?.kids).toEqual(["<pre><strong>Checking</strong>\nnext</pre>\n"])
   expect(find(open, "turn-text-thought-text-0")?.kids).toEqual(["<p><strong>Ready</strong></p>\n"])
   expect(descendants(open).some(node => node.kids.includes("**literal**"))).toBe(true)
 })

@@ -43,18 +43,32 @@ test("keeps relative destinations readable rather than opening them outside the 
   expect(messageBlocks("[link](#fragment)\n")).toEqual([{ kind: "rich", html: "<p><code>link</code></p>\n" }])
 })
 
+test("keeps bare and angle-bracket email addresses out of code spans", () => {
+  expect(messageBlocks("Contact foo@bar.com or <foo@bar.com>. Use [foo](mailto:foo@bar.com).")).toEqual([{
+    kind: "rich", html: "<p>Contact foo@bar.com or foo@bar.com. Use <code>foo</code>.</p>\n"
+  }])
+})
+
 test("keeps indentation and line breaks in a fenced block rather than inlining its code", () => {
   expect(messageBlocks("```\n<\n >\n```\n")).toEqual([{ kind: "code", text: "<\n >", title: "Code" }])
 })
 
+test("uses the fence language as the title instead of showing its metadata", () => {
+  expect(messageBlocks("```ruby startline=3 $%@#$\ndef foo(x)\n  return 3\nend\n```")).toEqual([{
+    kind: "code", text: "def foo(x)\n  return 3\nend", title: "ruby"
+  }])
+})
+
 test("keeps single newlines instead of merging one-line facts", () => {
-  expect(messageBlocks("Status: done\nPR: ready")).toEqual([{ kind: "rich", html: "<p>Status: done<br>PR: ready</p>\n" }])
+  expect(messageBlocks("Status: **done\nPR: ready**")).toEqual([{
+    kind: "rich", html: "<pre>Status: <strong>done</strong>\n<strong>PR: ready</strong></pre>\n"
+  }])
 })
 
 test("keeps literal HTML lines separate instead of collapsing the block", () => {
   expect(messageBlocks("Before\n\n<details>\n<summary>Log</summary>\nline one\nline two\n</details>\n\nAfter")).toEqual([{
     kind: "rich",
-    html: "<p>Before</p>\n<p>&lt;details&gt;<br>&lt;summary&gt;Log&lt;/summary&gt;<br>line one<br>line two<br>&lt;/details&gt;</p>\n<p>After</p>\n"
+    html: "<p>Before</p>\n<pre>&lt;details&gt;\n&lt;summary&gt;Log&lt;/summary&gt;\nline one\nline two\n&lt;/details&gt;</pre>\n<p>After</p>\n"
   }])
 })
 
@@ -86,4 +100,14 @@ test("reuses unchanged text instead of reparsing it during redraws", () => {
   const first = messageBlocks("eviction probe")
   for (let index = 0; index < 1000; index++) messageBlocks(`cache probe ${index}`)
   expect(messageBlocks("eviction probe")).not.toBe(first)
+})
+
+test("keeps a recently read message instead of evicting it before an older unread one", () => {
+  const first = messageBlocks("read again")
+  const second = messageBlocks("not read again")
+  for (let index = 0; index < 510; index++) messageBlocks(`recency probe ${index}`)
+  expect(messageBlocks("read again")).toBe(first)
+  messageBlocks("one more than the cache limit")
+  expect(messageBlocks("read again")).toBe(first)
+  expect(messageBlocks("not read again")).not.toBe(second)
 })

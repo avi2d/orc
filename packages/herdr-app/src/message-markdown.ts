@@ -4,14 +4,35 @@ export const isWebUrl = (url: string): boolean => /^https?:\/\/[^\s/?#]/i.test(u
 
 const escapeText = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 const escapeAttribute = (text: string): string => escapeText(text).replaceAll('"', "&quot;")
+const inlineBreak = "<br>"
+
+const wrapInlineLines = (html: string, open: string, close: string): string =>
+  html.split(inlineBreak).map(line => `${open}${line}${close}`).join(inlineBreak)
+
+// TextView drops <br> and folds newlines inside inline tags.
+const preformattedLines = (html: string): string => `<pre>${html.replaceAll(inlineBreak, "\n")}</pre>\n`
 
 const markdown = new Marked({
   gfm: true,
   breaks: true,
   renderer: {
-    html: ({ raw, block }) => block
-      ? `<p>${escapeText(raw.trimEnd()).replaceAll("\n", "<br>")}</p>\n`
-      : escapeText(raw),
+    html({ raw, block }) {
+      if (!block) return escapeText(raw)
+      const literal = escapeText(raw.trimEnd())
+      return literal.includes("\n") ? preformattedLines(literal) : `<p>${literal}</p>\n`
+    },
+    paragraph({ tokens }) {
+      const html = this.parser.parseInline(tokens)
+      return html.includes(inlineBreak) ? preformattedLines(html) : `<p>${html}</p>\n`
+    },
+    text(token) {
+      if (token.type !== "text" || token.tokens === undefined) return false
+      const html = this.parser.parseInline(token.tokens)
+      return html.includes(inlineBreak) ? preformattedLines(html) : html
+    },
+    strong({ tokens }) {
+      return wrapInlineLines(this.parser.parseInline(tokens), "<strong>", "</strong>")
+    },
     image(token) {
       const label = this.parser.parseInline(token.tokens)
       return isWebUrl(token.href)
@@ -21,7 +42,13 @@ const markdown = new Marked({
     em(token) { return this.parser.parseInline(token.tokens) },
     del(token) { return this.parser.parseInline(token.tokens) },
     link(token) {
-      return isWebUrl(token.href) ? false : `<code>${this.parser.parseInline(token.tokens)}</code>`
+      const label = this.parser.parseInline(token.tokens)
+      if (isWebUrl(token.href)) {
+        if (!label.includes(inlineBreak)) return false
+        const title = token.title ? ` title="${escapeAttribute(token.title)}"` : ""
+        return wrapInlineLines(label, `<a href="${escapeAttribute(token.href)}"${title}>`, "</a>")
+      }
+      return token.raw.startsWith("[") ? wrapInlineLines(label, "<code>", "</code>") : label
     }
   }
 })
@@ -40,7 +67,7 @@ const isList = (token: Token): token is Tokens.List => token.type === "list"
 const isRich = (block: MessageBlock): boolean => block.kind === "rich"
 
 const structuredBlock = (token: Token): MessageBlock | null => {
-  if (isCode(token)) return { kind: "code", text: token.text, title: token.lang === undefined || token.lang === "" ? "Code" : token.lang }
+  if (isCode(token)) return { kind: "code", text: token.text, title: token.lang?.match(/^\S+/)?.[0] ?? "Code" }
   if (isQuote(token)) {
     const nested = blocksFromTokens(token.tokens)
     return nested.every(isRich) ? null : { kind: "quote", blocks: nested }
@@ -48,9 +75,9 @@ const structuredBlock = (token: Token): MessageBlock | null => {
   if (isList(token)) {
     const items = token.items.map(item => ({
       checked: item.task ? item.checked === true : null,
-      blocks: blocksFromTokens(item.tokens)
+      blocks: blocksFromTokens(item.tokens.filter(part => part.type !== "checkbox"))
     }))
-    if (items.every(item => item.blocks.every(isRich))) return null
+    if (items.every(item => item.checked === null && item.blocks.every(isRich))) return null
     return { kind: "list", start: token.ordered && typeof token.start === "number" ? token.start : null, items }
   }
   return null
@@ -83,7 +110,11 @@ const cacheLimit = 512
 
 export const messageBlocks = (source: string): readonly MessageBlock[] => {
   const cached = cache.get(source)
-  if (cached !== undefined) return cached
+  if (cached !== undefined) {
+    cache.delete(source)
+    cache.set(source, cached)
+    return cached
+  }
   const blocks = blocksFromTokens(markdown.lexer(source))
   if (cache.size >= cacheLimit) {
     const oldest = cache.keys().next().value
