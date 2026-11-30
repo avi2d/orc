@@ -99,7 +99,6 @@ const agentsFrame = async (count: number, folded = false) => {
   if (read.kind !== "ok") throw new Error(read.kind === "failed" ? read.reason : read.kind)
   const agents = new OrcAgents()
   agents.list = { kind: "ok", cards: read.value.cards, reread: null }
-  agents.agent = read.value.agent
   agents.folded = folded
   return frame(() => agents.render())
 }

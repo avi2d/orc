@@ -1,3 +1,4 @@
+import { answerValueFlags } from "./dispatch-args-answer"
 import { type DispatchArgs, parseDispatchArgs } from "./dispatch-args"
 import { parseRunArgs, type RunAgentArgs } from "../features/running-a-task/index"
 import { type LoginArgs, parseLoginArgs } from "./login-args"
@@ -122,7 +123,6 @@ const parseMachinesArgs = (rest: readonly string[]): OrcArgs => {
 }
 const helpFlags = new Set(["--help", "-h"])
 const holdValueFlags = new Set(["--reason", "--until"])
-const answerValueFlags = new Set(["--expect", "--generation"])
 const scanWords = (rest: readonly string[]): readonly string[] => {
   if (rest[0] === "hold") {
     return rest.filter((_word, index) => index < 1 || !holdValueFlags.has(rest[index - 1] ?? ""))

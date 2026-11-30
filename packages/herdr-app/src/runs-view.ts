@@ -44,7 +44,6 @@ export interface RunsShown {
   readonly now: number
   readonly folded: boolean
   readonly foldedGroups: ReadonlySet<CardStatus>
-  readonly agentAttention?: () => ReadonlyArray<Element>
 }
 
 type ListRow =
@@ -133,9 +132,6 @@ const listRow = (t: Palette, shown: RunsShown, row: ShownRow): Element =>
 const notesView = (t: Palette, notes: ReadonlyArray<Note>): ReadonlyArray<Element> =>
   notes.length === 0 ? [] : [v_flex().px(12).pt(12).gap(8).flex_none().children(notes.map((note) => alert(t, `list-${note.key}`, note.shown)))]
 
-const attentionView = (t: Palette, shown: RunsShown): ReadonlyArray<Element> =>
-  shown.agentAttention === undefined ? [] : [novaDivider(t.mode, v_flex().id("agent-attention-scroll").flex_none().max_h(320).overflow_y_scroll().px(12).py(8), "top").children(shown.agentAttention())]
-
 const projectSelector = (t: Palette, all: ReadonlyArray<Card>, shown: RunsShown, act: RunsActions): Element => {
   const menu = projectMenu(all, shown.filter)
   const dismiss = (cx: Context): void => act.openMenu(cx, false)
@@ -179,5 +175,4 @@ export const runsColumn = (t: Palette, shown: RunsShown, act: RunsActions): Elem
     .child(header(t, all, shown, act))
     .children(notesView(t, body.notes))
     .child(uniformRows("cards", body.rows.map(shownRow(shown)), rowKey, (row) => listRow(t, shown, row), { x: 6, y: 6 }, pickRow(act)))
-    .children(attentionView(t, shown))
 }

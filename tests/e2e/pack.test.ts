@@ -231,6 +231,7 @@ const expectedFiles = [
   "src/features/merging-a-pr/merge.ts",
   "src/features/merging-a-pr/pending-update.ts",
   "src/entities/parked-runs/item-answers.ts",
+  "src/entities/parked-runs/parked-replacement.ts",
   "src/entities/parked-runs/parked.ts",
   "src/entities/parked-runs/rebase.ts",
   "src/entities/parked-runs/repeat-hold.ts",

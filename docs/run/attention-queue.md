@@ -100,6 +100,10 @@ A failed call, unreadable reply or rules file, or missing decider model also esc
 The decider never has the last word.
 To replace an answer the decider gave, run `orc backlog answer <task-id> <question-id>=<text>`.
 Your answer stands, and the task file keeps the decider's answer beside it under `overturned`.
+To replace a parked agent answer only if it has not changed since you read it, run `orc backlog answer <task-id> --replace-parked <revision> <question-id>=<text>`.
+Take the revision from the answer entry's `replacement` field in `orc backlog thread <task-id> --json`, as [Task thread](backlog-tasks.md#task-thread) describes.
+Orc refuses the answer if the question or its answer changed since that read, or if the task no longer parks that question.
+The flag does not combine with `--expect` or `--generation`.
 The item keeps the decider's answer under `overturned` in its `closed` state, and its `answer` is yours.
 A run that has not received the decider's answer gets only yours.
 If a run already took the decider's answer, `orc backlog answer` says the next beat queues your answer as a correction and that delivery is not confirmed.

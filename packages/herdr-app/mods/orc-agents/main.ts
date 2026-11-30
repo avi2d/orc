@@ -2,8 +2,6 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { InputState, h_flex } from "gpui-base"
 import { watchFieldFocus } from "../../src/nova-orc"
 import { layout, run, setShared, shared } from "herdr"
-import { AgentAttentionSection } from "../../src/agent-attention-view"
-import type { AgentAttention } from "../../src/inbox-read"
 import { type Card, type CardStatus, type Filter, approvalOf, cardAttention, filterCards, goesOn, openedFilter, recordedStatus, unfoldedCards } from "../../src/agents"
 import { type RunFacts, runFacts } from "../../src/run-agent"
 import { type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents, sameLocalAgents } from "../../src/agents-read"
@@ -74,8 +72,6 @@ export default class OrcAgents extends View {
   sent: Keyed<string> | null = null
   readonly timeline = new ThreadTimeline()
   answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
-  agent: AgentAttention = { pending: [], decided: [] }
-  agentAttention = new AgentAttentionSection()
 
   override init(_props: unknown, cx: AsyncContext): void {
     watchFieldFocus(this.find)
@@ -135,7 +131,6 @@ export default class OrcAgents extends View {
     if (this.local === null) return
     const documents = agentsDocuments(this.local, this.questions)
     this.list = { kind: "ok", cards: withMerges(documents.cards, this.attempts), reread }
-    this.agent = documents.agent
     this.answers.sync(cx, documents.cards.flatMap(cardAttention))
   }
 
@@ -364,8 +359,7 @@ export default class OrcAgents extends View {
     return h_flex().id("root").size_full().bg(t.background).text_size(13).text_color(t.foreground)
       .child(runsColumn(t, {
         list: this.list, filter: this.filter, find: this.find, menuOpen: this.menuOpen, selectedKey: card?.key ?? null,
-        facts: this.facts, now: Date.now(), folded: this.folded, foldedGroups: this.foldedGroups,
-        ...(this.agentAttention.shows(this.agent) ? { agentAttention: () => this.agentAttention.render(t, this.agent) } : {})
+        facts: this.facts, now: Date.now(), folded: this.folded, foldedGroups: this.foldedGroups
       }, act))
       .child(detailView(t, card, act, this.shownDetail(t, card, act)))
   }
