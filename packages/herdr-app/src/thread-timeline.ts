@@ -5,7 +5,7 @@ import { questionnaire, trace, type PickControls, type PickQuestion } from "./co
 import { waitsOnLabel } from "./inbox"
 import { linkedText } from "./links-view"
 import { novaSpinner } from "./nova-spinner"
-import type { Palette } from "./palette-values"
+import type { Palette } from "./nova-theme-values"
 import { threadRow } from "./thread-row"
 import { whoLabel, type AskText, type ThreadCard } from "./thread"
 import { threadDecided, type ThreadControls } from "./thread-view"

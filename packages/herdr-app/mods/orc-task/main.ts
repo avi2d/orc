@@ -3,9 +3,9 @@ import { InputState, TextView, h_flex, v_flex } from "gpui-base"
 import { openOverlay, run, setShared, shared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
-import { field, tab, watchFieldFocus } from "../../src/kit"
+import { button, field, tab, watchFieldFocus } from "../../src/nova-orc"
 import { type Reading, readJson } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { palette } from "../../src/nova-theme"
 import { type AnswerTarget, type TaskDetail, type TaskRun, answerArgv, descriptionOf, infoRows, mergeArgv, mergeablePr, runToOpen, runsOfTask } from "../../src/task"
 import { taskDetails, taskRuns, taskRunsAndQueue, thread } from "../../src/task-guard"
 import { type Thread, type ThreadCard, threadCards } from "../../src/thread"
@@ -166,10 +166,7 @@ export default class OrcTask extends View {
       setShared(agentsOpenKey, { run: open, at: Date.now() })
       run("layout.select", { stack: viewsStack, child: "orc-agents" })
     })] : waiting !== null ? [div().flex_shrink_0().py(4).text_color(t.muted).child(waiting)] : []
-    const close = div().id("close").flex_shrink_0().px(6).rounded(4).cursor_pointer().text_color(t.muted)
-      .hover((style) => style.bg(t.hover).text_color(t.foreground))
-      .on_click(() => setShared(selectedTaskKey, null))
-      .child("✕")
+    const close = button(t, "close", "✕", "ghost", 24, () => setShared(selectedTaskKey, null)).px(6).accessibility_label("Close task")
     return h_flex().px(16).py(12).gap(12).items_start().border_b(1).border_color(t.border).child(facts).children(actions).child(close)
   }
 

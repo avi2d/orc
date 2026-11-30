@@ -5,7 +5,7 @@ import { monospace } from "../../src/fonts"
 import { type ChangedFile, type DiffRow, type RunChanges, changeTotals, changesKey, diffRows, runChanges } from "../../src/changes"
 import { readDiff } from "../../src/changes-read"
 import type { Reading } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { palette } from "../../src/nova-theme"
 
 type Palette = ReturnType<typeof palette>
 

@@ -1,6 +1,6 @@
 import { type Context, type Element, div, uniform_list } from "gpui-kit"
 import { Scrollbar, v_flex } from "gpui-base"
-import { listRowHeight } from "./kit"
+import { listRowHeight } from "./nova-orc"
 
 interface RowInset {
   readonly x: number

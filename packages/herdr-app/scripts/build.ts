@@ -23,6 +23,7 @@ for await (const entry of new Bun.Glob("*/main.ts").scan({ cwd: `${root}/mods` }
   await $`cp ${root}/mods/${mod}/mod.json ${out}/mods/${mod}/mod.json`
   if (await Bun.file(`${root}/mods/${mod}/fonts/OFL.txt`).exists()) await $`cp -R ${root}/mods/${mod}/fonts ${out}/mods/${mod}/fonts`
   if (await Bun.file(`${root}/mods/${mod}/icons/LICENSE-Lucide.txt`).exists()) await $`cp -R ${root}/mods/${mod}/icons ${out}/mods/${mod}/icons`
+  if (await Bun.file(`${root}/mods/${mod}/references/button-light.png`).exists()) await $`cp -R ${root}/mods/${mod}/references ${out}/mods/${mod}/references`
 }
 
 await $`cp -R ${root}/layouts ${out}/layouts`

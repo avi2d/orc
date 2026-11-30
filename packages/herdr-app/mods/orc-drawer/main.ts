@@ -5,7 +5,8 @@ import { fields } from "../../src/guard"
 import { DrawerController, type DrawerChat, type DrawerPane as Pane } from "../../src/drawer-controller"
 import { drawerTerminal, endPreviousReleaseChat, previousReleaseChatKey } from "../../src/drawer-terminal"
 import type { Reading } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { button, tab } from "../../src/nova-orc"
+import { palette } from "../../src/nova-theme"
 import { type Turn, sessionTurns } from "../../src/turns"
 import { turnsView } from "../../src/turns-view"
 
@@ -163,18 +164,11 @@ export default class OrcDrawer extends View {
 
   bar(t: ReturnType<typeof palette>, view: Pane): Element {
     const choice = (id: Pane, label: string): Element =>
-      stopPress(div().id(["pane", id].join("-")).px(10).py(2).rounded(4).cursor_pointer()
-        .bg(id === view ? t.selected : t.chrome).text_color(id === view ? t.foreground : t.muted)
-        .hover((style) => style.bg(t.hover))
-        .on_click(() => run([modName, ["show", id].join(":")].join(".")))
-        .child(label))
+      stopPress(tab(t, `pane-${id}`, label, id === view, () => run(`${modName}.show:${id}`)).h(24).px(10))
     return h_flex().id("bar").size_full().px(12).gap(10).items_center().bg(t.chrome).text_size(13).text_color(t.foreground)
       .child(div().font_semibold().child("orc chat"))
       .child(h_flex().gap(2).child(choice("raw", "Raw")).child(choice("turns", "Turns")))
       .child(div().flex_1())
-      .child(stopPress(div().id("close").px(6).rounded(4).cursor_pointer().text_color(t.muted)
-        .hover((style) => style.bg(t.hover).text_color(t.foreground))
-        .on_click(() => run([modName, "close"].join(".")))
-        .child("✕")))
+      .child(stopPress(button(t, "close", "✕", "ghost", 24, () => run(`${modName}.close`)).px(6).accessibility_label("Close Orc chat")))
   }
 }

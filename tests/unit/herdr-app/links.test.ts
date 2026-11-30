@@ -101,7 +101,7 @@ const styled = (link: Node, state: "hover" | "focus"): Node => {
 
 test("passes exact report URLs to the native open action instead of plain text or punctuated targets", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const answers = new InboxAnswers(() => undefined)
   const t = palette()
   for (const view of [answers.item(t, inboxReport, () => undefined), answers.askCard(t, inboxReport, () => undefined)]) {
@@ -118,7 +118,7 @@ const clickThrough = (link: Node, parent: Node): void => {
 test("keeps linked answer rows and tiles clickable without picking the option when its link opens", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   const { optionView } = await import("../../../packages/herdr-app/src/ask-view")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const option = { letter: "A", text: `Review ${job}.`, picture: null }
   const item = { ...inboxReport, ask: { ...inboxReport.ask, options: [option] } }
   const answers = new InboxAnswers(() => undefined)
@@ -182,7 +182,7 @@ const checkLinkContrast = (link: Node, surfaces: ReadonlyArray<string>): void =>
 test("draws a card on the theme's raised surface with links readable on it, never the theme's status colours or the dark link on a light card", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   const { linkedText } = await import("../../../packages/herdr-app/src/links-view")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const answers = new InboxAnswers(() => undefined)
   const cardLinks = { Graphite: "#74ade8", Paper: "#00458f" }
   for (const themeName of ["Graphite", "Paper"] as const) {
@@ -234,7 +234,7 @@ const themedLink = async (resolved: string): Promise<Node> => {
 }
 
 test("reads 4.5:1 link contrast from the resolved theme background instead of the theme's name", async () => {
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const colors = new Set<string>()
   for (const name of ["Graphite", "Paper", "Auto (light)", "Auto (dark)"]) {
     const link = await themedLink(name)
@@ -260,7 +260,7 @@ const linksOnSurfaces = (element: object | string, surface: string | null): Read
 
 test("keeps failed test names and error lines readable on the surface each sits on in a light app instead of the dark link on the light card", async () => {
   const { checksView } = await import("../../../packages/herdr-app/src/checks-view")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const { ScrollHandle } = await import("gpui-base")
   const { div } = await import("gpui-kit")
   const check = {
@@ -274,7 +274,7 @@ test("keeps failed test names and error lines readable on the surface each sits 
     const view = checksView(t, { kind: "ok", value: [check] }, shown, ScrollHandle.new(), () => div())
     const links = linksOnSurfaces(view, null)
     expect(links.map(({ link }) => argument(link, "href"))).toEqual([job, otherJob])
-    expect(links.map(({ surface }) => surface)).toEqual(["#f6f6f6", t.chrome])
+    expect(links.map(({ surface }) => surface)).toEqual([t.raised, t.chrome])
     for (const { link, surface } of links) {
       if (surface === null) throw new Error("Missing link surface")
       checkLinkContrast(link, [surface])

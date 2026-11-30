@@ -3,7 +3,7 @@ import { h_flex, v_flex } from "gpui-base"
 import { optionView, section } from "./ask-view"
 import { waitsOnLabel } from "./inbox"
 import { linkedText } from "./links-view"
-import type { LinkPalette, palette } from "./palette"
+import type { LinkPalette, palette } from "./nova-theme"
 import { shortTime } from "./task"
 import { threadRow } from "./thread-row"
 import { type AgentDecidedLine, type AskOption, type DecidedLine, type Thread, type ThreadCard, type ThreadLine, threadDecisions, whoLabel } from "./thread"
@@ -52,7 +52,7 @@ export const threadEntry = (t: Palette, card: ThreadCard, controls: ThreadContro
 }
 
 const decidedGroup = (t: Palette, key: "owner" | "agent", lines: ReadonlyArray<DecidedLine | AgentDecidedLine>, links: LinkPalette | undefined): Element =>
-  v_flex().id(`decided-by-${key}`).child(threadRow(t, key === "owner" ? "Owner" : "Agent", key === "owner" ? "user-round" : "bot",
+  v_flex().id(`decided-by-${key}`).child(threadRow(t, key === "owner" ? "You" : "Decider", key === "owner" ? "user-round" : "bot",
     v_flex().gap(6)
       .child(div().text_size(12).font_semibold().text_color(t.muted).child(key === "owner" ? "You chose" : "Chose"))
       .children(lines.map((line) => v_flex().id(`decided-${key}-${line.key}`).gap(4).p(10).rounded(6).bg(t.raised).min_w_0()

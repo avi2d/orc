@@ -190,7 +190,7 @@ test.each([
   { hold: true, numbered: false }, { hold: true, numbered: true }
 ])("a digit in a written answer does not select another option (hold: $hold, numbered: $numbered)", async ({ hold, numbered }) => {
   const { InboxAnswers, threadBoxes } = await import("../../../packages/herdr-app/src/inbox-view")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const answers = new InboxAnswers(() => undefined, threadBoxes)
   const item: InboxAnswer = hold ? {
     ...question, kind: "hold", action: { kind: "overdue-hold" },

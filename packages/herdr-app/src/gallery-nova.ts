@@ -1,6 +1,6 @@
 import { div, type Context, type Element } from "gpui-kit"
 import { InputState, Popup, TextareaState, h_flex, v_flex } from "gpui-base"
-import type { NovaSpecimen } from "./gallery-stories"
+import { galleryFrame, type NovaSpecimen } from "./gallery-stories"
 import { novaButton } from "./nova-button"
 import { novaButtonGroup, novaEditor, novaField, novaInputGroup, novaRadio, novaTabs } from "./nova-controls"
 import { novaKbd } from "./nova-kbd"
@@ -11,7 +11,7 @@ import { novaSeparator } from "./nova-separator"
 import { novaAlert, novaAttachment, novaAvatarFallback, novaBadge, novaCard, novaEmpty, novaItem, novaLabel, novaProgress, novaTable, novaText } from "./nova-surfaces"
 import { nova, novaColors, type NovaMode } from "./nova-tokens"
 
-const sizes = { frameWidth: 480, frameHeight: 360, inset: 16 }
+const inset = 16
 const projects = ["All","Orc"] as const
 
 export class GalleryNova {
@@ -19,15 +19,23 @@ export class GalleryNova {
   private selected: string = projects[0]
   private readonly line = InputState.new({ value: "Orc" })
   private readonly area = TextareaState.new({ value: "Check the export", rows: 2 })
-  private readonly part: NovaSpecimen
-  constructor(part: NovaSpecimen) { this.part = part }
+  private part: NovaSpecimen | null = null
+
+  reset(part: NovaSpecimen | null, cx: Context): void {
+    this.part = part
+    this.open = true
+    this.selected = projects[0]
+    this.line.set_value("Orc")
+    this.area.set_value("Check the export")
+    cx.notify()
+  }
 
   close(): void { this.line.release(); this.area.release() }
 
   private readonly choose = (label: string, cx: Context): void => { this.selected = label; cx.notify() }
   private readonly toggle = (cx: Context): void => { this.open = !this.open; cx.notify() }
   readonly dismiss = (cx: Context): boolean => {
-    if (!this.open || !["select", "popover", "dropdown-menu", "tooltip", "alert-dialog", "sheet", "drawer"].includes(this.part)) return false
+    if (!this.open || this.part === null || !["select", "popover", "dropdown-menu", "tooltip", "alert-dialog", "sheet", "drawer"].includes(this.part)) return false
     this.open = false
     cx.notify()
     return true
@@ -35,6 +43,7 @@ export class GalleryNova {
 
   private specimen(mode: NovaMode): Element {
     const part = this.part
+    if (part === null) throw new Error("Prepare the Nova example before rendering")
     const c = novaColors[mode]
     const open = this.open
     const body = "No runs in this project."
@@ -82,10 +91,10 @@ export class GalleryNova {
 
   render(mode: NovaMode): Element {
     const c = novaColors[mode]
-    const edge = ["alert-dialog", "sheet", "drawer"].includes(this.part)
-    const frame = v_flex().relative().w(sizes.frameWidth).h(sizes.frameHeight).bg(c.background).text_color(c.foreground)
+    const edge = this.part === "alert-dialog" || this.part === "sheet" || this.part === "drawer"
+    const frame = v_flex().relative().w(galleryFrame.width).h(galleryFrame.height).bg(c.background).text_color(c.foreground)
       .font_family(nova.font.sans).font_weight(nova.weight.normal).text_size(16).line_height("24px")
     const block = this.specimen(mode)
-    return frame.child(edge ? block : v_flex().items_start().p(sizes.inset).w_full().child(block))
+    return frame.child(edge ? block : v_flex().items_start().p(inset).w_full().child(block))
   }
 }

@@ -9,7 +9,7 @@ import { type InboxDocuments, readInbox } from "../../src/inbox-read"
 import { InboxScroll, inboxGap, inboxPadding } from "../../src/inbox-scroll"
 import { InboxAnswers } from "../../src/inbox-view"
 import type { Reading } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { palette } from "../../src/nova-theme"
 import { refreshWhenShown, reloadNow } from "../../src/views"
 
 export default class OrcInbox extends View {

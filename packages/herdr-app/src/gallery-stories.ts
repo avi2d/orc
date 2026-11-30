@@ -1,5 +1,5 @@
 import type { CardStatus } from "./agents"
-import type { AlertShown, ButtonLook, CheckState, ControlSize, RunRowShown, Vendor } from "./kit"
+import type { AlertShown, ButtonLook, CheckState, ControlSize, RunRowShown, Vendor } from "./nova-orc"
 import type { AskOption, Thread, ThreadCard, ThreadLine } from "./thread"
 
 const novaSpecimens = [
@@ -43,6 +43,8 @@ type Example =
   | { readonly component: "threadDecided"; readonly thread: Thread }
 
 export type GalleryStory = Example & { readonly id: string; readonly label: string }
+
+export const galleryFrame = { width: 480, height: 360 } as const
 
 export const galleryControlHeights = [24, 32] as const satisfies ReadonlyArray<ControlSize>
 

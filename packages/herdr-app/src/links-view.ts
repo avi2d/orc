@@ -1,7 +1,7 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Link, h_flex, v_flex } from "gpui-base"
 import { hasLinks, lineWords } from "./links"
-import { type LinkPalette, linkPalette } from "./palette"
+import { type LinkPalette, linkPalette } from "./nova-theme"
 
 type OpenLink = (url: string, cx: Context) => void
 

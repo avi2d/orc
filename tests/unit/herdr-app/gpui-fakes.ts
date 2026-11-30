@@ -233,7 +233,7 @@ export const pressRow = (element: object, listId: string, key: string): void => 
 void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image: node, svg: node }))
 void mock.module("gpui-base", () => ({
   h_flex: node, v_flex: node, h_resizable: node, resizable_panel: node,
-  Textarea: { new: node }, TextareaState: { new: () => { allowStateCreation(); return { release: () => undefined } } }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },
+  Textarea: { new: node }, TextareaState: { new: () => { allowStateCreation(); return { set_value: () => undefined, release: () => undefined } } }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },
   Button: { new: (id: string | number) => {
     const element = node()
     nodes.get(element)?.calls.push({ name: "id", args: [id] })

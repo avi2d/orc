@@ -1,7 +1,7 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
 import { type PickQuestion, codeBlock, collapsible, message, primaryButton, questionnaire, trace } from "./conversation-kit"
-import type { Palette } from "./palette-values"
+import type { Palette } from "./nova-theme-values"
 import type { ConversationSpecimen } from "./gallery-stories"
 
 const exportSize = {
@@ -50,7 +50,7 @@ export class GalleryConversation {
           else this.expanded.add(id)
         })), open, () => div().child("accounts.csv"))
       }
-      case "message": return message(t, "Agent", div().whitespace_normal().child("The export is ready to check."))
+      case "message": return message(t, "Worker", div().whitespace_normal().child("The export is ready to check."))
       case "trace": return this.disclosure(t, id, "Read the task thread", () => this.specimen(t, id, "codeBlock"))
       case "questionnaire": return this.pick(t, id)
       case "codeBlock": return codeBlock(t, id, "Shell", command, this.copied, (cx) => {

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import preview from "../../fixtures/herdr-app/thread-preview.json"
 import { thread } from "../../../packages/herdr-app/src/task-guard"
-import { resolvePalette } from "../../../packages/herdr-app/src/palette-values"
+import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
 import { type Node, appSettings, click, cx, find, nodes, press, renderFrame } from "./gpui-fakes"
 
 const descendants = (element: object | string): Node[] => {
@@ -27,7 +27,7 @@ for (const background of ["#17191d", "#ffffff"]) {
   const t = resolvePalette({ background, foreground: "#123456", muted: "#654321", border: "#abcdef", solid: "#fedcba" })
 
   test(`${background} project counts stay separate and do not change choice IDs`, async () => {
-    const { menuPanel } = await import("../../../packages/herdr-app/src/kit")
+    const { menuPanel } = await import("../../../packages/herdr-app/src/nova-orc")
     const name = "orchard-runner-with-a-long-project-name"
     for (const count of [7, 12]) {
       const drawn = menuPanel(t, "project", [{ name, count }], () => false, () => undefined, () => undefined)
@@ -79,8 +79,8 @@ for (const background of ["#17191d", "#ffffff"]) {
     expect(words(expanded).some(text => /\b(owner|agent)\b/i.test(text))).toBe(false)
     expect(words(expanded)).toContain("answered: Avoid the timeout.")
     const authors = descendants(expanded).flatMap(node => node.calls.filter(call => call.name === "accessibility_label").map(call => call.args[0]))
-    expect(authors).toContain("Author: Owner")
-    expect(authors).toContain("Author: Agent")
+    expect(authors).toContain("Author: You")
+    expect(authors).toContain("Author: Decider")
     expect(find(expanded, "decided-by-owner")).not.toBeNull()
     expect(find(expanded, "decided-by-agent")).not.toBeNull()
   })

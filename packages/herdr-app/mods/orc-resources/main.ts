@@ -2,7 +2,8 @@ import { type AsyncContext, type Element, View, div } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
 import { readingTime, resourceReading } from "../../src/resource-reading"
 import { type Reading } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { novaProgress } from "../../src/nova-surfaces"
+import { palette } from "../../src/nova-theme"
 import { type AccountRows, type Cell, type Known, type MachinesSnapshot, type Subscriptions, type WindowRow, machineCells, machineRows, machinesSnapshot, subscriptionRows, subscriptionsSnapshot, unreadLines } from "../../src/resources"
 import { refreshInBackground } from "../../src/views"
 
@@ -20,8 +21,8 @@ const header = (t: Palette, names: ReadonlyArray<readonly [string, number]>): El
 
 const bar = (t: Palette, row: WindowRow): Element =>
   div().relative().w(barWidth).h(12).flex_none()
-    .child(div().absolute().top(3).left(0).w(barWidth).h(6).rounded(3).bg(t.raised))
-    .child(div().absolute().top(3).left(0).w(Math.round(barWidth * row.filled)).h(6).rounded(3).bg(row.red ? t.ansi1 : t.done))
+    .child(div().absolute().top(3).left(0).w_full().child(novaProgress(t.mode, row.filled,
+      { height: 6, fill: row.red ? t.ansi1 : t.done })))
     .children(row.notch === null ? [] : [div().absolute().top(0).left(Math.min(barWidth - 2, Math.round(barWidth * row.notch))).w(2).h(12).bg(t.foreground)])
 
 const used = (t: Palette, row: WindowRow): Element =>

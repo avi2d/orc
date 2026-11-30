@@ -4,11 +4,12 @@ import { run, themes } from "herdr"
 import { monospace } from "../../src/fonts"
 import { GalleryExample } from "../../src/gallery-example"
 import { type GalleryComponent, findGalleryComponents, galleryComponents } from "../../src/gallery-selection"
-import { type GalleryStory, galleryControlHeights } from "../../src/gallery-stories"
-import { button, field, tab, watchFieldFocus } from "../../src/kit"
-import { alertColors, dotColour, tw, zinc } from "../../src/kit-colors"
-import { type Palette, resolvePalette } from "../../src/palette-values"
-import { type LinkPalette, linkPalette, linksOn, palette } from "../../src/palette"
+import { galleryReference } from "../../src/gallery-reference"
+import { type GalleryStory, galleryControlHeights, galleryFrame, isNovaSpecimen } from "../../src/gallery-stories"
+import { button, field, tab, watchFieldFocus } from "../../src/nova-orc"
+import { nova, novaColors } from "../../src/nova-tokens"
+import { type Palette, novaStatusColors, resolvePalette } from "../../src/nova-theme-values"
+import { type LinkPalette, linkPalette, linksOn, palette } from "../../src/nova-theme"
 
 const pages = ["Examples", "Colours", "Type and spacing"] as const
 type Page = typeof pages[number]
@@ -48,25 +49,20 @@ const swatchSet = (t: Palette, label: string, values: ReadonlyArray<readonly [st
 const colours = (t: Palette, links: LinkPalette): Element =>
   v_flex().gap(16)
     .child(muted(t, "Translucent swatches are drawn over the example surface."))
-    .child(swatchSet(t, "Herdr theme roles", Object.entries(t)))
+    .child(swatchSet(t, "Nova colours", Object.entries(novaColors[t.mode])))
+    .child(swatchSet(t, "Orc status colours", Object.entries(novaStatusColors[t.mode])))
     .child(swatchSet(t, "Links on this theme", Object.entries(links)))
-    .child(swatchSet(t, "Orc zinc colours", Object.entries(zinc)))
-    .child(swatchSet(t, "Run status dots", Object.entries(dotColour)))
-    .child(swatchSet(t, "Fixed icon colours", Object.entries(tw)))
-    .child(swatchSet(t, "Alert fills and marks", Object.entries(alertColors).flatMap(([tone, ink]) => [
-      [`${tone} fill`, ink.bg] as const, [`${tone} mark`, ink.colour] as const
-    ])))
 
 type ControlHeight = typeof galleryControlHeights[number]
 
 const typeAndSpacing = (t: Palette, pressedHeight: ControlHeight | null, press: (height: ControlHeight, cx: Context) => void): Element =>
   v_flex().gap(12)
     .child(heading("Typography"))
-    .child(div().text_size(13).child("13 px · Body and standard controls · Active UI font"))
-    .child(div().text_size(12).child("12 px · Metadata and compact controls · Active UI font"))
+    .child(div().text_size(nova.size.sm).child(`${nova.size.sm} px · Body and standard controls`))
+    .child(div().text_size(nova.size.xs).child(`${nova.size.xs} px · Metadata and compact controls`))
     .child(div().text_size(12).font_family(monospace()).child(`12 px · Tool output · ${monospace()}`))
     .child(heading("Control heights"))
-    .child(muted(t, "The kit has no shared spacing scale. These examples use its two control heights."))
+    .child(muted(t, "Nova uses a 4 px spacing unit. Orc uses these two control heights."))
     .children(galleryControlHeights.map((height) => h_flex().gap(8).items_center()
       .child(button(t, `control-height-${height}`, `${height} px`, "primary", height,
         (cx) => press(height, cx)))))
@@ -118,7 +114,7 @@ export default class OrcDesignSystem extends View {
 
   private dismissSelect(cx: Context): boolean {
     for (const story of this.component.stories) {
-      if (this.component.component === "conversation" && story.id !== (this.story ?? this.component.stories[0].id)) continue
+      if (this.story !== null && story.id !== this.story) continue
       if (this.fixtures.get(story.id)?.dismissSelect(cx) === true) return true
     }
     return false
@@ -153,14 +149,19 @@ export default class OrcDesignSystem extends View {
   }
 
   private specimen(t: Palette, links: LinkPalette, story: GalleryStory, fixture: GalleryExample): Element {
-    const frame = v_flex().id(`specimen-${story.id}`).items_start().p(12).gap(8).bg(t.surface)
-      .rounded(8).border(1).border_color(t.border).overflow_x_scrollbar()
-      .child(fixture.render(t, links, story))
+    const exactFrame = story.component === "conversation" && isNovaSpecimen(story.specimen)
+    const frame = v_flex().id(`specimen-${story.id}`).items_start().bg(t.surface).overflow_x_scrollbar()
+    const sample = exactFrame ? frame : frame.p(12).gap(8).rounded(nova.radius.md).border(nova.border).border_color(t.border)
+    sample.child(fixture.render(t, links, story))
     return v_flex().gap(6).flex_none().min_w_0()
       .child(h_flex().items_center().gap(8)
         .child(div().flex_1().min_w_0().child(heading(story.label)).child(muted(t, story.id)))
         .child(button(t, `reset-${story.id}`, "Reset example", "ghost", 24, (cx) => fixture.reset(story, cx))))
-      .child(this.narrow ? frame.w(previewWidth).max_w_full() : frame.w_full())
+      .child(h_flex().w_full().gap(12).items_start().overflow_x_scrollbar()
+        .child(v_flex().w(this.narrow ? previewWidth : galleryFrame.width).flex_none().gap(6)
+          .child(muted(t, "Orc"))
+          .child(sample.w_full()))
+        .child(galleryReference(t, story)))
       .children(fixture.receipt === null ? [] : [muted(t, fixture.receipt)])
   }
 
@@ -169,13 +170,21 @@ export default class OrcDesignSystem extends View {
       .child(heading(this.component.label))
       .child(h_flex().gap(4).flex_wrap().children(widths.map((width) =>
         tab(t, width.id, width.label, this.narrow === width.narrow, (cx) => { this.narrow = width.narrow; cx.notify() }))))
-      .children(this.component.component === "conversation" ? [
-        h_flex().gap(4).flex_wrap().children(this.component.stories.map((entry) =>
-          tab(t, `gallery-case-${entry.id}`, entry.label, entry.id === (this.story ?? this.component.stories[0].id),
-            (cx) => { this.story = entry.id; cx.notify() })))
-      ] : [])
-      .children(this.component.stories.filter((entry) => this.component.component !== "conversation"
-        || entry.id === (this.story ?? this.component.stories[0].id)).flatMap((story) => {
+      .children(this.component.stories.length < 2 ? [] : [
+        h_flex().gap(4).flex_wrap()
+          .child(tab(t, "gallery-case-all", "All examples", this.story === null, cx => {
+            this.dismissSelect(cx)
+            this.story = null
+            cx.notify()
+          }))
+          .children(this.component.stories.map(entry =>
+            tab(t, `gallery-case-${entry.id}`, entry.label, entry.id === this.story, cx => {
+              this.dismissSelect(cx)
+              this.story = entry.id
+              cx.notify()
+            })))
+      ])
+      .children(this.component.stories.filter(entry => this.story === null || entry.id === this.story).flatMap((story) => {
         const fixture = this.fixtures.get(story.id)
         return fixture === undefined ? [] : [this.specimen(t, links, story, fixture)]
       }))

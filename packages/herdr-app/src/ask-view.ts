@@ -1,11 +1,11 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Avatar, AvatarFallback, AvatarImage, v_flex } from "gpui-base"
-import { actionControl } from "./kit"
+import { actionControl } from "./nova-orc"
 import { hasLinks } from "./links"
 import { linkedText } from "./links-view"
 import { exec, nextCommand } from "herdr"
 import { exitReason } from "./orc-read"
-import type { LinkPalette, palette } from "./palette"
+import type { LinkPalette, palette } from "./nova-theme"
 import { type AskOption, optionShape } from "./thread"
 
 type Palette = ReturnType<typeof palette>

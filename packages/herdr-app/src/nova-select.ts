@@ -8,12 +8,18 @@ type Press = (cx: Context) => void
 const text = (control: Element): Element => control.font_family(nova.font.sans)
   .font_weight(nova.weight.normal).text_size(nova.size.sm).line_height(`${nova.lineHeight.sm}px`)
 
-export const novaSelectTrigger = (mode: NovaMode, id: string, label: string, height: number, width: number, press: Press): Element => {
+export const novaSelectTrigger = (mode: NovaMode, id: string, label: string, height: number, width: number, press: Press, dismiss?: Press): Element => {
   const colors = novaColors[mode]
   const trigger = Button.new(id).h(height).w(width).flex_none().rounded(height >= space(8) ? nova.radius.lg : nova.radius.md)
     .border(nova.border).border_color(colors.input).text_color(colors.foreground)
     .bg(mode === "light" ? "#00000000" : "#ffffff0b").pl(space(2.5)).pr(space(2)).cursor_pointer()
-    .on_mouse_down("left", (_event, cx) => press(cx))
+    .tab_stop(true).on_mouse_down("left", (_event, cx) => press(cx))
+    .on_key_down((event, cx) => {
+      if (event.key === "escape" && dismiss !== undefined) {
+        dismiss(cx)
+        cx.stop_propagation()
+      }
+    })
   return text(mode === "light" ? trigger : trigger.hover(style => style.bg("#ffffff13"))).child(h_flex().w_full().gap(space(1.5)).items_center()
       .child(div().flex_1().min_w_0().truncate().child(label))
       .child(svg("mods/orc-design-system/icons/down.svg").size(space(4)).text_color(colors["muted-foreground"])))

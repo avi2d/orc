@@ -6,7 +6,10 @@ import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, card
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
 import { type Reading, readJson } from "../../src/orc-read"
-import { palette } from "../../src/palette"
+import { novaControl } from "../../src/nova-button"
+import { novaBadge, novaCardFrame } from "../../src/nova-surfaces"
+import { nova } from "../../src/nova-tokens"
+import { palette } from "../../src/nova-theme"
 
 type Palette = ReturnType<typeof palette>
 const taskBlock = "orc-task"
@@ -89,10 +92,8 @@ export default class OrcBoard extends View {
   }
 
   chip(t: Palette, id: string, label: string, selected: boolean, action: (cx: Context) => void): Element {
-    return div().id(id).px(8).py(3).rounded(4).cursor_pointer()
-      .bg(selected ? t.selected : t.surface).text_color(selected ? t.foreground : t.muted)
-      .hover((style) => style.bg(t.hover))
-      .on_click((_event, cx) => action(cx)).child(label)
+    return novaControl(t.mode, id, label, "ghost", action).px(8).py(3).text_size(13)
+      .pressed(selected).bg(selected ? t.selected : t.surface).text_color(selected ? t.foreground : t.muted)
   }
 
   render(): Element {
@@ -152,14 +153,16 @@ export default class OrcBoard extends View {
 
   card(t: Palette, task: BoardTask, waiting: string | null): Element {
     const selected = this.selected() === task.id
-    return v_flex().id(`card-${task.id}`).h(cardHeight(waiting)).p(8).gap(4).rounded(6).cursor_pointer().flex_shrink_0()
-      .bg(selected ? t.selected : t.background)
+    return novaCardFrame(t.mode).id(`card-${task.id}`).h(cardHeight(waiting)).p(7).gap(4).rounded(nova.radius.md)
+      .cursor_pointer().flex_shrink_0()
+      .when(selected, panel => panel.bg(t.selected))
       .hover((style) => style.bg(selected ? t.selected : t.hover))
       .on_click(() => {
         this.focusHandle?.focus()
         setShared(selectedTaskKey, clickedSelection(this.selected(), task.id))
       })
-      .child(h_flex().gap(8).child(div().font_semibold().child(task.id)).child(div().text_color(t.dim).child(kindLabel(task.kind))))
+      .child(h_flex().gap(8).items_center().child(div().font_semibold().child(task.id))
+        .child(novaBadge(t.mode, kindLabel(task.kind)).h(16).px(6).bg(t.hover).text_color(t.muted)))
       .child(div().h(titleClip.heightPx).line_height(`${titleClip.lineHeightPx}px`).overflow_hidden().child(task.title))
       .children(waiting === null ? [] : [div().text_color(t.muted).child(waiting)])
   }

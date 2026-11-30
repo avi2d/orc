@@ -396,7 +396,7 @@ test("a hold on a parent whose ship child closed with its PR still open names th
   const { readInbox } = await import("../../../packages/herdr-app/src/inbox-read")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { taskDetails } = await import("../../../packages/herdr-app/src/task-guard")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const reason = "held until its child orc-78 merges"
   const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
   const child = {
@@ -428,7 +428,7 @@ test("a PR with no recorded state remains actionable across the Inbox, Board and
   const { readInbox } = await import("../../../packages/herdr-app/src/inbox-read")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { taskDetails } = await import("../../../packages/herdr-app/src/task-guard")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const closed = {
     ...openTask("garden-3"), status: "closed", prState: null, claim: null, started: null, outcome: "done",
     pr: "https://github.com/example/garden/pull/3", report: null, closedAt: "2026-11-24T09:00:00Z"
@@ -553,7 +553,7 @@ test("the task panel Thread groups your answers separately from agent answers an
   const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { taskDetails, thread } = await import("../../../packages/herdr-app/src/task-guard")
-  const { palette } = await import("../../../packages/herdr-app/src/palette")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const tasks = guardJson(JSON.stringify({ schema: "orc.backlog.v1", projects: [{ name: "garden" }], tasks: [openTask("garden-12")] }), taskDetails)
   if (tasks.kind !== "ok") throw new Error(tasks.reason)
   const asked = (n: number) => `garden-12.question-${n}.2026-11-25T07_5${n}_00_000Z`

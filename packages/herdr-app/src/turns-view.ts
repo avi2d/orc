@@ -1,9 +1,9 @@
-import { type Context, type Element, div } from "gpui-kit"
+import { type Color, type Context, type Element, div } from "gpui-kit"
 import { type ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { monospace } from "./fonts"
 import { linkedText } from "./links-view"
 import type { Reading } from "./orc-read"
-import type { palette } from "./palette"
+import type { palette } from "./nova-theme"
 import { type Turn, type TurnCall, callMark, outputSize, outputStart, turnHeader } from "./turns"
 
 type Palette = ReturnType<typeof palette>
@@ -71,7 +71,7 @@ const turnView = (t: Palette, turn: Turn, open: TurnsOpen, act: TurnsActions): E
 }
 
 export const turnsView = (t: Palette, reading: Reading<ReadonlyArray<Turn>>, open: TurnsOpen, act: TurnsActions, scroll: ScrollHandle, words: TurnsWords): Element => {
-  const note = (text: string, color: Palette[keyof Palette]): Element => div().p(16).text_color(color).child(text)
+  const note = (text: string, color: Color): Element => div().p(16).text_color(color).child(text)
   if (reading.kind === "reading") return note(words.reading, t.muted)
   if (reading.kind === "failed") return note(reading.reason, t.blocked)
   if (reading.value.length === 0) return note(words.empty, t.muted)
