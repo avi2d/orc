@@ -34,7 +34,29 @@ export type MessageBlock = { readonly kind: "rich"; readonly html: string }
     readonly blocks: readonly MessageBlock[]
   }[] }
 
-const blocksFromTokens = (tokens: Token[]): readonly MessageBlock[] => {
+const isCode = (token: Token): token is Tokens.Code => token.type === "code"
+const isQuote = (token: Token): token is Tokens.Blockquote => token.type === "blockquote"
+const isList = (token: Token): token is Tokens.List => token.type === "list"
+const isRich = (block: MessageBlock): boolean => block.kind === "rich"
+
+const structuredBlock = (token: Token): MessageBlock | null => {
+  if (isCode(token)) return { kind: "code", text: token.text, title: token.lang ?? "Code" }
+  if (isQuote(token)) {
+    const nested = blocksFromTokens(token.tokens)
+    return nested.every(isRich) ? null : { kind: "quote", blocks: nested }
+  }
+  if (isList(token)) {
+    const items = token.items.map(item => ({
+      checked: item.task ? item.checked === true : null,
+      blocks: blocksFromTokens(item.tokens)
+    }))
+    if (items.every(item => item.blocks.every(isRich))) return null
+    return { kind: "list", start: token.ordered && typeof token.start === "number" ? token.start : null, items }
+  }
+  return null
+}
+
+const blocksFromTokens = (tokens: readonly Token[]): readonly MessageBlock[] => {
   const blocks: MessageBlock[] = []
   const rich: Token[] = []
   const flush = () => {
@@ -44,25 +66,13 @@ const blocksFromTokens = (tokens: Token[]): readonly MessageBlock[] => {
     rich.length = 0
   }
   for (const token of tokens) {
-    if (token.type === "code") {
+    const block = structuredBlock(token)
+    if (block === null) {
+      rich.push(token)
+    } else {
       flush()
-      blocks.push({ kind: "code", text: token.text, title: token.lang || "Code" })
-    } else if (token.type === "blockquote" && token.tokens !== undefined) {
-      const nested = blocksFromTokens(token.tokens)
-      if (nested.some(block => block.kind !== "rich")) {
-        flush()
-        blocks.push({ kind: "quote", blocks: nested })
-      } else rich.push(token)
-    } else if (token.type === "list") {
-      const items = Array.from(token.items, (item: Tokens.ListItem) => ({
-        checked: item.task ? item.checked === true : null,
-        blocks: blocksFromTokens(item.tokens)
-      }))
-      if (items.some(item => item.blocks.some(block => block.kind !== "rich"))) {
-        flush()
-        blocks.push({ kind: "list", start: token.ordered ? token.start : null, items })
-      } else rich.push(token)
-    } else rich.push(token)
+      blocks.push(block)
+    }
   }
   flush()
   return blocks

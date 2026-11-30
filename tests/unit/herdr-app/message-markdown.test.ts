@@ -31,7 +31,7 @@ test("keeps the heading level rather than drawing a paragraph", () => {
 
 test("renders the header and body cells instead of drawing literal pipes", () => {
   const [block] = messageBlocks("| foo | bar |\n| --- | --- |\n| baz | bim |\n")
-  const html = block?.kind === "rich" ? block.html.trim().replaceAll(/>\s+</g, "><") : null
+  const html = block.kind === "rich" ? block.html.trim().replaceAll(/>\s+</g, "><") : null
   expect(html).toBe("<table><thead><tr><th>foo</th><th>bar</th></tr></thead><tbody><tr><td>baz</td><td>bim</td></tr></tbody></table>")
 })
 
