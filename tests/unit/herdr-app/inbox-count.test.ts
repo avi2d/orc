@@ -549,7 +549,7 @@ test("an agent escalation the owner then answered lists under Decided by the age
   expect(agent).not.toContain("By the pond")
 })
 
-test("the task panel Thread lists an owner answer and an agent answer under their own Decided by headings, with the agent's basis, instead of only in time order", async () => {
+test("the task panel Thread groups your answers separately from agent answers and their basis instead of mixing their records", async () => {
   const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
   const { guardJson } = await import("../../../packages/herdr-app/src/guard")
   const { taskDetails, thread } = await import("../../../packages/herdr-app/src/task-guard")
@@ -575,8 +575,8 @@ test("the task panel Thread lists an owner answer and an agent answer under thei
   const body = panel.tabBody(palette(), tasks.value[0], [])
   const owner = wordsUnder(body, "decided-by-owner")
   const agent = wordsUnder(body, "decided-by-agent")
-  expect(owner).toEqual(expect.arrayContaining(["Decided by the owner", "Bark mulch"]))
+  expect(owner).toEqual(expect.arrayContaining(["You chose", "Bark mulch"]))
   expect(owner).not.toContain("Two retries")
-  expect(agent).toEqual(expect.arrayContaining(["Decided by the agent", "Two retries", "answered: The task says to retry twice.", "escalated: The task does not say where the bench goes."]))
+  expect(agent).toEqual(expect.arrayContaining(["Chose", "Two retries", "answered: The task says to retry twice.", "escalated: The task does not say where the bench goes."]))
   expect(agent).not.toContain("Bark mulch")
 })

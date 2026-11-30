@@ -19,13 +19,21 @@ export class GalleryNova {
   private selected: string = projects[0]
   private readonly line = InputState.new({ value: "Orc" })
   private readonly area = TextareaState.new({ value: "Check the export", rows: 2 })
+  constructor(private readonly part: NovaSpecimen) {}
+
   close(): void { this.line.release(); this.area.release() }
 
   private readonly choose = (label: string, cx: Context): void => { this.selected = label; cx.notify() }
   private readonly toggle = (cx: Context): void => { this.open = !this.open; cx.notify() }
-  private readonly dismiss = (cx: Context): void => { this.open = false; cx.notify() }
+  readonly dismiss = (cx: Context): boolean => {
+    if (!this.open || !["select", "popover", "dropdown-menu", "tooltip", "alert-dialog", "sheet", "drawer"].includes(this.part)) return false
+    this.open = false
+    cx.notify()
+    return true
+  }
 
-  private specimen(mode: NovaMode, part: NovaSpecimen): Element {
+  private specimen(mode: NovaMode): Element {
+    const part = this.part
     const c = novaColors[mode]
     const open = this.open
     const body = "No runs in this project."
@@ -71,12 +79,12 @@ export class GalleryNova {
     }
   }
 
-  render(mode: NovaMode, part: NovaSpecimen): Element {
+  render(mode: NovaMode): Element {
     const c = novaColors[mode]
-    const edge = ["alert-dialog", "sheet", "drawer"].includes(part)
+    const edge = ["alert-dialog", "sheet", "drawer"].includes(this.part)
     const frame = v_flex().relative().w(sizes.frameWidth).h(sizes.frameHeight).bg(c.background).text_color(c.foreground)
       .font_family(nova.font.sans).font_weight(nova.weight.normal).text_size(16).line_height("24px")
-    const block = this.specimen(mode, part)
+    const block = this.specimen(mode)
     return frame.child(edge ? block : v_flex().items_start().p(sizes.inset).w_full().child(block))
   }
 }

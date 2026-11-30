@@ -118,6 +118,7 @@ export default class OrcDesignSystem extends View {
 
   private dismissSelect(cx: Context): boolean {
     for (const story of this.component.stories) {
+      if (this.component.component === "conversation" && story.id !== (this.story ?? this.component.stories[0].id)) continue
       if (this.fixtures.get(story.id)?.dismissSelect(cx) === true) return true
     }
     return false

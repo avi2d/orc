@@ -42,7 +42,7 @@ export class GalleryExample {
 
   reset(story: GalleryStory, cx: Context): void {
     this.nova?.close()
-    this.nova = story.component === "conversation" && isNovaSpecimen(story.specimen) ? new GalleryNova() : null
+    this.nova = story.component === "conversation" && isNovaSpecimen(story.specimen) ? new GalleryNova(story.specimen) : null
     this.conversation = new GalleryConversation()
     this.receipt = null
     this.selectedTab = null
@@ -79,6 +79,7 @@ export class GalleryExample {
   }
 
   dismissSelect(cx: Context): boolean {
+    if (this.nova?.dismiss(cx)) return true
     if (!this.selectOpen) return false
     this.selectOpen = false
     cx.notify()
@@ -144,7 +145,7 @@ export class GalleryExample {
         let specimen: Element
         if (isNovaSpecimen(story.specimen)) {
           if (this.nova === null) throw new Error("Prepare the Nova example before rendering")
-          specimen = this.nova.render(colorMode(t.background), story.specimen)
+          specimen = this.nova.render(colorMode(t.background))
         } else specimen = this.conversation.specimen(t, story.id, story.specimen)
         return v_flex().gap(16).child(specimen)
           .child(button(t, `${story.id}-original`, `Open shadcn ${story.label}`, "ghost", 24, (cx) =>

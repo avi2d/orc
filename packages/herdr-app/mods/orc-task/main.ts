@@ -133,7 +133,7 @@ export default class OrcTask extends View {
     for (const card of this.cards(task) ?? []) {
       const reply = card.reply
       if (reply === null || this.boxes.has(card.key)) continue
-      const box = watchFieldFocus(InputState.new({ placeholder: reply.kind === "question" ? `Answer ${reply.id}` : reply.kind === "hold" ? "Answer the hold" : "Answer the decision" }))
+      const box = watchFieldFocus(InputState.new({ placeholder: reply.kind === "question" ? `Answer ${reply.id}` : "Answer the hold" }))
       box.on("change", (_event, changeCx) => changeCx.notify())
       box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, task.id, card, reply))
       this.boxes.set(card.key, box)

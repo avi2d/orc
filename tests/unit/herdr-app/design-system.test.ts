@@ -62,6 +62,59 @@ test("Escape closes an open sample project menu first instead of leaving the gal
   }
 })
 
+for (const [specimen, content] of [
+  ["select", "All"],
+  ["popover", "No runs in this project."],
+  ["dropdown-menu", "Archive"],
+  ["tooltip", "Project details"],
+  ["alert-dialog", "Close"],
+  ["sheet", "Close"],
+  ["drawer", "Close"]
+] as const) {
+  test(`Escape dismisses the visible Nova ${specimen} instead of leaving it open or dismissing hidden specimens`, async () => {
+    const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
+    const gallery = new DesignSystem()
+    const before = ran.length
+    try {
+      gallery.init({}, cx)
+      press(gallery, "choose-conversation")
+      press(gallery, `gallery-case-nova.${specimen}`)
+      press(gallery, `reset-nova.${specimen}`)
+      const contentVisible = () => specimen === "select"
+        ? find(gallery.render(), "projects-menu") !== null : shows(gallery.render(), content)
+      expect(contentVisible()).toBe(true)
+      pressKey(gallery, "escape")
+      expect(contentVisible()).toBe(false)
+      expect(ran.slice(before)).toEqual([])
+      press(gallery, `reset-nova.${specimen}`)
+      expect(contentVisible()).toBe(true)
+      pressKey(gallery, "escape")
+      expect(contentVisible()).toBe(false)
+      expect(ran.slice(before)).toEqual([])
+      pressKey(gallery, "escape")
+      expect(ran.slice(before)).toEqual([toOrc])
+    } finally {
+      gallery.close(cx)
+    }
+  })
+}
+
+test("Escape leaves a static Nova specimen instead of consuming hidden open popups", async () => {
+  const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
+  const gallery = new DesignSystem()
+  const before = ran.length
+  try {
+    gallery.init({}, cx)
+    press(gallery, "choose-conversation")
+    press(gallery, "gallery-case-nova.badge")
+    expect(shows(gallery.render(), "Running")).toBe(true)
+    pressKey(gallery, "escape")
+    expect(ran.slice(before)).toEqual([toOrc])
+  } finally {
+    gallery.close(cx)
+  }
+})
+
 test("the Gallery Project selector uses the occluding popup instead of putting the options in the specimen flow", async () => {
   const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
   const gallery = new DesignSystem()

@@ -173,7 +173,7 @@ export const threadCards = (thread: Thread, task: TaskDetail, waitsOn: ReadonlyA
       what: lineWhat(line),
       ask: isQuestion ? askText(line.text) : null,
       questionKey: !isQuestion && line.id !== null ? questions.get(line.id) ?? null : null,
-      reply: !open ? null : key === prompt?.key && !settled.has(task.id) ? { kind: "decision" } : key === held ? waitsOn.length === 0 ? { kind: "hold" } : null : questionReply(line, settled),
+      reply: !open ? null : key === held ? waitsOn.length === 0 ? { kind: "hold" } : null : questionReply(line, settled),
       waitsOn: key === held ? waitsOn : []
     }
   })

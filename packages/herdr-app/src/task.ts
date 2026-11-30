@@ -141,7 +141,7 @@ export const infoRows = (task: TaskDetail, runs: ReadonlyArray<TaskRun>): Readon
     return { label, value: value === null || value === "" ? empty : value }
   })
 
-export type AnswerTarget = { readonly kind: "question"; readonly id: string } | { readonly kind: "hold" } | { readonly kind: "decision" }
+export type AnswerTarget = { readonly kind: "question"; readonly id: string } | { readonly kind: "hold" }
 
 export const answerArgv = (task: string, target: AnswerTarget, text: string): ReadonlyArray<string> | null => {
   const words = text.trim()
