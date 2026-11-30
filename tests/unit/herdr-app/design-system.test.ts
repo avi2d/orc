@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { cx, executed, find, nodes, press, pressKey, ran, verticalWheelTargets } from "./gpui-fakes"
+import { cx, executed, find, nodes, press, pressKey, ran, showExample, verticalWheelTargets } from "./gpui-fakes"
 
 const shows = (element: object | string, text: string): boolean =>
   typeof element === "string" ? element === text : nodes.get(element)?.kids.some((kid) => shows(kid, text)) === true
@@ -62,18 +62,17 @@ test("Escape closes an open sample project menu first instead of leaving the gal
   escape(gallery, before, true)
 }))
 
-for (const [specimen, content] of [
-  ["select", "All"],
-  ["popover", "No runs in this project."],
-  ["dropdown-menu", "Archive"],
-  ["tooltip", "Project details"],
-  ["alert-dialog", "Close"],
-  ["sheet", "Close"],
-  ["drawer", "Close"]
+for (const [specimen, page, content] of [
+  ["select", "selectTrigger", "All"],
+  ["popover", "popover", "No runs in this project."],
+  ["dropdown-menu", "dropdown-menu", "Archive"],
+  ["tooltip", "tooltip", "Project details"],
+  ["alert-dialog", "alert-dialog", "Close"],
+  ["sheet", "sheet", "Close"],
+  ["drawer", "drawer", "Close"]
 ] as const) {
   test(`Escape dismisses the visible Nova ${specimen} instead of leaving it open or dismissing hidden specimens`, () => withGallery((gallery, before) => {
-    press(gallery, "choose-conversation")
-    press(gallery, `gallery-case-nova.${specimen}`)
+    showExample(gallery, page, `nova.${specimen}`)
     press(gallery, `reset-nova.${specimen}`)
     const contentVisible = () => specimen === "select"
       ? find(gallery.render(), "projects-menu") !== null : shows(gallery.render(), content)
@@ -89,8 +88,7 @@ for (const [specimen, content] of [
 }
 
 test("Escape leaves a static Nova specimen instead of consuming hidden open popups", () => withGallery((gallery, before) => {
-  press(gallery, "choose-conversation")
-  press(gallery, "gallery-case-nova.badge")
+  showExample(gallery, "badge", "nova.badge")
   expect(shows(gallery.render(), "Running")).toBe(true)
   escape(gallery, before, true)
 }))

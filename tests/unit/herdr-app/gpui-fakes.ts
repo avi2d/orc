@@ -76,6 +76,11 @@ export const press = (view: { render(cx: Context): object }, target: string): vo
   click(find(view.render(cx), target))
 }
 
+export const showExample = (view: { render(cx: Context): object }, page: string, example: string): void => {
+  press(view, `choose-${page}`)
+  if (find(view.render(cx), `gallery-case-${example}`) !== null) press(view, `gallery-case-${example}`)
+}
+
 const mouseDownOut = (made: Node): void => {
   for (const call of made.calls) {
     const handler = call.args[0]

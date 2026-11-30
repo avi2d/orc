@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import preview from "../../fixtures/herdr-app/thread-preview.json"
 import { thread } from "../../../packages/herdr-app/src/task-guard"
 import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
-import { type Node, appSettings, click, cx, find, nodes, press, renderFrame } from "./gpui-fakes"
+import { type Node, appSettings, click, cx, find, nodes, press, renderFrame, showExample } from "./gpui-fakes"
 
 const descendants = (element: object | string): Node[] => {
   if (typeof element === "string") return []
@@ -159,21 +159,26 @@ for (const background of ["#17191d", "#ffffff"]) {
     appSettings["theme"] = background === "#ffffff" ? "Paper" : "Graphite"
     try {
       gallery.init({}, cx)
-      press(view, "choose-conversation")
-      for (const specimen of ["select", "button-group", "kbd", "separator", "badge", "avatar", "progress", "label", "input",
-        "textarea", "input-group", "field", "radio-group", "tabs", "card", "alert", "empty", "item", "table", "attachment",
-        "typography", "spinner", "scroll-area", "resizable", "sidebar", "popover", "tooltip", "dropdown-menu", "alert-dialog", "sheet", "drawer"]) {
-        press(view, `gallery-case-nova.${specimen}`)
+      for (const [specimen, page] of [["select", "selectTrigger"], ["button-group", "button-group"], ["kbd", "kbd"],
+        ["separator", "separator"], ["badge", "badge"], ["avatar", "avatar"], ["progress", "progress"], ["label", "label"],
+        ["input", "field"], ["textarea", "textarea"], ["input-group", "fieldWithButton"], ["field", "labeled-field"],
+        ["radio-group", "radio"], ["tabs", "tab"], ["card", "card"], ["alert", "alert"], ["empty", "empty"], ["item", "item"],
+        ["table", "table"], ["attachment", "attachment"], ["typography", "typography"], ["spinner", "spinner"],
+        ["scroll-area", "scroll-area"], ["resizable", "resizable"], ["sidebar", "sidebar"], ["popover", "popover"],
+        ["tooltip", "tooltip"], ["dropdown-menu", "dropdown-menu"], ["alert-dialog", "alert-dialog"], ["sheet", "sheet"],
+        ["drawer", "drawer"]]) {
+        showExample(view, page, `nova.${specimen}`)
         expect(find(view.render(), `specimen-nova.${specimen}`)).not.toBeNull()
         expect(find(view.render(), `nova.${specimen}-original`)).not.toBeNull()
         press(view, `reset-nova.${specimen}`)
         expect(find(view.render(), `specimen-nova.${specimen}`)).not.toBeNull()
       }
-      for (const specimen of ["button", "collapsible", "trace", "pick", "message", "code"]) {
-        press(view, `gallery-case-conversation.${specimen}`)
+      for (const [specimen, page] of [["button", "button"], ["collapsible", "collapsible"], ["trace", "trace"],
+        ["pick", "questionnaire"], ["message", "message"], ["code", "codeBlock"]]) {
+        showExample(view, page, `conversation.${specimen}`)
         expect(find(view.render(), `specimen-conversation.${specimen}`)).not.toBeNull()
       }
-      press(view, "gallery-case-nova.select")
+      showExample(view, "selectTrigger", "nova.select")
       press(view, "reset-nova.select")
       expect(find(view.render(), "projects-menu")).not.toBeNull()
       press(view, "project")
