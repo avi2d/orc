@@ -1,6 +1,6 @@
 import { DateTime, Duration, Effect, FileSystem, Option, type Path, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, releaseTask, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
+import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, readActiveTasks, releaseTask, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
 import { type Account, type ConfigError, type DispatchConfig, deliveryFor, isYolo, type Machine, type Project, readDispatchConfig, readProjects, type RoutedModels } from "../../shared/config/index"
 import { machineOverfull, type MachinePlacement, type MachineRoom, type Placed, placeTask, readRoom, startable, taskWait } from "./beat-place"
 import { type QuotaReading, readQuota } from "./quota"
@@ -147,7 +147,6 @@ interface BeatContext {
   readonly tasks: ReadonlyArray<TaskRecord>
   readonly merged: ReadonlySet<string>
   readonly quota: QuotaReading
-  readonly live: Array<{ readonly machine: string; readonly slots: number; busy: number }>
   readonly overloaded: ReadonlyMap<string, string>
   readonly tokens: TokenCache
 }
@@ -177,21 +176,9 @@ const dispatchPlacedTask = Effect.fnUntraced(function*(
   if (claimed.kind !== "claimed") {
     return claimed.kind === "lost" ? { kind: "lost", task: task.spec.id } satisfies BeatAction : waits(claimed.reason)
   }
-  const slot = context.live.find((entry) => entry.machine === placement.machine.name)
-  if (slot !== undefined) {
-    slot.busy += 1
-  }
   const claim: Claim = { beat: context.beat, machine: placement.machine.name, account: route.account.name, takenAt: yield* nowIso }
   const models = route.routed === undefined ? { legacy: route.account.models } : { legacy: undefined, routed: route.routed }
-  const action = yield* startTask(context.root, claimed.record, claim, placement, credential, models)
-  if (slot !== undefined) {
-    if (action.kind === "given-back") {
-      slot.busy = slot.slots
-    } else if (action.kind !== "started") {
-      slot.busy -= 1
-    }
-  }
-  return action
+  return yield* startTask(context.root, claimed.record, claim, placement, credential, models)
 })
 
 interface TaskConsideration {
@@ -208,7 +195,8 @@ const considerTask = Effect.fnUntraced(function*(
   if (waiting !== null) {
     return { action: waitForTask(task.spec.id, waiting), placement: null }
   }
-  const placement = placeTask(task, context.config, context.projects, context.live, context.overloaded)
+  const room = readRoom(context.config.machines, yield* readActiveTasks(context.root))
+  const placement = placeTask(task, context.config, context.projects, room, context.overloaded)
   const action = placement.kind === "waits"
     ? waitForTask(task.spec.id, placement.reason)
     : yield* dispatchPlacedTask(context, deciderOwns, task, placement)
@@ -236,17 +224,6 @@ const failingReads = (started: ReadonlyArray<TaskRecord>, progress: ReadonlyArra
 
 const routeRunItems = (root: string, started: ReadonlyArray<TaskRecord>, progress: ReadonlyArray<Progress>, closed: ReadonlyArray<BeatAction>, at: string) =>
   openRunDeaths(root, closed, at).pipe(Effect.andThen(routeFailingCommands(root, failingReads(started, progress), at)))
-
-const releaseClosedSlots = (live: BeatContext["live"], closed: ReadonlyArray<BeatAction>): void => {
-  for (const action of closed) {
-    if (action.kind === "retry" || action.kind === "closed" || action.kind === "parked" || action.kind === "held" || action.kind === "split") {
-      const slot = live.find((entry) => entry.machine === action.machine)
-      if (slot !== undefined) {
-        slot.busy -= 1
-      }
-    }
-  }
-}
 
 const renewSeconds = 30
 
@@ -317,9 +294,7 @@ const decideAndRelay = (
     const relayProgress = answeredTasks.size === 0
       ? []
       : yield* Effect.forEach(latest.filter((task) => task.state.kind === "started" && answeredTasks.has(task.spec.id) && firstRunning.has(task.spec.id)), (task) => closeFinished(context, task))
-    const relayed = settledProgress(relayProgress)
-    releaseClosedSlots(context.live, relayed.closed)
-    return { latest, relayed }
+    return { latest, relayed: settledProgress(relayProgress) }
   })
 
 const yoloTask = (projects: ReadonlyArray<Project>, task: TaskRecord): boolean =>
@@ -349,14 +324,12 @@ export const runBeat = (
       tasks,
       merged,
       quota,
-      live: readRoom(config.machines, tasks).map((entry) => ({ ...entry })),
       overloaded: new Map(),
       tokens: new Map()
     }
     const started = tasks.filter((task) => task.state.kind === "started")
     const { progress, stalls } = yield* checkStalledRuns(context, started)
     const settled = settledProgress(progress)
-    releaseClosedSlots(context.live, settled.closed)
     const upstream = yield* watchUpstream(root, projects, sources.readUpstream, at)
     const current = yield* carryRecordedAnswers(root, yield* listTasks(root))
     yield* routeTaskItems(root, current, at)

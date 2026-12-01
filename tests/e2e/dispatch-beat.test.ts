@@ -84,6 +84,36 @@ describe("orc beat", () => {
     })
   }, beatTimeout)
 
+  test("a close during a forwarded load check does not spill a task past the newly free primary", async () => {
+    await withFixture({ mac: 1, linux: 4, floorPercent: 15 }, async (fixture) => {
+      const start = ["sh", "-c", 'printf "%s %s\\n" "$ORC_TASK_ID" "$ORC_TASK_MACHINE" >> "$START_LOG"']
+      const primary = { name: "mac", priority: 1, slots: 1, start }
+      const secondary = { name: "linux", priority: 2, slots: 4, start: ["true"] }
+      const configure = (machines: ReadonlyArray<typeof primary>) =>
+        writeFile(join(fixture.dir, "home", "backlog", "dispatch.json"), JSON.stringify({ machines, quota: quotaConfig(15) }))
+      const env = { START_LOG: fixture.startLog }
+      await configure([secondary, primary])
+      await addTasks(fixture, 1)
+      await orcOk(fixture, ["beat"], env)
+      expect(await settledStarts(fixture, 1)).toEqual(["orc-1 mac"])
+
+      const closeDuringLoad = [
+        '[ "$3 $4" = "runner load" ] || exit 1',
+        '"$1" "$2" backlog close orc-1 done >/dev/null || exit 1',
+        'printf "0\\nheavy queue: 0 queued, 0 bypasses this week\\n"'
+      ].join("\n")
+      await configure([{
+        ...secondary,
+        start: ["true", "runner", "start", "--", "sh", "-c", closeDuringLoad, "check-load", process.execPath, binPath]
+      }, primary])
+      await addTasks(fixture, 1)
+      const report = await orcOk(fixture, ["beat"], env)
+      expect((await backlogTask(fixture, "orc-1"))?.status).toBe("closed")
+      expect(report).toContain("started orc-2 on mac")
+      expect(await settledStarts(fixture, 2)).toEqual(["orc-1 mac", "orc-2 mac"])
+    })
+  }, beatTimeout)
+
   test("a task marked for a machine runs only there instead of on the machine with more room", async () => {
     await withFixture({ mac: 20, linux: 1, floorPercent: 15 }, async (fixture) => {
       await addTasks(fixture, 3, (index) => index < 2 ? "linux" : null)

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { binPath } from "./dispatch-helpers"
@@ -125,36 +125,46 @@ test("settings projects defaults and reviewer order without returning secrets or
     expect(await Bun.file(marker).exists()).toBe(false)
   }))
 
-test("settings does not keep dispatch file order or count an idle machine as busy", () =>
+const gardenTaskFile = (claim: ReadonlyArray<string> = []): string => [
+  "---",
+  'id: "garden-1"',
+  'title: "Update the garden"',
+  'project: "garden"',
+  "machine: null",
+  "depends_on: []",
+  `created: "${snapshotTime}"`,
+  ...claim,
+  "---",
+  "# Update the garden",
+  ""
+].join("\n")
+
+const writeRankedBacklog = async (home: string): Promise<string> => {
+  const backlog = join(home, "backlog")
+  const start = ["orc", "runner", "start"]
+  await writeFile(join(backlog, "dispatch.json"), JSON.stringify({
+    machines: [
+      { name: "spare-box", slots: 6, start },
+      { name: "second-box", priority: 2, slots: 2, pinnedOnly: true, start },
+      { name: "first-box", priority: 1, slots: 9, loadLimit: 4, start }
+    ],
+    quota: { provider: "demo", command: ["unused"], accounts: [{ name: "sample", kind: "none" }] }
+  }))
+  const taken = join(backlog, "taken")
+  await mkdir(taken)
+  await writeFile(join(taken, "garden-1.md"), gardenTaskFile([
+    'beat: "beat-sample"',
+    'taken_for: "first-box"',
+    'account: "sample"',
+    `taken_at: "${snapshotTime}"`
+  ]))
+  return taken
+}
+
+test("settings skips a FIFO without losing the priority order or counting an idle machine as busy", () =>
   withHome(async (root, home) => {
-    const backlog = join(home, "backlog")
-    const start = ["orc", "runner", "start"]
-    await writeFile(join(backlog, "dispatch.json"), JSON.stringify({
-      machines: [
-        { name: "spare-box", slots: 6, start },
-        { name: "second-box", priority: 2, slots: 2, pinnedOnly: true, start },
-        { name: "first-box", priority: 1, slots: 9, loadLimit: 4, start }
-      ],
-      quota: { provider: "demo", command: ["unused"], accounts: [{ name: "sample", kind: "none" }] }
-    }))
-    const taken = join(backlog, "taken")
-    await mkdir(taken)
-    await writeFile(join(taken, "garden-1.md"), [
-      "---",
-      'id: "garden-1"',
-      'title: "Update the garden"',
-      'project: "garden"',
-      "machine: null",
-      "depends_on: []",
-      `created: "${snapshotTime}"`,
-      'beat: "beat-sample"',
-      'taken_for: "first-box"',
-      'account: "sample"',
-      `taken_at: "${snapshotTime}"`,
-      "---",
-      "# Update the garden",
-      ""
-    ].join("\n"))
+    const taken = await writeRankedBacklog(home)
+    expect(Bun.spawnSync(["mkfifo", join(taken, "garden-2.md")]).exitCode).toBe(0)
 
     expect(runSettings(root, home, ["--json"])).toMatchObject({
       dispatch: {
@@ -168,6 +178,28 @@ test("settings does not keep dispatch file order or count an idle machine as bus
         }
       }
     })
+  }))
+
+test("settings counts a recoverable grab without restoring it or counting it after requeue", () =>
+  withHome(async (root, home) => {
+    const taken = await writeRankedBacklog(home)
+    const grab = ".garden-1.grab-2147483647-" + crypto.randomUUID() + ".tmp"
+    await rename(join(taken, "garden-1.md"), join(taken, grab))
+    const original = await readFile(join(taken, grab), "utf8")
+    const expectBusy = (busy: number) => {
+      expect(runSettings(root, home, ["--json"])).toMatchObject({
+        dispatch: { status: "read", value: { machines: [{ name: "first-box", busy }, { busy: 0 }, { busy: 0 }] } }
+      })
+    }
+
+    expectBusy(1)
+    expect(await readdir(taken)).toEqual([grab])
+    const queued = join(home, "backlog", "new")
+    await mkdir(queued)
+    await writeFile(join(queued, "garden-1.md"), gardenTaskFile())
+    expectBusy(0)
+    expect(await readdir(taken)).toEqual([grab])
+    expect(await readFile(join(taken, grab), "utf8")).toBe(original)
   }))
 
 test("settings validation rejects bad reviewer and checkout references without saving or echoing errors", () =>

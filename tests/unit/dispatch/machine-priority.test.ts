@@ -64,10 +64,27 @@ test("a pin is not overridden by machine priority and still permits a pin-only m
   expect(placeTask(pinned, { machines }, projects, room())).toMatchObject({ kind: "place", machine: { name: second.name } })
 })
 
-test("full ranked machines do not lose their priorities in the wait reason", () => {
-  expect(placeTask(task, { machines: ranked.toReversed() }, projects, room(1, 4))).toMatchObject({
+test("a ranked capacity wait keeps the capacity summary even when another machine lacks a checkout", () => {
+  const extra = { name: "no-checkout", slots: 3, priority: 3, start: ["true"] }
+  expect(placeTask(task, { machines: [extra, ...ranked.toReversed()] }, projects, room(1, 4))).toMatchObject({
     kind: "waits",
-    reason: "first-box has no room (machine priority 1); second-box has no room (machine priority 2)"
+    reason: "no machine with a checkout of garden has room (machine priority: first-box, second-box)",
+    machines: [
+      { kind: "rejected", code: "no-checkout", reason: "the project garden has no checkout on no-checkout" },
+      { kind: "rejected", code: "capacity", reason: "second-box has no room" },
+      { kind: "rejected", code: "capacity", reason: "first-box has no room" }
+    ]
+  })
+})
+
+test("starting on the spillover does not change the primary's rejection detail", () => {
+  expect(placeTask(task, { machines: ranked }, projects, room(1))).toMatchObject({
+    kind: "place",
+    machine: { name: second.name },
+    machines: [
+      { kind: "rejected", machine: first.name, code: "capacity", reason: "first-box has no room" },
+      { kind: "eligible", machine: second.name }
+    ]
   })
 })
 

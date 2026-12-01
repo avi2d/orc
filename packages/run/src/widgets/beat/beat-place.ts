@@ -2,7 +2,7 @@ import { Effect, type FileSystem } from "effect"
 import type { BeatAction } from "../../entities/attention/index"
 import { deliveryFor, type RunDelivery } from "../../shared/config/index"
 import { checkoutOn, machinePriorityOrder, type DispatchConfig, type Machine, type Project } from "../../shared/config/index"
-import { answerWait, type BacklogError, closedUndone, decisionWait, type DeciderOwns, listTasks, type TaskFileError, type TaskRecord, childCount, dependencyWaits, isHeld, missingOriginWait, taskPriorities } from "../../entities/backlog/index"
+import { answerWait, type BacklogError, closedUndone, decisionWait, type DeciderOwns, readActiveTasks, type TaskFileError, type TaskRecord, childCount, dependencyWaits, isHeld, missingOriginWait, taskPriorities } from "../../entities/backlog/index"
 
 export interface MachineRoom {
   readonly machine: string
@@ -24,7 +24,7 @@ export const machineOverfull = (
   root: string,
   machine: Machine
 ): Effect.Effect<boolean, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-  listTasks(root).pipe(
+  readActiveTasks(root).pipe(
     Effect.map((tasks) => readRoom([machine], tasks).some((entry) => entry.busy > entry.slots))
   )
 
@@ -210,13 +210,24 @@ const preferredMachine = (assessments: ReadonlyArray<MachineAssessment>): Eligib
 const machinePlacement = (assessment: MachineAssessment): MachinePlacement =>
   assessment.kind === "eligible" ? { kind: "eligible", machine: assessment.machine.name } : assessment
 
-const placementWait = (project: string, pinned: string | undefined, machines: ReadonlyArray<MachinePlacement>): string => {
+const placementWait = (
+  project: string,
+  pinned: string | undefined,
+  machines: ReadonlyArray<MachinePlacement>,
+  configured: ReadonlyArray<Machine>
+): string => {
   const loaded = machines.flatMap((machine) => machine.kind === "rejected" && machine.code === "load" ? [machine.reason] : [])
   if (loaded.length > 0) {
     return loaded.join("; ")
   }
-  if (machines.some((machine) => machine.kind === "rejected" && machine.code === "capacity")) {
-    return pinned === undefined ? "no machine with a checkout of " + project + " has room" : noRoom(pinned)
+  const full = new Set(machines.flatMap((machine) => machine.kind === "rejected" && machine.code === "capacity" ? [machine.machine] : []))
+  if (full.size > 0) {
+    if (pinned !== undefined) return noRoom(pinned)
+    const summary = "no machine with a checkout of " + project + " has room"
+    const candidates = configured.filter((machine) => full.has(machine.name))
+    return candidates.some((machine) => machine.priority !== undefined)
+      ? summary + " (machine priority: " + candidates.toSorted(machinePriorityOrder).map((machine) => machine.name).join(", ") + ")"
+      : summary
   }
   const pinRequired = machines.flatMap((machine) => machine.kind === "rejected" && machine.code === "pin-required" ? [machine.reason] : [])
   return pinRequired.length > 0 ? pinRequired.join("; ") : checkoutMissing(project, pinned ?? "any machine")
@@ -244,23 +255,11 @@ export const placeTask = (
   if (restriction !== null && !config.machines.some((machine) => machine.name === restriction.machine)) {
     return rejectPlacement(config.machines, restriction.code, "the machine " + restriction.machine + " is not in dispatch.json")
   }
-  const readings = config.machines.map((machine) => {
-    const assessment = assessMachine(machine, project, restriction, room, overloaded)
-    const reported = machine.priority === undefined || assessment.kind === "eligible" ? assessment : {
-      ...assessment,
-      reason: assessment.reason + " (machine priority " + machine.priority + ")"
-    }
-    return { machine, assessment: reported }
-  })
-  const machines = readings.map(({ assessment }) => machinePlacement(assessment))
-  const best = preferredMachine(readings.map(({ assessment }) => assessment))
+  const assessments = config.machines.map((machine) => assessMachine(machine, project, restriction, room, overloaded))
+  const machines = assessments.map(machinePlacement)
+  const best = preferredMachine(assessments)
   if (best === null) {
-    const considered = readings.filter(({ machine }) => restriction === null || machine.name === restriction.machine)
-    const reason = considered.some(({ machine }) => machine.priority !== undefined)
-      ? considered.toSorted((left, right) => machinePriorityOrder(left.machine, right.machine))
-        .flatMap(({ assessment }) => assessment.kind === "rejected" ? [assessment.reason] : []).join("; ")
-      : placementWait(project.name, restriction?.machine, machines)
-    return { kind: "waits", reason, machines }
+    return { kind: "waits", reason: placementWait(project.name, restriction?.machine, machines, config.machines), machines }
   }
   return {
     kind: "place",
