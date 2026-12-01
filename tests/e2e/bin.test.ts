@@ -184,12 +184,12 @@ describe("orc bin", () => {
         "if [ \"$1\" = --mode ]; then pwd > \"$(dirname \"$0\")/rpc-cwd\"; cat > \"$(dirname \"$0\")/rpc-request\"; echo '" + reply + "'; exit 0; fi",
         "exit 2"
       ].join("\n") + "\n")
-      await writeFile(join(fakeBin, "no-mistakes"), "#!/bin/sh\necho 'no-mistakes version v1.101.0'\n")
+
       await writeFile(join(fakeBin, "nono"), "#!/bin/sh\necho 'stopped before any sandbox' >&2\nexit 1\n")
-      await chmod(join(fakeBin, "no-mistakes"), 0o755)
+
       await chmod(join(fakeBin, "nono"), 0o755)
       const orcHome = join(home, "orc")
-      const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "nono"], dir, loginEnv(home, fakeBin, { ORC_NO_MISTAKES_BIN: join(fakeBin, "no-mistakes") }))
+      const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "nono"], dir, loginEnv(home, fakeBin))
       expect(result.stderr).toContain("the sandbox failed to start")
       expect(JSON.parse(await readFile(join(fakeBin, "rpc-request"), "utf8"))).toEqual({ id: "orc-models", type: "get_available_models" })
       const [runId] = await readdir(join(orcHome, "runs"))
@@ -275,16 +275,16 @@ const withRunnableFixture = (body: (fixture: RunnableFixture) => Promise<void>):
       "if [ \"$1\" = --mode ]; then cat > /dev/null; echo '" + reply + "'; exit 0; fi",
       "exit 2"
     ].join("\n") + "\n")
-    await writeFile(join(fakeBin, "no-mistakes"), "#!/bin/sh\necho 'no-mistakes version v1.101.0'\n")
+
     await writeFile(join(fakeBin, "nono"), "#!/bin/sh\necho 'stopped before any sandbox' >&2\nexit 1\n")
-    await chmod(join(fakeBin, "no-mistakes"), 0o755)
+
     await chmod(join(fakeBin, "nono"), 0o755)
     await body({
       dir,
       env: {
         HOME: home,
         ORC_HOME: join(home, "orc"),
-        ORC_NO_MISTAKES_BIN: join(fakeBin, "no-mistakes"),
+
         PI_CODING_AGENT_DIR: undefined,
         PATH: fakeBin + ":" + (process.env["PATH"] ?? "")
       }

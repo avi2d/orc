@@ -99,8 +99,6 @@ const tasks = [
   page("Merge a PR and turn on yolo", "/merge-a-pr"),
   page("Give a project its own instructions", "/project-instructions"),
   page("Follow up on upstream contributions", "/upstream-contributions"),
-  page("Install no-mistakes", "/run/installing-no-mistakes"),
-  page("Choose the no-mistakes binary", "/run/choosing-the-no-mistakes-binary"),
   page("Grant toolchain folders to the sandbox", "/run/toolchain-folders"),
   { text: "Show orc in the Herdr App", link: "/herdr-app", items: [
     page("Read the Board and Resources tabs", "/herdr-app-board"),
@@ -145,7 +143,6 @@ const reference = [
   page("Merging a task's PR", "/run/merging-a-tasks-pr"),
   page("Seeing runs", "/run/seeing-runs"),
   page("Cleaning up", "/run/cleaning-up"),
-  page("What the no-mistakes fork adds", "/run/no-mistakes-fork"),
   page("Updating orc", "/run/updating-orc"),
   page("Release assets", "/run/release-assets"),
   page("Run package topics", "/run/topics"),

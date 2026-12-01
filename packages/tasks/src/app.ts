@@ -7,8 +7,6 @@ import {
   type LiveTasks,
   LocalTasks,
   machineNames,
-  NoMistakesMachines,
-  type NoMistakesSnapshot,
   type OrcSnapshot,
   OrcMachines,
   type Outcome,
@@ -45,7 +43,6 @@ export interface TaskPolls {
   readonly tasks: Effect.Effect<Stamped<TaskListing>>;
   readonly live: Effect.Effect<Option.Option<Stamped<Outcome<LiveTasks>>>>;
   readonly pueue: Effect.Effect<Option.Option<Stamped<Outcome<PueueStatus>>>>;
-  readonly noMistakes: (folders: ReadonlyArray<PipelineFolder>) => Effect.Effect<Option.Option<Stamped<Outcome<NoMistakesSnapshot>>>>;
   readonly orc: (folders: ReadonlyArray<PipelineFolder>) => Effect.Effect<Option.Option<Stamped<Outcome<OrcSnapshot>>>>;
   // True while any poll runs, so the box shows reading only while it refreshes.
   readonly refreshing: Effect.Effect<boolean>;
@@ -62,7 +59,6 @@ export type TaskPollSources =
   | TaskProcessesSource
   | HostSources
   | PueueMachines
-  | NoMistakesMachines
   | OrcMachines
   | TasksMachines
   | RemoteTaskHistory
@@ -126,22 +122,19 @@ export const backgroundTaskPollsWithin = (
     const names = yield* machineNames;
     const local = yield* LocalTasks;
     const pueue = yield* localMachine(PueueMachines);
-    const mistakes = yield* localMachine(NoMistakesMachines);
     const orcs = yield* localMachine(OrcMachines);
     const services = yield* Effect.context<TaskProcessesSource | HostSources>();
     const tasks = Option.isSome(local) ? yield* stampedInBackground(() => local.value.read, wait, options) : undefined;
     const live = yield* stampedInBackground(() => Effect.provideContext(readLive, services), wait, options);
     const queue = pueue === undefined ? undefined : yield* stampedInBackground(() => pueue.read, wait, options);
-    const mistakeReads = mistakes === undefined ? undefined : yield* stampedInBackground(mistakes.read, wait, options);
     const orcReads = orcs === undefined ? undefined : yield* stampedInBackground(orcs.read, wait, options);
     return {
       machine: names.local,
       tasks: tasks === undefined ? unsetListing : Effect.flatMap(tasks.read(undefined), listingOf),
       live: live.read(undefined),
       pueue: queue === undefined ? Effect.succeedNone : queue.read(undefined),
-      noMistakes: (folders) => (mistakeReads === undefined ? Effect.succeedNone : mistakeReads.read(folders)),
       orc: (folders) => (orcReads === undefined ? Effect.succeedNone : orcReads.read(folders)),
-      refreshing: refreshingOf([tasks, live, queue, mistakeReads, orcReads].flatMap((poll) => (poll === undefined ? [] : [poll]))),
+      refreshing: refreshingOf([tasks, live, queue, orcReads].flatMap((poll) => (poll === undefined ? [] : [poll]))),
       listingsRefreshing: tasks === undefined ? Effect.succeed(false) : tasks.refreshing,
     };
   });
@@ -153,7 +146,7 @@ export const backgroundTaskPolls: Effect.Effect<TaskPolls, Config.ConfigError, T
 const historySamples = (outcome: Outcome<ReadonlyArray<TaskSampleRecord>> | undefined): ReadonlyArray<TaskSampleRecord> =>
   outcome?.kind === "ok" ? outcome.value : [];
 
-export type RemoteTaskPollSources = TasksMachines | PueueMachines | NoMistakesMachines | OrcMachines | RemoteTaskHistory | RemoteTaskLive;
+export type RemoteTaskPollSources = TasksMachines | PueueMachines | OrcMachines | RemoteTaskHistory | RemoteTaskLive;
 
 // The live and the once-only remote polls start from the same entries, so one helper resolves the other machine's pieces.
 const remotePieces = Effect.gen(function* () {
@@ -162,11 +155,10 @@ const remotePieces = Effect.gen(function* () {
   const remote = machines.find((machine) => machine.name === names.remote);
   if (remote === undefined) return undefined;
   const pueue = yield* machineOn(PueueMachines, "remote");
-  const mistakes = yield* machineOn(NoMistakesMachines, "remote");
   const orcs = yield* machineOn(OrcMachines, "remote");
   const history = yield* RemoteTaskHistory;
   const live = yield* RemoteTaskLive;
-  return { machine: names.remote, remote, pueue, mistakes, orcs, history, live };
+  return { machine: names.remote, remote, pueue, orcs, history, live };
 });
 
 export const backgroundRemoteTaskPollsWithin = (
@@ -177,10 +169,9 @@ export const backgroundRemoteTaskPollsWithin = (
     const options = { revalidate: tuning?.revalidate };
     const pieces = yield* remotePieces;
     if (pieces === undefined) return undefined;
-    const { machine, remote, pueue, mistakes, orcs, history, live: liveMachine } = pieces;
+    const { machine, remote, pueue, orcs, history, live: liveMachine } = pieces;
     const tasks = yield* stampedInBackground(() => remote.read, wait, options);
     const queue = pueue === undefined ? undefined : yield* stampedInBackground(() => pueue.read, wait, options);
-    const mistakeReads = mistakes === undefined ? undefined : yield* stampedInBackground(mistakes.read, wait, options);
     const orcReads = orcs === undefined ? undefined : yield* stampedInBackground(orcs.read, wait, options);
     const samples =
       Option.isSome(history)
@@ -193,10 +184,9 @@ export const backgroundRemoteTaskPollsWithin = (
         live: live === undefined ? Effect.succeedNone : live.read(undefined),
         liveConfigured: Option.isSome(liveMachine),
         pueue: queue === undefined ? Effect.succeedNone : queue.read(undefined),
-        noMistakes: (folders) => (mistakeReads === undefined ? Effect.succeedNone : mistakeReads.read(folders)),
         orc: (folders) => (orcReads === undefined ? Effect.succeedNone : orcReads.read(folders)),
         samples: samples === undefined ? Effect.succeedNone : samples.read(undefined),
-        refreshing: refreshingOf([tasks, live, queue, mistakeReads, orcReads, samples].flatMap((poll) => (poll === undefined ? [] : [poll]))),
+        refreshing: refreshingOf([tasks, live, queue, orcReads, samples].flatMap((poll) => (poll === undefined ? [] : [poll]))),
         listingsRefreshing: tasks.refreshing,
       };
     });
@@ -211,19 +201,14 @@ export interface TaskRead {
   readonly freshness: ReadonlyArray<Freshness>;
 }
 
-const listedWithPipelines = (polls: Pick<TaskPolls, "tasks" | "noMistakes" | "orc">) =>
+const listedWithPipelines = (polls: Pick<TaskPolls, "tasks" | "orc">) =>
   Effect.gen(function* () {
     const stamped = yield* polls.tasks;
     const tasks = stamped.value;
     const reported = tasks.kind === "ok" ? tasks.value.view.tasks : [];
-    const [mistakes, orcs] = yield* Effect.all(
-      [polls.noMistakes(pipelineFoldersOf(reported, "full review fix")), polls.orc(pipelineFoldersOf(reported, "orc run"))],
-      { concurrency: "unbounded" },
-    );
+    const orcs = yield* polls.orc(pipelineFoldersOf(reported));
     return {
       tasks,
-      noMistakes: Option.flatMap(mistakes, (held) => Option.some(held.value)),
-      noMistakesAt: Option.getOrUndefined(Option.map(mistakes, (held) => held.at)),
       orc: Option.flatMap(orcs, (held) => Option.some(held.value)),
       orcAt: Option.getOrUndefined(Option.map(orcs, (held) => held.at)),
     };
@@ -233,8 +218,6 @@ const freshnessEntry = (at: number | undefined): ReadonlyArray<Freshness> => (at
 
 interface ListedPipelines {
   readonly tasks: TaskListing;
-  readonly noMistakes: Option.Option<Outcome<NoMistakesSnapshot>>;
-  readonly noMistakesAt: number | undefined;
   readonly orc: Option.Option<Outcome<OrcSnapshot>>;
   readonly orcAt: number | undefined;
 }
@@ -257,7 +240,6 @@ const taskReadOf = (args: {
   const freshness: ReadonlyArray<Freshness> = [
     ...freshnessEntry(Option.getOrUndefined(Option.map(args.live, (held) => held.at))),
     ...freshnessEntry(Option.getOrUndefined(Option.map(args.queue, (held) => held.at))),
-    ...freshnessEntry(args.listed.noMistakesAt),
     ...freshnessEntry(args.listed.orcAt),
     ...args.extraFreshness,
   ];
@@ -272,7 +254,6 @@ const taskReadOf = (args: {
         live: Option.getOrUndefined(Option.map(args.live, (held) => held.value)),
         liveConfigured: args.liveConfigured,
         pueue,
-        noMistakes: Option.getOrUndefined(args.listed.noMistakes),
         orc: Option.getOrUndefined(args.listed.orc),
         sessions: args.sessions,
         now: args.now,
@@ -332,13 +313,11 @@ export const readRemoteTaskLevels = (polls: RemotePolls, readSessions: Effect.Ef
     });
   });
 
-
 export const finishedTaskPolls: Effect.Effect<TaskPolls, Config.ConfigError, TaskPollSources> = Effect.gen(function* () {
   const names = yield* machineNames;
   const local = yield* LocalTasks;
   const pueue = yield* localMachine(PueueMachines);
   const services = yield* Effect.context<TaskProcessesSource | HostSources>();
-  const mistakes = yield* localMachine(NoMistakesMachines);
   const orcs = yield* localMachine(OrcMachines);
   const stamp = <A>(read: Effect.Effect<A>): Effect.Effect<Option.Option<Stamped<A>>> => Effect.asSome(stampedNow(read));
   return {
@@ -346,7 +325,6 @@ export const finishedTaskPolls: Effect.Effect<TaskPolls, Config.ConfigError, Tas
     tasks: Option.isSome(local) ? stampedNow(Effect.map(local.value.read, (reading): TaskListing => reading)) : unsetListing,
     live: stamp(Effect.provideContext(readLive, services)),
     pueue: pueue === undefined ? Effect.succeedNone : stamp(pueue.read),
-    noMistakes: (folders) => (mistakes === undefined ? Effect.succeedNone : stamp(mistakes.read(folders))),
     orc: (folders) => (orcs === undefined ? Effect.succeedNone : stamp(orcs.read(folders))),
     refreshing: Effect.succeed(false),
     listingsRefreshing: Effect.succeed(false),
@@ -357,7 +335,7 @@ export const finishedRemoteTaskPolls: Effect.Effect<RemotePolls | undefined, Con
   function* () {
     const pieces = yield* remotePieces;
     if (pieces === undefined) return undefined;
-    const { machine, remote, pueue, mistakes, orcs, history, live: liveMachine } = pieces;
+    const { machine, remote, pueue, orcs, history, live: liveMachine } = pieces;
     const stamp = <A>(read: Effect.Effect<A>): Effect.Effect<Option.Option<Stamped<A>>> => Effect.asSome(stampedNow(read));
     const stampedSamples: Effect.Effect<Option.Option<Stamped<ReadonlyArray<TaskSampleRecord>>>> = Option.isSome(history)
       ? stamp(Effect.map(history.value.read, historySamples))
@@ -368,7 +346,6 @@ export const finishedRemoteTaskPolls: Effect.Effect<RemotePolls | undefined, Con
       live: Option.isSome(liveMachine) ? stamp(liveMachine.value.read) : Effect.succeedNone,
       liveConfigured: Option.isSome(liveMachine),
       pueue: pueue === undefined ? Effect.succeedNone : stamp(pueue.read),
-      noMistakes: (folders) => (mistakes === undefined ? Effect.succeedNone : stamp(mistakes.read(folders))),
       orc: (folders) => (orcs === undefined ? Effect.succeedNone : stamp(orcs.read(folders))),
       samples: stampedSamples,
       refreshing: Effect.succeed(false),

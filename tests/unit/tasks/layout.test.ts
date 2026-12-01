@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DateTime } from "effect";
 import {
-  decodeNoMistakes,
-  decodeTasksReport,
   ok,
   type TaskLevels,
   taskLevels,
@@ -11,8 +9,7 @@ import {
 } from "@avi2dg/orc-schema";
 import { drawTasks, type Navigation, type TasksReadings, ticketLines } from "@avi2dg/orc-tasks";
 import { type Line, lineWidth, plain } from "@avi2dg/orc-ui";
-import { fixture } from "../../lib/fixtures";
-import { valueOf } from "../../lib/outcomes";
+
 import { at, gib, harborCrowdedToday, live, notesEndedToday, pipelineTaskReadings, southTaskReadings, taskReadings, tasksNow, withSpend } from "../../lib/task-levels-fixture";
 
 const utc = DateTime.zoneMakeNamedUnsafe("UTC");
@@ -154,7 +151,6 @@ describe("the projects on screen", () => {
     expect(notes.length).toBe(6);
     expect([...new Set(notes.map((part) => part.style.tone))]).toEqual(["muted"]);
   });
-
 });
 
 describe("one task", () => {
@@ -376,30 +372,6 @@ describe("a task's pipeline on screen", () => {
 
   const ticketText = (task: TaskRow): ReadonlyArray<string> => ticket(task).map(plain);
 
-  test("a finished recorded run shows its marks and merge as the open stage, with no reading borrowed from another stage", () => {
-    const lines = ticketText(row(pipe().levels, "tasks-pipe-full"));
-    expect(lines.join(" ").match(/\[✓ /gu)).toHaveLength(10);
-    expect(lines.join(" ")).toContain("[○ merge]");
-    expect(lines).toContain("merge");
-  });
-
-  test("a stopped worker turns its stage red and notes the validation still running", () => {
-    const reported = valueOf(decodeTasksReport(fixture("tasks/pipeline.json")));
-    const stopped = ok({
-      ...reported,
-      view: {
-        ...reported.view,
-        tasks: reported.view.tasks.map((task) => (task.id === "tasks-pipe-full" && task.state !== "done" ? { ...task, state: "blocked" as const } : task)),
-      },
-    });
-    const fixing = valueOf(decodeNoMistakes(fixture("no-mistakes/run-fixing.txt"))).map((run) => ({ ...run, branch: "fm/orc-dash-fast-start" }));
-    const lines = ticket(row(pipe({ tasks: stopped, noMistakes: ok(fixing) }).levels, "tasks-pipe-full"));
-    expect(lines.map(plain)).toContain("review · validation still running · reviewer Opus");
-    expect(lines.map(plain)).toContain("6 awaiting, 6 auto-fix · fix 1 of 2");
-    expect(lines.map(plain)).toContain("8m in review");
-    expect(lines.flat().find((part) => part.text === "[✕ review]")?.style.tone).toBe("error");
-  });
-
   test("a quick fix mid-CI and a scout waiting on a call show their open stage once beside the description", () => {
     const levels = pipe().levels;
     const quick = ticketText(row(levels, "tasks-pipe-quick"));
@@ -410,10 +382,10 @@ describe("a task's pipeline on screen", () => {
     expect(scout).toContain("your calls");
   });
 
-  test("without its recorded run the row dims instead of clearing, and a task outside the five shows nothing", () => {
-    const unknown = ticketText(row(pipe({ noMistakes: undefined }).levels, "tasks-pipe-full"));
+  test("without its recorded run the row dims instead of clearing, and a task outside the four shows nothing", () => {
+    const unknown = ticketText(row(pipe({ orc: undefined }).levels, "orc-step-7"));
     expect(unknown).toContain("no pipeline recorded");
-    expect(unknown.join(" ")).toContain("[○ merge]");
+    expect(unknown.join(" ")).toContain("[○ PR]");
     const build = ticketText(row(pipe().levels, "tasks-pipe-build"));
     expect(build.some((line) => line.startsWith("["))).toBe(false);
     expect(build).not.toContain("no pipeline recorded");
@@ -449,7 +421,7 @@ describe("a task's pipeline on screen", () => {
   test("the tasks list carries each row's dots in their own tones", () => {
     const lines = texts({ focus: "tasks", project: "harbor", task: undefined, detail: 0 }, 120, 20, pipe());
     const dots = (id: string) => lines.find((line) => line.includes(id) && line.includes("working"));
-    expect(dots("tasks-pipe-full")).toContain("✓✓✓✓✓✓✓✓✓✓○");
+
     expect(dots("orc-step-7")).toContain("✓✓●○○○○");
   });
 });

@@ -3,7 +3,6 @@ import type { GateRefusal } from "./gate-refusals"
 import type { OrcRunCommit } from "../../shared/process/index"
 import type { PiTokenUse } from "../agent/index"
 import { longSessionSignal, type LongSessionCounts } from "../agent/index"
-import type { NoMistakesFinding, NoMistakesRecord } from "../review-gate/index"
 import { toFileUrl } from "./run-history-read"
 import { agentReportFileName } from "../backlog/index"
 
@@ -57,22 +56,8 @@ export interface OrcRunReport {
   readonly fixes: ReadonlyArray<RecordedFixAttempt>
   readonly fixAttempts: number
   readonly prLink: string | null
-  readonly noMistakes: NoMistakesRecord | null
   readonly endReason: string
   readonly waitingForReviewer?: true
-}
-
-const findingLine = (finding: NoMistakesFinding): string =>
-  [finding.id, finding.severity, finding.file + (finding.line === "" ? "" : ":" + finding.line), finding.action, finding.description].filter((part) => part !== "").join(" ")
-
-export const noMistakesFindingLines = (record: NoMistakesRecord): ReadonlyArray<string> => {
-  const deferred = new Set(record.deferredFindingIds)
-  const described = new Set(record.findings.map((finding) => finding.id))
-  const suffix = " (deferred to PR follow-ups)"
-  return [
-    ...record.findings.map((finding) => findingLine(finding) + (deferred.has(finding.id) ? suffix : "")),
-    ...record.deferredFindingIds.filter((id) => !described.has(id)).map((id) => id + suffix)
-  ]
 }
 
 export const measuredSignals = (report: Pick<OrcRunReport, "tokens" | "commits" | "sessionSize">): ReadonlyArray<{ readonly name: string; readonly value: string }> => [
@@ -85,17 +70,6 @@ export const measuredSignals = (report: Pick<OrcRunReport, "tokens" | "commits" 
 ]
 
 export const openQuestionSignal = "open-question"
-
-export const noMistakesSignals = (record: NoMistakesRecord): ReadonlyArray<{ readonly name: string; readonly value: string }> => [
-  { name: "finding-count", value: record.findings.length.toString() },
-  { name: "result", value: record.status },
-  { name: "gates-answered", value: record.gatesAnswered.toString() },
-  { name: "gate-stops", value: record.gateStops.toString() },
-  ...(record.gate === null ? [] : [{ name: "gate", value: record.gate }]),
-  ...(record.prLink === null ? [] : [{ name: "pr-link", value: record.prLink }]),
-  ...(record.reviewer === null ? [] : [{ name: "reviewer", value: record.reviewer }]),
-  ...record.openQuestions.map((question) => ({ name: openQuestionSignal, value: JSON.stringify({ id: question.id, text: question.text, ...(question.asks === undefined ? {} : { asks: question.asks }), ...(question.asked === undefined ? {} : { asked: question.asked }), ...(question.asking === undefined ? {} : { asking: question.asking }), ...(question.owner === undefined ? {} : { owner: question.owner }) }) }))
-]
 
 type ChecksLoopStep =
   | { readonly kind: "checks"; readonly round: ChecksRoundSummary }
@@ -114,9 +88,7 @@ const stepLines = (report: OrcRunReport): Array<string> => {
       ? checksLine(step.round)
       : "- fix " + step.fix.attempt.toString() + ": " + step.fix.status + " " + toFileUrl(step.fix.evidenceIn))
   }
-  if (report.noMistakes !== null) {
-    lines.push(noMistakesLine(report.noMistakes.status, report.noMistakes.gate))
-  }
+  if (report.prLink !== null) lines.push("- pr: opened " + report.prLink)
   return lines
 }
 
@@ -125,9 +97,6 @@ const checksLine = (round: ChecksRoundSummary): string => {
   return "- checks round " + round.round.toString() + ": " + outcome + " " + toFileUrl(round.file)
 }
 
-const noMistakesLine = (status: string, gate: string | null): string =>
-  "- no-mistakes: " + status + (gate === null ? "" : " at " + gate)
-
 const evidenceLines = (taskFileUrl: string, report: OrcRunReport): Array<string> => {
   const lines = [
     "- task: " + taskFileUrl,
@@ -135,9 +104,6 @@ const evidenceLines = (taskFileUrl: string, report: OrcRunReport): Array<string>
   ]
   for (const round of report.checksRounds ?? []) {
     lines.push("- checks round " + round.round.toString() + ": " + toFileUrl(round.file))
-  }
-  if (report.noMistakes !== null) {
-    lines.push("- no-mistakes: " + toFileUrl(report.runDir + "/no-mistakes.txt"))
   }
   if (report.sessionFile !== null) {
     lines.push("- session: " + toFileUrl(report.sessionFile))
@@ -154,9 +120,6 @@ const signalEntries = (report: OrcRunReport): Array<{ readonly name: string; rea
     for (const refusal of round.refusals) {
       entries.push({ name: "refusal " + refusal.gate + " round " + round.round.toString(), value: refusal.rule ?? "\u2014" })
     }
-  }
-  if (report.noMistakes !== null) {
-    entries.push(...noMistakesSignals(report.noMistakes))
   }
   return entries
 }
@@ -194,13 +157,6 @@ const tailLines = (report: OrcRunReport): Array<string> => {
     lines.push("- " + entry.name + ": " + entry.value)
   }
   lines.push("")
-  const findings = report.noMistakes === null ? [] : noMistakesFindingLines(report.noMistakes)
-  if (findings.length > 0) {
-    lines.push("## Findings")
-    lines.push("")
-    lines.push(...findings.map((finding) => "- " + finding))
-    lines.push("")
-  }
   lines.push("## Result")
   lines.push("")
   lines.push(report.endReason)
@@ -227,7 +183,7 @@ export const runStatus = (report: OrcRunReport): string => {
   if (finalRound === undefined || (finalRound.checks.length > 0 && !finalRound.passed)) {
     return "checks failed"
   }
-  return "no-mistakes " + (report.noMistakes?.status ?? "never ran") + (report.prLink === null ? ", no PR" : ", PR open")
+  return report.prLink === null ? "no PR" : "PR open"
 }
 
 export const reportPathOf = (runDir: string): string => runDir + "/" + agentReportFileName

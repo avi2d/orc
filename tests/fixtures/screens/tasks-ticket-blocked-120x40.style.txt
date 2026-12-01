@@ -15,22 +15,22 @@ s  success
 u  subtle
 w  warning
 
- ffffffff m aaaaaa m aaaaaaaaaaaaaaa                                                                              mmmmm
-mm ffffff f fffff mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmoo OOOOOOOOOOOOOOO ooooooooooooooooooooooooooooooooooooooooo
-m   uuuu                  uuuuu   uuuuu uuuu          uuuu mo FFFFFFFFFFFFFFF u uuuu uuuuuu uuu                        o
-m   ffffffffff            ppppppp f     sspuuuu        fff mo ffffffffff ffffff                                        o
-m   ffffffffffffffff      ppppppp f                  ff ff mo mm m m mm m mmmmmm mmmmmm m mmmmmmm mmm                  o
-m   ffffffffffffffff      ppppppp f     sspm           fff mo E EEEEEEE                                                o
-m   ffffffffffffffff      wwwwwww f     ssam         ff ff mo mmmmmmm mmmmm m mmmmmmm mmm mm mm m mmmmm                o
-m 11111111111111111111111222222221111111333333333241111111 mo mm mmmmm mmmmmmmm                                        o
-m   mmmmmmmmmmmmmmmm      mmmm    m     mmmm        mm mmm mo ffff   fff f f ffff ffffff f                             o
-m                                                          mo ss ssssss ss sssssss ss sssss ss ssss sssss ss sssssss   o
-m                                                          mo ss sssss ss sssss ss sssss ss sssss ss sss ee eee        o
-m                                                          mo uu uuuuuu                                                o
-m                                                          mo ff                                                       o
-m                                                          mo mmm mm mm                                                o
+ ffffffff m aaaaaa m aaaaaaaaaa                                                                                   mmmmm
+mm ffffff f fffff mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmoo OOOOOOOOOO oooooooooooooooooooooooooooooooooooooooooooooo
+m   uuuu               uuuuu   uuuuu uuuu     uuuuu   uuuu mo FFFFFFFFFF u uuu uuu                                     o
+m   ffffffffffffffff   ppppppp f                  f  ff ff mo ffff fffff fff                                           o
+m   fffffffffffffff    ppppppp f                  f  ff ff mo mmmmmmm mmm mmm mmmmmm mmmmmmm                           o
+m   ffffffffffffffff   ppppppp f     sspm         f    fff mo E EEEEEEE                                                o
+m   ffffffffffffffff   wwwwwww f     ssam         f  ff ff mo mmmmmmm mmmmm m mmmmmmm mmm mmm m mmmmm                  o
+m 11111111111111111111222222221111111332444411111111111111 mo mm mmmmm mmmmmmmm                                        o
+m   mmmmmmmmmmmmmmmm   mmmm    m     mmmm         m mm mmm mo ffff   fff f f ffff ffffff f                             o
+m                                                          mo ss ssss sssss ss ssssssss sssss ee eeeeee uu uuuuuuu     o
+m                                                          mo uu uuuu uu uu uu uu uuu uu uuuuuuu                       o
+m                                                          mo fffff                                                    o
 m                                                          mo mm mmmm mmmmmmm mm mmmm mmmmmmm                          o
 m                                                          mo mm mmmmm mmm mm mmm mmmmmmm                              o
+m                                                          mo                                                          o
+m                                                          mo                                                          o
 m                                                          mo                                                          o
 m                                                          mo                                                          o
 m                                                          mo                                                          o

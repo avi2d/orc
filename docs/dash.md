@@ -17,7 +17,6 @@ A panel reports a missing tool without stopping the rest of the screen.
 | `nvidia-smi` | NVIDIA GPU usage |
 | [`herdr`](https://herdr.dev) 0.9.5 | Agent sessions named by pane |
 | `pueue` 4.0.4 | Queued and running jobs |
-| [`no-mistakes`](https://github.com/kunchenguid/no-mistakes) | Full review fix stages |
 | `orc` | Orc run stages, the attention queue and the dispatch accounts |
 | `gh` | [GitHub Actions](https://github.com/features/actions) and runner repositories |
 

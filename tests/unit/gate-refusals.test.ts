@@ -11,7 +11,7 @@ import { askSetupFor } from "../../packages/run/src/entities/agent/index"
 import { openDatabase, recordRun, recordSignal, recordStep } from "../../packages/run/src/entities/run-history/index"
 import { recordChecksDone, recordResumePublish } from "../../packages/run/src/features/running-a-task/history-write"
 import { buildResumePlan } from "../../packages/run/src/features/running-a-task/run-resume"
-import { subprocessNoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { fixtureDelivery } from "../lib/fixture-delivery"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
 import { runChecksRound } from "../../packages/run/src/features/running-a-task/checks"
 import { type CommandResult } from "../../packages/run/src/shared/sandbox/agent-exec"
@@ -268,8 +268,8 @@ describe("resumed refusals", () => {
             instructions: null, agent: implementer, fixer, branch: "orc/test", sandbox: "nono",
             asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
             started: "2026-10-19T10:00:00.000Z", worktreeDir: project, machine: null,
-            delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git: "git", worktreeDir: project }) },
-            allow: [], answers: []
+            delivery: fixtureDelivery,
+            answers: []
           }
           return history
         }).pipe(Effect.provide(BunServices.layer)))

@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { DateTime } from "effect";
-import { cuePipelineOf, decodeNoMistakes, donePipelineOf, fullReviewPipelineOf, modelBadgeOf, stageNamesOf, taskLevels, taskSpend } from "@avi2dg/orc-schema";
+import { cuePipelineOf, donePipelineOf, modelBadgeOf, stageNamesOf, taskLevels, taskSpend } from "@avi2dg/orc-schema";
 import { effortOf, pillLines, ticketLines, tintOfModel } from "@avi2dg/orc-tasks";
 import { plain, type Tone } from "@avi2dg/orc-ui";
-import { fixture } from "../../lib/fixtures";
-import { valueOf } from "../../lib/outcomes";
+
 import type { TaskRow } from "@avi2dg/orc-schema";
 import { call, fifthIn, hour, six, viewOf } from "../../lib/quota-view-fixture";
 import { pipelineTaskReadings } from "../../lib/task-levels-fixture";
@@ -34,7 +33,7 @@ const base: TaskRow = {
   testSeconds: undefined,
   episodes: [],
   spend: { model: "claude-opus-4-5", tokens: 48000, outputTokens: 9000, fair: undefined, provider: undefined },
-  kind: "full review fix",
+  kind: "quick fix",
   pipeline: cuePipelineOf("quick fix", "working", "building", []),
   lastActiveAt: at("2026-10-19T08:00:00Z"),
 };
@@ -133,20 +132,6 @@ describe("the ticket stage pills", () => {
     const done = textOf({ ...base, state: "done", endedAt: at("2026-10-19T07:30:00Z"), pipeline: donePipelineOf("quick fix") });
     for (const name of stageNamesOf("quick fix")) expect(countOf(done, `[\u2713 ${name}]`)).toBe(1);
   });
-
-  test("a blocked worker keeps the validation still running notice", () => {
-    const blocked = textOf({
-      ...base,
-      state: "blocked",
-      pipeline: {
-        kind: "full review fix",
-        stages: [{ name: "review", mark: "failed", detail: "lint broke", seconds: undefined }],
-        validating: true,
-        parkedSeconds: undefined,
-      },
-    });
-    expect(blocked).toContain("review \u00B7 validation still running \u00B7 lint broke");
-  });
 });
 
 describe("the ticket stage line", () => {
@@ -188,49 +173,6 @@ describe("a header too narrow for its kind", () => {
     for (const id of ["harbor-ticket-full-quick", "harbor-ticket-full-qui"]) {
       expect(textOf({ ...base, id, kind: "quick fix" }, 26).split("\n")[0]).toBe(id);
     }
-  });
-});
-
-describe("a ticket parked at a review gate", () => {
-  const gated = (reviewStatus: string, seconds: number | undefined): TaskRow => {
-    const run = valueOf(decodeNoMistakes(fixture("no-mistakes/run.txt"))).find((entry) => entry.id === "01M5CFR1F0AA7A1FF8AM4DYM9V");
-    if (run === undefined) throw new Error("no recorded run");
-    const parked = {
-      ...run,
-      status: "running",
-      parkedSeconds: seconds,
-      steps: run.steps.map((step) => (step.step === "review" ? { ...step, status: reviewStatus, active: { seconds: 498, round: "fix 1" } } : step)),
-    };
-    return {
-      ...base,
-      state: reviewStatus === "parked" ? "parked" : "waiting",
-      detail: "drive call running in background",
-      pipeline: fullReviewPipelineOf(parked, "working"),
-    };
-  };
-
-  test("the pipeline test-names gate reads waiting for a decision with its parked time", () => {
-    const text = textOf(gated("awaiting_approval", 7500));
-    expect(text).toContain("\u25C6 waiting for a decision");
-    expect(text).toContain("waiting for 2h 5m");
-    expect(text).not.toContain("drive call running in background");
-    expect(text).not.toContain("waiting for 2h 14m");
-    expect(text).not.toContain("waiting for 8m");
-  });
-
-  test("the chat-questions gate reads waiting for a decision with its parked time", () => {
-    const text = textOf(gated("parked", 8100));
-    expect(text).toContain("\u25F7 waiting for a decision");
-    expect(text).toContain("parked for 2h 15m");
-    expect(text).not.toContain("drive call running in background");
-    expect(text).not.toContain("parked for 2h 14m");
-    expect(text).not.toContain("parked for 8m");
-  });
-
-  test("a gate without a parked clock shows no parked time rather than the task run time", () => {
-    const text = textOf(gated("awaiting_approval", undefined));
-    expect(text).toContain("\u25C6 waiting for a decision");
-    expect(text).not.toContain("waiting for 2h 14m");
   });
 });
 

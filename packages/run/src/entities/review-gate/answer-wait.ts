@@ -1,7 +1,6 @@
 import { Console, Duration, Effect, FileSystem, Schema } from "effect"
 import { readJsonFileIfPresent, writeWhole } from "../../shared/config/index"
 import { OrcRunError } from "../../shared/lib/index"
-import type { NoMistakesFinding } from "./no-mistakes-gate"
 import { findingContext, OpenQuestion, QuestionAnswer, type QuestionContext } from "./question"
 
 export const askingFileName = "asking.json"
@@ -20,7 +19,7 @@ export const AnswersFile = Schema.Struct({ asking: Schema.String, answers: Relay
 
 export const CorrectionsFile = Schema.Struct({ corrections: RelayedAnswers })
 
-export interface AskedAt {
+interface AskedAt {
   readonly question: string
   readonly asked: string
 }
@@ -51,7 +50,9 @@ export const isBlockingQuestion = (question: { readonly blocks?: boolean | undef
 export const hasBlockingQuestion = (asking: { readonly questions: ReadonlyArray<{ readonly blocks?: boolean | undefined }> }): boolean =>
   asking.questions.some(isBlockingQuestion)
 
-const dropAnswersFor = (relayed: string, missing: ReadonlyArray<Pick<NoMistakesFinding, "id" | "description">>, asked: string): Effect.Effect<void, never, FileSystem.FileSystem> =>
+type WaitingQuestion = { readonly id: string; readonly description: string } & Pick<OpenQuestion, "owner" | "asks"> & QuestionContext
+
+const dropAnswersFor = (relayed: string, missing: ReadonlyArray<Pick<WaitingQuestion, "id">>, asked: string): Effect.Effect<void, never, FileSystem.FileSystem> =>
   readJsonFileIfPresent(relayed, AnswersFile).pipe(
     Effect.flatMap((stored) => {
       if (stored === null || stored.asking !== asked) {
@@ -72,7 +73,7 @@ const readRelayed = (file: string, asked: string): Effect.Effect<ReadonlyArray<Q
   )
 
 export const waitForAnswers = (runDir: string, waitSeconds: number, waiter: string) =>
-  (missing: ReadonlyArray<Pick<NoMistakesFinding, "id" | "description" | "asks"> & Pick<OpenQuestion, "owner"> & QuestionContext>): Effect.Effect<WaitResult, never, FileSystem.FileSystem> =>
+  (missing: ReadonlyArray<WaitingQuestion>): Effect.Effect<WaitResult, never, FileSystem.FileSystem> =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const asking = runDir + "/" + askingFileName

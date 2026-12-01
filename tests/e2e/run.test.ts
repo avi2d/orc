@@ -9,7 +9,7 @@ import { openCheckout } from "../../packages/run/src/entities/task-copy/index"
 import { openTaskCopy } from "../../packages/run/src/entities/task-copy/index"
 import { runAgentStep } from "../../packages/run/src/features/running-a-task/run"
 import { readReviewerRoom } from "../../packages/run/src/widgets/beat/index"
-import { capturedSession, cleanFinish, commitOnBranch, git, passedWithPr, recordedNothing, providerErrorEchoingPrompt, runStep, runStepAs, sandboxResult, sessionEnding, withHome, withRepo } from "./run-helpers"
+import { capturedSession, cleanFinish, commitOnBranch, git, providerErrorEchoingPrompt, runStep, runStepAs, sandboxResult, sessionEnding, withHome, withRepo } from "./run-helpers"
 
 const refusal = async (input: {
   readonly cwd: string
@@ -41,6 +41,7 @@ const writeAgents = async (agentsDir: string): Promise<void> => {
   await mkdir(agentsDir, { recursive: true })
   await writeFile(join(agentsDir, "implementer.md"), "---\nmodel: example.com/other-model\nthinking: low\ntools: read\n---\nDo it.\n")
   await writeFile(join(agentsDir, "fixer.md"), "---\nmodel: acme/coder\nthinking: high\ntools: read\n---\nFix it.\n")
+  await writeFile(join(agentsDir, "reviewer.md"), "---\nmodel: acme/coder\nthinking: low\ntools: read\n---\nReview it.\n")
 }
 
 describe("runAgentStep refusals", () => {
@@ -244,7 +245,6 @@ describe("runWithHistory decides the implement step", () => {
         expect(outcome.run?.endReason).toBe("split proposal: " + JSON.stringify(proposal))
         expect(outcome.report.prLink).toBeNull()
         expect(outcome.report.checksRounds).toBeNull()
-        expect(outcome.nmCalls).toBe("")
       })
     })
   }, 60_000)
@@ -286,15 +286,15 @@ describe("runWithHistory decides the implement step", () => {
         const sha = await commitOnBranch(dir, "orc/test")
         await capturedSession(home, sessionEnding(cleanFinish))
         await writeFile(join(dir, ".no-mistakes.yaml"), "commands:\n  lint: bun run lint\n")
-        const outcome = await runStep(dir, home, sandboxResult(sha), async () => ({ stdout: "lint ok", stderr: "", exitCode: 0 }), [passedWithPr, recordedNothing])
+        const outcome = await runStep(dir, home, sandboxResult(sha), async () => ({ stdout: "lint ok", stderr: "", exitCode: 0 }))
         expect(outcome.report.completed).toBe(true)
         expect(outcome.report.tokens).toEqual({ input: 150, output: 25 })
         expect(outcome.report.fixAttempts).toBe(0)
         expect(outcome.report.checksRounds?.map((round) => round.passed)).toEqual([true])
         expect(outcome.run?.status).toBe("succeeded")
-        expect(outcome.run?.endReason).toBe("Pi made 1 commit on orc/test, and the checks passed. no-mistakes opened https://github.com/o/r/pull/7.")
+        expect(outcome.run?.endReason).toStartWith("Pi made 1 commit on orc/test, and the checks passed. ")
         expect(outcome.run?.prLink).toBe("https://github.com/o/r/pull/7")
-        expect(outcome.steps).toEqual([{ name: "implement", status: "passed" }, { name: "checks", status: "passed" }, { name: "no-mistakes", status: "passed" }])
+        expect(outcome.steps).toEqual([{ name: "implement", status: "passed" }, { name: "checks", status: "passed" }, { name: "review", status: "passed" }, { name: "pr", status: "passed" }])
       })
     })
   }, 60_000)
@@ -345,7 +345,7 @@ describe("runWithHistory runs the project checks and fixes failures", () => {
         const outcome = await runStep(dir, home, sandboxResult(sha), async (command) => {
           seen.push(command)
           return { stdout: command + " ok", stderr: "", exitCode: 0 }
-        }, [passedWithPr, recordedNothing])
+        })
         expect(outcome.report.completed).toBe(true)
         expect(seen).toEqual(["bun run lint", "bun run typecheck"])
         expect(outcome.report.checksRounds?.map((round) => round.passed)).toEqual([true])
@@ -355,7 +355,7 @@ describe("runWithHistory runs the project checks and fixes failures", () => {
         const text = await readFile(file, "utf8")
         expect(text).toContain("check lint: bun run lint")
         expect(text).toContain("exit 0: passed")
-        expect(outcome.steps).toEqual([{ name: "implement", status: "passed" }, { name: "checks", status: "passed" }, { name: "no-mistakes", status: "passed" }])
+        expect(outcome.steps).toEqual([{ name: "implement", status: "passed" }, { name: "checks", status: "passed" }, { name: "review", status: "passed" }, { name: "pr", status: "passed" }])
         expect(outcome.signals).toContainEqual({ name: "check lint", value: "passed" })
         expect(outcome.signals).toContainEqual({ name: "check typecheck", value: "passed" })
       })
@@ -382,7 +382,7 @@ describe("runWithHistory runs the project checks and fixes failures", () => {
               : { stdout: "lint ok", stderr: "", exitCode: 0 }
           }
           return { stdout: "typecheck ok", stderr: "", exitCode: 0 }
-        }, [passedWithPr, recordedNothing])
+        })
         expect(outcome.report.completed).toBe(true)
         expect(outcome.report.fixAttempts).toBe(1)
         expect(outcome.report.checksRounds?.map((round) => round.passed)).toEqual([false, true])
@@ -392,17 +392,17 @@ describe("runWithHistory runs the project checks and fixes failures", () => {
         expect(agentCalls.length).toBe(2)
         expect(agentCalls[1]).toContain("checks-1.txt")
         expect(agentCalls[1]).toContain("fix-1.log")
-        expect(outcome.run?.endReason).toBe("Pi made 2 commits on orc/test, and the checks passed. no-mistakes opened https://github.com/o/r/pull/7.")
+        expect(outcome.run?.endReason).toStartWith("Pi made 2 commits on orc/test, and the checks passed. ")
         expect(outcome.steps).toEqual([
           { name: "implement", status: "passed" },
           { name: "checks", status: "failed" },
           { name: "fix", status: "passed" },
           { name: "checks", status: "passed" },
-          { name: "no-mistakes", status: "passed" }
+          { name: "review", status: "passed" }, { name: "pr", status: "passed" }
         ])
         const report = await readFile(join(home, "runs", "step-run-1", "report.md"), "utf8")
         const steps = report.split("## Steps")[1]?.split("## Evidence")[0]?.trim().split("\n").map((line) => line.split(":")[0])
-        expect(steps).toEqual(["- implement", "- checks round 1", "- fix 1", "- checks round 2", "- no-mistakes"])
+        expect(steps).toEqual(["- implement", "- checks round 1", "- fix 1", "- checks round 2", "- pr"])
       })
     })
   }, 60_000)
@@ -423,7 +423,6 @@ describe("runWithHistory runs the project checks and fixes failures", () => {
             ? { stdout: "", stderr: "lint blew up", exitCode: 1 }
             : { stdout: "typecheck ok", stderr: "", exitCode: 0 })
         expect(agentRuns).toBe(4)
-        expect(outcome.nmCalls).toBe("")
         expect(outcome.report.completed).toBe(false)
         expect(outcome.report.fixAttempts).toBe(3)
         expect(outcome.report.checksRounds?.map((round) => round.passed)).toEqual([false, false, false, false])

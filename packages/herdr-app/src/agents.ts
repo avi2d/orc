@@ -343,30 +343,29 @@ const delivers = (step: Step): boolean => step.name === "pr" || step.name === "n
 
 const countOf = (steps: ReadonlyArray<Step>, name: string): number => steps.filter((step) => step.name === name).length
 
-const stepsToCome = (steps: ReadonlyArray<Step>, kind: string | null, delivery: string | null): ReadonlyArray<string> => {
+const stepsToCome = (steps: ReadonlyArray<Step>, kind: string | null): ReadonlyArray<string> => {
   if (kind !== null && kind !== "ship") {
     return steps.length === 0 ? ["Agent"] : []
   }
   const last = steps.at(-1)
   const rounds = countOf(steps, "checks")
   const fixes = countOf(steps, "fix")
-  const finalStep = delivery === "direct-PR" || delivery === "orc" ? "PR" : "No mistakes"
   if (last === undefined) {
-    return ["Agent", "Checks 1", finalStep]
+    return ["Agent", "Checks 1", "PR"]
   }
   if (steps.some(delivers)) {
     return []
   }
   if (last.name === "checks") {
-    return last.status === "failed" ? [`Fix ${fixes + 1}`, `Checks ${rounds + 1}`, finalStep] : [finalStep]
+    return last.status === "failed" ? [`Fix ${fixes + 1}`, `Checks ${rounds + 1}`, "PR"] : ["PR"]
   }
-  return [`Checks ${rounds + 1}`, finalStep]
+  return [`Checks ${rounds + 1}`, "PR"]
 }
 
 export const goesOn = (standing: Standing): boolean =>
   (standing.status === "Running" && standing.merging === undefined) || standing.status === "Queued" || (standing.status === "Awaiting you" && standing.waiting.on === "answer")
 
-export const stepTabs = (standing: Standing, steps: ReadonlyArray<ListedStep>, kind: string | null = null, delivery: string | null = null): ReadonlyArray<StepTab> => {
+export const stepTabs = (standing: Standing, steps: ReadonlyArray<ListedStep>, kind: string | null = null): ReadonlyArray<StepTab> => {
   const ordered = [...steps.filter((step) => step.from !== null), ...steps.filter((step) => step.from === null)]
   const recorded = ordered.map((step, index): StepTab => ({
     kind: "step",
@@ -375,6 +374,6 @@ export const stepTabs = (standing: Standing, steps: ReadonlyArray<ListedStep>, k
     from: step.from,
     status: recordedStatus(step.status, standing.status)
   }))
-  const toCome = goesOn(standing) ? stepsToCome(ordered, kind, delivery).map((label): StepTab => ({ kind: "next", label })) : []
+  const toCome = goesOn(standing) ? stepsToCome(ordered, kind).map((label): StepTab => ({ kind: "next", label })) : []
   return [...recorded, ...toCome]
 }

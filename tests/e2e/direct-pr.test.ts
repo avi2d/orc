@@ -63,7 +63,6 @@ describe("orc delivery", () => {
           expect(outcome.steps).toContainEqual({ name: "review", status: "passed" })
           expect(outcome.signals).toContainEqual({ name: "review-findings", value: "0" })
           expect(JSON.parse(await readFile(join(home, "runs", "step-run-1", "review.json"), "utf8"))).toEqual([])
-          expect(outcome.nmCalls).toBe("")
           expect(outcome.ghCalls).toContain("pr create --head orc/test")
           expect(outcome.ghCalls).not.toContain("check-runs")
           expect(outcome.report.prLink).toBe(ghPrLink)
@@ -74,7 +73,7 @@ describe("orc delivery", () => {
 })
 
 describe("a direct-PR run opens its own PR after the checks", () => {
-  test("pushes the branch and opens the PR instead of starting no-mistakes", async () => {
+  test("pushes the branch before opening its PR", async () => {
     await withRepo(async (dir) => {
       await withHome(async (home) => {
         await withOrigin(dir, async (origin) => {
@@ -84,14 +83,12 @@ describe("a direct-PR run opens its own PR after the checks", () => {
           const bodyFile = join(home, "runs", "step-run-1", "pr-body.md")
           expect(kinds).toEqual(["implementer", "reviewer", "reviewer", "reviewer"])
           expect(outcome.report.endReason).toContain("The review turn failed, so the review did not pass")
-          expect(outcome.nmCalls).toBe("")
           expect(branchOn(origin)).toBe(sha)
           expect(callLines(outcome.ghCalls)).toEqual([
             "pr list --head orc/test --state open --json url --jq .[0].url // empty",
             "pr create --head orc/test --title work --body-file " + bodyFile
           ])
           expect(outcome.report.completed).toBe(true)
-          expect(outcome.report.noMistakes).toBeNull()
           expect(outcome.report.prLink).toBe(ghPrLink)
           expect(outcome.run?.prLink).toBe(ghPrLink)
           expect(outcome.run?.status).toBe("succeeded")
@@ -101,7 +98,7 @@ describe("a direct-PR run opens its own PR after the checks", () => {
           expect(outcome.steps).not.toContainEqual(expect.objectContaining({ name: "no-mistakes" }))
           const body = await readFile(bodyFile, "utf8")
           expect(body).toContain("work")
-          expect(body).toContain("after lint passed, without no-mistakes")
+          expect(body).toContain("after lint passed.")
           expect(body).not.toContain("Do the thing.")
           expect(body).toContain("## Why\n\nNo reason was recorded for this change; see What changed.\n\n## What changed")
         })
@@ -125,7 +122,7 @@ describe("a direct-PR run opens its own PR after the checks", () => {
           expect(runStatus(outcome.report)).toBe("completed")
           expect(outcome.report.endReason).toContain("No local checks ran.")
           expect(outcome.report.endReason).not.toContain("checks passed")
-          expect(await readFile(join(home, "runs", "step-run-1", "pr-body.md"), "utf8")).toContain("without local checks or no-mistakes")
+          expect(await readFile(join(home, "runs", "step-run-1", "pr-body.md"), "utf8")).toContain("without local checks.")
           const resumed = await runDirectPrResume(dir, home, sandboxResult(sha), async () => {
             throw new Error("a resumed skipped test command must not start")
           }, [])
@@ -163,7 +160,6 @@ describe("a direct-PR run opens its own PR after the checks", () => {
           await writeFile(join(dir, ".no-mistakes.yaml"), "commands:\n  lint: bun run lint\n")
           const outcome = await runDirectPrStep(dir, home, sandboxResult(sha), async () => ({ stdout: "", stderr: "lint blew up", exitCode: 1 }))
           expect(outcome.ghCalls).toBe("")
-          expect(outcome.nmCalls).toBe("")
           expect(branchOn(origin)).toBeNull()
           expect(outcome.report.completed).toBe(false)
           expect(outcome.report.prLink).toBeNull()

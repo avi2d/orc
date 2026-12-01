@@ -19,7 +19,7 @@ const withLoopRun = async (answerWaitSeconds: number, use: (db: Database, run: H
       const project = join(home, "project")
       await mkdir(project, { recursive: true })
       const git = await stubGit(home)
-      const base = await Effect.runPromise(historyFor("loop-1", home, project, "2026-10-19T10:00:00.000Z", git, ""))
+      const base = await Effect.runPromise(historyFor("loop-1", home, project, "2026-10-19T10:00:00.000Z", git))
       const run: HistoryRun = { ...base, answerWaitSeconds }
       await mkdir(run.runDir, { recursive: true })
       await Effect.runPromise(recordRun(db, { id: run.runId, project, branch: run.branch, taskFile: run.taskPath, status: "running", started: run.started }).pipe(Effect.asVoid))

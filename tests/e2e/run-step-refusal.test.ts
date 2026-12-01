@@ -74,7 +74,7 @@ const expectedAttempts = (steps: ReadonlyArray<string>): ReadonlyArray<string> =
   ])
 
 describe("orc run refuses test runners in its own steps", () => {
-  test("prepare, Pi and the local checks cannot start checks-test, bun test or an e2e runner by any route, while lint over tests/e2e still runs and the review spawn skips its test step", async () => {
+  test("prepare, Pi and the local checks cannot start checks-test, bun test or an e2e runner by any route, while lint over tests/e2e still runs", async () => {
     await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
       const trace = join(fakeBin, "runner-starts")
       const attempts = join(fakeBin, "attempts")
@@ -99,9 +99,6 @@ describe("orc run refuses test runners in its own steps", () => {
       const lintStartsPerStep = permittedForms.filter((form) => form.includes("lint")).length
       const lintCheckStarts = 1
       expect((await readFile(trace, "utf8")).trim().split("\n")).toEqual(Array.from({ length: 3 * lintStartsPerStep + lintCheckStarts }, () => "checks-lint tests/e2e"))
-      const nmCalls = (await readFile(join(fakeBin, "nm-calls"), "utf8")).split("\n").filter((line) => line.startsWith("axi run"))
-      expect(nmCalls).toHaveLength(1)
-      expect(nmCalls[0]).toContain("--skip test")
     })
   }, 120_000)
 

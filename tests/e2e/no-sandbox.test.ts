@@ -59,19 +59,21 @@ const expectRefusedInNono = async (fixture: NoSandboxFixture, env: Record<string
 }
 
 describe("orc run --sandbox none", () => {
-  test("runs Pi on the host in its own worktree, without nono and without writing the operator's git config, to one PR", async () => {
+  test("runs Pi on the host in its own worktree, without nono and without writing the operator's git config, to one PR after Orc review", async () => {
     await withNoSandboxFixture(async ({ repo, home, fakeBin, env }) => {
       const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "none"], repo, env)
       expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: expect.any(String) })
       expect(result.stdout).toContain(prUrl)
+      expect(result.stdout).toContain("The review fix loop stopped")
+      const ghCalls = (await readFile(join(fakeBin, "gh-calls"), "utf8")).trim().split("\n")
+      expect(ghCalls.map((line) => line.split(" ").slice(0, 2).join(" "))).toEqual(["pr list", "pr create"])
       const piCwd = (await readFile(join(fakeBin, "pi-cwd"), "utf8")).trim()
       expect(piCwd).not.toBe(repo)
       expect((await readFile(join(fakeBin, "pi-git"), "utf8")).trim().split("\n")).toEqual([piCwd, join(repo, ".git"), "orc/test"])
+      expect(ghCalls.every((line) => line.endsWith(" @ " + piCwd))).toBe(true)
+      expect(git(join(fakeBin, "..", "origin.git"), ["rev-parse", "orc/test"], env)).toBe(git(repo, ["rev-parse", "orc/test"], env))
       expect(git(repo, ["rev-parse", "--abbrev-ref", "HEAD"], env)).not.toBe("orc/test")
       expect(git(repo, ["log", "orc/test", "--format=%s"], env).split("\n")).toEqual(["add greeting", "task"])
-      const nmCalls = (await readFile(join(fakeBin, "nm-calls"), "utf8")).split("\n").filter((line) => line !== "")
-      expect(nmCalls.filter((line) => line.startsWith("axi run")).length).toBe(1)
-      expect(nmCalls.every((line) => line.endsWith(" @ " + piCwd))).toBe(true)
       expect(await Bun.file(join(fakeBin, "nono-calls")).exists()).toBe(false)
       expect(await Bun.file(join(home, ".gitconfig")).exists()).toBe(false)
       expect((await readFile(join(fakeBin, "pi-gitconfig"), "utf8")).trim()).toStartWith(env["ORC_HOME"] ?? "")
@@ -144,9 +146,6 @@ describe("orc run --sandbox none", () => {
     await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
       const origin = join(fakeBin, "..", "origin.git")
       const branch = git(repo, ["symbolic-ref", "--short", "HEAD"], env)
-      git(fakeBin, ["init", "-q", "--bare", "--initial-branch=" + branch, origin], env)
-      git(repo, ["remote", "add", "origin", origin], env)
-      git(repo, ["push", "-q", "origin", branch], env)
       const upstream = join(fakeBin, "..", "upstream")
       git(fakeBin, ["clone", "-q", origin, upstream], env)
       git(upstream, ["config", "user.name", "orc test"], env)
@@ -174,11 +173,9 @@ describe("orc run --sandbox none", () => {
     })
   }, 60_000)
 
-  test("with --delivery direct-PR pushes the branch and opens the PR through gh instead of starting no-mistakes", async () => {
+  test("with --delivery direct-PR pushes the branch and opens the PR through gh", async () => {
     await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
       const origin = join(fakeBin, "..", "origin.git")
-      git(fakeBin, ["init", "-q", "--bare", origin], env)
-      git(repo, ["remote", "add", "origin", origin], env)
       const directPrUrl = "https://github.com/o/r/pull/11"
       await writeScript(join(fakeBin, "gh"), [
         "echo \"$* @ $(pwd)\" >> \"" + fakeBin + "/gh-calls\"",
@@ -194,8 +191,6 @@ describe("orc run --sandbox none", () => {
       const ghCalls = (await readFile(join(fakeBin, "gh-calls"), "utf8")).split("\n").filter((line) => line !== "")
       expect(ghCalls.map((line) => line.split(" ").slice(0, 2).join(" "))).toEqual(["pr list", "pr create"])
       expect(ghCalls.every((line) => line.endsWith(" @ " + piCwd))).toBe(true)
-      const nmCalls = await readFile(join(fakeBin, "nm-calls"), "utf8").catch(() => "")
-      expect(nmCalls).not.toContain("axi run")
     })
   }, 60_000)
 
@@ -216,8 +211,6 @@ describe("orc run on a token-file provider", () => {
       const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "none"], fixture.repo, env)
       expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: expect.any(String) })
       expect(result.stdout).toContain(prUrl)
-      const nmCalls = (await readFile(join(fixture.fakeBin, "nm-calls"), "utf8")).split("\n").filter((line) => line !== "")
-      expect(nmCalls.filter((line) => line.startsWith("axi run")).length).toBe(1)
       const agentDir = (await readFile(join(fixture.fakeBin, "pi-agent-dir"), "utf8")).trim()
       expect(agentDir).toStartWith((env["ORC_HOME"] ?? "") + "/")
       const apiKey = decodeKeyedModels(await readFile(join(fixture.fakeBin, "pi-models"), "utf8")).providers.keyed.apiKey

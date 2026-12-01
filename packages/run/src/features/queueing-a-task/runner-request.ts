@@ -6,7 +6,7 @@ import { isSendBackQuestion, latestPerId } from "../../entities/parked-runs/inde
 import { carriedHoldReleaseId, holdReleaseId, QuestionAnswer } from "../../entities/review-gate/index"
 import { TaskInstructions, readInstructions } from "./runner-instructions"
 import { RunnerError } from "../../shared/process/index"
-import { isRunDelivery } from "../../shared/config/index"
+import { defaultDelivery, isRunDelivery } from "../../shared/config/index"
 import { decodeTokenText, LabelArg, tokenDocumentNote, tokenFields } from "../../entities/token/index"
 import { isThinkingLevel, piThinkingLevels } from "../../entities/agent/index"
 
@@ -170,16 +170,17 @@ const readRequestFields = (
   resume: Record<string, unknown>
 ): Effect.Effect<RequestFields, RunnerError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
-    const deliveryWord = env["ORC_TASK_DELIVERY"] ?? "no-mistakes"
+    const handedDelivery = env["ORC_TASK_DELIVERY"]
+    const deliveryWord = handedDelivery === "no-mistakes" ? defaultDelivery : handedDelivery ?? defaultDelivery
     if (!isRunDelivery(deliveryWord)) {
-      return yield* refuse("orc runner start reads ORC_TASK_DELIVERY as no-mistakes, direct-PR or orc, not " + deliveryWord)
+      return yield* refuse("orc runner start reads ORC_TASK_DELIVERY as direct-PR or orc, not " + deliveryWord)
     }
     if (record.spec.kind === "decision") {
       return yield* refuse(task + " is a decision, and a decision never runs")
     }
     const instructions = yield* readInstructions(env["ORC_TASK_INSTRUCTIONS"] ?? "")
     const kind = record.spec.kind === "ship" ? {} : { kind: record.spec.kind }
-    const delivery = record.spec.kind === "ship" && deliveryWord !== "no-mistakes" ? { delivery: deliveryWord } : {}
+    const delivery = record.spec.kind === "ship" ? { delivery: deliveryWord } : {}
     const machineName = env["ORC_RUN_MACHINE"] ?? ""
     const machine = machineName === "" ? {} : { machine: machineName }
     const models = handedModels(env)

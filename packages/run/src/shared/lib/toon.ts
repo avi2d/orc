@@ -1,6 +1,6 @@
 const escapes: Readonly<Record<string, string>> = { "\\": "\\", "\"": "\"", n: "\n", r: "\r", t: "\t" }
 
-export const trimmedLines = (output: string): Array<string> => output.split("\n").map((line) => line.trim())
+const trimmedLines = (output: string): Array<string> => output.split("\n").map((line) => line.trim())
 
 const decode = (value: string): string => {
   const text = value.trim()
@@ -13,7 +13,7 @@ export const scalar = (output: string, key: string): string => {
   return line === undefined ? "" : decode(line.slice(key.length + 1))
 }
 
-export const splitRow = (row: string): Array<string> => {
+const splitRow = (row: string): Array<string> => {
   const cells: Array<string> = []
   let cell = ""
   let quoted = false
@@ -37,8 +37,6 @@ export const splitRow = (row: string): Array<string> => {
 }
 
 const tableHeader = (name: string): RegExp => new RegExp("^" + name + "\\[(\\d+)\\]\\{([^}]*)\\}:$")
-
-export const hasTable = (output: string, name: string): boolean => trimmedLines(output).some((line) => tableHeader(name).test(line))
 
 export const table = (output: string, name: string): ReadonlyArray<ReadonlyMap<string, string>> => {
   const lines = trimmedLines(output)

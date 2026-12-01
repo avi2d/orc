@@ -3,7 +3,6 @@ import type { TaskSampleRecord } from "../contract/task-samples";
 import type { ReportedTasks, TaskEntry } from "../../task";
 import { plannedRowsOf, type PlannedRow } from "../../task";
 import { byProject } from "./project-order";
-import type { NoMistakesSnapshot } from "../../task-pipeline";
 import type { OrcSnapshot } from "../../task-pipeline";
 import { type Decoded, decoded, decodeJson, flatMapDecoded, rejected } from "../../../shared/lib";
 import { type Failed, mapOutcome, type Outcome, secondsFrom } from "../../../shared/lib";
@@ -17,9 +16,7 @@ import {
   anchorOf,
   cuePipelineOf,
   donePipelineOf,
-  fullReviewPipelineOf,
   kindOf,
-  noMistakesRunOf,
   type OpenTaskState,
   orcRunOf,
   type StageMark,
@@ -53,7 +50,6 @@ export interface TaskLevelReadings {
   readonly live: Outcome<LiveTasks> | undefined;
   readonly liveConfigured: boolean;
   readonly pueue: Outcome<PueueStatus> | undefined;
-  readonly noMistakes: Outcome<NoMistakesSnapshot> | undefined;
   readonly orc: Outcome<OrcSnapshot> | undefined;
   readonly sessions: SessionQuotaView | undefined;
   readonly now: DateTime.Utc;
@@ -62,7 +58,7 @@ export interface TaskLevelReadings {
   readonly interval?: Interval | undefined;
 }
 
-type LevelSource = "tasks" | "processes" | "pueue" | "no-mistakes" | "orc";
+type LevelSource = "tasks" | "processes" | "pueue" | "orc";
 
 export interface SourceFailure {
   readonly source: LevelSource;
@@ -100,7 +96,6 @@ interface Joined {
   readonly memoryBytes: number | undefined;
   readonly tests: ReadonlyMap<string, ReadonlyArray<TestRun>>;
   readonly spend: ReadonlyMap<string, TaskSpend>;
-  readonly noMistakes: NoMistakesSnapshot | undefined;
   readonly orc: OrcSnapshot | undefined;
 }
 
@@ -148,7 +143,6 @@ const joinedOf = (tasks: ReadonlyArray<TaskEntry>, readings: TaskLevelReadings):
     memoryBytes: live?.memoryBytes,
     tests: pueue === undefined ? new Map() : testsOf(tasks, pueue),
     spend: readings.sessions === undefined ? new Map() : taskSpend(readings.sessions, tasks, onMachine),
-    noMistakes: okValue(readings.noMistakes),
     orc: okValue(readings.orc),
   };
 };
@@ -217,7 +211,6 @@ const pipelineFor = (described: Described, joined: Joined, history: TaskHistory 
   if (kind === undefined) return undefined;
   if (described.state === "done") return donePipelineOf(kind);
   const detail = described.detail ?? "";
-  if (kind === "full review fix") return withDetailCue(fullReviewPipelineOf(noMistakesRunOf(joined.noMistakes, described.branches), described.state), detail);
   if (kind === "orc run") {
     const pipeline = orcPipelineOf(orcRunOf(joined.orc, described.id, described.branches), described.state);
     return withAnchorSeconds(withDetailCue(pipeline, detail), orcStageSecondsOf(anchorOf(pipeline.stages)?.name, history?.cues ?? [], now));
@@ -271,7 +264,6 @@ const failuresOf = (readings: TaskLevelReadings): ReadonlyArray<SourceFailure> =
       ["tasks", readings.tasks],
       ["processes", readings.live],
       ["pueue", readings.pueue],
-      ["no-mistakes", readings.noMistakes],
       ["orc", readings.orc],
     ] as const
   ).flatMap(([source, outcome]) =>

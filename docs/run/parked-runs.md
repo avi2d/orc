@@ -2,12 +2,8 @@
 kind: reference
 ---
 # Parked runs
-A run that [no-mistakes](https://github.com/kunchenguid/no-mistakes) stops on review questions waits at that gate first, as [Running a task](running-a-task.md) shows.
-It waits 30 minutes, or the `ORC_ANSWER_WAIT_SECONDS` its machine sets.
-A finding marked `ask-user`, or with any action other than `auto-fix` and `no-op`, is one of those questions, with the finding's id and text.
-A finding whose action is not `auto-fix`, `no-op`, or `ask-user` waits for you, so the decider never answers it.
-The question `gate-cap` is another, asked once orc has answered 20 gates in the run without an outcome.
-The decider owns `gate-cap`.
+
+A ship run can park on its branch when a worker question goes unanswered or no reviewer has room.
 
 ## A waiting run
 
@@ -18,7 +14,7 @@ The chat posts only the questions the attention queue owns for you, as it does a
 Each question also waits in `orc attention` until an answer or a withdraw takes it out, as [The attention queue](attention-queue.md) shows.
 The beat first gives each question the attention queue owns for the decider to the decider, which answers a routine one in that beat or escalates it to you, as [The decider](attention-queue.md#the-decider) shows.
 Answer one with `orc backlog answer <task-id> <question-id>=<text>`, and the next beat hands every answer the run waits on to it through `orc runner answer` on its machine.
-It prints `handed <question-ids> to the run of <task-id> on <machine>`, and the run carries on at the same gate with no new dispatch.
+It prints `handed <question-ids> to the run of <task-id> on <machine>`, and the run carries on without a new dispatch.
 A wait on several questions gets every answer given so far each time the beat hands one more.
 A question the run asks again at a later wait is open again, and the chat posts it once more when the attention queue owns it for you.
 
@@ -59,13 +55,10 @@ The command takes the task file by rename the way `orc backlog hold` does, so it
 The queue and run check the recorded run id before using its progress.
 The queued command carries that id in `ORC_DISPATCH_RESUME_RUN`.
 If the latest resumable run has changed or disappeared, Orc refuses the resume instead of starting fresh implementation.
-The resumed attempt keeps the earlier completed steps and hands your answers to no-mistakes.
+The resumed attempt keeps the earlier completed steps and hands your answers to the worker.
 If the resumed run stops on new questions, the task parks again with those beside the questions it kept, and it keeps the answers it already has.
 An answer given after the beat last read the waiting run is kept too.
 The resumed run records only the earlier questions that no `--answer` settled.
-An unchanged gate keeps its attention item, so you read the question once while the task waits.
-Your answer to a finding goes into the fix as instructions.
-The response declines every finding it does not fix.
 A task whose every blocking question has an answer can resume when its original machine and run are available.
 `orc backlog` shows a parked task as `parked (<question-ids>)`.
 `orc backlog --json` gives every task a `parked`, either `null` or the branch, the recorded origin, and the questions with their times, their blocking flag, whether the decider owns them, their answers, and for a worker question its options and recommendation.
@@ -96,7 +89,8 @@ The hold stays until you release it.
 
 ## A looping run
 A run whose [Pi](https://pi.dev) fails one command 6 times in a row pauses the run and asks the question `looping`, as [How orc runs Pi](how-orc-runs-pi.md) shows.
-It waits for your answer the way a run waits at its gate, with the same `asking.json`, wait and hand-off.
+Orc records the question in `asking.json` and waits for an answer from the beat.
+It waits 30 minutes by default, or the `ORC_ANSWER_WAIT_SECONDS` its machine sets.
 The attention queue owns that question for you, so the decider never answers it.
 An answer that opens with `continue` resumes the same Pi session, and the rest of the answer reaches Pi as your guidance.
 Any other answer stops the run, and it ends `stopped` with your answer in its end reason.
@@ -110,10 +104,10 @@ The tool takes the `question`, an optional `context`, the `options` each with a 
 The `outcome` says what choosing that option leads to, and the `recommendation` repeats the text of the option Pi recommends.
 The tool refuses a question with no options, an option with no outcome, or a recommendation that names none of the options, and tells Pi why so it can ask again.
 Pi sets `blocks` to true when it cannot go on without the answer.
-Orc names each question `ask-<n>`, numbering from the highest id the task ever asked, and writes it to the run's `asking.json` beside the gate and loop questions.
+Orc names each question `ask-<n>`, numbering from the highest id the task ever asked, and writes it to the run's `asking.json` beside any loop questions.
 The question's text holds the question, then `Context:` and the context, then each option lettered `A)`, `B)` and on with `Leads to:` and its outcome, then `Recommended:` and the recommended option.
 The parked question in the task record keeps the options and the recommendation beside the text.
-The beat opens a `worker-question` item for it, as [The attention queue](attention-queue.md) shows, and hands its answer to the run the way it does at a gate.
+The beat opens a `worker-question` item for it, as [The attention queue](attention-queue.md) shows, and hands its answer to the run.
 
 ### Ask with blocking
 

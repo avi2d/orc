@@ -58,7 +58,7 @@ const stepTabView = (t: Palette, step: StepTab, index: number, target: Chosen | 
 
 const tabRow = (t: Palette, card: Card, reading: Reading<Show> | null, target: Chosen | null, act: AgentsActions): Element => {
   const steps = reading?.kind === "ok" ? reading.value.steps : []
-  const shownSteps = card.runId === null || reading?.kind !== "ok" ? [] : stepTabs(card.standing, steps, card.kind, card.delivery)
+  const shownSteps = card.runId === null || reading?.kind !== "ok" ? [] : stepTabs(card.standing, steps, card.kind)
   const models = namedModels(steps)
   const last = lastTab(card)
   const thread: Chosen = { kind: "thread" }

@@ -50,7 +50,7 @@ Each step below is one part of orc, and each has its own page.
    [A run](concepts/run.md) follows it step by step.
 1. **The checks and the review judge it.**
    Orc runs the project's own checks, and Pi fixes what they refuse.
-   The delivery mode then decides whether [no-mistakes](https://github.com/kunchenguid/no-mistakes) reviews the branch before orc opens the pull request.
+   The delivery mode decides whether Orc fixes review findings or only records them before opening the pull request.
    [Checks and review](concepts/checks-and-review.md) shows both gates.
 1. **You merge it.**
    For a ship task, the task closes done with its pull request, and `orc merge <task-id>` lands it once every check is green.
@@ -93,7 +93,6 @@ Its state is files on disk and queues in pueue, so a restart picks up where it s
 | Beat | One pass of `orc beat`, which starts what can start and closes what finished |
 | Slot | One place for a running task on a machine, counted in `dispatch.json` |
 | Pi | The coding agent orc runs, and the only one |
-| no-mistakes | The review tool that takes a checked branch to a pull request |
 | pueue | The queue on each machine that holds the runs |
 | [nono](https://nono.sh) | The sandbox a run you start by hand uses with `--sandbox nono`. Runs use no per-agent sandbox by default. |
 | Decider | The model that answers a run's routine questions from written instructions |

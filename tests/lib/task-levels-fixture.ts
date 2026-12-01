@@ -1,7 +1,6 @@
 import { DateTime } from "effect";
 import {
   decodeLinuxTaskProcesses,
-  decodeNoMistakes,
   decodeOrcShow,
   decodeTasksReport,
   historyDays,
@@ -176,15 +175,12 @@ export const live = (memoryBytes = 47 * gib): LiveTasks => ({
   memoryBytes,
 });
 
-// The pipeline report is a third hand-written oracle, where pipe-full joins the recorded no-mistakes run on its branch,
-// orc-step-7 joins the captured orc show output on its branch, and the other tasks read their own detail lines.
 export const pipelineTaskReadings = (overrides: Partial<TaskLevelReadings> = {}): TaskLevelReadings =>
   taskReadings({
     tasks: decodeTasksReport(fixture("tasks/pipeline.json")),
     samples: [],
     live: undefined,
     pueue: undefined,
-    noMistakes: ok(valueOf(decodeNoMistakes(fixture("no-mistakes/run.txt")))),
     orc: ok(valueOf(decodeOrcShow(fixture("orc/show.json")))),
     ...overrides,
   });
@@ -209,7 +205,6 @@ export const taskReadings = (overrides: Partial<TaskLevelReadings> = {}): TaskLe
   live: ok(live()),
   liveConfigured: true,
   pueue: ok(pueue),
-  noMistakes: undefined,
   orc: undefined,
   sessions: undefined,
   now: tasksNow,

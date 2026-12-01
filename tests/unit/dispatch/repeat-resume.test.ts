@@ -59,7 +59,7 @@ const promptsOfResume = async (root: string, file: string, rereleased: QueueRequ
   const db = await openDb(root)
   try {
     const git = await stubGit(root)
-    const base = await Effect.runPromise(historyFor("run-5", root, root, "2026-10-27T10:57:00.000Z", git, ""))
+    const base = await Effect.runPromise(historyFor("run-5", root, root, "2026-10-27T10:57:00.000Z", git))
     if (parsed.branch === undefined || rereleased.resumeRun === undefined) {
       throw new Error("the released task has no resume branch or run")
     }

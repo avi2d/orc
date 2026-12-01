@@ -55,13 +55,11 @@ const withReportFixture = async (writesReport: boolean, body: (fixture: ReportFi
       ...(writesReport ? ["printf '# Findings\\n\\nThe checkout holds one task file.\\n' > agent-report.md"] : []),
       "echo '{\"type\":\"session\",\"id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b\"}'"
     ])
-    await writeScript(join(fakeBin, "no-mistakes"), ["echo \"$*\" >> \"" + fakeBin + "/nm-calls\"", "exit 1"])
     await writeScript(join(fakeBin, "nono"), ["echo \"$*\" >> \"" + fakeBin + "/nono-calls\"", "exit 1"])
     const env: Record<string, string> = {
       PATH: fakeBin + ":" + (process.env["PATH"] ?? ""),
       HOME: root,
       ORC_HOME: orcHome,
-      ORC_NO_MISTAKES_BIN: join(fakeBin, "no-mistakes"),
       HEAVY_QUEUE_BYPASS: "e2e fixture without a pueue daemon"
     }
     git(repo, ["init", "-q"], env)
@@ -121,7 +119,7 @@ const decidedTaskFile = async (orcHome: string, repo: string): Promise<string> =
 }
 
 describe("orc run --kind scout", () => {
-  test("runs Pi in the run folder and ends on its report, with no no-mistakes call, no PR and no branch", async () => {
+  test("runs Pi in the run folder and ends on its report, with no PR or branch", async () => {
     await withReportFixture(true, async ({ repo, orcHome, fakeBin, env }) => {
       const result = await runOrc(scoutRun, repo, env)
       expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" })
@@ -135,7 +133,6 @@ describe("orc run --kind scout", () => {
       expect(result.stdout).toBe("did not refresh " + repo + " because it has no remote, so the run starts from what it holds\norc: scout run " + runDir.split("/").at(-1) + " wrote its report to " + report + "\n")
       expect(await readFile(report, "utf8")).toContain("The checkout holds one task file.")
       expect(await readFile(join(fakeBin, "pi-prompt"), "utf8")).toContain(report)
-      expect(await Bun.file(join(fakeBin, "nm-calls")).exists()).toBe(false)
       expect(await Bun.file(join(fakeBin, "nono-calls")).exists()).toBe(false)
       expect(git(repo, ["branch", "--list", "orc/task-1"], env)).toBe("")
       expect(git(repo, ["status", "--porcelain"], env)).toBe("")
@@ -254,7 +251,6 @@ describe("orc run --kind parent", () => {
       const prompt = await readFile(join(fakeBin, "pi-prompt"), "utf8")
       expect(prompt).toContain("review no code")
       expect(prompt).toContain("verdict: pass")
-      expect(await Bun.file(join(fakeBin, "nm-calls")).exists()).toBe(false)
       const runs: unknown = JSON.parse((await runOrc(["runs", "--json"], repo, env)).stdout)
       expect(runs).toMatchObject({ runs: [{ branch: "orc/task-1", status: "failed" }] })
     })

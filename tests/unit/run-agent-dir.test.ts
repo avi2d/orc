@@ -9,7 +9,7 @@ import { ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { askSetupFor } from "../../packages/run/src/entities/agent/index"
 import { openDatabase, reportFileName } from "../../packages/run/src/entities/run-history/index"
-import { subprocessNoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { fixtureDelivery } from "../lib/fixture-delivery"
 import type { QuestionAnswer } from "../../packages/run/src/entities/review-gate/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
@@ -68,8 +68,8 @@ const preparedRun = async (home: string, runId: string, started: string, extra: 
       asks: askSetupFor(runDir, path.join(runDir, "session"), 600, answers, []),
       worktreeDir: project,
       machine: null,
-      delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git, worktreeDir: project }) },
-      allow: [], answers, resumeRun: extra.resumeRun
+      delivery: fixtureDelivery,
+      answers, resumeRun: extra.resumeRun
     }
     return value
   }).pipe(Effect.provide(BunServices.layer)))
@@ -115,39 +115,6 @@ describe("the Pi agent folder after a run ends", () => {
     })
   })
 
-  test("a successful run drops the agent folder without deleting the report, task, logs or sessions", async () => {
-    await withHome(async (home) => {
-      const db = await openDb(home)
-      try {
-        const run = await preparedRun(home, "run-success", "2026-11-24T09:00:00.000Z")
-        await writeFile(join(run.projectDir, ".no-mistakes.yaml"), "commands:\n  test: bun test\n")
-        const session = await writeSession(run, "success-1")
-        await writeFile(session, JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ORC_COMPLETE" }] } }) + "\n")
-        const runner = {
-          init: Effect.die("unexpected init"),
-          start: () => Effect.succeed({ stdout: "outcome: passed\npr: https://example.com/pr/1\n", stderr: "", exitCode: 0 }),
-          reattach: Effect.die("unexpected reattach"),
-          respond: () => Effect.die("unexpected gate"),
-          answer: () => Effect.die("unexpected question"),
-          status: () => Effect.die("unexpected status"),
-          logs: () => Effect.die("unexpected logs")
-        }
-        const report = await Effect.runPromise(runWithHistory(db, { ...run, delivery: { kind: "no-mistakes", runner } }, fakeOps({
-          runAgent: async () => ({ sessionId: "success-1", commits: [{ sha: "abc1234" }] }),
-          execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
-        }, run.hostSessionsDir)))
-        expect(report.completed).toBe(true)
-        expect(await exists(join(run.piSessionDir, "agent"))).toBe(false)
-        expect(await exists(join(run.runDir, reportFileName))).toBe(true)
-        expect(await exists(run.taskPath)).toBe(true)
-        expect(await exists(join(run.runDir, "agent.log"))).toBe(true)
-        expect(await exists(join(run.runDir, "prepare.log"))).toBe(true)
-        expect(await exists(session)).toBe(true)
-      } finally {
-        db.close()
-      }
-    })
-  })
 
   test("opening a PR ends the run and removes its agent folder", async () => {
     await withHome(async (home) => {
