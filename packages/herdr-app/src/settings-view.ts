@@ -115,8 +115,8 @@ const waitGroup = (t: Palette, { summary, next, waits }: WaitGroup): Element => 
 const minute = 60_000
 const hour = 60 * minute
 const day = 24 * hour
-const recentRunWindow = 15 * minute
-const relativeRun = (age: number): string => {
+const recentReportWindow = 15 * minute
+const relativeAge = (age: number): string => {
   const minutes = Math.floor(age / minute)
   if (minutes === 0) return "just now"
   if (minutes < 60) return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`
@@ -126,26 +126,26 @@ const relativeRun = (age: number): string => {
   return days === 1 ? "1 day ago" : `${days} days ago`
 }
 
-const lastRun = (t: Palette, at: string | null): Element => {
+const lastReport = (t: Palette, at: string | null): Element => {
   const age = at === null ? Number.NaN : Date.now() - Date.parse(at)
   if (at === null || !Number.isFinite(age) || age < 0) {
-    return novaAlert(t.mode, "Last run time unavailable", "The wait report does not have a usable time. Check the scheduler log.")
+    return novaAlert(t.mode, "Report time unavailable", "The wait report does not have a usable time. Check the scheduler log.")
   }
   const exact = at.replace("T", " ").replace(/Z$/, " UTC")
   return h_flex().gap(8).items_center().flex_wrap()
-    .child(novaText(`Last run ${relativeRun(age)}`, "base", "semibold").tooltip(exact))
-    .child(novaBadge(t.mode, age >= recentRunWindow ? "No recent run" : "Recent run", "outline"))
+    .child(novaText(`Last report ${relativeAge(age)}`, "base", "semibold").tooltip(exact))
+    .child(novaBadge(t.mode, age >= recentReportWindow ? "No recent report" : "Recent report", "outline"))
 }
 
 export const settingsBeat = (t: Palette, { waits }: SettingsDocument): Element => {
   switch (waits.status) {
-    case "missing": return novaEmpty(t.mode, "No scheduler run recorded", "Check that your schedule runs orc beat. The scheduler writes a wait report when it runs.")
+    case "missing": return novaEmpty(t.mode, "No wait report recorded", "Check that your schedule runs orc beat. The scheduler writes a wait report when it runs.")
     case "unreadable": return novaAlert(t.mode, "Could not read the scheduler wait report", "Check access to backlog/waits.json and refresh Settings.")
     case "invalid": return novaAlert(t.mode, "Scheduler wait report is invalid", "Check the scheduler log, then refresh after the next run.")
     case "read": return v_flex().gap(12)
-      .child(lastRun(t, waits.value.at))
+      .child(lastReport(t, waits.value.at))
       .child(waits.value.waits.length === 0
-        ? novaEmpty(t.mode, "No waits recorded", "The last run did not report any tasks waiting to start.")
+        ? novaEmpty(t.mode, "No waits recorded", "The last report did not list any tasks waiting to start.")
         : v_flex().gap(8)
           .child(novaText("Tasks left waiting", "base", "semibold"))
           .children(groupedWaits(waits.value.waits).map((group) => waitGroup(t, group))))

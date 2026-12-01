@@ -68,7 +68,7 @@ const validationSchema = "orc.app.settings.validation.v1"
 const readWaitTaskTitle = Effect.fnUntraced(function*(backlog: string, task: string) {
   const paths = backlogPaths(backlog)
   for (const folder of ["closed", "taken", "new"] as const) {
-    const file = paths.folder(folder) + "/" + task + ".md"
+    const file = paths.taskFile(folder, task)
     const reading = yield* readSettingsFile(file, (text) => parseTaskFile(file, folder, text))
     if (reading.status === "read") return reading.value.spec.title.trim() || null
   }

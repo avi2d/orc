@@ -46,12 +46,12 @@ Click an underlined link in any tab to open it in your browser.
 ## Check local settings and beat waits
 
 Select **Settings** and choose **Files** to see which files Orc found in its local home.
-Use **Copy path** to copy a path without opening the file.
-Choose **Beat status** to see when the scheduler last ran and which tasks it left waiting.
-If the last run was at least 15 minutes ago, the page marks it as not recent.
+Select the copy icon after a path to copy it without opening the file.
+Choose **Beat status** to see when the scheduler last wrote its wait report and which tasks it left waiting.
+If the last report is at least 15 minutes old, the page marks it as not recent.
 That time does not tell Orc whether your schedule is still active.
 Tasks with the same explanation appear together.
-Select a task ID to open it on the Board.
+Select a task to open it on the Board.
 Use **Refresh** after a change on disk.
 Settings does not change any file.
 
