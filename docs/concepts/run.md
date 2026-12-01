@@ -42,7 +42,8 @@ A ship run records success only when all of these hold.
 1. The configured local checks pass.
 1. The pull request is open.
 
-A step whose Pi exits non-zero or ends in an error reply ends the run failed, and the reason names the step and the account.
+If Pi exits non-zero or ends in an error reply during an implement or fix step, the run fails.
+The reason names the step and the account.
 When the cause is an expired or missing login, the reason says to sign in again before rerunning.
 
 A scout or task run makes no branch and no pull request.

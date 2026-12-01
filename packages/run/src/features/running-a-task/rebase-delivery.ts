@@ -11,7 +11,7 @@ export const rebaseDelivery = Effect.fnUntraced(function*(run: HistoryRun, opene
   if (current.exitCode !== 0 || current.stdout.trim() !== run.branch) {
     return yield* new OrcRunError({ message: "orc: cannot rebase " + run.branch + ": the worktree is not on that branch" })
   }
-  const status = yield* git(["status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=none"])
+  const status = yield* git(["status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=all"])
   if (status.exitCode !== 0) {
     return yield* new OrcRunError({ message: `orc: cannot check the run copy for uncommitted changes before rebasing ${run.branch}: ${status.stderr.trim()}` })
   }

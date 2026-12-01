@@ -166,15 +166,15 @@ export const recordResumePublish = (db: Database, run: HistoryRun, resume: Resum
 
 export const finishRun = (db: Database, run: HistoryRun, report: OrcRunReport, ended: string): Effect.Effect<void, OrcRunError> =>
   Effect.gen(function*() {
+    yield* updateRun(db, run.runId, { status: report.completed ? "succeeded" : "failed", ended, prLink: report.prLink, endReason: report.endReason }).pipe(
+      Effect.mapError((cause) => historyFailure("record the run in", cause))
+    )
     if (!report.completed && report.signInNeeded !== undefined) {
       const file = run.path.join(run.runDir, signInNeededFileName)
       yield* run.fs.writeFileString(file, JSON.stringify(report.signInNeeded) + "\n").pipe(
         Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot write " + file + ": " + cause.message }))
       )
     }
-    yield* updateRun(db, run.runId, { status: report.completed ? "succeeded" : "failed", ended, prLink: report.prLink, endReason: report.endReason }).pipe(
-      Effect.mapError((cause) => historyFailure("record the run in", cause))
-    )
   })
 
 export const recordImplementStart = (db: Database, run: HistoryRun, started: string, piSessionFile?: string | null): Effect.Effect<void, OrcRunError> =>

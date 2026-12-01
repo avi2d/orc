@@ -5,7 +5,9 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer, Result } from "effect"
 import { openItems, openRunDeaths } from "../../packages/run/src/entities/attention/index"
 import { listTasks } from "../../packages/run/src/entities/backlog/index"
-import { fixedReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
+import { fixedReviewers, mapReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
+import { runById } from "../../packages/run/src/entities/run-history/index"
+import { readResult } from "../../packages/run/src/features/queueing-a-task/runner-result"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
 import { closeFinished } from "../../packages/run/src/widgets/beat/beat-close"
 import { config, pueueDone, startTaskOne } from "../lib/dispatch-beat"
@@ -125,6 +127,93 @@ describe("an Orc ship run that cannot continue", () => {
 
   test("an expired login after a review fix recommends signing in instead of retrying the run", () => reviewerLoginFailure(2))
 
+  test("a reviewer login failure closes the task instead of parking when the next round has no reviewer quota", async () => {
+    await withRun(async ({ run, sha, home }) => {
+      const start = ["orc", "runner", "start"] as const
+      await startTaskOne(home, start, null)
+      await writeFile(run.taskPath, "Change the fixture.\n")
+      let reviewTurns = 0
+      let roomReadings = 0
+      const ops = fakeOps({
+        runAgent: async ({ agent }, sessions) => {
+          if (agent.kind !== "reviewer") {
+            return { sessionFile: await finishSession(sessions, agent.kind, cleanFinish), commits: [{ sha }] }
+          }
+          reviewTurns += 1
+          const rejected = reviewTurns === 2
+          const message = rejected
+            ? { role: "assistant", stopReason: "error", errorMessage: expired, content: [] }
+            : { role: "assistant", stopReason: "stop", content: [{ type: "text", text: JSON.stringify([
+              { topic: "fixture", id: "r1", severity: "error", file: "seed.txt", line: 1, description: "Change the fixture", action: "auto-fix" }
+            ]) }] }
+          return { sessionFile: await finishSession(sessions, "review-" + reviewTurns, message), commits: [], exitCode: rejected ? 1 : 0 }
+        },
+        execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
+      }, run.hostSessionsDir)
+      const reviewers = mapReviewers({
+        map: { default: { otherFamily: ["openai/reviewer"], sameFamily: ["author"] } },
+        reviewer,
+        readRoom: Effect.sync(() => {
+          roomReadings += 1
+          const room = roomReadings === 1 ? { kind: "room" } as const : { kind: "no-room", reason: "quota exhausted" } as const
+          return () => room
+        }),
+        openReviewer: () => Effect.succeed(ops.runAgent)
+      })
+      const db = await openDb(home)
+      const report = await Effect.runPromise(runWithHistory(db, { ...run, delivery: { ...run.delivery, reviewers } }, ops)).finally(() => db.close())
+      expect(report.completed).toBe(false)
+      expect(report.fixAttempts).toBe(1)
+      expect(report.waitingForReviewer).toBe(true)
+      expect(report.signInNeeded).toEqual({ provider: "claude-bridge", account: null })
+      expect(reviewTurns).toBe(2)
+      expect(roomReadings).toBe(2)
+      const sweep = { ...config, machines: [{ name: "mac", slots: 1, start }] }
+      const layer = Layer.merge(BunServices.layer, pueueDone(home, { Failed: 1 }, run.projectDir))
+      const result = await Effect.runPromise(readResult("orc-1", home).pipe(Effect.provide(layer)))
+      expect(result.run).toMatchObject({
+        status: "failed", reviewerWait: { reason: expect.stringContaining("no model left") },
+        signInNeeded: { provider: "claude-bridge", account: null }
+      })
+      const task = (await Effect.runPromise(listTasks(home).pipe(Effect.provide(layer)))).at(0)
+      if (task === undefined) throw new Error("missing task")
+      const progress = await Effect.runPromise(closeFinished({ root: home, home, config: sweep }, task).pipe(Effect.provide(layer)))
+      expect(progress).toMatchObject({
+        kind: "ended", action: { kind: "closed", outcome: "failed", reason: expect.stringContaining("Sign in again to the local claude-bridge account") }
+      })
+      const tasks = await Effect.runPromise(listTasks(home).pipe(Effect.provide(layer)))
+      expect(tasks[0]?.state).toMatchObject({ kind: "closed", closing: { outcome: "failed" } })
+      expect(tasks[0]?.parked).toBeNull()
+    })
+  })
+
+  test("a failed sign-in marker write leaves the ended run failed instead of running", async () => {
+    await withRun(async ({ run, sha, home }) => {
+      await writeFile(run.taskPath, "Change the fixture.\n")
+      const marker = join(run.runDir, "sign-in-needed.json")
+      await mkdir(marker)
+      const ops = fakeOps({
+        runAgent: async ({ agent }, sessions) => agent.kind === "reviewer"
+          ? {
+            sessionFile: await finishSession(sessions, "review", { role: "assistant", stopReason: "error", errorMessage: expired, content: [] }),
+            commits: [], exitCode: 1
+          }
+          : { sessionFile: await finishSession(sessions, "implement", cleanFinish), commits: [{ sha }] },
+        execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
+      }, run.hostSessionsDir)
+      const db = await openDb(home)
+      try {
+        const result = await Effect.runPromise(runWithHistory(db, run, ops).pipe(Effect.result))
+        expect(Result.isFailure(result) ? result.failure.message : null).toContain("orc: cannot write " + marker)
+        const recorded = await Effect.runPromise(runById(db, run.runId))
+        expect(recorded).toMatchObject({ status: "failed", endReason: expect.stringContaining("The login expired.") })
+        expect(recorded?.ended).toEqual(expect.any(String))
+      } finally {
+        db.close()
+      }
+    })
+  })
+
   test("an expired login in a fix fails that step without running more checks or another rebase", async () => {
     await withRun(async ({ run, sha, home, rebases }) => {
       let rebaseCountAtFix: number | undefined
@@ -197,6 +286,28 @@ describe("an Orc ship run that cannot continue", () => {
       expect(await rebases()).toEqual([])
       expect(await readFile(join(run.worktreeDir, file), "utf8")).toBe("unfinished edit\n")
     })
+  })
+
+  test.each(["tracked content", "moved HEAD"])("a rebase-only run allows a submodule with %s instead of refusing it as an uncommitted change", async (change) => {
+    await withRun(async (fixture) => withRepo(async (dependency) => {
+      const { run, rebases } = fixture
+      git(run.worktreeDir, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", dependency, "dep"])
+      git(run.worktreeDir, ["commit", "-qam", "Add dependency"])
+      const sha = git(run.worktreeDir, ["rev-parse", "HEAD"])
+      git(run.worktreeDir, ["push", "-q", "origin", branch])
+      const dep = join(run.worktreeDir, "dep")
+      await writeFile(join(dep, "seed.txt"), "dependency edit\n")
+      if (change === "moved HEAD") {
+        git(dep, ["-c", "user.name=orc test", "-c", "user.email=orc@test.invalid", "commit", "-qam", "Change dependency"])
+      }
+      const depHead = git(dep, ["rev-parse", "HEAD"])
+      expect(git(run.worktreeDir, ["status", "--porcelain=v1", "--ignore-submodules=none"])).not.toBe("")
+      const result = await Effect.runPromise(rebaseOnly({ ...fixture, sha }))
+      expect(result.completed).toBe(true)
+      expect(await rebases()).toHaveLength(1)
+      expect(await readFile(join(dep, "seed.txt"), "utf8")).toBe("dependency edit\n")
+      expect(git(dep, ["rev-parse", "HEAD"])).toBe(depHead)
+    }))
   })
 
   test("a rebase-only run rebases past an untracked file instead of refusing it as an uncommitted change", async () => {
