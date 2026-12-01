@@ -43,6 +43,7 @@ export type ReviewerPick = (runAgent: SandboxOps["runAgent"], eligibility: Revie
 export type ReviewTurns = Effect.Effect<Arr.NonEmptyReadonlyArray<ReviewerPick>>
 
 export interface ResumePlan {
+  readonly priorWriter?: WriterStep
   readonly implementSessionId: string | null
   readonly implementSessionFile: string | null
   readonly inheritedImplement: { readonly agentFile: string | null; readonly model: string | null; readonly thinking: string | null } | null
@@ -88,4 +89,9 @@ export interface RunCheckpoints {
   readonly questionAsked: (step: AgentStep, question: OpenQuestion) => Effect.Effect<void, OrcRunError>
 }
 
-export type AgentStep = { readonly name: "implement"; readonly attempt: 1 } | { readonly name: "fix"; readonly attempt: number } | { readonly name: "pr"; readonly attempt: 1 }
+export type WriterStep = { readonly name: "implement"; readonly attempt: 1 } | { readonly name: "fix"; readonly attempt: number }
+
+export type AgentStep = WriterStep | { readonly name: "pr"; readonly attempt: 1 }
+
+export const agentStepLabel = (step: AgentStep): string =>
+  step.name === "fix" ? `fix step ${step.attempt}` : `${step.name} step`

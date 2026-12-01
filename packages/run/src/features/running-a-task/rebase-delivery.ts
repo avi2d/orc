@@ -3,12 +3,23 @@ import { runGit } from "../../shared/process/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { failedReport, type HistoryRun } from "./run-record"
 import type { PullRequestOpener } from "../../entities/pull-request/index"
+import { agentStepLabel, type WriterStep } from "./run-ops"
 
-export const rebaseDelivery = Effect.fnUntraced(function*(run: HistoryRun, opener: PullRequestOpener) {
+export const rebaseDelivery = Effect.fnUntraced(function*(run: HistoryRun, opener: PullRequestOpener, lastWriter: WriterStep | null) {
   const git = (args: ReadonlyArray<string>) => runGit(run.spawner, run.git, args, run.worktreeDir)
   const current = yield* git(["branch", "--show-current"])
   if (current.exitCode !== 0 || current.stdout.trim() !== run.branch) {
     return yield* new OrcRunError({ message: "orc: cannot rebase " + run.branch + ": the worktree is not on that branch" })
+  }
+  const status = yield* git(["status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=none"])
+  if (status.exitCode !== 0) {
+    return yield* new OrcRunError({ message: `orc: cannot check the run copy for uncommitted changes before rebasing ${run.branch}: ${status.stderr.trim()}` })
+  }
+  if (status.stdout.trim() !== "") {
+    const changes = lastWriter === null
+      ? "The run copy has uncommitted changes."
+      : `The ${agentStepLabel(lastWriter)} left uncommitted changes in the run copy.`
+    return yield* new OrcRunError({ message: `${changes} Orc did not rebase ${run.branch}. Commit or set aside the changes before rerunning.` })
   }
   const fetched = yield* opener.fetch
   if (fetched.exitCode !== 0) {
@@ -39,7 +50,7 @@ const pushRebase = Effect.fnUntraced(function*(run: HistoryRun, head: string) {
   }
 })
 
-export const runRebase = Effect.fnUntraced(function*(run: HistoryRun, rebase: NonNullable<HistoryRun["rebase"]>) {
+export const runRebase = Effect.fnUntraced(function*(run: HistoryRun, rebase: NonNullable<HistoryRun["rebase"]>, lastWriter: WriterStep | null) {
   if (run.delivery.kind !== "orc") {
     return yield* new OrcRunError({ message: "orc: a rebase run needs orc delivery" })
   }
@@ -47,7 +58,7 @@ export const runRebase = Effect.fnUntraced(function*(run: HistoryRun, rebase: No
   if (current.exitCode !== 0 || current.stdout.trim() !== rebase.head) {
     return yield* new OrcRunError({ message: "orc: cannot rebase " + run.branch + ": its local head differs from the observed PR head" })
   }
-  yield* rebaseDelivery(run, run.delivery.opener)
+  yield* rebaseDelivery(run, run.delivery.opener, lastWriter)
   yield* pushRebase(run, rebase.head)
   return { ...failedReport(run, "Rebased and pushed the existing PR branch."), completed: true, prLink: rebase.pr }
 })

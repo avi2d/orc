@@ -14,6 +14,7 @@ const taskFields = {
   task: TaskId,
   checkout: AbsolutePath,
   provider: ProviderId,
+  account: Schema.optional(Schema.NonEmptyString),
   implementerModel: Schema.optional(ModelRef),
   fixerModel: Schema.optional(ModelRef),
   routedModels: Schema.optional(RoutedModels),
@@ -188,7 +189,8 @@ const readRequestFields = (
       Effect.mapError((error) => new RunnerError({ detail: "orc runner start cannot read the models routed for " + task + ": " + error.message }))
     )
     const thinking = yield* handedThinking(env)
-    return yield* Schema.decodeEffect(RequestSchema)({ task, checkout, provider, body, ...models, routedModels, ...thinking, ...kind, ...delivery, ...instructions, ...machine, ...resume }).pipe(
+    const account = env["ORC_TASK_ACCOUNT"] || undefined
+    return yield* Schema.decodeEffect(RequestSchema)({ task, checkout, provider, account, body, ...models, routedModels, ...thinking, ...kind, ...delivery, ...instructions, ...machine, ...resume }).pipe(
       Effect.mapError((error) => new RunnerError({ detail: "orc runner start cannot queue " + task + ": " + error.message }))
     )
   })

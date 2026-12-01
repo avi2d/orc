@@ -6,7 +6,7 @@ import { checksRoundsForRun, fixesForRun, type StoredFix } from "../../entities/
 import { historyFailure, sessionIdFromFile, type RunRecord } from "../../entities/run-history/index"
 import { resumePriorRun, stepsForRun } from "../../entities/run-history/index"
 import type { HistoryRun } from "./run-record"
-import type { ResumePlan } from "./run-ops"
+import type { ResumePlan, WriterStep } from "./run-ops"
 import { handoverFileName, inheritedHandoverFileName } from "../../entities/agent/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { sentBackAnswersOf } from "./worker-question"
@@ -111,6 +111,7 @@ const latestSessionFile = (run: HistoryRun, dirs: ReadonlyArray<string>): Effect
 
 interface PriorProgress {
   readonly priorId: string
+  readonly priorWriter: WriterStep | undefined
   readonly implementPassed: boolean
   readonly checksComplete: boolean
   readonly implementSource: string | null
@@ -125,6 +126,9 @@ interface PriorProgress {
 const readPriorProgress = (db: Database, run: HistoryRun, prior: RunRecord): Effect.Effect<PriorProgress, OrcRunError> =>
   Effect.gen(function*() {
     const steps = yield* stepsForRun(db, prior.id).pipe(Effect.mapError((cause) => historyFailure("read", cause)))
+    const lastWriter = steps.findLast((step) => step.name === "fix" || step.name === "implement")
+    const priorWriter: WriterStep | undefined = lastWriter?.name === "fix" ? { name: "fix", attempt: lastWriter.attempt }
+      : lastWriter?.name === "implement" ? { name: "implement", attempt: 1 } : undefined
     const implementSteps = steps.filter((step) => step.name === "implement")
     const implementPassed = implementSteps.some((step) => step.status === "passed")
     const checksComplete = steps.some((step) => step.name === "checks" && (step.status === "passed" || step.status === "skipped"))
@@ -149,7 +153,7 @@ const readPriorProgress = (db: Database, run: HistoryRun, prior: RunRecord): Eff
       ? sessionIdFromFile(liveFile)
       : null
     const fixSource = liveFixId !== null ? liveFile : storedFixFile
-    return { priorId: prior.id, implementPassed, checksComplete, implementSource, implementSessionId, implementAgent, fixSource, fixSessionId: liveFixId ?? sessionIdFromFile(storedFixFile), fixRunning: interruptedFix, storedFixes }
+    return { priorId: prior.id, priorWriter, implementPassed, checksComplete, implementSource, implementSessionId, implementAgent, fixSource, fixSessionId: liveFixId ?? sessionIdFromFile(storedFixFile), fixRunning: interruptedFix, storedFixes }
   })
 
 const decodeJsonLine = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
@@ -318,6 +322,7 @@ export const buildResumePlan = (db: Database, run: HistoryRun): Effect.Effect<Re
     const implementSafe = yield* retainedSessionIsSafe(run, priorDir, progress.implementSource, carriedImplement?.file ?? null)
     const fixSafe = yield* retainedSessionIsSafe(run, priorDir, progress.fixSource, fixCarry.sessionFile)
     return {
+      ...(progress.priorWriter === undefined ? {} : { priorWriter: progress.priorWriter }),
       implementSessionId: carriedImplement?.id ?? null,
       implementSessionFile: carriedImplement?.file ?? null,
       inheritedImplement: skipImplement ? progress.implementAgent : null,

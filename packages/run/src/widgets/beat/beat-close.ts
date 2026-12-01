@@ -10,6 +10,7 @@ import { type CloseReading, readClose, serveRunning } from "./beat-close-runner"
 import { type AskedQuestion, parkForReviewerQuota, parkStartedTask, retryStartedTask } from "../../entities/parked-runs/index"
 import { Asking, askingFileName } from "../../entities/review-gate/index"
 import type { RunEnding } from "../../features/queueing-a-task/index"
+import { isAgentFailureReason } from "../../shared/lib/index"
 
 export interface CloseContext {
   readonly root: string
@@ -296,7 +297,7 @@ export const closeFinished = (
       return { kind: "running", outputAt: reading.outputAt, action, failing: reading.failing, ...(reading.result.run == null ? {} : { run: reading.result.run.id }) } satisfies Progress
     }
     const run = deadRunOf(reading)
-    if (stale === null && ending.kind === "close" && ending.outcome === "failed" && task.retry === undefined && run !== undefined) {
+    if (stale === null && ending.kind === "close" && ending.outcome === "failed" && !isAgentFailureReason(ending.reason) && task.retry === undefined && run !== undefined) {
       return yield* retryDeadRun(context.root, task.spec.id, claim.machine, run)
     }
     const ended = yield* endTask(context.root, context.home, task, claim.machine, ending, reading.kind === "read" ? reading.result.run?.id : undefined, through)

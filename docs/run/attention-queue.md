@@ -170,6 +170,7 @@ These endings close the task with no retry:
 - A failed run without a run ID.
 - An unread machine, and an own-log machine whose log has been quiet for 30 minutes.
 - A killed run.
+- A run whose agent exited with an error.
 - A failed or partially applied split.
 
 A run whose split proposal orc refused is an ordinary failed run and retries.
@@ -189,6 +190,7 @@ The following items name a `subject` and list `options`, each with the `outcome`
 The `recommendation` names one option:
 
 - A `run-died` item offers `rerun` through `orc backlog retry <task-id>` or `close`, and recommends `rerun`.
+  If an agent could not sign in or its login expired, the item names the account and recommends signing in again before rerunning.
 - A `check-red` item offers `send back` or `close`, and recommends `send back`.
 - A `pr-ready` item offers `merge` or `hold`, and recommends `merge`.
 - A `failing-command` item offers `continue` or `stop`, and recommends `continue`.

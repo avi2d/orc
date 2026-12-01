@@ -4,6 +4,7 @@ import { runGit } from "../../shared/process/index"
 import type { HistoryRun } from "./run-record"
 import { OrcRunError } from "../../shared/lib/index"
 import type { AgentRun, AgentRunResult, SandboxOps } from "./run-ops"
+import { agentError, agentExitFailure, readAgentSession } from "./agent-failure"
 import { pathRulesSection, projectPathRules } from "./review-path-rules"
 import { decodeOrcReviewFindings, type FailedReview, RecordedReview, ReviewFindings, type ReviewFinding, type ReviewOutcome, type ReviewAtHeadOutcome } from "./review-outcome"
 
@@ -62,9 +63,7 @@ const rerunPrompt = (problem: string): string =>
   ].join("\n")
 
 export const readReply = (run: Pick<HistoryRun, "fs">, sessionFile: string | null): Effect.Effect<string | null> =>
-  sessionFile === null
-    ? Effect.succeed(null)
-    : run.fs.readFileString(sessionFile).pipe(Effect.map(finalReplyText), Effect.catchTag("PlatformError", () => Effect.succeed(null)))
+  readAgentSession(run, sessionFile).pipe(Effect.map((jsonl) => jsonl === null ? null : finalReplyText(jsonl)))
 
 const recordReview = (
   run: Pick<HistoryRun, "fs" | "path" | "runDir">,
@@ -84,7 +83,8 @@ export const runReviewTurn = (
   runAgent: SandboxOps["runAgent"],
   reviewer: AgentFile,
   mode: "direct-PR" | "orc" = "direct-PR",
-  attempt = 1
+  attempt = 1,
+  writer: Pick<HistoryRun, "account" | "agent"> = { agent: reviewer }
 ): Effect.Effect<ReviewOutcome> =>
   Effect.gen(function*() {
     const diffed = yield* readDiff(run).pipe(Effect.result)
@@ -95,6 +95,7 @@ export const runReviewTurn = (
     if (Result.isFailure(rules)) {
       return { status: "failed", reason: rules.failure.message }
     }
+    const step = `review step ${attempt}`
     const first = reviewPrompt(reviewer, run.path.join(run.piSessionDir, "task.md"), diffed.success) + topicRule + (mode === "orc" ? orcRules : "") + pathRulesSection(rules.success)
     let prompt = first
     let resumeSession: string | null = null
@@ -106,10 +107,13 @@ export const runReviewTurn = (
     for (let answer = 1; answer <= maxReviewAnswers; answer += 1) {
       const result: Result.Result<AgentRunResult, OrcRunError> = yield* runAgent({ agent: { ...reviewer, tools: readOnlyTools }, prompt, logFile: "review-" + answer.toString() + ".log", resumeSession, withoutAsks: true, onSession }).pipe(Effect.result)
       if (Result.isFailure(result)) {
-        return withSession({ status: "failed", reason: result.failure.message })
+        return withSession({ status: "failed", reason: agentError(writer, reviewer, step, result.failure.message) })
       }
       sessionFile = result.success.sessionFile ?? sessionFile
-      const findings = readFindings(yield* readReply(run, result.success.sessionFile), mode)
+      const jsonl = yield* readAgentSession(run, result.success.sessionFile)
+      const failure = agentExitFailure(writer, reviewer, step, result.success.end, jsonl)
+      if (failure !== null) return withSession({ status: "failed", reason: failure })
+      const findings = readFindings(jsonl === null ? null : finalReplyText(jsonl), mode)
       if (Result.isSuccess(findings)) {
         return withSession(yield* recordReview(run, findings.success, attempt))
       }

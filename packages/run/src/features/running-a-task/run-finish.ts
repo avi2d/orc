@@ -1,7 +1,7 @@
 import { type Array as Arr, Effect } from "effect"
 import { type DirectPrRecord, openDirectPr, type PullRequestOpener } from "../../entities/pull-request/index"
 import { branchCommits, runGit } from "../../shared/process/index"
-import { OrcRunError } from "../../shared/lib/index"
+import { isAgentFailureReason, OrcRunError } from "../../shared/lib/index"
 import type { LongSessionCounts, PiTokenUse } from "../../entities/agent/index"
 import { prBodyFileName, type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
 import { type DiagramTurnResult, runDiagramTurn } from "./diagram-turn"
@@ -86,8 +86,11 @@ const recordedTurn = (
   Effect.gen(function*() {
     const started = new Date().toISOString()
     yield* checkpoints.reviewStart(picked.reviewer, attempt, started)
-    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt)
+    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt, run)
     yield* checkpoints.reviewDone(picked.reviewer, attempt, { ...review, reusedFrom: null }, started, new Date().toISOString())
+    if (review.status === "failed" && isAgentFailureReason(review.reason)) {
+      return yield* new OrcRunError({ message: review.reason })
+    }
     return review
   })
 

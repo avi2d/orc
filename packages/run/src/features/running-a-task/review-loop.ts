@@ -18,7 +18,7 @@ interface ReviewLoop {
   readonly commits: Array<OrcRunCommit>
   readonly plan: ResumePlan
   readonly checkpoints: RunCheckpoints
-  readonly fixReview: (evidence: string, attempt: number) => Effect.Effect<{ readonly fix: RecordedFixAttempt; readonly commits: ReadonlyArray<OrcRunCommit>; readonly paused: string | null }, OrcRunError | RunStopped>
+  readonly fixReview: (evidence: string, attempt: number) => Effect.Effect<{ readonly fix: RecordedFixAttempt; readonly commits: ReadonlyArray<OrcRunCommit>; readonly stopReason: string | null }, OrcRunError | RunStopped>
   readonly readChecks: (round: number) => Effect.Effect<ReadonlyArray<ChecksCommand>, OrcRunError>
 }
 
@@ -91,8 +91,8 @@ const runOneRound = (loop: ReviewLoop, findings: ReadonlyArray<ReviewFinding>, r
     fixes.push(fixed.fix)
     yield* checkpoints.fixDone(fixed.fix)
     commits.push(...fixed.commits)
-    if (fixed.paused !== null || fixed.fix.status === "failed") {
-      return fixed.paused ?? "The review fix did not finish. No PR opens."
+    if (fixed.stopReason !== null || fixed.fix.status === "failed") {
+      return fixed.stopReason ?? "The review fix did not finish. No PR opens."
     }
     return yield* checkAfterFix(loop)
   })

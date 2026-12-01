@@ -12,6 +12,7 @@ import { orcGroup, PueueResult, PueueStatus } from "../../shared/process/index"
 import { LabelArg } from "../../entities/token/index"
 import { capture, decodeJson, type Command } from "../../shared/process/index"
 import { readHeld, refuse, resolveProjectDir, type RunnerRequirements } from "./runner"
+import { isAgentFailureReason } from "../../shared/lib/index"
 import { MachineUnreached, RunnerError } from "../../shared/process/index"
 
 const RUNNER_JSON_SCHEMA = "orc.runner.v1" as const
@@ -92,6 +93,9 @@ const reportEnding = (result: FinishedResult): RunEnding => {
 export const endingFromResult = (result: RunnerResult, kind: TaskKind): RunEnding | null => {
   if (result.status !== "queued" && result.status !== "stashed" && result.run?.status === "stopped") {
     return { kind: "close", outcome: "stopped", reason: result.run.endReason ?? stoppedEndReason, pr: result.run.prLink ?? null, report: null }
+  }
+  if (result.status === "failed" && result.run?.endReason != null && isAgentFailureReason(result.run.endReason)) {
+    return { kind: "close", outcome: "failed", reason: result.run.endReason, pr: result.run.prLink, report: result.run.report ?? null }
   }
   if (kind === "parent" && result.status === "failed") {
     return { kind: "close", outcome: "failed", reason: result.run?.endReason ?? result.reason, pr: null, report: result.run?.report ?? null }
