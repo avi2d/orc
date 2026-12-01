@@ -1,4 +1,3 @@
-import { dlopen, FFIType, read } from "bun:ffi"
 import { hostname } from "node:os"
 import { Clock, Console, Effect, FileSystem, Option, PlatformError, Predicate, Schema } from "effect"
 
@@ -50,7 +49,9 @@ const publishClaim = (fs: FileSystem.FileSystem, file: string, mine: string): Ef
 const dropClaim = (fs: FileSystem.FileSystem, file: string, held: string): Effect.Effect<void, PlatformError.PlatformError> =>
   Effect.flatMap(readClaim(fs, file), (current) => Option.contains(current, held) ? fs.remove(file) : Effect.void)
 
-const loadLibc = () => {
+type LockFfi = typeof import("bun:ffi")
+
+const loadLibc = ({ dlopen, FFIType }: LockFfi) => {
   const libcPath = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6"
   const libc = dlopen(libcPath, {
     open: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
@@ -67,7 +68,7 @@ const openFlags = 2 | (process.platform === "darwin" ? 0x1000000 : 0x80000)
 
 let loadedLibc: ReturnType<typeof loadLibc> | undefined
 
-const loadKernel32 = () => dlopen("kernel32.dll", {
+const loadKernel32 = ({ dlopen, FFIType }: LockFfi) => dlopen("kernel32.dll", {
   CreateFileW: { args: [FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr], returns: FFIType.i64 },
   LockFileEx: { args: [FFIType.i64, FFIType.u32, FFIType.u32, FFIType.u32, FFIType.u32, FFIType.ptr], returns: FFIType.i32 },
   UnlockFileEx: { args: [FFIType.i64, FFIType.u32, FFIType.u32, FFIType.u32, FFIType.ptr], returns: FFIType.i32 },
@@ -86,10 +87,10 @@ type Unlock = () => void
 
 // Success holds the lock until the returned unlock runs, and none means another process holds it.
 type LockMode = "shared" | "exclusive"
-type TryLock = (file: string, mode: LockMode) => Effect.Effect<Option.Option<Unlock>, PlatformError.PlatformError>
+type TryLock = (ffi: LockFfi, file: string, mode: LockMode) => Effect.Effect<Option.Option<Unlock>, PlatformError.PlatformError>
 
-const tryFlock: TryLock = (file, mode) => Effect.suspend(() => {
-  const { libc, errno } = loadedLibc ??= loadLibc()
+const tryFlock: TryLock = (ffi, file, mode) => Effect.suspend(() => {
+  const { libc, errno } = loadedLibc ??= loadLibc(ffi)
   const fd = libc.symbols.open(Buffer.from(file + "\0"), openFlags)
   if (fd < 0) {
     return Effect.fail(lockFailure(file, "open", "cannot open lock file"))
@@ -98,7 +99,7 @@ const tryFlock: TryLock = (file, mode) => Effect.suspend(() => {
     return Effect.succeedSome<Unlock>(() => { libc.symbols.close(fd) })
   }
   const address = errno()
-  const code = address === null ? -1 : read.i32(address)
+  const code = address === null ? -1 : ffi.read.i32(address)
   libc.symbols.close(fd)
   return code === (process.platform === "darwin" ? 35 : 11) ? Effect.succeedNone : Effect.fail(lockFailure(file, "flock", "errno " + code))
 })
@@ -113,8 +114,8 @@ const lockedRange = (): Buffer => {
   return overlapped
 }
 
-const tryLockFileEx: TryLock = (file, mode) => Effect.suspend(() => {
-  const kernel32 = loadedKernel32 ??= loadKernel32()
+const tryLockFileEx: TryLock = (ffi, file, mode) => Effect.suspend(() => {
+  const kernel32 = loadedKernel32 ??= loadKernel32(ffi)
   const handle = kernel32.CreateFileW(Buffer.from(file + "\0", "utf16le"), 0xC000_0000, 7, null, 4, 0x80, null)
   if (handle === invalidHandle) {
     return Effect.fail(lockFailure(file, "CreateFileW", "error " + kernel32.GetLastError()))
@@ -131,7 +132,13 @@ const tryLockFileEx: TryLock = (file, mode) => Effect.suspend(() => {
   return code === errorLockViolation ? Effect.succeedNone : Effect.fail(lockFailure(file, "LockFileEx", "error " + code))
 })
 
-const tryLock: TryLock = (file, mode) => process.platform === "win32" ? tryLockFileEx(file, mode) : tryFlock(file, mode)
+const nativeLock = process.platform === "win32" ? tryLockFileEx : tryFlock
+
+// Pi loads this module under Node but takes no file locks.
+const tryLock = (file: string, mode: LockMode) =>
+  Effect.tryPromise({ try: () => import("bun:ffi"), catch: (cause) => lockFailure(file, "load lock API", cause) }).pipe(
+    Effect.flatMap((ffi) => nativeLock(ffi, file, mode))
+  )
 
 const withLock = <A, E, R>(file: string, mode: LockMode, use: Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(
