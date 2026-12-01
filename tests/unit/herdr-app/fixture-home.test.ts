@@ -19,11 +19,11 @@ test("seeds under a TMPDIR inside the XDG cache home instead of refusing it as l
   const scratch = join(cache, "tmp")
   await mkdir(scratch, { recursive: true })
   const host = { TMPDIR: scratch, XDG_CACHE_HOME: cache, ORC_HOME: join(root, "orc"), HERDR_APP_HOME: join(root, "app") }
-  const home = await withFixtureHome(async (home) => {
+  const made = await withFixtureHome(async (home) => {
     expect((await stat(home)).isDirectory()).toBe(true)
     return home
   }, host)
-  expect(home.startsWith(scratch + "/")).toBe(true)
+  expect(made.startsWith(scratch + "/")).toBe(true)
   expect(await readdir(scratch)).toEqual([])
 }))
 
@@ -31,9 +31,9 @@ test("moves the fixture App home to the system temp directory instead of refusin
   const scratch = join(root, "t".repeat(80))
   await mkdir(scratch)
   const host = { TMPDIR: scratch, ORC_HOME: join(root, "orc"), HERDR_APP_HOME: join(root, "app") }
-  const home = await withFixtureHome(async (home) => home, host, fitsNativeSockets)
-  expect(home.startsWith(await realpath("/tmp") + "/")).toBe(true)
-  expect(Buffer.byteLength(join(home, ".config/herdr-app/herdr-app.sock"))).toBeLessThanOrEqual(103)
+  const made = await withFixtureHome(async (home) => home, host, fitsNativeSockets)
+  expect(made.startsWith(await realpath("/tmp") + "/")).toBe(true)
+  expect(Buffer.byteLength(join(made, ".config/herdr-app/herdr-app.sock"))).toBeLessThanOrEqual(103)
   expect(await readdir(scratch)).toEqual([])
 }))
 
@@ -47,7 +47,8 @@ test("refuses a TMPDIR inside a live Orc or App home before making a fixture hom
     const scratch = join(live, "tmp")
     await mkdir(scratch, { recursive: true })
     let used = false
-    await expect(withFixtureHome(async () => { used = true }, { ...host, TMPDIR: scratch })).rejects.toThrow("inside the live Orc or App home")
+    const refusal = await withFixtureHome(async () => { used = true }, { ...host, TMPDIR: scratch }).then(() => "made", (error: unknown) => String(error))
+    expect(refusal).toContain("inside the live Orc or App home")
     expect(used).toBe(false)
     expect(await readdir(scratch)).toEqual([])
   }
