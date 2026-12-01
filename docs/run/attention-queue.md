@@ -75,12 +75,17 @@ The decider can:
 
 A line of a question that starts with `Recommended:` names its recommended option, and leading whitespace before it is allowed.
 The policy tells the decider to answer such a question with that option, even when it picks between product choices the intent leaves open or the decider is not sure.
-The policy also tells the decider to escalate any question that would release, publish, tag or deploy, even when that is the recommended option.
+The policy also tells the decider to escalate questions that would release, publish, tag or deploy a version, package or service.
+This applies even when that is the recommended option.
 When the decider still escalates a question with that line on one of those two bullets, orc answers it with the recommended option and records the policy's Rules sentence as the rule.
 An escalation on any other bullet, or with no bullet, stays with you, and so does a question on the topic list above.
 When the decider answers a question on that Rules sentence, orc records the question's `Recommended:` option as the answer, whatever option the reply named.
 Orc escalates such an answer to a question with no `Recommended:` line.
 The rule and the override apply to worker questions, review questions and review findings alike, once they reach the decider.
+
+For example, a task to label flaky tests asks "Should I tag the flaky test?" with `Recommended: yes`.
+That question stays with the decider, which follows the recommendation, because tagging a test does not tag a version, package or service.
+"Tag v1.2.0?" goes to you through the worker topic check, even with `Recommended: yes`.
 
 ### Settle routine review findings
 
