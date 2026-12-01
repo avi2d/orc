@@ -116,13 +116,14 @@ const minute = 60_000
 const hour = 60 * minute
 const day = 24 * hour
 const recentRunWindow = 15 * minute
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "always" })
-
 const relativeRun = (age: number): string => {
-  if (age < minute) return "just now"
-  if (age < hour) return relative.format(-Math.floor(age / minute), "minute")
-  if (age < day) return relative.format(-Math.floor(age / hour), "hour")
-  return relative.format(-Math.floor(age / day), "day")
+  const minutes = Math.floor(age / minute)
+  if (minutes === 0) return "just now"
+  if (minutes < 60) return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`
+  const hours = Math.floor(age / hour)
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`
+  const days = Math.floor(age / day)
+  return days === 1 ? "1 day ago" : `${days} days ago`
 }
 
 const lastRun = (t: Palette, at: string | null): Element => {
