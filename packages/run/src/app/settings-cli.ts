@@ -1,5 +1,5 @@
 import { Console, Effect, FileSystem, Option, Path, Result, Schema } from "effect"
-import type { BacklogError } from "../entities/backlog/index"
+import { BacklogError } from "../entities/backlog/index"
 import { parseDispatchConfig, parseOrcConfig, parseProjects, type ConfigError } from "../shared/config/index"
 import { parseBeatWaits } from "../widgets/beat/index"
 import { dispatchSettings, orcSettings, projectSettings, waitSettings } from "./settings-projection"

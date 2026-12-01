@@ -6,8 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, type FileSystem } from "effect"
 import { openItems, routeTaskItems } from "../../../packages/run/src/entities/attention/attention"
 import { addTask, answerWait, type BacklogError, claimTask, listTasks, type TaskRecord, writeTaken } from "../../../packages/run/src/entities/backlog/index"
-import { answerTask, carryRecordedAnswers, parkStartedTask } from "../../../packages/run/src/entities/parked-runs/index"
-import { withRelayedResumeAnswers } from "../../lib/dispatch-beat"
+import { answerTask, carryRecordedAnswers, handAnswersToResume, parkStartedTask } from "../../../packages/run/src/entities/parked-runs/index"
 import { readRequest } from "../../../packages/run/src/features/queueing-a-task/runner-request"
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
@@ -34,7 +33,7 @@ const claim = { beat: "beat-1", machine: "winbox", account: "main", takenAt: "20
 
 const resumeOnce = async (root: string, id: string): Promise<void> => {
   await run(claimTask(root, id))
-  await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-11-21T19:55:04.000Z", log: root + "/logs/" + id + ".log" } } }))
+  await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-11-21T19:55:04.000Z", log: root + "/logs/" + id + ".log" } } }))
 }
 
 describe("a parked run re-reporting a question of the asking it resumes", () => {

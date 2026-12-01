@@ -74,6 +74,20 @@ export const askStartedTask = (
       return { kind: "write", record: { ...fresh, parked }, result: true } as const
     }))
 
+// The resumed run gets every answer as --answer, so each is handed to the asking it answers.
+export const handAnswersToResume = (record: TaskRecord): TaskRecord =>
+  record.parked === null
+    ? record
+    : {
+      ...record,
+      parked: {
+        ...record.parked,
+        questions: Arr.map(record.parked.questions, (question) =>
+          question.answer === null || question.answer.relayedTo !== null ? question : { ...question, answer: { ...question.answer, relayedTo: question.asked } }
+        )
+      }
+    }
+
 export const latestPerId = <Q extends { readonly id: string; readonly asked: string }>(questions: ReadonlyArray<Q>): ReadonlyArray<Q> => {
   const latest = new Map<string, Q>()
   for (const question of questions) {
@@ -290,63 +304,45 @@ const answerOn = (id: string, words: string, at: string, expected: ExpectedDecis
   return answerHoldOn(id, words, at, expected, fresh)
 }
 
-export const resumeAnswers = (record: Pick<TaskRecord, "parked">) =>
-  latestPerId(record.parked?.questions.flatMap((question) =>
-    question.answer === null ? [] : [{ ...question, answer: question.answer }]
-  ) ?? [])
-
 const relayTakenQuestions = (
   root: string,
   id: string,
-  map: (questions: ReadonlyArray<ParkedQuestion>, state: Extract<TaskRecord["state"], { kind: "started" }>) => ReadonlyArray<ParkedQuestion>
+  map: (questions: ReadonlyArray<ParkedQuestion>) => ReadonlyArray<ParkedQuestion>
 ): Effect.Effect<void, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   rewriteTaken(root, id, (fresh): Effect.Effect<Rewrite<void>, BacklogError> => {
     if (fresh.state.kind !== "started" || fresh.parked === null) {
       return Effect.succeed({ kind: "keep", result: undefined })
     }
-    const questions = map(fresh.parked.questions, fresh.state)
+    const questions = map(fresh.parked.questions)
     if (sameQuestions(questions, fresh.parked.questions)) {
       return Effect.succeed({ kind: "keep", result: undefined })
     }
     return Effect.succeed({ kind: "write", record: { ...fresh, parked: { ...fresh.parked, questions } }, result: undefined })
   })
 
-type RelayedAnswer = Pick<ParkedQuestion, "id" | "asked"> & Pick<ParkedAnswer, "words">
-
-const relayQuestions = (prior: ReadonlyArray<ParkedQuestion>, relayed: ReadonlyArray<RelayedAnswer>, liveAsking?: string) =>
-  Arr.map(prior, (question): ParkedQuestion => {
-    if (question.answer === null) return question
-    const entry = relayed.find((candidate) => candidate.id === question.id && candidate.asked === question.asked)
-    if (entry === undefined) return question
-    const relayedTo = liveAsking ?? entry.asked
-    if (question.answer.words === entry.words && question.answer.relayedTo === null) {
-      return { ...question, answer: { ...question.answer, relayedTo } }
-    }
-    if (!isDeciderAnswer(question.answer) && question.answer.overturned !== undefined && question.answer.overturned.relayedTo === null && question.answer.overturned.words === entry.words) {
-      return { ...question, answer: { ...question.answer, overturned: { ...question.answer.overturned, relayedTo } } }
-    }
-    return question
-  })
-
 export const markAnswersRelayed = (
   root: string,
   id: string,
   asking: string,
-  relayed: ReadonlyArray<RelayedAnswer>
+  relayed: ReadonlyArray<{ readonly id: string; readonly asked: string; readonly words: string }>
 ): Effect.Effect<void, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-  relayTakenQuestions(root, id, (prior) => relayQuestions(prior, relayed, asking))
-
-const handedResumeAnswers = (answers: ReturnType<typeof resumeAnswers>): ReadonlyArray<RelayedAnswer> =>
-  answers.map(({ id, asked, answer }) => ({ id, asked, words: answer.words }))
-
-export const markResumeAnswersRelayed = (root: string, record: TaskRecord, answers: ReturnType<typeof resumeAnswers>) => {
-  const launch = record.state
-  if (launch.kind !== "started" || answers.length === 0) return Effect.void
-  const relayed = handedResumeAnswers(answers)
-  return relayTakenQuestions(root, record.spec.id, (prior, state) =>
-    state.claim.beat === launch.claim.beat && state.started.at === launch.started.at ? relayQuestions(prior, relayed) : prior
-  )
-}
+  relayTakenQuestions(root, id, (prior) =>
+    Arr.map(prior, (question): ParkedQuestion => {
+      if (question.answer === null) {
+        return question
+      }
+      const entry = relayed.find((candidate) => candidate.id === question.id && candidate.asked === question.asked)
+      if (entry === undefined) {
+        return question
+      }
+      if (question.answer.words === entry.words && question.answer.relayedTo === null) {
+        return { ...question, answer: { ...question.answer, relayedTo: asking } }
+      }
+      if (!isDeciderAnswer(question.answer) && question.answer.overturned !== undefined && question.answer.overturned.relayedTo === null && question.answer.overturned.words === entry.words) {
+        return { ...question, answer: { ...question.answer, overturned: { ...question.answer.overturned, relayedTo: asking } } }
+      }
+      return question
+    }))
 
 type Corrected = ParkedQuestion & { readonly answer: OwnerAnswer & { readonly overturned: DeciderAnswer & { readonly relayedTo: string } } }
 

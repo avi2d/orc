@@ -1,7 +1,6 @@
 import { Data, Effect, FileSystem, Predicate } from "effect"
 import type { PlatformError } from "effect/PlatformError"
-import { parseTaskFile, type TaskFileError, type TaskFolder, taskFolders } from "./task-record"
-import { renderTaskFile } from "./task-record-render"
+import { type TaskFileError, type TaskFolder, taskFolders } from "./task-record"
 
 export class BacklogError extends Data.TaggedError("BacklogError")<{
   readonly detail: string
@@ -92,7 +91,7 @@ export const backlogPaths = (root: string): BacklogPaths => ({
 })
 
 // rename(2) moves the one task file at most once, so the grab below takes it or reports it gone.
-export const takeFile = (fs: FileSystem.FileSystem, file: string, grabbed: string, id: string): Effect.Effect<boolean, BacklogError> =>
+const takeFile = (fs: FileSystem.FileSystem, file: string, grabbed: string, id: string): Effect.Effect<boolean, BacklogError> =>
   fs.rename(file, grabbed).pipe(
     Effect.as(true),
     Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
@@ -156,21 +155,9 @@ const processStart = (pid: number): Effect.Effect<string | null, never, FileSyst
     return yield* psStart(pid)
   })
 
-type GrabKind = "rewrite" | "dispatch"
+const grabName = (folder: string, id: string, start: string): string => folder + "/." + id + ".grab-" + process.pid + "-" + start + "-" + crypto.randomUUID() + ".tmp"
 
-const releasedOwner = 0
-
-const grabName = (folder: string, id: string, kind: GrabKind, owner: string): string => {
-  const marker = kind === "dispatch" ? "grab-dispatch-" : "grab-"
-  return folder + "/." + id + "." + marker + owner + "-" + crypto.randomUUID() + ".tmp"
-}
-
-export const leaveDispatchForRecovery = (fs: FileSystem.FileSystem, paths: BacklogPaths, grabbed: string, id: string) =>
-  fs.rename(grabbed, grabName(paths.folder("taken"), id, "dispatch", String(releasedOwner))).pipe(
-    Effect.mapError(platformFailure("leave " + id + " for recovery"))
-  )
-
-const grabPattern = /^\.(.+)\.grab-(dispatch-)?(\d+)-(?:([0-9a-f]+)-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.tmp$/
+const grabPattern = /^\.(.+)\.grab-(\d+)-(?:([0-9a-f]+)-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.tmp$/
 
 class SignalRefused extends Data.TaggedError("SignalRefused")<{
   readonly ownedByAnotherUser: boolean
@@ -194,25 +181,15 @@ export const readNames = (folder: string): Effect.Effect<ReadonlyArray<string>, 
     )
   })
 
-const grabOwner = (name: string) => {
+const grabOwner = (name: string): { readonly id: string; readonly pid: number; readonly start: string | undefined } | null => {
   const grab = grabPattern.exec(name)
-  return grab === null ? null : {
-    id: grab[1],
-    kind: grab[2] === undefined ? "rewrite" as const : "dispatch" as const,
-    pid: Number(grab[3]),
-    start: grab[4]
-  }
+  return grab === null ? null : { id: grab[1], pid: Number(grab[2]), start: grab[3] }
 }
 
 export const grabbedTaskId = (name: string): string | null => grabOwner(name)?.id ?? null
 
-export const dispatchGrabId = (name: string): string | null => {
-  const owner = grabOwner(name)
-  return owner?.kind === "dispatch" ? owner.id : null
-}
-
 const grabOwnerAlive = (owner: { readonly pid: number; readonly start: string | undefined }): Effect.Effect<boolean, never, FileSystem.FileSystem> =>
-  Effect.flatMap(owner.pid === releasedOwner ? Effect.succeed(false) : ownerAlive(owner.pid), (alive) => {
+  Effect.flatMap(ownerAlive(owner.pid), (alive) => {
     if (!alive || owner.start === undefined) {
       return Effect.succeed(alive)
     }
@@ -233,16 +210,19 @@ const grabAlive = (paths: BacklogPaths, id: string): Effect.Effect<boolean, Back
     return false
   })
 
-export const removeGrab = (fs: FileSystem.FileSystem, grabbed: string): Effect.Effect<void, BacklogError> =>
-  fs.remove(grabbed, { force: true }).pipe(Effect.mapError(platformFailure("remove " + grabbed)))
-
 // Only the killed owner wrote a result, so a task file in any folder is its finished result and the grab is dropped.
 // link(2) refuses an existing name, so a recovery never replaces a live task file.
 const recoverGrab = (fs: FileSystem.FileSystem, paths: BacklogPaths, folder: TaskFolder, grabbed: string, id: string): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
+    if (yield* grabAlive(paths, id)) {
+      return
+    }
     const results = yield* Effect.forEach(taskFolders, (each) =>
       fs.exists(paths.taskFile(each, id)).pipe(Effect.mapError(platformFailure("read " + id))))
-    const dropGrab = removeGrab(fs, grabbed)
+    const dropGrab = fs.remove(grabbed).pipe(
+      Effect.catchReason("PlatformError", "NotFound", () => Effect.void),
+      Effect.mapError(platformFailure("remove " + grabbed))
+    )
     if (results.some(Boolean)) {
       return yield* dropGrab
     }
@@ -258,52 +238,15 @@ const recoverGrab = (fs: FileSystem.FileSystem, paths: BacklogPaths, folder: Tas
     yield* dropGrab
   })
 
-const ownedGrabName = Effect.fnUntraced(function*(folder: string, id: string, kind: GrabKind) {
-  const start = yield* processStart(process.pid)
-  if (start === null) {
-    return yield* new BacklogError({ detail: "cannot read the current process start time" })
-  }
-  return grabName(folder, id, kind, process.pid + "-" + start)
-})
-
-const recoverDispatch = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, paths: BacklogPaths, grabbed: string, id: string) {
-  const folder = paths.folder("taken")
-  const recovery = yield* ownedGrabName(folder, id, "dispatch")
-  if (!(yield* takeFile(fs, grabbed, recovery, id))) return
-  const names = yield* readNames(folder)
-  if (names.some((name) => grabbedTaskId(name) === id && dispatchGrabId(name) === null)) {
-    return yield* leaveDispatchForRecovery(fs, paths, recovery, id)
-  }
-  const canonical = paths.taskFile("taken", id)
-  if (names.includes(id + ".md") && !(yield* takeFile(fs, canonical, recovery, id))) {
-    return yield* leaveDispatchForRecovery(fs, paths, recovery, id)
-  }
-  const queued = paths.taskFile("new", id)
-  const text = yield* fs.readFileString(recovery).pipe(Effect.mapError(platformFailure("read " + recovery)))
-  const record = yield* parseTaskFile(queued, "new", text).pipe(
-    Effect.mapError((error) => new BacklogError({ detail: "cannot recover " + id + ": " + error.detail }))
-  )
-  yield* writeAtomic(scratchName(folder, id), recovery, renderTaskFile(record))
-  yield* recoverGrab(fs, paths, "new", recovery, id)
-})
-
 export const recoverGrabs = (root: string): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const paths = backlogPaths(root)
     for (const folder of taskFolders) {
-      const names = yield* readNames(paths.folder(folder))
-      const grabs = names.flatMap((name) => {
+      for (const name of yield* readNames(paths.folder(folder))) {
         const owner = grabOwner(name)
-        return owner === null ? [] : [{ name, owner }]
-      }).toSorted((left, right) => Number(left.owner.kind === "dispatch") - Number(right.owner.kind === "dispatch"))
-      for (const { name, owner } of grabs) {
-        if ((yield* grabOwnerAlive(owner)) || (yield* grabAlive(paths, owner.id))) continue
-        const grabbed = paths.folder(folder) + "/" + name
-        if (owner.kind === "dispatch") {
-          yield* recoverDispatch(fs, paths, grabbed, owner.id).pipe(Effect.uninterruptible)
-        } else {
-          yield* recoverGrab(fs, paths, folder, grabbed, owner.id)
+        if (owner !== null && !(yield* grabOwnerAlive(owner))) {
+          yield* recoverGrab(fs, paths, folder, paths.folder(folder) + "/" + name, owner.id)
         }
       }
     }
@@ -318,37 +261,27 @@ type Grabbed = {
   readonly read: Effect.Effect<string, BacklogError>
 }
 
-const grabTaskFile = (
-  root: string,
-  source: TaskFolder,
-  id: string,
-  kind: GrabKind
-): Effect.Effect<Grabbed | null, BacklogError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const paths = backlogPaths(root)
-    const file = paths.taskFile(source, id)
-    const grabbed = yield* ownedGrabName(paths.folder(kind === "dispatch" ? "taken" : source), id, kind)
-    if (source === "taken") {
-      const names = yield* readNames(paths.folder(source))
-      if (!names.includes(id + ".md") || names.some((name) => dispatchGrabId(name) === id)) return null
-    }
-    if (!(yield* takeFile(fs, file, grabbed, id))) return null
-    return { fs, paths, file, grabbed, ...grabbedFile(fs, file, grabbed, id) }
-  })
-
-// The caller must put back or publish the grab before allowing interruption.
+// The caller runs from the grab to its putBack or remove uninterruptibly: an interrupted grab hides the task from listTasks while this process lives.
 export const grabIn = (
   root: string,
   folder: TaskFolder,
   id: string,
   missed: Effect.Effect<never, BacklogError | TaskFileError, FileSystem.FileSystem>
 ): Effect.Effect<Grabbed, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-  grabTaskFile(root, folder, id, "rewrite").pipe(
-    Effect.flatMap((grab) => grab === null ? missed : Effect.succeed(grab))
-  )
-
-export const grabDispatch = (root: string, id: string) => grabTaskFile(root, "new", id, "dispatch")
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const paths = backlogPaths(root)
+    const file = paths.taskFile(folder, id)
+    const start = yield* processStart(process.pid)
+    if (start === null) {
+      return yield* new BacklogError({ detail: "cannot read the current process start time" })
+    }
+    const grabbed = grabName(paths.folder(folder), id, start)
+    if (!(yield* takeFile(fs, file, grabbed, id))) {
+      return yield* missed
+    }
+    return { fs, paths, file, grabbed, ...grabbedFile(fs, file, grabbed, id) }
+  })
 
 export const newGrab = (root: string, id: string): Effect.Effect<Grabbed, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   grabIn(root, "new", id, Effect.fail(new BacklogError({ detail: id + " moved while orc read it, so run the command again" })))

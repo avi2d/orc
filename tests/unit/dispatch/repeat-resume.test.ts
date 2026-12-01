@@ -5,8 +5,7 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { addTask, answerWait, claimTask, closeStartedTask, listTasks, renderTaskFile, writeTaken, type ParkedQuestion, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
-import { answerTask, askStartedTask, parkStartedTask, sendBackClosedTask } from "../../../packages/run/src/entities/parked-runs/index"
-import { withRelayedResumeAnswers } from "../../lib/dispatch-beat"
+import { answerTask, askStartedTask, handAnswersToResume, parkStartedTask, sendBackClosedTask } from "../../../packages/run/src/entities/parked-runs/index"
 import { readRequest, type QueueRequest } from "../../../packages/run/src/features/queueing-a-task/runner-request"
 import { parseRunArgs } from "../../../packages/run/src/features/running-a-task/run-args"
 import { buildResumePlan } from "../../../packages/run/src/features/running-a-task/run-resume"
@@ -37,7 +36,7 @@ const withResumed = async (body: (root: string) => Promise<void>): Promise<void>
     const answered = { ...r2, asked, blocks: true, answer: { decider: "owner" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null } }
     await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [answered] } }))
     await run(claimTask(root, "orc-1"))
-    await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+    await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
     await body(root)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -172,7 +171,7 @@ describe("a resumed run that parks again", () => {
       const deciderAnswered = { ...r2, asked, blocks: true, answer: { decider: "agent" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null, by: "decider" as const } }
       await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [deciderAnswered] } }))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       expect(await run(answerTask(root, "orc-1", "r2=Drop it", "2026-10-27T10:40:00.000Z", { kind: "parked" }))).toMatchObject({ kind: "question", question: "r2" })
       const corrected = await current(root)
@@ -205,7 +204,7 @@ describe("a resumed run that parks again", () => {
       const queued = () => run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
       expect((await queued()).answers).toContainEqual({ question: "hold-release", answer: "Current guidance: fix the lint finding first", decider: "owner" })
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       const fixerAsks = { id: "ask-1", text: "Pin the linter version?", asked: "2026-10-27T10:50:00.000Z", blocks: true }
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, fixerAsks], "2026-10-27T10:55:00.000Z", "run-3", lint))
       expect(answerWait(parked, () => false)).not.toStartWith("held for the owner: ")
@@ -224,7 +223,7 @@ describe("a resumed run that parks again", () => {
       const deciderAnswered = { ...r2, asked, blocks: true, answer: { decider: "agent" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null, by: "decider" as const } }
       await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [deciderAnswered] } }))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       expect(await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(await run(answerTask(root, "orc-1", "r2=Drop it", "2026-10-27T10:45:00.000Z", { kind: "parked" }))).toMatchObject({ kind: "question", question: "r2" })
@@ -243,7 +242,7 @@ describe("a resumed run that parks again", () => {
       const queued = async () => (await run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: join(root, "new", "orc-1.md"), ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))).answers
       expect(await queued()).toContainEqual({ question: "hold-release", answer: "Current guidance: fix the lint finding first", decider: "owner" })
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(answerTask(root, "orc-1", "ask-1=blue", "2026-10-27T10:50:00.000Z"))
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, pickColor], "2026-10-27T10:55:00.000Z", "run-3", lint))
       expect(parked.hold?.answer).not.toBeNull()
@@ -260,7 +259,7 @@ describe("a resumed run that parks again", () => {
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(closeStartedTask(root, "orc-1", "done", "", { pr: "https://github.com/acme/orc/pull/8", report: null }, "2026-10-27T11:00:00.000Z"))
       await run(sendBackClosedTask(root, "orc-1", "rename the flag", "2026-10-27T12:00:00.000Z", { machine: "mac", run: "run-3" }, "cleared"))
       const file = join(root, "new", "orc-1.md")
@@ -273,11 +272,11 @@ describe("a resumed run that parks again", () => {
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(closeStartedTask(root, "orc-1", "done", "", { pr: "https://github.com/acme/orc/pull/8", report: null }, "2026-10-27T11:00:00.000Z"))
       await run(sendBackClosedTask(root, "orc-1", "rename the flag", "2026-10-27T12:00:00.000Z", { machine: "mac", run: "run-3" }, "cleared"))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T12:05:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T12:05:00.000Z", log: root + "/logs/orc-1.log" } } }))
       const question = { id: "ask-1", text: "Rename its help too?", asked: "2026-10-27T12:10:00.000Z", blocks: true }
       if (liveAsking) {
         await run(askStartedTask(root, "orc-1", { asked: question.asked, questions: [question] }))
@@ -289,7 +288,7 @@ describe("a resumed run that parks again", () => {
       const queued = () => run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
       expect((await queued()).answers).toEqual([{ question: "ask-1", answer: "Rename it", decider: "owner" }])
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T12:25:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T12:25:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [question], "2026-10-27T12:30:00.000Z", "run-5", lint))
       expect(await run(answerTask(root, "orc-1", "fix the renamed flag's check", "2026-10-27T12:35:00.000Z"))).toMatchObject({ kind: "hold" })
       expect((await queued()).answers).toEqual([
@@ -303,7 +302,7 @@ describe("a resumed run that parks again", () => {
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       const loopsAgain = { id: "looping", text: "One command failed 6 times in a row. Continue?", asked: "2026-10-27T10:50:00.000Z", blocks: true }
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [loopsAgain], "2026-10-27T10:55:00.000Z", "run-3", lint))
       expect((await current(root)).parked?.questions.map((question) => question.id)).toEqual(["looping"])
@@ -326,7 +325,7 @@ describe("a resumed run that parks again", () => {
       ]
       await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: handed } }))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(answerTask(root, "orc-1", "ask-1=Blue", "2026-10-27T10:20:00.000Z"))
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, { id: "ask-1", text: "Pick a color?", asked, blocks: false }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       expect(parked.hold).toBeNull()
@@ -346,12 +345,12 @@ describe("a resumed run that parks again", () => {
       const first = await queued()
       expect(first.body).toContain("The owner answered: Which format?: JSON")
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:35:00.000Z", "run-2", lint))
       await run(answerTask(root, "orc-1", "r2=Keep it", "2026-10-27T10:36:00.000Z"))
       expect((await queued()).body).toBe(first.body)
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:37:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:37:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:45:00.000Z", "run-3", lint))
       expect((await current(root)).hold?.reason).toContain("run-3")
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:46:00.000Z"))
@@ -359,7 +358,7 @@ describe("a resumed run that parks again", () => {
       expect(released.body).toBe(first.body)
       expect(released.answers).toContainEqual({ question: "hold-release", answer: "Current guidance: fix the lint finding first", decider: "owner" })
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:47:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:47:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:55:00.000Z", "run-4", lint))
       await run(answerTask(root, "orc-1", "try the other flag instead", "2026-10-27T10:56:00.000Z"))
       const rereleased = await queued()
