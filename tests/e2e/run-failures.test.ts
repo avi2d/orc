@@ -123,6 +123,8 @@ const reviewerLoginFailure = (expiredRound: 1 | 2): Promise<void> =>
 describe("an Orc ship run that cannot continue", () => {
   test("an expired login on the first review closes the run instead of automatically retrying it", () => reviewerLoginFailure(1))
 
+  test("an expired login after a review fix recommends signing in instead of retrying the run", () => reviewerLoginFailure(2))
+
   test("an expired login in a fix fails that step without running more checks or another rebase", async () => {
     await withRun(async ({ run, sha, home, rebases }) => {
       let rebaseCountAtFix: number | undefined
