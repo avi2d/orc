@@ -37,13 +37,13 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 | Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
 | Agents | `cmd-3` | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
 | Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
-| Settings | `cmd-5` | The local Orc files and the last beat wait snapshot |
+| Settings | `cmd-5` | Local Orc files, beat waits, and dispatch machine order |
 
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
 Click an underlined link in any tab to open it in your browser.
 
-## Check local settings and beat waits
+## Check local settings
 
 Select **Settings** and choose **Files** to see the paths and status of local Orc files, including files Orc could not find.
 Each row says what Orc uses the file for.
@@ -54,6 +54,8 @@ If the last report is at least 15 minutes old, the page marks it as not recent.
 That time does not tell Orc whether your schedule is still active.
 Tasks with the same explanation appear together.
 Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
+Choose **Dispatch** to see the configured machine order and slot limits, not live slot use.
+The list shows a machine's load limit and whether it only takes pinned tasks when those settings apply.
 Use **Refresh** after a change on disk.
 Settings does not change any file.
 
