@@ -140,6 +140,18 @@ test("finished Review puts decisions before open and unreported findings instead
   })
 })
 
+test("finished Review renders the derived finding title instead of throwing when the App has no Intl", async () => {
+  await withReview(false, (agents) => {
+    const intl = Object.getOwnPropertyDescriptor(globalThis, "Intl")
+    expect(Reflect.deleteProperty(globalThis, "Intl")).toBe(true)
+    try {
+      expect(words(find(agents.render(), "review-open-0")?.kids)).toContain("Expired messages reach the sender.")
+    } finally {
+      if (intl !== undefined) Object.defineProperty(globalThis, "Intl", intl)
+    }
+  })
+})
+
 test("a derived title does not repeat its sentence or make the rest of the finding more than one click away", async () => {
   await withReview(false, (agents) => {
     const read = () => words(find(agents.render(), "review-open-0")?.kids)
