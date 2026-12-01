@@ -26,7 +26,6 @@ export {
   addTask,
   claimTask,
   claimUnheld,
-  releaseTask,
   writeTaken,
   publishClosed,
   closeStartedTask,

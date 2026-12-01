@@ -65,7 +65,7 @@ test("a pin is not overridden by machine priority and still permits a pin-only m
 })
 
 test("a ranked capacity wait keeps the capacity summary even when another machine lacks a checkout", () => {
-  const extra = { name: "no-checkout", slots: 3, priority: 3, start: ["true"] }
+  const extra = { name: "no-checkout", slots: 3, priority: 3, start: ["true"] } satisfies Machine
   expect(placeTask(task, { machines: [extra, ...ranked.toReversed()] }, projects, room(1, 4))).toMatchObject({
     kind: "waits",
     reason: "no machine with a checkout of garden has room",

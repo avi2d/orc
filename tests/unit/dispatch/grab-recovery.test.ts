@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Deferred, Effect, Exit, Fiber, FileSystem } from "effect"
+import { closeNow } from "../../../packages/run/src/app/dispatch-close"
 import { addTask, claimTask, listTasks, readActiveTasks, renderTaskFile, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { newGrab } from "../../../packages/run/src/entities/backlog/backlog-write"
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
@@ -28,6 +29,7 @@ const withRoot = async (body: (root: string) => Promise<void>): Promise<void> =>
 const deadPid = 2 ** 31 - 1
 
 const grabbedName = (id: string, pid: number): string => "." + id + ".grab-" + pid + "-" + crypto.randomUUID() + ".tmp"
+const isDispatchGrab = (id: string, name: string): boolean => name.startsWith("." + id + ".grab-dispatch-")
 
 const claim = { beat: "beat-one", machine: "main", account: "main", takenAt: spec.created }
 
@@ -164,7 +166,6 @@ test("the beat requeues its new claim instead of stranding it when the room chec
     const queued = await run(addTask(root, { ...spec, title: "Next task" }))
     const taken = join(root, "taken")
     const activeFile = join(taken, active.spec.id + ".md")
-    const queuedFile = join(taken, queued.spec.id + ".md")
     await writeBeatConfig(root, 2)
 
     let activePath = activeFile
@@ -172,7 +173,7 @@ test("the beat requeues its new claim instead of stranding it when the room chec
       const fs = yield* FileSystem.FileSystem
       let claimWritten = false
       const rename: typeof fs.rename = (from, to) => fs.rename(from, to).pipe(Effect.tap(() => Effect.sync(() => {
-        if (to === queuedFile && from.startsWith(taken + "/")) claimWritten = true
+        if (isDispatchGrab(queued.spec.id, basename(to)) && from.startsWith(taken + "/")) claimWritten = true
       })))
       const readDirectory: typeof fs.readDirectory = (path, options) => fs.readDirectory(path, options).pipe(
         Effect.tap(() => Effect.gen(function*() {
@@ -202,9 +203,8 @@ test("interrupting the beat inside the room check requeues its claim instead of 
       const fs = yield* FileSystem.FileSystem
       const reachedGuard = yield* Deferred.make<void>()
       const taken = join(root, "taken")
-      const file = task.spec.id + ".md"
       const readDirectory: typeof fs.readDirectory = (path, options) => fs.readDirectory(path, options).pipe(
-        Effect.tap((names) => path === taken && names.includes(file)
+        Effect.tap((names) => path === taken && names.some((name) => isDispatchGrab(task.spec.id, name))
           ? Deferred.succeed(reachedGuard, undefined).pipe(Effect.andThen(Effect.never))
           : Effect.void)
       )
@@ -226,7 +226,75 @@ test("interrupting the beat inside the room check requeues its claim instead of 
   })
 })
 
+test("a close racing interrupted rollback cannot strand the dispatch claim in taken", async () => {
+  await withRoot(async (home) => {
+    const root = join(home, "backlog")
+    const task = await run(addTask(root, spec))
+    const id = task.spec.id
+    const taken = join(root, "taken")
+    const queued = join(root, "new", id + ".md")
+    await writeBeatConfig(root, 1)
+
+    const result = await run(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const reachedGuard = yield* Deferred.make<void>()
+      const returningClaim = yield* Deferred.make<void>()
+      const closeHasClaim = yield* Deferred.make<void>()
+      const rollbackAttempted = yield* Deferred.make<void>()
+      const readFileString: typeof fs.readFileString = (path, encoding) =>
+        (path.startsWith(join(taken, "." + id + ".grab-"))
+          ? Deferred.succeed(closeHasClaim, undefined).pipe(Effect.andThen(Deferred.await(rollbackAttempted)))
+          : Effect.void).pipe(Effect.andThen(fs.readFileString(path, encoding)))
+      const close = yield* Deferred.await(returningClaim).pipe(
+        Effect.andThen(closeNow({ kind: "CloseTask", id, outcome: "failed", reason: "test close" }, home)),
+        Effect.provideService(FileSystem.FileSystem, { ...fs, readFileString }),
+        Effect.forkChild
+      )
+      const readDirectory: typeof fs.readDirectory = (path, options) => fs.readDirectory(path, options).pipe(
+        Effect.tap((names) => path === taken && names.some((name) => name === id + ".md" || isDispatchGrab(id, name))
+          ? Deferred.succeed(reachedGuard, undefined).pipe(Effect.andThen(Effect.never))
+          : Effect.void)
+      )
+      const rename: typeof fs.rename = (from, to) => {
+        if (to !== queued) return fs.rename(from, to)
+        return Deferred.succeed(returningClaim, undefined).pipe(
+          Effect.andThen(Effect.raceFirst(Deferred.await(closeHasClaim), Effect.asVoid(Fiber.await(close)))),
+          Effect.andThen(fs.rename(from, to)),
+          Effect.ensuring(Deferred.succeed(rollbackAttempted, undefined))
+        )
+      }
+      const beat = yield* runBeat(root, home, quietSources()).pipe(
+        Effect.provideService(FileSystem.FileSystem, { ...fs, readDirectory, rename }),
+        Effect.forkChild
+      )
+      const reached = yield* Effect.raceFirst(
+        Deferred.await(reachedGuard).pipe(Effect.as(true)),
+        Fiber.await(beat).pipe(Effect.as(false))
+      )
+      if (!reached) return false
+      yield* Fiber.interrupt(beat)
+      return Exit.isFailure(yield* Fiber.await(close)) && Exit.hasInterrupts(yield* Fiber.await(beat))
+    }))
+
+    expect(result).toBe(true)
+    expect(await backlogStates(root)).toEqual([id + ":new"])
+  })
+})
+
 describe("a grab left by a killed process", () => {
+  test("recovers a dispatch grab to new instead of restoring an unstarted reservation to taken", async () => {
+    await withRoot(async (root) => {
+      const task = await takeTask(root)
+      const id = task.spec.id
+      const taken = join(root, "taken")
+      const grab = grabbedName(id, deadPid).replace(".grab-", ".grab-dispatch-")
+      await rename(join(taken, id + ".md"), join(taken, grab))
+
+      expect(await backlogStates(root)).toEqual([id + ":new"])
+      expect(await readdir(taken)).toEqual([])
+    })
+  })
+
   test("puts the task back in its folder with its text unchanged before the listing reads it", async () => {
     await withRoot(async (root) => {
       await run(addTask(root, spec))

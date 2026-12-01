@@ -1,10 +1,10 @@
-import { Array as Arr, Effect, FileSystem } from "effect"
+import { Array as Arr, Effect, Exit, FileSystem } from "effect"
 import { TaskId, taskIdPattern } from "../../shared/lib/index"
 import { fullPrUrl } from "./task-record-text"
-import { type CiRerun, type Parked, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
+import { type CiRerun, type Claim, type Parked, type Started, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { BacklogError, backlogPaths, grabbedTaskId, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
+import { BacklogError, backlogPaths, grabbedTaskId, grabDispatch, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
 export { TaskId }
@@ -204,51 +204,64 @@ export const claimTask = (root: string, id: string): Effect.Effect<boolean, Back
     )
   })
 
-const moveClaimToQueue = (root: string, id: string): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
+const writeTaskFile = (
+  folder: string,
+  id: string,
+  file: string,
+  text: string
+): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
-    const paths = backlogPaths(root)
-    yield* fs.rename(paths.taskFile("taken", id), paths.taskFile("new", id)).pipe(
-      Effect.mapError(platformFailure("give back " + id))
-    )
+    const scratch = scratchName(folder, id)
+    yield* fs.writeFileString(scratch, text).pipe(Effect.mapError(platformFailure("write " + scratch)))
+    yield* fs.rename(scratch, file).pipe(Effect.mapError(platformFailure("write " + file)))
   })
 
 type Claimed =
-  | { readonly kind: "claimed"; readonly record: TaskRecord }
+  | {
+    readonly kind: "claimed"
+    readonly record: TaskRecord
+    readonly reserve: (claim: Claim) => Effect.Effect<void, BacklogError, FileSystem.FileSystem>
+    readonly start: (claim: Claim, started: Started, parked: TaskRecord["parked"]) => Effect.Effect<void, BacklogError, FileSystem.FileSystem>
+    readonly release: Effect.Effect<void, BacklogError, FileSystem.FileSystem>
+  }
   | { readonly kind: "lost" }
   | { readonly kind: "held"; readonly reason: string }
 
-// A hold can land after a beat listed the task, so the file the claim took is read again and a held or parked one goes back to new.
+// A hold can land after the beat lists the task, so dispatch reads the file again under the grab.
 export const claimUnheld = (root: string, id: string, deciderOwns: DeciderOwns): Effect.Effect<Claimed, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    if (!(yield* claimTask(root, id))) return { kind: "lost" } satisfies Claimed
-    const record = yield* readTaken(root, id).pipe(Effect.onError(() => moveClaimToQueue(root, id)))
-    if (record === null) return { kind: "lost" } satisfies Claimed
+    const grab = yield* grabDispatch(root, id)
+    if (grab === null) return { kind: "lost" } satisfies Claimed
+    const { fs, paths, file, grabbed, putBack, read } = grab
+    const { record, original } = yield* Effect.gen(function*() {
+      const original = yield* read
+      const record = yield* parseTaskFile(file, "new", original)
+      return { record, original }
+    }).pipe(Effect.onExit((exit) => Exit.isFailure(exit) ? putBack : Effect.void))
     const reason = answerWait(record, deciderOwns)
-    if (reason === null) {
-      return { kind: "claimed", record } satisfies Claimed
+    if (reason !== null) {
+      yield* putBack
+      return { kind: "held", reason } satisfies Claimed
     }
-    yield* moveClaimToQueue(root, id)
-    return { kind: "held", reason } satisfies Claimed
+
+    const writeGrab = (text: string) => writeTaskFile(paths.folder("taken"), id, grabbed, text)
+    return {
+      kind: "claimed",
+      record,
+      reserve: (claim) => writeGrab(renderTaskFile({ ...record, state: { kind: "taken", claim } })),
+      start: (claim, started, parked) => writeGrab(renderTaskFile({ ...record, parked, state: { kind: "started", claim, started } })).pipe(
+        Effect.andThen(fs.rename(grabbed, paths.taskFile("taken", id)).pipe(Effect.mapError(platformFailure("start " + id))))
+      ),
+      release: writeGrab(original).pipe(Effect.andThen(putBack))
+    } satisfies Claimed
   })
 
-// The beat gives back only a task it took and has not started, so no other command holds its taken file.
-export const releaseTask = (root: string, record: TaskRecord): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    yield* writeTaken(root, { ...record, state: { kind: "new" } })
-    yield* moveClaimToQueue(root, record.spec.id)
-  })
-
-// Only the beat that took a task writes its taken file, and only until it is started or closed.
-export const writeTaken = (root: string, record: TaskRecord): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const paths = backlogPaths(root)
-    const file = paths.taskFile("taken", record.spec.id)
-    const scratch = scratchName(paths.folder("taken"), record.spec.id)
-    yield* fs.writeFileString(scratch, renderTaskFile(record)).pipe(Effect.mapError(platformFailure("write " + scratch)))
-    yield* fs.rename(scratch, file).pipe(Effect.mapError(platformFailure("write " + file)))
-  })
+export const writeTaken = (root: string, record: TaskRecord): Effect.Effect<void, BacklogError, FileSystem.FileSystem> => {
+  const paths = backlogPaths(root)
+  const id = record.spec.id
+  return writeTaskFile(paths.folder("taken"), id, paths.taskFile("taken", id), renderTaskFile(record))
+}
 
 export const publishClosed = (root: string, record: TaskRecord): Effect.Effect<boolean, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
@@ -347,20 +360,6 @@ export const reopenStartedTask = (
   reshape: (spec: TaskSpec) => TaskSpec
 ): Effect.Effect<TaskRecord, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   settleStarted(root, id, "new", (fresh) => ({ ...fresh, spec: reshape(fresh.spec), parked: null, state: { kind: "new" } }))
-
-const readTaken = (
-  root: string,
-  id: string
-): Effect.Effect<TaskRecord | null, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const file = backlogPaths(root).taskFile("taken", id)
-    const text = yield* fs.readFileString(file).pipe(
-      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
-      Effect.mapError(platformFailure("read " + file))
-    )
-    return text === null ? null : yield* parseTaskFile(file, "taken", text)
-  })
 
 export type Rewrite<A> = { readonly kind: "write"; readonly record: TaskRecord; readonly result: A } | { readonly kind: "keep"; readonly result: A }
 

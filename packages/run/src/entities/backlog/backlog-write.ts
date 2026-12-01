@@ -155,9 +155,14 @@ const processStart = (pid: number): Effect.Effect<string | null, never, FileSyst
     return yield* psStart(pid)
   })
 
-const grabName = (folder: string, id: string, start: string): string => folder + "/." + id + ".grab-" + process.pid + "-" + start + "-" + crypto.randomUUID() + ".tmp"
+type GrabKind = "rewrite" | "dispatch"
 
-const grabPattern = /^\.(.+)\.grab-(\d+)-(?:([0-9a-f]+)-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.tmp$/
+const grabName = (folder: string, id: string, start: string, kind: GrabKind): string => {
+  const marker = kind === "dispatch" ? "grab-dispatch-" : "grab-"
+  return folder + "/." + id + "." + marker + process.pid + "-" + start + "-" + crypto.randomUUID() + ".tmp"
+}
+
+const grabPattern = /^\.(.+)\.grab-(dispatch-)?(\d+)-(?:([0-9a-f]+)-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.tmp$/
 
 class SignalRefused extends Data.TaggedError("SignalRefused")<{
   readonly ownedByAnotherUser: boolean
@@ -181,9 +186,14 @@ export const readNames = (folder: string): Effect.Effect<ReadonlyArray<string>, 
     )
   })
 
-const grabOwner = (name: string): { readonly id: string; readonly pid: number; readonly start: string | undefined } | null => {
+const grabOwner = (name: string) => {
   const grab = grabPattern.exec(name)
-  return grab === null ? null : { id: grab[1], pid: Number(grab[2]), start: grab[3] }
+  return grab === null ? null : {
+    id: grab[1],
+    kind: grab[2] === undefined ? "rewrite" as const : "dispatch" as const,
+    pid: Number(grab[3]),
+    start: grab[4]
+  }
 }
 
 export const grabbedTaskId = (name: string): string | null => grabOwner(name)?.id ?? null
@@ -246,7 +256,7 @@ export const recoverGrabs = (root: string): Effect.Effect<void, BacklogError, Fi
       for (const name of yield* readNames(paths.folder(folder))) {
         const owner = grabOwner(name)
         if (owner !== null && !(yield* grabOwnerAlive(owner))) {
-          yield* recoverGrab(fs, paths, folder, paths.folder(folder) + "/" + name, owner.id)
+          yield* recoverGrab(fs, paths, owner.kind === "dispatch" ? "new" : folder, paths.folder(folder) + "/" + name, owner.id)
         }
       }
     }
@@ -261,27 +271,38 @@ type Grabbed = {
   readonly read: Effect.Effect<string, BacklogError>
 }
 
-// The caller runs from the grab to its putBack or remove uninterruptibly: an interrupted grab hides the task from listTasks while this process lives.
+const grabTaskFile = (
+  root: string,
+  source: TaskFolder,
+  id: string,
+  kind: GrabKind
+): Effect.Effect<Grabbed | null, BacklogError, FileSystem.FileSystem> =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const paths = backlogPaths(root)
+    const file = paths.taskFile(source, id)
+    const start = yield* processStart(process.pid)
+    if (start === null) {
+      return yield* new BacklogError({ detail: "cannot read the current process start time" })
+    }
+    const grabbed = grabName(paths.folder(kind === "dispatch" ? "taken" : source), id, start, kind)
+    if (!(yield* takeFile(fs, file, grabbed, id))) return null
+    return { fs, paths, file, grabbed, ...grabbedFile(fs, file, grabbed, id) }
+  })
+
+// The caller must put back or publish the grab before allowing interruption.
 export const grabIn = (
   root: string,
   folder: TaskFolder,
   id: string,
   missed: Effect.Effect<never, BacklogError | TaskFileError, FileSystem.FileSystem>
 ): Effect.Effect<Grabbed, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const paths = backlogPaths(root)
-    const file = paths.taskFile(folder, id)
-    const start = yield* processStart(process.pid)
-    if (start === null) {
-      return yield* new BacklogError({ detail: "cannot read the current process start time" })
-    }
-    const grabbed = grabName(paths.folder(folder), id, start)
-    if (!(yield* takeFile(fs, file, grabbed, id))) {
-      return yield* missed
-    }
-    return { fs, paths, file, grabbed, ...grabbedFile(fs, file, grabbed, id) }
-  })
+  grabTaskFile(root, folder, id, "rewrite").pipe(
+    Effect.flatMap((grab) => grab === null ? missed : Effect.succeed(grab))
+  )
+
+// Close and park can grab the canonical taken file, so dispatch publishes it only after the room check.
+export const grabDispatch = (root: string, id: string) => grabTaskFile(root, "new", id, "dispatch")
 
 export const newGrab = (root: string, id: string): Effect.Effect<Grabbed, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   grabIn(root, "new", id, Effect.fail(new BacklogError({ detail: id + " moved while orc read it, so run the command again" })))

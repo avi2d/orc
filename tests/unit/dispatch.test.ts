@@ -6,7 +6,7 @@ import { Effect, Fiber, FileSystem, Layer, Result } from "effect"
 import { TestClock } from "effect/testing"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { parseDispatchArgs } from "../../packages/run/src/app/dispatch-args"
-import { addTask, claimTask, closeStartedTask, listTasks, ranClosing, releaseTask, writeTaken, type TaskRecord, renderTaskFile } from "../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, claimUnheld, closeStartedTask, listTasks, ranClosing, writeTaken, renderTaskFile } from "../../packages/run/src/entities/backlog/index"
 import { runBeat } from "../../packages/run/src/widgets/beat/beat"
 import { quietSources } from "../lib/beat-sources"
 import { backlogStates, beatWith, type BeatSpawner, claim, config, pueueAnswering, pueueDone, quotaReply, recordRun, run, spec, startTaskOne, withBacklog } from "../lib/dispatch-beat"
@@ -330,10 +330,12 @@ describe("the backlog folders", () => {
   test("a taken task given back is new again instead of lost", async () => {
     await withBacklog(async (root) => {
       const record = await run(addTask(root, spec))
-      await run(claimTask(root, record.spec.id))
-      const taken: TaskRecord = { spec: record.spec, hold: null, parked: null, state: { kind: "taken", claim } }
-      await run(writeTaken(root, taken))
-      await run(releaseTask(root, taken))
+      await run(Effect.gen(function*() {
+        const grabbed = yield* claimUnheld(root, record.spec.id, () => false)
+        if (grabbed.kind !== "claimed") throw new Error("expected dispatch to claim the task")
+        yield* grabbed.reserve(claim)
+        yield* grabbed.release
+      }).pipe(Effect.uninterruptible))
       expect((await run(listTasks(root))).map((task) => task.state)).toEqual([{ kind: "new" }])
     })
   })

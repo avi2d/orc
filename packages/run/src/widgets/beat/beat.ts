@@ -1,6 +1,6 @@
 import { DateTime, Duration, Effect, Exit, FileSystem, Option, type Path, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, readActiveTasks, releaseTask, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
+import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, readActiveTasks, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
 import { type ConfigError, type DispatchConfig, deliveryFor, isYolo, type Machine, type Project, readDispatchConfig, readProjects } from "../../shared/config/index"
 import { machineOverfull, type MachinePlacement, type MachineRoom, type Placed, placeTask, readRoom, startable, taskWait } from "./beat-place"
 import { type QuotaReading, readQuota } from "./quota"
@@ -91,21 +91,21 @@ const claimAndStartTask = (
   route: Extract<TaskRoute, { readonly kind: "selected" }>
 ): Effect.Effect<BeatAction, BacklogError | TaskFileError, BeatRequirements> =>
   Effect.uninterruptibleMask((restore) => Effect.gen(function*() {
+    const machine = place.machine
+    const claim: Claim = { beat, machine: machine.name, account: route.account.name, takenAt: yield* nowIso }
     const claimed = yield* claimUnheld(root, id, deciderOwns)
     if (claimed.kind === "lost") return { kind: "lost", task: id } satisfies BeatAction
     if (claimed.kind === "held") return waitForTask(id, claimed.reason)
 
     const task = claimed.record
-    const machine = place.machine
-    const claim: Claim = { beat, machine: machine.name, account: route.account.name, takenAt: yield* nowIso }
     const log = backlogPaths(root).logFile(id)
     const hasRoom = yield* Effect.gen(function*() {
-      yield* writeTaken(root, { ...task, state: { kind: "taken", claim } })
+      yield* claimed.reserve(claim)
       if (machineOverfull(machine, yield* restore(readClaims))) return false
-      yield* writeTaken(root, { ...handAnswersToResume(task), state: { kind: "started", claim, started: { at: yield* nowIso, log } } })
+      yield* claimed.start(claim, { at: yield* nowIso, log }, handAnswersToResume(task).parked)
       return true
     }).pipe(Effect.onExit((exit) =>
-      Exit.isSuccess(exit) && exit.value ? Effect.void : releaseTask(root, task)
+      Exit.isSuccess(exit) && exit.value ? Effect.void : claimed.release
     ))
     if (!hasRoom) {
       return { kind: "given-back", task: task.spec.id, machine: machine.name } satisfies BeatAction
