@@ -88,6 +88,15 @@ const expectRoleArgv = (role: "implementer" | "fixer" | "reviewer", argv: Readon
 }
 
 describe("runPi", () => {
+  test("a login error on stderr survives a Pi exit before any session is written", async () => {
+    const expired = "this login reached its time limit and cannot be renewed"
+    await withFakePi(() => [emit(expired) + " >&2", "exit 1"], async (fixture) => {
+      const result = await run(fixture, { tickMillis: 50, idleMillis: 2_000 }, [])
+      expect(result).toEqual({ sessionId: null, sessionFile: null, end: { kind: "exited", exitCode: 1, providerProblem: "login-expired" } })
+      expect(await readFile(fixture.logFile, "utf8")).toContain(expired)
+    })
+  })
+
   for (const agentDir of ["run", "inherited", "home", "default"] as const) {
     for (const installed of [true, false]) {
       const rejected = installed ? "does not omit -e for an installed cap" : "does not pass -e for a missing cap"

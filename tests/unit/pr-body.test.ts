@@ -75,10 +75,17 @@ test("one open finding reads as singular rather than plural", () => {
 })
 
 test("a failed review turn is named rather than read as a review that found nothing", () => {
-  const body = headed({ review: { kind: "failed" } })
-  expect(body).toContain("The review turn failed, so this PR lists no review findings.")
+  const body = headed({ review: { kind: "failed", reason: "the reviewer gave 3 answers orc could not read" } })
+  expect(body).toContain("The review turn failed, so this PR lists no review findings.\n")
   expect(body).not.toContain("The review found nothing.")
   expect(body).not.toContain("## Open review findings")
+})
+
+test("a review turn whose login expired names that cause rather than only saying the review failed", () => {
+  const reason = 'Agent failed in review step 1 with the local claude-bridge account. The login expired.\nSign in again to the local claude-bridge account before rerunning.'
+  expect(headed({ review: { kind: "failed", reason } })).toContain(
+    "The review turn failed, so this PR lists no review findings. Agent failed in review step 1 with the local claude-bridge account. The login expired. Sign in again to the local claude-bridge account before rerunning.\n"
+  )
 })
 
 test("a topic-and-file repeat names its match rather than a review-local id", () => {

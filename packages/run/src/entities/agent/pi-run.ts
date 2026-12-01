@@ -2,7 +2,7 @@ import { Effect, Fiber, FileSystem, Option, type Path, Schema, Stream } from "ef
 import type { ChildProcessSpawner } from "effect/process"
 import { agentCommand, type AgentExec, type Argv, textInput } from "../../shared/sandbox/index"
 import type { AgentFile } from "./agents"
-import { OrcRunError, workerCiInstructions } from "../../shared/lib/index"
+import { OrcRunError, providerProblem, type ProviderProblem, workerCiInstructions } from "../../shared/lib/index"
 import { writeWhole } from "../../shared/config/index"
 import { askAfterFailures, type FailingMark, type FailureStreak, nextStreak, pauseAfterFailures } from "./failure-streak"
 import { askDirFlag, askExtensionSource, askToolName, type AskedQuestion, type AskSetup, type WorkerAsks, openWorkerAsks } from "./worker-ask"
@@ -27,7 +27,7 @@ export interface PiPacing {
 }
 
 export type PiEnd =
-  | { readonly kind: "exited"; readonly exitCode: number }
+  | { readonly kind: "exited"; readonly exitCode: number; readonly providerProblem?: ProviderProblem }
   | { readonly kind: "idle"; readonly idleSeconds: number }
   | { readonly kind: "looping"; readonly label: string }
   | { readonly kind: "asked"; readonly question: AskedQuestion }
@@ -309,6 +309,7 @@ export const runPi = (
     const pollAsks = asks.tick.pipe(Effect.delay(askPollMillis), Effect.forever)
     const watchers = [yield* Effect.forkScoped(report), yield* Effect.forkScoped(stopWhenIdle(idle)), yield* Effect.forkScoped(pollAsks)]
     const exited = handle.exitCode.pipe(Effect.map((code): number => code), Effect.catchTag("PlatformError", () => Effect.succeed(128)))
+    const stderrProblems: Array<ProviderProblem> = []
     const [, , exitCode] = yield* Effect.all([
       handle.stdout.pipe(
         Stream.decodeText(),
@@ -320,12 +321,18 @@ export const runPi = (
         Stream.decodeText(),
         Stream.splitLines,
         Stream.mapError((cause) => new OrcRunError({ message: "orc: cannot read pi's errors: " + String(cause) })),
-        Stream.runForEach((line) => line.trim() === "" ? Effect.void : log("pi: " + line))
+        Stream.runForEach((line) => Effect.suspend(() => {
+          const problem = providerProblem(line)
+          if (problem !== null) stderrProblems.push(problem)
+          return line.trim() === "" ? Effect.void : log("pi: " + line)
+        }))
       ),
       exited
     ], { concurrency: "unbounded" })
     yield* Fiber.interruptAll(watchers)
     const session = progress.session
     const found = session === null ? null : yield* findSessionFile(fs, path, request.sessionDir, session.id, session.file)
-    return { sessionId: session?.id ?? null, sessionFile: found, end: piEndOf(exitCode, progress, watch, asks.timedOut()) }
+    const end = piEndOf(exitCode, progress, watch, asks.timedOut())
+    const stderrProblem = stderrProblems.at(-1)
+    return { sessionId: session?.id ?? null, sessionFile: found, end: end.kind === "exited" && end.exitCode !== 0 && stderrProblem !== undefined ? { ...end, providerProblem: stderrProblem } : end }
   })).pipe(Effect.ensuring(clearFailing(fs, request.failingFile)))

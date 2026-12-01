@@ -1,7 +1,7 @@
 import { Console, Effect, FileSystem, Result } from "effect"
 import { beatReadsChecks, buildFixPrompt, localChecksOf, maxFixAttempts, readChecksCommands, type ChecksCommand } from "./checks"
 import { branchCommits, runGit } from "../../shared/process/index"
-import { buildImplementPrompt, finalReplyError, finalReplyText, orcCompletionLine, orcSplitLine, sessionPrintedSignal, sumPiUsage, textAfterSignal, type PiTokenUse } from "../../entities/agent/index"
+import { buildImplementPrompt, finalReplyText, orcCompletionLine, orcSplitLine, sessionPrintedSignal, sumPiUsage, textAfterSignal, type PiTokenUse } from "../../entities/agent/index"
 import { readPlanDocument, splitReasonPrefix } from "../../entities/backlog/index"
 import { idleSpan, type PiEnd } from "../../entities/agent/index"
 import { OrcRunError } from "../../shared/lib/index"
@@ -14,7 +14,8 @@ import { rebaseDelivery, runRebase } from "./rebase-delivery"
 import { finishChecked, runRecordedChecks } from "./review-loop"
 import { readFailure } from "../../shared/config/index"
 import { countSessionSize, handoverImplementPrompt } from "../../entities/agent/index"
-import type { AgentOutcome, AgentRun, AgentRunResult, AgentStep, ResumePlan, RunCheckpoints, SandboxOps } from "./run-ops"
+import { type AgentOutcome, type AgentRun, type AgentRunResult, type AgentStep, type ResumePlan, type RunCheckpoints, type SandboxOps, agentStepLabel } from "./run-ops"
+import { agentExitFailure, readAgentSession } from "./agent-failure"
 import { recordOpenAsks } from "./history-write"
 import { type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
 
@@ -56,12 +57,9 @@ const stoppedNote = (end: PiEnd): string | null => {
   }
 }
 
-const exitNote = (end: PiEnd): string =>
-  end.kind === "exited" && end.exitCode !== 0 ? " Pi exited with code " + end.exitCode.toString() + "." : ""
-
 const sessionOf = (run: HistoryRun, result: AgentRunResult): Effect.Effect<CapturedAgentRun, OrcRunError> =>
   Effect.gen(function*() {
-    const jsonl = result.sessionFile === null ? null : yield* run.fs.readFileString(result.sessionFile).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
+    const jsonl = yield* readAgentSession(run, result.sessionFile)
     const commits = yield* collectCommits(run, result.commits)
     return {
       sessionId: result.sessionId,
@@ -149,11 +147,6 @@ const implementPrompt = (run: HistoryRun, plan: Pick<ResumePlan, "handover" | "i
   return [base, ...guidance].join("\n")
 }
 
-const replyErrorNote = (jsonl: string | null): string => {
-  const error = jsonl === null ? null : finalReplyError(jsonl)
-  return error === null ? "" : " It ended in an error: " + error
-}
-
 const splitProposalReason = (jsonl: string | null): string | null => {
   if (jsonl === null || !sessionPrintedSignal(jsonl, orcSplitLine)) return null
   const split = readPlanDocument(textAfterSignal(finalReplyText(jsonl) ?? "", orcSplitLine))
@@ -177,9 +170,10 @@ const implement = (
     const seen = new Set(session.commits.map((commit) => commit.sha))
     const commits = [...session.commits, ...prior.filter((commit) => !seen.has(commit.sha))]
     const splitReason = splitProposalReason(session.jsonl)
-    const completed = splitReason === null && verified && commits.length > 0
-    const endReason = session.failure ?? splitReason ?? (!verified
-      ? "Pi's final reply did not stop cleanly with " + orcCompletionLine + " on its own line." + replyErrorNote(session.jsonl) + exitNote(result.end)
+    const stopped = session.failure ?? splitReason ?? agentExitFailure(run, first.agent, "implement step", result.end, session.jsonl)
+    const completed = stopped === null && verified && commits.length > 0
+    const endReason = stopped ?? (!verified
+      ? "Pi's final reply did not stop cleanly with " + orcCompletionLine + " on its own line."
       : (commits.length > 0
         ? "Pi made " + commits.length.toString() + (commits.length === 1 ? " commit" : " commits") + " on " + run.branch + "."
         : "Pi printed ORC_COMPLETE but made no commit on " + run.branch + "."))
@@ -204,21 +198,23 @@ const fixOnce = (
   checkpoints: Pick<RunCheckpoints, "fixSession" | "questionAsked">,
   continuationWords: string | null = null,
   reviewFindings = false
-): Effect.Effect<{ readonly fix: RecordedFixAttempt; readonly commits: ReadonlyArray<OrcRunCommit>; readonly paused: string | null }, OrcRunError | RunStopped> =>
+): Effect.Effect<{ readonly fix: RecordedFixAttempt; readonly commits: ReadonlyArray<OrcRunCommit>; readonly stopReason: string | null }, OrcRunError | RunStopped> =>
   Effect.gen(function*() {
     const started = new Date().toISOString()
     const prompt = resumed !== null && continuationWords !== null
       ? loopContinuePrompt(continuationWords) + (resumed.guidance === null ? "" : "\n" + resumed.guidance)
       : (reviewFindings ? [run.fixer.body, "", "The review findings sit in " + evidenceFile + ".", "Read that file and fix the findings. Commit the fix, then print " + orcCompletionLine + " on its own line and stop."].join("\n") : buildFixPrompt(run.fixer, evidenceFile)) + (resumed?.guidance == null ? "" : "\n" + resumed.guidance)
     const first: AgentRun = { agent: run.fixer, prompt, logFile: "fix-" + attempt.toString() + ".log", resumeSession: resumed?.session ?? null, onSession: (file) => checkpoints.fixSession(attempt, file) }
-    const result = yield* runSettled(run, runAgent, first, { name: "fix", attempt }, checkpoints.questionAsked)
+    const step = { name: "fix", attempt } satisfies AgentStep
+    const result = yield* runSettled(run, runAgent, first, step, checkpoints.questionAsked)
     const session = yield* sessionOf(run, result)
-    const verified = verifiedMarker(session.jsonl)
+    const stopReason = agentExitFailure(run, first.agent, agentStepLabel(step), result.end, session.jsonl)
+      ?? (result.end.kind === "looping" || result.end.kind === "asked" ? session.failure : null)
     const ended = new Date().toISOString()
     return {
       fix: {
         attempt,
-        status: verified ? "passed" : "failed",
+        status: stopReason === null && verifiedMarker(session.jsonl) ? "passed" : "failed",
         started,
         ended,
         agentFile: run.fixer.path,
@@ -230,7 +226,7 @@ const fixOnce = (
         tokens: session.tokens
       },
       commits: session.commits,
-      paused: result.end.kind === "looping" || result.end.kind === "asked" ? session.failure : null
+      stopReason
     }
   })
 
@@ -264,7 +260,7 @@ const retryParkedFix = (run: HistoryRun, ops: SandboxOps, base: ImplementBase, r
     fixes.push(retried.fix)
     yield* checkpoints.fixDone(retried.fix)
     commits.push(...retried.commits)
-    return retried.paused === null ? null : { ...base, commits, completed: false, checksRounds: rounds, fixes, fixAttempts: fixes.length, endReason: retried.paused }
+    return retried.stopReason === null ? null : { ...base, commits, completed: false, checksRounds: rounds, fixes, fixAttempts: fixes.length, endReason: retried.stopReason }
   })
 
 const runChecksFixLoop = (
@@ -311,8 +307,8 @@ const runChecksFixLoop = (
       fixes.push(fixed.fix)
       yield* checkpoints.fixDone(fixed.fix)
       commits.push(...fixed.commits)
-      if (fixed.paused !== null) {
-        return { ...base, commits, completed: false, checksRounds: rounds, fixes, fixAttempts: fixes.length, endReason: fixed.paused }
+      if (fixed.stopReason !== null) {
+        return { ...base, commits, completed: false, checksRounds: rounds, fixes, fixAttempts: fixes.length, endReason: fixed.stopReason }
       }
     }
     return yield* new OrcRunError({ message: "orc: the checks loop ended without a result" })
@@ -321,7 +317,7 @@ const runChecksFixLoop = (
 const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tracked: RunCheckpoints): Effect.Effect<OrcRunReport, OrcRunError | RunStopped> =>
   Effect.gen(function*() {
     if (run.rebase !== undefined) {
-      return yield* runRebase(run, run.rebase)
+      return yield* runRebase(run, run.rebase, resume.priorWriter ?? null)
     }
     const plan = resume
     const parkedLoop = loopAnswerOf(plan.answers)
@@ -356,7 +352,7 @@ const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tra
       return { ...base, commits: done.commits, completed: false, checksRounds: null, fixes: [], fixAttempts: 0, endReason: done.endReason }
     }
     if (run.delivery.kind === "orc") {
-      yield* rebaseDelivery(run, run.delivery.opener)
+      yield* rebaseDelivery(run, run.delivery.opener, plan.skipImplement ? plan.priorWriter ?? null : { name: "implement", attempt: 1 })
     }
     const rounds: Array<ChecksRoundSummary> = [...plan.inheritedRounds]
     const fixes: Array<RecordedFixAttempt> = [...plan.inheritedFixes]
