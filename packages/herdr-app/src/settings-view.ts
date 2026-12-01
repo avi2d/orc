@@ -1,12 +1,12 @@
 import type { Context, Element } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
-import { run, setShared } from "herdr"
+import { run } from "herdr"
 import { novaControl } from "./nova-button"
 import { iconButton } from "./nova-orc"
 import { novaAlert, novaBadge, novaCardFrame, novaDivider, novaEmpty, novaText } from "./nova-surfaces"
 import type { Palette } from "./nova-theme-values"
 import type { BeatWait, SettingsDocument } from "./settings-data"
-import { selectedTaskKey, viewsStack } from "./views"
+import { selectBoardTask, viewsStack } from "./views"
 
 const fileStatus = {
   read: "Read",
@@ -73,7 +73,7 @@ export const settingsFiles = (t: Palette, doc: SettingsDocument, copied: string 
 }
 
 const openBoardTask = (task: string): void => {
-  setShared(selectedTaskKey, task)
+  selectBoardTask(task)
   run("layout.select", { stack: viewsStack, child: "orc-board" })
 }
 

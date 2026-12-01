@@ -1,8 +1,8 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { ScrollHandle, h_flex, v_flex } from "gpui-base"
-import { run, setShared, shared } from "herdr"
-import { openInbox, refreshWhenShown, selectedTaskKey } from "../../src/views"
-import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, cardHeight, clampedLaneView, clickedSelection, kindLabel, laneJump, lanes, panelCommand, queueLine, selectionOnBoard, tasksInLane, titleClip, wheelOffset } from "../../src/board"
+import { run } from "herdr"
+import { type BoardSelection, openInbox, readBoardSelection, refreshWhenShown, selectBoardTask } from "../../src/views"
+import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, cardHeight, clampedLaneView, clickedSelection, kindLabel, laneJump, lanes, panelCommand, queueLine, tasksInLane, titleClip, wheelOffset } from "../../src/board"
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
 import { type Reading, readJson } from "../../src/orc-read"
@@ -18,6 +18,9 @@ const laneWidth = { folded: 160, open: 260 } as const
 
 const perLane = <T>(make: () => T): Record<Lane, T> =>
   ({ Backlog: make(), Planned: make(), "Awaiting you": make(), Running: make(), Done: make() })
+
+const sameSelection = (left: BoardSelection | null, right: BoardSelection): boolean =>
+  left !== null && left.task === right.task && left.revision === right.revision
 
 export default class OrcBoard extends View {
   reading: Reading<BoardDocuments> = { kind: "reading" }
@@ -35,11 +38,22 @@ export default class OrcBoard extends View {
   panelShown: boolean | null = null
   focusHandle: FocusHandle | null = null
 
+  private missingSelection: BoardSelection | null = null
+
   load = async (): Promise<Reading<BoardDocuments>> => {
-    const selected = this.selected()
+    const selected = readBoardSelection()
     const reading = await readBoard()
-    const kept = selectionOnBoard(selected, reading.kind === "ok" ? reading.value.backlog.tasks : null)
-    if (kept !== selected && selected === this.selected()) setShared(selectedTaskKey, kept)
+    if (!sameSelection(selected, readBoardSelection())) return reading
+    const missing = selected.task !== null && reading.kind === "ok"
+      && !reading.value.backlog.tasks.some((task) => task.id === selected.task)
+    if (!missing) {
+      this.missingSelection = null
+    } else if (sameSelection(this.missingSelection, selected)) {
+      this.missingSelection = null
+      selectBoardTask(null)
+    } else {
+      this.missingSelection = selected
+    }
     return reading
   }
 
@@ -68,8 +82,7 @@ export default class OrcBoard extends View {
   }
 
   selected(): string | null {
-    const value = shared(selectedTaskKey)
-    return typeof value === "string" ? value : null
+    return readBoardSelection().task
   }
 
   syncPanel(): void {
@@ -85,7 +98,7 @@ export default class OrcBoard extends View {
     if (this.focusHandle === null) return element
     return element.track_focus(this.focusHandle).on_key_down((event, cx) => {
       if (event.key !== "escape" || this.selected() === null) return
-      setShared(selectedTaskKey, null)
+      selectBoardTask(null)
       cx.stop_propagation()
     })
   }
@@ -154,7 +167,7 @@ export default class OrcBoard extends View {
       .rounded(nova.radius.md).flex_shrink_0()
       .on_click(() => {
         this.focusHandle?.focus()
-        setShared(selectedTaskKey, clickedSelection(this.selected(), task.id))
+        selectBoardTask(clickedSelection(this.selected(), task.id))
       })
       .child(h_flex().gap(8).items_center().child(div().font_semibold().child(task.id))
         .child(novaBadge(t.mode, kindLabel(task.kind), "outline").h(16).px(6)))

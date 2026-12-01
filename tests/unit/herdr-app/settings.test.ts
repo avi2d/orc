@@ -122,7 +122,7 @@ test("a narrow Settings window replaces the sidebar with a section menu that clo
   }
 })
 
-test("a Beat task link survives a stale Board snapshot but a fresh read clears a missing task", async () => {
+test("an incomplete Board read cannot close a Beat task link or count against a repeat click", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
   const view = new OrcSettings()
@@ -132,18 +132,22 @@ test("a Beat task link survives a stale Board snapshot but a fresh read clears a
   const selection = "orc.board.selected"
   const priorSelection = sharedValues.get(selection)
   const backlog = { schema: "orc.backlog.v1", projects: [{ name: "garden" }], tasks: [openTask("garden-9")] }
-  sharedValues.delete(selection)
+  const withWaitTask = { ...backlog, tasks: [...backlog.tasks, openTask("garden-1")] }
+  sharedValues.set(selection, "garden-9")
   documents.set(command, document)
   documents.set(backlogCommand, backlog)
   documents.set(attentionCommand, { schema: "orc.attention.v1", items: [] })
   try {
     board.reading = await board.load()
     expect(find(board.render(), "card-garden-9")).not.toBeNull()
+    expect(board.selected()).toBe("garden-9")
+    click(find(board.render(), "card-garden-9"))
+    board.render()
     await refresh(view)
     press(view, "nav-Beat status")
 
     const olderRead = board.load()
-    documents.set(backlogCommand, { ...backlog, tasks: [...backlog.tasks, openTask("garden-1")] })
+    documents.set(backlogCommand, withWaitTask)
     const actions = ran.length
     press(view, "settings-open-garden-1")
     expect(find(board.render(), "card-garden-1")).toBeNull()
@@ -160,12 +164,37 @@ test("a Beat task link survives a stale Board snapshot but a fresh read clears a
       { name: "layout.show", args: { id: "orc-task" } }
     ])
 
-    click(find(refreshed, "card-garden-1"))
+    documents.set(backlogCommand, backlog)
+    board.reading = await board.load()
+    expect(find(board.render(), "card-garden-1")).toBeNull()
+    expect(board.selected()).toBe("garden-1")
+    documents.set(backlogCommand, withWaitTask)
+    board.reading = await board.load()
+    expect(find(board.render(), "card-garden-1")).not.toBeNull()
+    expect(board.selected()).toBe("garden-1")
+
+    click(find(board.render(), "card-garden-1"))
     board.render()
     expect(ran.at(-1)).toEqual({ name: "layout.hide", args: { id: "orc-task" } })
 
     press(view, "settings-open-garden-2")
     board.render()
+    board.reading = await board.load()
+    expect(board.selected()).toBe("garden-2")
+    const previousRequest = board.load()
+    press(view, "settings-open-garden-2")
+    board.reading = await previousRequest
+    expect(board.selected()).toBe("garden-2")
+
+    board.reading = await board.load()
+    expect(board.selected()).toBe("garden-2")
+    documents.delete(backlogCommand)
+    board.reading = await board.load()
+    expect(board.reading.kind).toBe("failed")
+    expect(board.selected()).toBe("garden-2")
+
+    documents.set(backlogCommand, backlog)
+    board.reading = await board.load()
     expect(board.selected()).toBe("garden-2")
     board.reading = await board.load()
     board.render()

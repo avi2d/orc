@@ -1,6 +1,6 @@
 import { type AsyncContext, type Context, type Element, View, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
-import { openOverlay, run, setShared, shared } from "herdr"
+import { openOverlay, run, setShared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
 import { messageMarkdown } from "../../src/message-view"
@@ -15,7 +15,7 @@ import { novaDivider } from "../../src/nova-surfaces"
 import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
-import { agentsOpenKey, selectedTaskKey, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
+import { agentsOpenKey, readBoardSelection, selectBoardTask, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
 type Tab = "Thread" | "Description" | "Info"
@@ -29,10 +29,7 @@ interface TaskDocuments {
   readonly thread: Reading<Thread> | null
 }
 
-const selectedTask = (): string | null => {
-  const value = shared(selectedTaskKey)
-  return typeof value === "string" ? value : null
-}
+const selectedTask = (): string | null => readBoardSelection().task
 
 export default class OrcTask extends View {
   reading: Reading<TaskDocuments> = { kind: "reading" }
@@ -152,7 +149,7 @@ export default class OrcTask extends View {
     if (this.reading.kind === "failed") return root.child(div().p(16).text_color(t.blocked).child(this.reading.reason))
     if (this.reading.kind === "reading") return root.child(div().p(16).text_color(t.muted).child("Reading the task"))
     const task = this.reading.value.tasks.find((entry) => entry.id === id)
-    if (task === undefined) return root.child(div().p(16).text_color(t.muted).child(`${id} is no longer in the backlog`))
+    if (task === undefined) return root.child(div().p(16).text_color(t.muted).child(`${id} was not in the latest backlog read`))
     const runs = runsOfTask(this.reading.value.runs, task.id)
     const local = new Set(this.reading.value.local.map((localRun) => localRun.id))
     return root.child(this.header(t, task, runToOpen(runs, local), queueLine(this.reading.value.queued, task.id)))
@@ -168,7 +165,7 @@ export default class OrcTask extends View {
       setShared(agentsOpenKey, { run: open, at: Date.now() })
       run("layout.select", { stack: viewsStack, child: "orc-agents" })
     })] : waiting !== null ? [div().flex_shrink_0().py(4).text_color(t.muted).child(waiting)] : []
-    const close = iconButton(t, "close", "x", "Close task", () => setShared(selectedTaskKey, null))
+    const close = iconButton(t, "close", "x", "Close task", () => selectBoardTask(null))
     return novaDivider(t.mode, h_flex().px(16).py(12).gap(12).items_start(), "bottom").child(facts).children(actions).child(close)
   }
 

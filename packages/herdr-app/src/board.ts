@@ -107,8 +107,5 @@ export const laneJump = (key: string, view: LaneView, heights: ReadonlyArray<num
 
 export const clickedSelection = (selected: string | null, clicked: string): string | null => selected === clicked ? null : clicked
 
-export const selectionOnBoard = (selected: string | null, tasks: ReadonlyArray<BoardTask> | null): string | null =>
-  selected === null || tasks === null || tasks.some((task) => task.id === selected) ? selected : null
-
-export const panelCommand = (kept: string | null, shown: boolean | null): "layout.show" | "layout.hide" | null =>
-  (kept !== null) === shown ? null : kept !== null ? "layout.show" : "layout.hide"
+export const panelCommand = (selected: string | null, shown: boolean | null): "layout.show" | "layout.hide" | null =>
+  (selected !== null) === shown ? null : selected !== null ? "layout.show" : "layout.hide"
