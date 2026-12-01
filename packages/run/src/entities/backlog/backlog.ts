@@ -60,6 +60,13 @@ const readTasks = (
     })
   )
 
+export const readActiveTasks = Effect.fnUntraced(function*(root: string) {
+  const taken = yield* readFolder(root, "taken")
+  if (taken.length === 0) return taken
+  const closed = new Set(yield* readNames(backlogPaths(root).folder("closed")))
+  return taken.filter((task) => !closed.has(task.spec.id + ".md"))
+})
+
 export const listTasks = (root: string): ReturnType<typeof readTasks> => readTasks(root)
 
 const notClosedFolders = ["new", "taken"] as const satisfies ReadonlyArray<TaskFolder>

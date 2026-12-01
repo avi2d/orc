@@ -107,7 +107,7 @@ export const versionHelp: HelpEntry = {
 export const machinesHelp: HelpEntry = {
   usage: ["orc machines --json"],
   summary: "List dispatch machine versions and slots",
-  about: "Reads each runner machine's slots and pinnedOnly setting from dispatch.json. A machine that starts orc runner start here shows this orc's version. A machine reached through orc runner start -- <command> is asked through that command with orc version --json --local, and shows its error when it does not answer within 10 seconds.",
+  about: "Reads each runner machine's slots and pinnedOnly setting from dispatch.json. A machine that starts orc runner start here shows this orc's version. A machine reached through orc runner start -- <command> is asked through that command with orc version --json --local, and shows its error when it does not answer within 10 seconds. For dispatch, set each machine's optional priority to a whole number above 0. Eligible machines with lower numbers go first, then machines with no priority. Ties go to the most free slots, then file order. See the configured priorities in orc app settings --json.",
   options: [{ flag: "--json", meaning: "Print the machines as an orc.machines.v1 JSON document." }],
   examples: ["orc machines --json"]
 }

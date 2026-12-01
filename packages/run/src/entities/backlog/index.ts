@@ -20,6 +20,7 @@ export {
   ensureBacklog,
   readNames,
   listTasks,
+  readActiveTasks,
   notClosedTaskIds,
   closedTasksForCleanup,
   addTask,
