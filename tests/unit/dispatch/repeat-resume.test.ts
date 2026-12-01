@@ -104,7 +104,7 @@ const promptsOfResume = async (root: string, file: string, rereleased: QueueRequ
 }
 
 describe("a resumed run that parks again", () => {
-  test("a failed resume queues the recorded answer again instead of holding on the old run", async () => {
+  test("a failed resume queues the answer once then holds instead of retrying forever", async () => {
     await withResumed(async (root) => {
       const report = await beatReading(root, {
         task: "orc-1", status: "failed", pueueTask: 1,
@@ -119,6 +119,11 @@ describe("a resumed run that parks again", () => {
       const file = join(root, task.state.kind === "started" ? "taken" : "new", "orc-1.md")
       const request = await run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: root, ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
       expect(request.answers).toContainEqual({ question: "r2", answer: "Keep it", decider: "owner" })
+      const second = await run(runBeat(root, root, quietSources()))
+      expect(second.actions).toContainEqual({ kind: "held", task: "orc-1", machine: "mac", reason: "resume of orc-1 failed to start twice; the answers are kept" })
+      expect((await current(root)).parked?.questions[0]?.answer?.words).toBe("Keep it")
+      await run(answerTask(root, "orc-1", "retry", "2026-10-27T10:40:00.000Z"))
+      expect((await current(root)).parked?.origin?.resumeAttempts).toBeUndefined()
     })
   })
 
@@ -185,6 +190,12 @@ describe("a resumed run that parks again", () => {
       expect(answerWait(parked, () => false)).toStartWith("held for the owner: ")
       expect(await run(answerTask(root, "orc-1", "try the blue one", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(answerWait(await current(root), () => false)).toBeNull()
+    })
+  })
+  test("a repeat hold names the prior answer instead of an empty list when only a new non-blocking question is reported", async () => {
+    await withResumed(async (root) => {
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ id: "ask-2", text: "Optional?", asked: "2026-10-27T10:30:00.000Z", blocks: false }], "2026-10-27T10:35:00.000Z", "run-2"))
+      expect(parked.hold?.reason).toBe("run run-2 ended without a new blocking question; it already had the answers to r2, so resuming again would repeat them.")
     })
   })
   test("a correction to the decider's answer reaches the parked question instead of releasing the hold", async () => {
