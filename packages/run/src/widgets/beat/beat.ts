@@ -173,7 +173,8 @@ interface TaskConsideration {
 const considerTask = Effect.fnUntraced(function*(
   context: BeatContext,
   deciderOwns: DeciderOwns,
-  task: TaskRecord
+  task: TaskRecord,
+  fullForPass: ReadonlySet<string>
 ): Effect.fn.Return<TaskConsideration, BacklogError | TaskFileError, BeatRequirements> {
   const waiting = taskWait(task, context.tasks, context.merged, deciderOwns)
   if (waiting !== null) {
@@ -183,7 +184,12 @@ const considerTask = Effect.fnUntraced(function*(
     ({ action, placement: { task: task.spec.id, machines: placement.machines } })
   const waits = (reason: string) => waitForTask(task.spec.id, reason)
   const placeWithCurrentRoom = context.readClaims.pipe(
-    Effect.map((tasks) => placeTask(task, context.config, context.projects, readRoom(context.config.machines, tasks), context.overloaded))
+    Effect.map((tasks) => {
+      const room = readRoom(context.config.machines, tasks).map((entry) =>
+        fullForPass.has(entry.machine) ? { ...entry, busy: entry.slots } : entry
+      )
+      return placeTask(task, context.config, context.projects, room, context.overloaded)
+    })
   )
   const initial = yield* placeWithCurrentRoom
   if (initial.kind === "waits") return report(initial, waits(initial.reason))
@@ -340,7 +346,13 @@ export const runBeat = (
     const overloaded = queued.length === 0 ? new Map<string, string>() : yield* readOverloaded(config.machines, home, sources.readLoad)
     const fresh: BeatContext = { ...context, tasks: latest, overloaded }
     const renewals = yield* Effect.forEach(latest, (task) => renewTask(fresh, task))
-    const { actions, placements } = yield* Effect.forEach(queued, (task) => considerTask(fresh, deciderOwns, task)).pipe(
+    const fullForPass = new Set<string>()
+    const considerInOrder = (task: TaskRecord) => considerTask(fresh, deciderOwns, task, fullForPass).pipe(
+      Effect.tap(({ action }) => Effect.sync(() => {
+        if (action.kind === "given-back") fullForPass.add(action.machine)
+      }))
+    )
+    const { actions, placements } = yield* Effect.forEach(queued, considerInOrder).pipe(
       Effect.map((considered) => ({
         actions: considered.map(({ action }) => action),
         placements: considered.flatMap(({ placement }) => placement === null ? [] : [placement])

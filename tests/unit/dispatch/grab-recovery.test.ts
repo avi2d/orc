@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:f
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Deferred, Effect, Exit, Fiber, FileSystem } from "effect"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Path } from "effect"
 import { closeNow } from "../../../packages/run/src/app/dispatch-close"
 import { addTask, claimTask, listTasks, readActiveTasks, renderTaskFile, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { newGrab } from "../../../packages/run/src/entities/backlog/backlog-write"
@@ -278,6 +278,53 @@ test("a close racing interrupted rollback cannot strand the dispatch claim in ta
 
     expect(result).toBe(true)
     expect(await backlogStates(root)).toEqual([id + ":new"])
+  })
+})
+
+test("a later task cannot take a slot freed after the beat gives back the head of the queue", async () => {
+  await withRoot(async (home) => {
+    const root = join(home, "backlog")
+    const first = await run(addTask(root, spec))
+    const second = await run(addTask(root, { ...spec, title: "Next task" }))
+    const taken = join(root, "taken")
+    const firstQueued = join(root, "new", first.spec.id + ".md")
+    await writeBeatConfig(root, 1)
+
+    const pass = await run(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const pathService = yield* Path.Path
+      let competing: string | undefined
+      const fillSlot = Effect.gen(function*() {
+        const task = yield* addTask(root, { ...spec, title: "Competing run" })
+        competing = task.spec.id
+        yield* claimTask(root, task.spec.id)
+        const log = join(root, "logs", task.spec.id + ".log")
+        yield* fs.writeFileString(log, "runner is active")
+        yield* writeTaken(root, { ...task, state: { kind: "started", claim, started: { at: spec.created, log } } })
+      })
+      const rename: typeof fs.rename = (from, to) => fs.rename(from, to).pipe(Effect.tap(() => {
+        if (competing === undefined && from.startsWith(taken + "/") && isDispatchGrab(first.spec.id, basename(to))) {
+          return fillSlot.pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.orDie)
+        }
+        if (to === firstQueued && competing !== undefined) {
+          return closeNow({ kind: "CloseTask", id: competing, outcome: "done", reason: "freed a slot" }, home).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, pathService),
+            Effect.orDie,
+            Effect.asVoid
+          )
+        }
+        return Effect.void
+      }))
+      return yield* runBeat(root, home, quietSources()).pipe(
+        Effect.provideService(FileSystem.FileSystem, { ...fs, rename })
+      )
+    }))
+
+    expect(pass.actions).toContainEqual({ kind: "given-back", task: first.spec.id, machine: claim.machine })
+    expect(pass.actions).toContainEqual({ kind: "waits", task: second.spec.id, reason: "no machine with a checkout of orc has room" })
+    const next = await run(runBeat(root, home, quietSources()))
+    expect(next.actions.filter((action) => action.kind === "started").map((action) => action.task)).toEqual([first.spec.id])
   })
 })
 
