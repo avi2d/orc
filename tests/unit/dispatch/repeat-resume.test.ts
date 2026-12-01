@@ -30,11 +30,14 @@ const asked = "2026-10-27T10:04:00.000Z"
 const r2 = { id: "r2", text: "Keep the old flag?" }
 const lint = "no-mistakes stopped at the lint gate"
 
-const withResumed = async (body: (root: string) => Promise<void>): Promise<void> => {
+const ownerAnswer = { decider: "owner" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null }
+const deciderAnswer = { decider: "agent" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null, by: "decider" as const }
+
+const withResumed = async (body: (root: string) => Promise<void>, answer: typeof ownerAnswer | typeof deciderAnswer = ownerAnswer): Promise<void> => {
   const root = await mkdtemp(join(tmpdir(), "orc-repeat-"))
   try {
     const added = await run(addTask(root, spec))
-    const answered = { ...r2, asked, blocks: true, answer: { decider: "owner" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null } }
+    const answered = { ...r2, asked, blocks: true, answer }
     await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [answered] } }))
     await run(claimTask(root, "orc-1"))
     await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
@@ -50,6 +53,18 @@ const current = async (root: string): Promise<TaskRecord> => {
     throw new Error("the backlog holds no task")
   }
   return task
+}
+
+const beatReading = async (root: string, result: object) => {
+  const resultFile = join(root, "runner-result.json")
+  await writeFile(resultFile, JSON.stringify({ schema: "orc.runner.v1", result }))
+  const quotaReply = JSON.stringify({ schema: "orc.quota.v1", accounts: [{ name: "main", remainingPercent: 80 }] })
+  await writeFile(join(root, "dispatch.json"), JSON.stringify({
+    machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start", "--", "sh", "-c", 'cat "$1"', "runner-result", resultFile] }],
+    quota: { provider: "keyed", command: ["sh", "-c", "printf '%s' '" + quotaReply + "'"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
+  }))
+  await writeFile(join(root, "projects.json"), JSON.stringify({ projects: [{ name: "orc", checkouts: { mac: root } }] }))
+  return run(runBeat(root, root, quietSources()))
 }
 
 const promptsOfResume = async (root: string, file: string, rereleased: QueueRequest): Promise<Array<string>> => {
@@ -91,22 +106,11 @@ const promptsOfResume = async (root: string, file: string, rereleased: QueueRequ
 describe("a resumed run that parks again", () => {
   test("a failed resume queues the recorded answer again instead of holding on the old run", async () => {
     await withResumed(async (root) => {
-      const resultFile = join(root, "runner-result.json")
-      await writeFile(resultFile, JSON.stringify({
-        schema: "orc.runner.v1",
-        result: {
-          task: "orc-1", status: "failed", pueueTask: 1,
-          started: "2026-10-27T10:02:00.000Z", ended: "2026-10-27T10:04:30.000Z", reason: "worker timed out",
-          run: { id: "run-1", status: "failed", prLink: null, endReason: "worker timed out", openQuestions: [{ ...r2, asked }] }
-        }
-      }))
-      const quotaReply = JSON.stringify({ schema: "orc.quota.v1", accounts: [{ name: "main", remainingPercent: 80 }] })
-      await writeFile(join(root, "dispatch.json"), JSON.stringify({
-        machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start", "--", "sh", "-c", 'cat "$1"', "runner-result", resultFile] }],
-        quota: { provider: "keyed", command: ["sh", "-c", "printf '%s' '" + quotaReply + "'"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
-      }))
-      await writeFile(join(root, "projects.json"), JSON.stringify({ projects: [{ name: "orc", checkouts: { mac: root } }] }))
-      const report = await run(runBeat(root, root, quietSources()))
+      const report = await beatReading(root, {
+        task: "orc-1", status: "failed", pueueTask: 1,
+        started: "2026-10-27T10:02:00.000Z", ended: "2026-10-27T10:04:30.000Z", reason: "worker timed out",
+        run: { id: "run-1", status: "failed", prLink: null, endReason: "worker timed out", openQuestions: [{ ...r2, asked }] }
+      })
       const task = await current(root)
       expect(report.actions).toContainEqual({ kind: "started", task: "orc-1", machine: "mac", account: "main", log: root + "/logs/orc-1.log" })
       expect(task.state.kind).toBe("started")
@@ -121,22 +125,11 @@ describe("a resumed run that parks again", () => {
   test.each([false, true])("the closing beat reports the current wait instead of answered questions, with new question %s", async (newQuestion) => {
     await withResumed(async (root) => {
       const questions = [{ ...r2, asked }, ...(newQuestion ? [{ id: "r3", text: "Drop the old docs?", asked: "2026-10-27T10:30:00.000Z" }] : [])]
-      const resultFile = join(root, "runner-result.json")
-      await writeFile(resultFile, JSON.stringify({
-        schema: "orc.runner.v1",
-        result: {
-          task: "orc-1", status: "failed", pueueTask: 1,
-          started: "2026-10-27T10:10:00.000Z", ended: "2026-10-27T10:35:00.000Z", reason: lint,
-          run: { id: "run-2", status: "failed", prLink: null, endReason: lint, openQuestions: questions }
-        }
-      }))
-      const quotaReply = JSON.stringify({ schema: "orc.quota.v1", accounts: [{ name: "main", remainingPercent: 80 }] })
-      await writeFile(join(root, "dispatch.json"), JSON.stringify({
-        machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start", "--", "sh", "-c", 'cat "$1"', "runner-result", resultFile] }],
-        quota: { provider: "keyed", command: ["sh", "-c", "printf '%s' '" + quotaReply + "'"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
-      }))
-      await writeFile(join(root, "projects.json"), JSON.stringify({ projects: [{ name: "orc", checkouts: { mac: root } }] }))
-      const report = await run(runBeat(root, root, quietSources()))
+      const report = await beatReading(root, {
+        task: "orc-1", status: "failed", pueueTask: 1,
+        started: "2026-10-27T10:10:00.000Z", ended: "2026-10-27T10:35:00.000Z", reason: lint,
+        run: { id: "run-2", status: "failed", prLink: null, endReason: lint, openQuestions: questions }
+      })
       const lines = formatBeat(report).split("\n")
       expect(lines).not.toContain("parked orc-1 on orc/orc-1 for the owner's answer to r2")
       if (newQuestion) {
@@ -195,13 +188,7 @@ describe("a resumed run that parks again", () => {
     })
   })
   test("a correction to the decider's answer reaches the parked question instead of releasing the hold", async () => {
-    const root = await mkdtemp(join(tmpdir(), "orc-repeat-"))
-    try {
-      const added = await run(addTask(root, spec))
-      const deciderAnswered = { ...r2, asked, blocks: true, answer: { decider: "agent" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null, by: "decider" as const } }
-      await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [deciderAnswered] } }))
-      await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+    await withResumed(async (root) => {
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(await run(answerTask(root, "orc-1", "r2=Drop it", "2026-10-27T10:40:00.000Z", { kind: "parked" }))).toMatchObject({ kind: "question", question: "r2" })
       const corrected = await current(root)
@@ -209,9 +196,7 @@ describe("a resumed run that parks again", () => {
       expect(corrected.parked?.questions.find((question) => question.id === "r2")?.answer).toMatchObject({ words: "Drop it", overturned: { words: "Keep it" } })
       expect(await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:45:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(answerWait(await current(root), () => false)).toBeNull()
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
+    }, deciderAnswer)
   })
   test("releasing the hold leaves the queued task body unchanged and hands the release to the resume as an answer", async () => {
     await withResumed(async (root) => {
@@ -247,22 +232,14 @@ describe("a resumed run that parks again", () => {
     })
   })
   test("a correction after the release still hands the release as new instead of carried with the spent fix budget", async () => {
-    const root = await mkdtemp(join(tmpdir(), "orc-repeat-"))
-    try {
-      const added = await run(addTask(root, spec))
-      const deciderAnswered = { ...r2, asked, blocks: true, answer: { decider: "agent" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null, by: "decider" as const } }
-      await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [deciderAnswered] } }))
-      await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+    await withResumed(async (root) => {
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(await run(answerTask(root, "orc-1", "r2=Drop it", "2026-10-27T10:45:00.000Z", { kind: "parked" }))).toMatchObject({ kind: "question", question: "r2" })
       const file = join(root, "new", "orc-1.md")
       const queued = await run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
       expect(queued.answers).toEqual([{ question: "r2", answer: "Drop it", decider: "owner" }, { question: "hold-release", answer: "Current guidance: fix the lint finding first", decider: "owner" }])
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
+    }, deciderAnswer)
   })
   test("a run that saw the release and was answered during it carries the release instead of handing it as new again", async () => {
     await withResumed(async (root) => {
