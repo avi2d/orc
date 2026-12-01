@@ -18,12 +18,12 @@ import { holdsOnTasks } from "../../src/inbox"
 import { agentsOpenKey, selectBoardTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
-type Tab = "Thread" | "Description" | "Info"
+const tabs = ["Description", "Thread", "Info"] as const
+type Tab = (typeof tabs)[number]
 type TaskRead = {
   readonly selection: ReturnType<typeof taskSelection>
   readonly result: Reading<TaskDocuments>
 }
-const tabs: ReadonlyArray<Tab> = ["Thread", "Description", "Info"]
 
 interface TaskDocuments {
   readonly tasks: ReadonlyArray<TaskDetail>
@@ -47,7 +47,7 @@ export default class OrcTask extends View {
   busy = false
   stale = false
   selectSeq = 0
-  tab: Tab = "Description"
+  tab: Tab = tabs[0]
   shownTask: string | null = null
   shownRevision = 0
   timeline = new ThreadTimeline()
@@ -134,7 +134,7 @@ export default class OrcTask extends View {
       this.selectSeq += 1
       this.shownTask = id
       this.shownRevision = revision
-      this.tab = "Description"
+      this.tab = tabs[0]
       for (const box of this.boxes.values()) box.release()
       this.timeline = new ThreadTimeline()
       this.boxes.clear()

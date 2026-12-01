@@ -87,7 +87,17 @@ test("an App upgrade cannot dismiss a task saved by the old Board", async () => 
   }
 })
 
-test("rapidly reopening the same card cannot show its stale read or old tab", async () => {
+test("the Board task tab row does not put Thread before Description", async () => {
+  const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
+  const strip = new OrcTask().tabStrip(palette())
+  const tabIds = nodes.get(strip)?.kids.map((child) =>
+    typeof child === "string" ? undefined : nodes.get(child)?.calls.find((call) => call.name === "id")?.args[0]
+  )
+  expect(tabIds).toEqual(["tab-Description", "tab-Thread", "tab-Info"])
+})
+
+test("the task keeps its chosen tab until reopen, then rejects the old tab and stale read", async () => {
   const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
   const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")

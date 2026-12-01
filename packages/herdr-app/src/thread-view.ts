@@ -3,6 +3,7 @@ import { h_flex, v_flex } from "gpui-base"
 import { optionView, section } from "./ask-view"
 import { waitsOnLabel } from "./inbox"
 import { linkedText } from "./links-view"
+import { messageProse } from "./message-view"
 import { card as cardFrame } from "./nova-orc"
 import { novaDivider, novaInset } from "./nova-surfaces"
 import type { LinkPalette, palette } from "./nova-theme"
@@ -53,14 +54,17 @@ export const threadEntry = (t: Palette, card: ThreadCard, controls: ThreadContro
   return threadRow(t, whoLabel(card.line), card.line.who === "user" ? "user-round" : "bot", body)
 }
 
+const decisionProse = (id: string, text: string, links: LinkPalette | undefined): Element =>
+  links === undefined ? messageProse(id, text) : linkedText(id, text, undefined, links)
+
 const decidedGroup = (t: Palette, key: "owner" | "agent", lines: ReadonlyArray<DecidedLine | AgentDecidedLine>, links: LinkPalette | undefined): Element =>
   v_flex().id(`decided-by-${key}`).child(threadRow(t, key === "owner" ? "You" : "Decider", key === "owner" ? "user-round" : "bot",
     v_flex().gap(6)
       .child(div().text_size(12).font_semibold().text_color(t.muted).child(key === "owner" ? "You chose" : "Chose"))
       .children(lines.map((line) => cardFrame(t).id(`decided-${key}-${line.key}`).gap(4).p(10).min_w_0()
         .child(div().text_size(12).font_semibold().child(line.what))
-        .child(linkedText(`decided-text-${key}-${line.key}`, line.words, undefined, links))
-        .children("basis" in line && line.basis !== null ? [section(t, "Basis", linkedText(`decided-basis-${key}-${line.key}`, line.basis, undefined, links).whitespace_normal())] : [])))))
+        .child(decisionProse(`decided-text-${key}-${line.key}`, line.words, links))
+        .children("basis" in line && line.basis !== null ? [section(t, "Basis", decisionProse(`decided-basis-${key}-${line.key}`, line.basis, links).whitespace_normal())] : [])))))
 
 export const threadDecided = (t: Palette, told: Thread, links?: LinkPalette): ReadonlyArray<Element> => {
   const { owner, agent } = threadDecisions(told)

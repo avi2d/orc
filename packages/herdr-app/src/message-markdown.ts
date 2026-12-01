@@ -1,4 +1,5 @@
 import { Marked, type Token, type Tokens } from "marked"
+import { textParts } from "./links"
 
 export const isWebUrl = (url: string): boolean => /^https?:\/\/[^\s/?#]/i.test(url)
 
@@ -11,6 +12,10 @@ const wrapInlineLines = (html: string, open: string, close: string): string =>
 
 // TextView drops <br> and folds newlines inside inline tags.
 const preformattedLines = (html: string): string => `<pre>${html.replaceAll(inlineBreak, "\n")}</pre>\n`
+
+export const proseHtml = (source: string): string =>
+  source.split("\n").map(line => `<p>${textParts(line).map(({ text, opens }) =>
+    opens === null ? escapeText(text) : `<a href="${escapeAttribute(opens)}">${escapeText(text)}</a>`).join("")}</p>\n`).join("")
 
 const markdown = new Marked({
   gfm: true,

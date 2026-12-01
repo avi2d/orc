@@ -27,6 +27,7 @@ Escalate it to the owner when any of these holds, and put the one bullet your es
 - It picks between product choices that the intent leaves open.
 - It would widen the task beyond its intent.
 - It asks for an account or a name the intent does not give.
+- It would release, publish, tag or deploy a version, package or service, which you never authorize.
 - No sentence of the rules, the instructions, this policy or the intent settles it.
 - You are not sure.
 

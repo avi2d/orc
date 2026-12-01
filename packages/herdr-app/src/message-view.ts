@@ -1,17 +1,22 @@
 import { div, type Color, type Element } from "gpui-kit"
 import { TextView, h_flex, v_flex } from "gpui-base"
 import { codeBlock } from "./conversation-kit"
-import { isWebUrl, messageBlocks, type MessageBlock } from "./message-markdown"
+import { isWebUrl, messageBlocks, proseHtml, type MessageBlock } from "./message-markdown"
 import type { Palette } from "./nova-theme-values"
 import { nova, space } from "./nova-tokens"
 
-const richText = (id: string, html: string, ink: Color): Element =>
-  TextView.html(id, html).w_full().min_w_0().text_size(nova.size.body).text_color(ink)
-    .line_height(`${nova.lineHeight.body}px`).font_family(nova.font.sans).scrollable(false)
+const selectableHtml = (id: string, html: string): Element =>
+  TextView.html(id, html).min_w_0().scrollable(false).selectable(true)
     .on_link_click((url, cx) => {
       cx.stop_propagation()
       if (isWebUrl(url)) cx.open_url(url)
     })
+
+export const messageProse = (id: string, text: string): Element => selectableHtml(id, proseHtml(text))
+
+const richText = (id: string, html: string, ink: Color): Element =>
+  selectableHtml(id, html).w_full().text_size(nova.size.body).text_color(ink)
+    .line_height(`${nova.lineHeight.body}px`).font_family(nova.font.sans)
 
 const copiedBlocks = new WeakMap<MessageBlock, Map<string, symbol>>()
 
