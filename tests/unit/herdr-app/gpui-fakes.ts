@@ -104,6 +104,7 @@ export const executed: Array<string> = []
 export const spawned: Array<Promise<unknown>> = []
 export const ran: Array<{ readonly name: string; readonly args: unknown }> = []
 export const stopped: Array<true> = []
+export const clipboardWrites: Array<string> = []
 
 let focused: FocusHandle | null = null
 const focusHandle = (): FocusHandle => {
@@ -145,7 +146,8 @@ export const cx: Context = Object.assign(IdleEntity, {
     return idleTask()
   },
   bind_keys: unused, propagate: unused, phase: unused, theme: unused, open_url: unused,
-  read_from_clipboard: unused, write_to_clipboard: unused, focus_handle: focusHandle, sleep: () => Promise.resolve(),
+  read_from_clipboard: unused, write_to_clipboard: (text: string) => { clipboardWrites.push(text) },
+  focus_handle: focusHandle, sleep: () => Promise.resolve(),
   timer: { after: unused, every: unused }
 }) satisfies Context
 

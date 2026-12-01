@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { parseSettings } from "../../../packages/herdr-app/src/settings-data"
-import { click, cx, documents, execReplies, find, nodes, press, ran, sharedValues, spawned } from "./gpui-fakes"
+import { click, clipboardWrites, cx, documents, execReplies, find, nodes, press, ran, sharedValues, spawned } from "./gpui-fakes"
 
 const command = "orc app settings --json"
 const home = "/scratch/orc"
@@ -42,6 +42,39 @@ test("Settings refuses a new wire version and refuses raw text as a wait categor
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
   const waits = { ...document.waits, value: { ...document.waits.value, waits: [{ task: "garden-1", category: sensitive }] } }
   expect(parseSettings(JSON.stringify({ ...document, waits }))).toBeNull()
+})
+
+test("Files describes every path and each icon copies its own unshortened path without visible button text", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  documents.set(command, document)
+  try {
+    await refresh(view)
+    const page = view.render()
+    expect(shown(page)).not.toContain("Copy path")
+    const rows = [
+      ["config", "Orc settings", "default models", document.config.path],
+      ["dispatch", "Task dispatch rules", "can take tasks", document.dispatch.path],
+      ["projects", "Project settings", "minimum priorities", document.projects.path],
+      ["waits", "Scheduler wait report", "left tasks waiting", document.waits.path],
+      ["rules", "Owner rules", "Orc chat and the decider", document.relatedFiles.ownerRules],
+      ["personal", "Personal agent instructions", "unless the checkout has its own", document.relatedFiles.personalAgentOverrides],
+      ["checkout", "Project agent instructions", "for this checkout", document.relatedFiles.checkoutAgentOverrides]
+    ] as const
+    for (const [id, title, description, path] of rows) {
+      const icon = find(page, `copy-${id}`)
+      expect(shown(page)).toContain(title)
+      expect(shown(page)).toContain(description)
+      expect(shown(page)).toContain(path)
+      expect(icon?.calls).toContainEqual({ name: "accessibility_label", args: ["Copy path"] })
+      expect(icon?.calls).toContainEqual({ name: "tooltip", args: ["Copy path"] })
+      const before = clipboardWrites.length
+      click(icon)
+      expect(clipboardWrites.slice(before)).toEqual([path])
+    }
+  } finally {
+    documents.delete(command)
+  }
 })
 
 test("a narrow Settings window replaces the sidebar and opens the selected wait's task on the Board", async () => {
