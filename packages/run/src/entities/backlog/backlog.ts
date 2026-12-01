@@ -32,26 +32,30 @@ const byCreated = (left: TaskRecord, right: TaskRecord): number =>
 const listedTaskId = (name: string): string | null =>
   taskFilePattern.test(name) ? name.slice(0, -".md".length) : grabbedTaskId(name)
 
-const readNamedTask = Effect.fnUntraced(function*(file: string, folder: TaskFolder, taskFile = file) {
+const isRegularTaskFile = Effect.fnUntraced(function*(file: string) {
   const fs = yield* FileSystem.FileSystem
-  const info = yield* fs.stat(file).pipe(
-    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
+  return yield* fs.stat(file).pipe(
+    Effect.map((info) => info.type === "File"),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
     Effect.mapError(platformFailure("read " + file))
   )
-  if (info?.type !== "File") return null
-  const text = yield* readIfPresent(file)
-  return text === null ? null : yield* parseTaskFile(taskFile, folder, text)
 })
+
+const readTaskText = (file: string) =>
+  isRegularTaskFile(file).pipe(Effect.flatMap((regular) => regular ? readIfPresent(file) : Effect.succeed(null)))
+
+const readNamedTask = (file: string, folder: TaskFolder) =>
+  readTaskText(file).pipe(Effect.flatMap((text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text)))
 
 // A beat may move a listed file to the next folder before it is read, so a vanished file is skipped rather than failed.
 const readFolder = (
   root: string,
   folder: TaskFolder,
-  listed?: ReadonlyArray<string>
+  named?: string
 ): Effect.Effect<ReadonlyArray<TaskRecord>, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const path = backlogPaths(root).folder(folder)
-    const names = listed ?? (yield* readNames(path))
+    const names = named === undefined ? yield* readNames(path) : [named]
     const records = yield* Effect.forEach(names.filter((name) => taskFilePattern.test(name)),
       (name) => readNamedTask(path + "/" + name, folder), { concurrency: 8 })
     return records.filter((record) => record !== null)
@@ -63,7 +67,7 @@ const readTasks = (
   named?: string
 ): Effect.Effect<ReadonlyArray<TaskRecord>, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   recoverGrabs(root).pipe(
-    Effect.andThen(Effect.forEach(taskFolders, (folder) => readFolder(root, folder, named === undefined ? undefined : [named]))),
+    Effect.andThen(Effect.forEach(taskFolders, (folder) => readFolder(root, folder, named))),
     Effect.map((folders) => {
       const all = folders.flat()
       const closed = new Set(all.filter((record) => record.state.kind === "closed").map((record) => record.spec.id))
@@ -74,28 +78,35 @@ const readTasks = (
 const listedTaskIds = (names: ReadonlyArray<string>): ReadonlySet<string> =>
   new Set(names.map(listedTaskId).filter((id) => id !== null))
 
+const readTakenHandoff = Effect.fnUntraced(function*(file: string, folder: string, grabs: ReadonlyArray<string>) {
+  let grabbed: string | null = null
+  for (const name of grabs) {
+    grabbed = yield* readTaskText(folder + "/" + name)
+    if (grabbed !== null) break
+  }
+  return (yield* readTaskText(file)) ?? grabbed
+})
+
 export const readActiveTasks = Effect.fnUntraced(function*(root: string) {
   const paths = backlogPaths(root)
   const folder = paths.folder("taken")
-  const names = yield* readNames(folder)
-  const taken = yield* readFolder(root, "taken", names)
-  const grabs = names.flatMap((name) => {
-    const id = grabbedTaskId(name)
-    return id === null || !isTaskId(id) ? [] : [{ name, id }]
-  })
-  if (taken.length === 0 && grabs.length === 0) return taken
-
-  const closed = listedTaskIds(yield* readNames(paths.folder("closed")))
-  const active = new Map(taken.filter((task) => !closed.has(task.spec.id)).map((task) => [task.spec.id, task]))
-  if (grabs.length > 0) {
-    const queued = listedTaskIds(yield* readNames(paths.folder("new")))
-    for (const { name, id } of grabs) {
-      if (active.has(id) || closed.has(id) || queued.has(id)) continue
-      const task = yield* readNamedTask(folder + "/" + name, "taken", paths.taskFile("taken", id))
-      if (task !== null) active.set(id, task)
+  const ids = [...listedTaskIds(yield* readNames(folder))].filter(isTaskId)
+  const taken = yield* Effect.forEach(ids, (id) => {
+    const file = paths.taskFile("taken", id)
+    return readTaskText(file).pipe(Effect.map((text) => ({ id, file, text })))
+  }, { concurrency: 8 })
+  const grabs = taken.some(({ text }) => text === null)
+    ? Map.groupBy(yield* readNames(folder), grabbedTaskId)
+    : null
+  const records = yield* Effect.forEach(taken, ({ id, file, text }) => Effect.gen(function*() {
+    const current = text ?? (yield* readTakenHandoff(file, folder, grabs?.get(id) ?? []))
+    if (current === null) return null
+    for (const destination of ["new", "closed"] as const) {
+      if (yield* isRegularTaskFile(paths.taskFile(destination, id))) return null
     }
-  }
-  return [...active.values()]
+    return yield* parseTaskFile(file, "taken", current)
+  }), { concurrency: 8 })
+  return records.filter((task) => task !== null)
 })
 
 export const listTasks = (root: string): ReturnType<typeof readTasks> => readTasks(root)

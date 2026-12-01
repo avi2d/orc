@@ -210,24 +210,13 @@ const preferredMachine = (assessments: ReadonlyArray<MachineAssessment>): Eligib
 const machinePlacement = (assessment: MachineAssessment): MachinePlacement =>
   assessment.kind === "eligible" ? { kind: "eligible", machine: assessment.machine.name } : assessment
 
-const placementWait = (
-  project: string,
-  pinned: string | undefined,
-  machines: ReadonlyArray<MachinePlacement>,
-  configured: ReadonlyArray<Machine>
-): string => {
+const placementWait = (project: string, pinned: string | undefined, machines: ReadonlyArray<MachinePlacement>): string => {
   const loaded = machines.flatMap((machine) => machine.kind === "rejected" && machine.code === "load" ? [machine.reason] : [])
   if (loaded.length > 0) {
     return loaded.join("; ")
   }
-  const full = new Set(machines.flatMap((machine) => machine.kind === "rejected" && machine.code === "capacity" ? [machine.machine] : []))
-  if (full.size > 0) {
-    if (pinned !== undefined) return noRoom(pinned)
-    const summary = "no machine with a checkout of " + project + " has room"
-    const candidates = configured.filter((machine) => full.has(machine.name))
-    return candidates.some((machine) => machine.priority !== undefined)
-      ? summary + " (machine priority: " + candidates.toSorted(machinePriorityOrder).map((machine) => machine.name).join(", ") + ")"
-      : summary
+  if (machines.some((machine) => machine.kind === "rejected" && machine.code === "capacity")) {
+    return pinned === undefined ? "no machine with a checkout of " + project + " has room" : noRoom(pinned)
   }
   const pinRequired = machines.flatMap((machine) => machine.kind === "rejected" && machine.code === "pin-required" ? [machine.reason] : [])
   return pinRequired.length > 0 ? pinRequired.join("; ") : checkoutMissing(project, pinned ?? "any machine")
@@ -259,7 +248,7 @@ export const placeTask = (
   const machines = assessments.map(machinePlacement)
   const best = preferredMachine(assessments)
   if (best === null) {
-    return { kind: "waits", reason: placementWait(project.name, restriction?.machine, machines, config.machines), machines }
+    return { kind: "waits", reason: placementWait(project.name, restriction?.machine, machines), machines }
   }
   return {
     kind: "place",

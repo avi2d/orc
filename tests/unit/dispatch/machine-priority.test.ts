@@ -68,7 +68,7 @@ test("a ranked capacity wait keeps the capacity summary even when another machin
   const extra = { name: "no-checkout", slots: 3, priority: 3, start: ["true"] }
   expect(placeTask(task, { machines: [extra, ...ranked.toReversed()] }, projects, room(1, 4))).toMatchObject({
     kind: "waits",
-    reason: "no machine with a checkout of garden has room (machine priority: first-box, second-box)",
+    reason: "no machine with a checkout of garden has room",
     machines: [
       { kind: "rejected", code: "no-checkout", reason: "the project garden has no checkout on no-checkout" },
       { kind: "rejected", code: "capacity", reason: "second-box has no room" },

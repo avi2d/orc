@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Effect } from "effect"
-import { addTask, listTasks } from "../../../packages/run/src/entities/backlog/index"
+import { Effect, FileSystem } from "effect"
+import { addTask, claimTask, listTasks, readActiveTasks, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { newGrab } from "../../../packages/run/src/entities/backlog/backlog-write"
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
@@ -25,6 +25,37 @@ const withRoot = async (body: (root: string) => Promise<void>): Promise<void> =>
 const deadPid = 2 ** 31 - 1
 
 const grabbedName = (id: string, pid: number): string => "." + id + ".grab-" + pid + "-" + crypto.randomUUID() + ".tmp"
+
+test.each(["grab", "restore"] as const)("reading active tasks does not lose a claim during %s", async (move) => {
+  await withRoot(async (root) => {
+    const task = await run(addTask(root, spec))
+    const id = task.spec.id
+    const claim = { beat: "beat-one", machine: "main", account: "account", takenAt: spec.created }
+    await run(claimTask(root, id))
+    await run(writeTaken(root, { ...task, state: { kind: "taken", claim } }))
+    const taken = join(root, "taken")
+    const canonical = join(taken, id + ".md")
+    const grabbed = join(taken, grabbedName(id, process.pid))
+    const [from, to] = move === "grab" ? [canonical, grabbed] : [grabbed, canonical]
+    if (move === "restore") await rename(canonical, grabbed)
+    const active = await run(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      let moved = false
+      const readDirectory: typeof fs.readDirectory = (path, options) => fs.readDirectory(path, options).pipe(
+        Effect.tap(() => {
+          if (path !== taken || moved) return Effect.void
+          moved = true
+          return fs.rename(from, to)
+        })
+      )
+      return yield* readActiveTasks(root).pipe(
+        Effect.provideService(FileSystem.FileSystem, { ...fs, readDirectory })
+      )
+    }))
+    expect(active).toMatchObject([{ spec: { id }, state: { kind: "taken", claim } }])
+    expect(await readdir(taken)).toEqual([basename(to)])
+  })
+})
 
 describe("a grab left by a killed process", () => {
   test("puts the task back in its folder with its text unchanged before the listing reads it", async () => {

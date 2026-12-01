@@ -84,32 +84,45 @@ describe("orc beat", () => {
     })
   }, beatTimeout)
 
-  test("a close during a forwarded load check does not spill a task past the newly free primary", async () => {
+  test.each(["a forwarded load check", "a token command"] as const)("a close during %s does not spill a task past the newly free primary", async (during) => {
     await withFixture({ mac: 1, linux: 4, floorPercent: 15 }, async (fixture) => {
-      const start = ["sh", "-c", 'printf "%s %s\\n" "$ORC_TASK_ID" "$ORC_TASK_MACHINE" >> "$START_LOG"']
+      const start = ["sh", "-c", 'cat >/dev/null; printf "%s %s\\n" "$ORC_TASK_ID" "$ORC_TASK_MACHINE" >> "$START_LOG"']
       const primary = { name: "mac", priority: 1, slots: 1, start }
       const secondary = { name: "linux", priority: 2, slots: 4, start: ["true"] }
-      const configure = (machines: ReadonlyArray<typeof primary>) =>
-        writeFile(join(fixture.dir, "home", "backlog", "dispatch.json"), JSON.stringify({ machines, quota: quotaConfig(15) }))
-      const env = { START_LOG: fixture.startLog }
-      await configure([secondary, primary])
+      const dispatch = join(fixture.dir, "home", "backlog", "dispatch.json")
+      const quota = quotaConfig(15)
+      const firstQuota = { ...quota, accounts: quota.accounts.filter(({ name }) => name === "main") }
+      const env = { START_LOG: fixture.startLog, ORC_BEAT_UPDATE: "off" }
+      await writeFile(dispatch, JSON.stringify({ machines: [secondary, primary], quota: firstQuota }))
       await addTasks(fixture, 1)
-      await orcOk(fixture, ["beat"], env)
+      expect(await orcOk(fixture, ["beat"], env)).toContain("started orc-1 on mac with main")
       expect(await settledStarts(fixture, 1)).toEqual(["orc-1 mac"])
 
-      const closeDuringLoad = [
-        '[ "$3 $4" = "runner load" ] || exit 1',
-        '"$1" "$2" backlog close orc-1 done >/dev/null || exit 1',
-        'printf "0\\nheavy queue: 0 queued, 0 bypasses this week\\n"'
-      ].join("\n")
-      await configure([{
-        ...secondary,
-        start: ["true", "runner", "start", "--", "sh", "-c", closeDuringLoad, "check-load", process.execPath, binPath]
-      }, primary])
+      const closePrimary = '"$1" "$2" backlog close orc-1 done >/dev/null || exit 1'
+      if (during === "a forwarded load check") {
+        const closeDuringLoad = [
+          '[ "$3 $4" = "runner load" ] || exit 1',
+          closePrimary,
+          'printf "0\\nheavy queue: 0 queued, 0 bypasses this week\\n"'
+        ].join("\n")
+        const forward = ["true", "runner", "start", "--", "sh", "-c", closeDuringLoad, "check-load", process.execPath, binPath]
+        await writeFile(dispatch, JSON.stringify({ machines: [{ ...secondary, start: forward }, primary], quota }))
+      } else {
+        const token = { schema: "orc.token.v1", token: "fixture-not-a-token", expiresAt: new Date(Date.now() + 3_600_000).toISOString() }
+        const closeDuringToken = closePrimary + '\n' + 'printf "%s\\n" "$3"'
+        const tokenCommand = ["sh", "-c", closeDuringToken, "read-token", process.execPath, binPath, JSON.stringify(token)]
+        await writeFile(dispatch, JSON.stringify({
+          machines: [secondary, primary].map((machine) => ({ ...machine, renew: ["true"] })),
+          quota: { ...quota, accounts: [...firstQuota.accounts, { name: "second", tokenCommand }] }
+        }))
+      }
       await addTasks(fixture, 1)
-      const report = await orcOk(fixture, ["beat"], env)
+      const report: unknown = JSON.parse(await orcOk(fixture, ["beat", "--json"], env))
       expect((await backlogTask(fixture, "orc-1"))?.status).toBe("closed")
-      expect(report).toContain("started orc-2 on mac")
+      expect(report).toMatchObject({
+        actions: expect.arrayContaining([{ kind: "started", task: "orc-2", machine: "mac", account: "second", log: expect.any(String) }]),
+        placements: [{ task: "orc-2", machines: [{ kind: "eligible", machine: "linux" }, { kind: "eligible", machine: "mac" }] }]
+      })
       expect(await settledStarts(fixture, 2)).toEqual(["orc-1 mac", "orc-2 mac"])
     })
   }, beatTimeout)

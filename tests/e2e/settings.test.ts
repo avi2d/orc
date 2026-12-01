@@ -202,6 +202,27 @@ test("settings counts a recoverable grab without restoring it or counting it aft
     expect(await readFile(join(taken, grab), "utf8")).toBe(original)
   }))
 
+test("settings does not let a retried task's old closed grab hide its current claim", () =>
+  withHome(async (root, home) => {
+    await writeRankedBacklog(home)
+    const closed = join(home, "backlog", "closed")
+    await mkdir(closed)
+    const grab = ".garden-1.grab-2147483647-" + crypto.randomUUID() + ".tmp"
+    await writeFile(join(closed, grab), gardenTaskFile([
+      'beat: "beat-previous"',
+      'taken_for: "first-box"',
+      'account: "sample"',
+      'taken_at: "2025-12-31T23:50:00Z"',
+      "outcome: start-failed",
+      'closed_at: "2025-12-31T23:55:00Z"'
+    ]))
+
+    expect(runSettings(root, home, ["--json"])).toMatchObject({
+      dispatch: { status: "read", value: { machines: [{ name: "first-box", busy: 1 }, { busy: 0 }, { busy: 0 }] } }
+    })
+    expect(await readdir(closed)).toEqual([grab])
+  }))
+
 test("settings validation rejects bad reviewer and checkout references without saving or echoing errors", () =>
   withHome(async (root, home) => {
     const path = join(home, "config.json")

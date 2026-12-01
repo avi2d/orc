@@ -153,34 +153,6 @@ interface BeatContext {
 
 const waitForTask = (task: string, reason: string): BeatAction => ({ kind: "waits", task, reason })
 
-const dispatchPlacedTask = Effect.fnUntraced(function*(
-  context: BeatContext,
-  deciderOwns: DeciderOwns,
-  task: TaskRecord,
-  placement: Placed
-): Effect.fn.Return<BeatAction, BacklogError | TaskFileError, BeatRequirements> {
-  const waits = (reason: string): BeatAction => waitForTask(task.spec.id, reason)
-  const route = selectTaskRoute(context.config, context.quota, task.spec)
-  if (route.kind === "waits") {
-    return waits(route.reason)
-  }
-  const credential = yield* credentialFor(context.tokens, context.config.quota, route.account)
-  if (credential.kind === "waits") {
-    return waits(credential.reason)
-  }
-  const resumeWait = yield* parkedResumeWait(task, context.home, placement.machine)
-  if (resumeWait !== null) {
-    return waits(resumeWait)
-  }
-  const claimed = yield* claimUnheld(context.root, task.spec.id, deciderOwns)
-  if (claimed.kind !== "claimed") {
-    return claimed.kind === "lost" ? { kind: "lost", task: task.spec.id } satisfies BeatAction : waits(claimed.reason)
-  }
-  const claim: Claim = { beat: context.beat, machine: placement.machine.name, account: route.account.name, takenAt: yield* nowIso }
-  const models = route.routed === undefined ? { legacy: route.account.models } : { legacy: undefined, routed: route.routed }
-  return yield* startTask(context.root, claimed.record, claim, placement, credential, models)
-})
-
 interface TaskConsideration {
   readonly action: BeatAction
   readonly placement: TaskPlacement | null
@@ -195,12 +167,32 @@ const considerTask = Effect.fnUntraced(function*(
   if (waiting !== null) {
     return { action: waitForTask(task.spec.id, waiting), placement: null }
   }
-  const room = readRoom(context.config.machines, yield* readActiveTasks(context.root))
-  const placement = placeTask(task, context.config, context.projects, room, context.overloaded)
-  const action = placement.kind === "waits"
-    ? waitForTask(task.spec.id, placement.reason)
-    : yield* dispatchPlacedTask(context, deciderOwns, task, placement)
-  return { action, placement: { task: task.spec.id, machines: placement.machines } }
+  const report = (placement: ReturnType<typeof placeTask>, action: BeatAction): TaskConsideration =>
+    ({ action, placement: { task: task.spec.id, machines: placement.machines } })
+  const waits = (reason: string) => waitForTask(task.spec.id, reason)
+  const placeWithCurrentRoom = readActiveTasks(context.root).pipe(
+    Effect.map((tasks) => placeTask(task, context.config, context.projects, readRoom(context.config.machines, tasks), context.overloaded))
+  )
+  const initial = yield* placeWithCurrentRoom
+  if (initial.kind === "waits") return report(initial, waits(initial.reason))
+
+  const route = selectTaskRoute(context.config, context.quota, task.spec)
+  if (route.kind === "waits") return report(initial, waits(route.reason))
+  const credential = yield* credentialFor(context.tokens, context.config.quota, route.account)
+  if (credential.kind === "waits") return report(initial, waits(credential.reason))
+  const resumeWait = yield* parkedResumeWait(task, context.home, initial.machine)
+  if (resumeWait !== null) return report(initial, waits(resumeWait))
+
+  const placement = yield* placeWithCurrentRoom
+  if (placement.kind === "waits") return report(placement, waits(placement.reason))
+
+  const claimed = yield* claimUnheld(context.root, task.spec.id, deciderOwns)
+  if (claimed.kind !== "claimed") {
+    return report(placement, claimed.kind === "lost" ? { kind: "lost", task: task.spec.id } : waits(claimed.reason))
+  }
+  const claim: Claim = { beat: context.beat, machine: placement.machine.name, account: route.account.name, takenAt: yield* nowIso }
+  const models = route.routed === undefined ? { legacy: route.account.models } : { legacy: undefined, routed: route.routed }
+  return report(placement, yield* startTask(context.root, claimed.record, claim, placement, credential, models))
 })
 
 const settledProgress = (
