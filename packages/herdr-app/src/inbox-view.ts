@@ -43,6 +43,11 @@ const keyedOptions = 9
 const needsAnswerBox = (item: InboxItem): boolean =>
   item.action.kind !== "merge" && item.action.kind !== "unavailable"
 
+// A drag over the TextView can also dispatch a click to the option row.
+const optionDetail = (t: Palette, id: string, text: string): Element =>
+  div().min_w_0().child(messageProse(id, text).text_size(12).text_color(t.muted).whitespace_normal())
+    .on_click((_event, cx) => cx.stop_propagation())
+
 export class InboxAnswers {
   readonly boxes = new Map<string, InputState>()
   readonly sent = new Map<string, Sent>()
@@ -195,8 +200,8 @@ export class InboxAnswers {
         .child(h_flex().gap(8).items_center()
           .child(linkedCardText(`${id}-text`, option.text).text_size(13).font_weight(500).text_color(checked ? t.foreground : t.muted).whitespace_normal())
           .children(option.text === item.recommendation ? [div().text_size(12).text_color(t.muted).child("Recommended")] : []))
-        .child(messageProse(`${id}-outcome`, outcome).text_size(12).text_color(t.muted).whitespace_normal())
-        .children(option.picture === null ? [] : [messageProse(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.muted).whitespace_normal()]))
+        .child(optionDetail(t, `${id}-outcome`, outcome))
+        .children(option.picture === null ? [] : [optionDetail(t, `${id}-picture`, `Picture: ${option.picture}`)]))
       .children(index < keyedOptions ? [kbd(t, String(index + 1))] : [])
     return enabled
       ? row.on_click((_event, cx) => this.pick(cx, item, option, askMerge))

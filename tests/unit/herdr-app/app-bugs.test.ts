@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { AsyncContext, Context, FocusHandle, View } from "gpui-kit"
 import keys from "../../../packages/herdr-app/keys.json"
 import type { Thread } from "../../../packages/herdr-app/src/thread"
-import { appLayout, click, cx, find, loadAttention, nodes, openTask, ran, renderFrame } from "./gpui-fakes"
+import { appLayout, click, clickAt, cx, find, loadAttention, nodes, openTask, ran, renderFrame } from "./gpui-fakes"
 
 const thread = {
   task: "garden-6",
@@ -38,6 +38,32 @@ test("Thread questions, Event prose, and Inbox Details use native selection inst
     find(inboxCard, `context-${event.key}-text-0`)
   ]
   expect(prose.map(view => view?.calls.find(call => call.name === "selectable")?.args)).toEqual([[true], [true], [true], [true]])
+})
+
+test("an Event outcome click does not bubble into picking the option and focusing the answer box", async () => {
+  const { InboxAnswers, threadBoxes } = await import("../../../packages/herdr-app/src/inbox-view")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
+  const { inbox } = await loadAttention()
+  const event = inbox.items.find(item => item.kind === "event")
+  const option = event?.ask.options[0]
+  if (event === undefined || option === undefined) throw new Error("Missing Event option fixture")
+  const answers = new InboxAnswers(() => undefined, threadBoxes)
+  answers.sync(cx, [event])
+  const row = answers.optionRow(palette(), event, option, 0, () => undefined)
+  const id = `option-${event.key}-${option.letter}`
+  const box = answers.boxes.get(event.key)
+  if (box === undefined) throw new Error("Missing Event answer box")
+  let focused = false
+  box.on("focus", () => { focused = true })
+
+  clickAt(row, `${id}-outcome`)
+  expect(box.value()).toBe("")
+  expect(answers.isPicked(event, option)).toBe(false)
+  expect(focused).toBe(false)
+  clickAt(row, id)
+  expect(box.value()).toBe(option.text)
+  expect(answers.isPicked(event, option)).toBe(true)
+  expect(focused).toBe(true)
 })
 
 const textSize = (element: object | string, words: string, inherited?: number): number | undefined => {

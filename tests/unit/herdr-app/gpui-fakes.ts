@@ -155,6 +155,17 @@ export const click = (element: Node | null): void => {
   if (typeof handler === "function") handler({}, cx)
 }
 
+export const clickAt = (element: object, id: string): void => {
+  const target = find(element, id)
+  const route = paths(element).find(path => path.at(-1) === target)
+  if (route === undefined) throw new Error(`No click route for ${id}`)
+  for (const made of [...route].reverse()) {
+    const before = stopped.length
+    click(made)
+    if (stopped.length !== before) return
+  }
+}
+
 const listIds = new WeakMap<Node, unknown>()
 
 const scrollAreaId = (made: Node): string | undefined => {
