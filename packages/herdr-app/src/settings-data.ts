@@ -5,7 +5,7 @@ const fileProblems = ["missing", "unreadable", "invalid"] as const
 type FileProblem = typeof fileProblems[number]
 
 type FileLocation = { readonly status: "read" | FileProblem; readonly path: string }
-type BlockedProjects = { readonly status: "blocked"; readonly path: string; readonly dependency: "backlog/dispatch.json" }
+type BlockedProjects = { readonly status: "blocked"; readonly path: string }
 
 type FileReading<A> =
   | { readonly status: "read"; readonly path: string; readonly value: A }
@@ -26,10 +26,7 @@ const projects: Guard<FileLocation | BlockedProjects> = (value, at) => {
   if (object.kind === "refused") return object
   if (object.value["status"] !== "blocked") return file(value, at)
   const path = string(object.value, "path", at)
-  if (path.kind === "refused") return path
-  const dependency = literal(object.value, "dependency", at, "backlog/dispatch.json")
-  if (dependency.kind === "refused") return dependency
-  return ok({ status: "blocked", path: path.value, dependency: dependency.value })
+  return path.kind === "refused" ? path : ok({ status: "blocked", path: path.value })
 }
 
 type WaitExplanation = { readonly summary: string; readonly next: string | null }

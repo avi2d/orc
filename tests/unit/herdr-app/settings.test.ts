@@ -95,6 +95,23 @@ test("Files describes every path and each icon copies its own unshortened path w
   }
 })
 
+test("Files does not hide a blocked Project settings row when its unused dependency is absent or unfamiliar", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  const { status, path } = document.projects
+  try {
+    for (const projects of [{ status, path }, { status, path, dependency: "another-file.json" }]) {
+      documents.set(command, { ...document, projects })
+      await refresh(view)
+      const page = shown(view.render())
+      expect(page).toContain("Project settings Needs dispatch")
+      expect(page).toContain(path)
+    }
+  } finally {
+    documents.delete(command)
+  }
+})
+
 test("a narrow Settings window replaces the sidebar with a section menu that closes on selection", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
@@ -200,6 +217,56 @@ test("two incomplete backlog reads cannot close a Beat task link or trap the tas
     documents.delete(command)
     documents.delete(backlogCommand)
     documents.delete(attentionCommand)
+    if (priorSelection === undefined) sharedValues.delete(selection)
+    else sharedValues.set(selection, priorSelection)
+  }
+})
+
+test("a Beat task link cannot omit Close or show the old task before the pane syncs", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
+  const view = new OrcSettings()
+  const panel = new OrcTask()
+  const selection = "orc.board.selected"
+  const priorSelection = sharedValues.get(selection)
+  const emptyRuns = { schema: "orc.runs.v1", runs: [] }
+  const fixtures = [
+    [command, document],
+    ["orc backlog --json", { schema: "orc.backlog.v1", tasks: [openTask("garden-1")] }],
+    ["orc backlog thread garden-1 --json", { schema: "orc.thread.v1", task: "garden-1", entries: [] }],
+    ["orc runs --json", emptyRuns],
+    ["orc runs --json --local", emptyRuns]
+  ] as const
+  const priorDocuments = fixtures.map(([key]) => [key, documents.get(key)] as const)
+  sharedValues.set(selection, null)
+  for (const [key, value] of fixtures) documents.set(key, value)
+  try {
+    await refresh(view)
+    press(view, "nav-Beat status")
+    press(view, "settings-open-garden-1")
+    expect(shown(panel.render())).toContain("Reading the task")
+    press(panel, "close")
+    expect(sharedValues.get(selection)).toBeNull()
+
+    press(view, "settings-open-garden-1")
+    const nextRead = spawned.length
+    panel.syncBoxes(cx)
+    await spawned[nextRead]
+    expect(shown(panel.render())).toContain("Nothing is said on garden-1 yet")
+    expect(find(panel.render(), "tab-Info")).not.toBeNull()
+
+    press(view, "settings-open-garden-2")
+    const switching = shown(panel.render())
+    expect(switching).toContain("Reading the task")
+    expect(switching).not.toContain("garden-1")
+    press(panel, "close")
+    expect(sharedValues.get(selection)).toBeNull()
+    expect(shown(panel.render())).toContain("Select a card to see its task")
+  } finally {
+    for (const [key, value] of priorDocuments) {
+      if (value === undefined) documents.delete(key)
+      else documents.set(key, value)
+    }
     if (priorSelection === undefined) sharedValues.delete(selection)
     else sharedValues.set(selection, priorSelection)
   }

@@ -148,11 +148,11 @@ export default class OrcTask extends View {
 
   render(): Element {
     const t = palette()
-    const id = this.shownTask
+    const id = readBoardSelection()
     const root = novaDivider(t.mode, v_flex().id("root").size_full().min_w_0().bg(t.background).text_size(13).text_color(t.foreground), "left")
     if (id === null) return root.child(div().p(16).text_color(t.muted).child("Select a card to see its task"))
+    if (id !== this.shownTask || this.reading.kind === "reading") return root.child(taskStatus(t, "Reading the task", t.muted))
     if (this.reading.kind === "failed") return root.child(taskStatus(t, this.reading.reason, t.blocked))
-    if (this.reading.kind === "reading") return root.child(taskStatus(t, "Reading the task", t.muted))
     const task = this.reading.value.tasks.find((entry) => entry.id === id)
     if (task === undefined) return root.child(taskStatus(t, `${id} was not in the latest backlog read`, t.muted))
     const runs = runsOfTask(this.reading.value.runs, task.id)
