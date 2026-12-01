@@ -333,8 +333,8 @@ describe("the backlog folders", () => {
       await run(Effect.gen(function*() {
         const grabbed = yield* claimUnheld(root, record.spec.id, () => false)
         if (grabbed.kind !== "claimed") throw new Error("expected dispatch to claim the task")
-        yield* grabbed.reserve(claim)
-        yield* grabbed.release
+        const reservation = yield* grabbed.reserve(claim)
+        yield* reservation.release
       }).pipe(Effect.uninterruptible))
       expect((await run(listTasks(root))).map((task) => task.state)).toEqual([{ kind: "new" }])
     })

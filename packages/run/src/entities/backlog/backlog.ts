@@ -4,7 +4,7 @@ import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Claim, type Parked, type Started, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { BacklogError, backlogPaths, grabbedTaskId, grabDispatch, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
+import { BacklogError, backlogPaths, grabbedTaskId, grabDispatch, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, removeGrab, scratchName, takenGrab, writeAtomic } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
 export { TaskId }
@@ -204,26 +204,17 @@ export const claimTask = (root: string, id: string): Effect.Effect<boolean, Back
     )
   })
 
-const writeTaskFile = (
-  folder: string,
-  id: string,
-  file: string,
-  text: string
-): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const scratch = scratchName(folder, id)
-    yield* fs.writeFileString(scratch, text).pipe(Effect.mapError(platformFailure("write " + scratch)))
-    yield* fs.rename(scratch, file).pipe(Effect.mapError(platformFailure("write " + file)))
-  })
+interface Reservation {
+  readonly start: (started: Started, parked: TaskRecord["parked"]) => Effect.Effect<void, BacklogError, FileSystem.FileSystem>
+  readonly discard: Effect.Effect<void, BacklogError>
+  readonly release: Effect.Effect<void, BacklogError, FileSystem.FileSystem>
+}
 
 type Claimed =
   | {
     readonly kind: "claimed"
     readonly record: TaskRecord
-    readonly reserve: (claim: Claim) => Effect.Effect<void, BacklogError, FileSystem.FileSystem>
-    readonly start: (claim: Claim, started: Started, parked: TaskRecord["parked"]) => Effect.Effect<void, BacklogError, FileSystem.FileSystem>
-    readonly release: Effect.Effect<void, BacklogError, FileSystem.FileSystem>
+    readonly reserve: (claim: Claim) => Effect.Effect<Reservation, BacklogError, FileSystem.FileSystem>
   }
   | { readonly kind: "lost" }
   | { readonly kind: "held"; readonly reason: string }
@@ -245,22 +236,32 @@ export const claimUnheld = (root: string, id: string, deciderOwns: DeciderOwns):
       return { kind: "held", reason } satisfies Claimed
     }
 
-    const writeGrab = (text: string) => writeTaskFile(paths.folder("taken"), id, grabbed, text)
+    const folder = paths.folder("taken")
+    const canonical = paths.taskFile("taken", id)
+    const writeGrab = (text: string) => writeAtomic(scratchName(folder, id), grabbed, text)
+    const putOriginalBack = writeGrab(original).pipe(Effect.andThen(putBack))
     return {
       kind: "claimed",
       record,
-      reserve: (claim) => writeGrab(renderTaskFile({ ...record, state: { kind: "taken", claim } })),
-      start: (claim, started, parked) => writeGrab(renderTaskFile({ ...record, parked, state: { kind: "started", claim, started } })).pipe(
-        Effect.andThen(fs.rename(grabbed, paths.taskFile("taken", id)).pipe(Effect.mapError(platformFailure("start " + id))))
-      ),
-      release: writeGrab(original).pipe(Effect.andThen(putBack))
+      reserve: (claim) => writeGrab(renderTaskFile({ ...record, state: { kind: "taken", claim } })).pipe(
+        Effect.andThen(fs.link(grabbed, canonical).pipe(Effect.mapError(platformFailure("reserve " + id)))),
+        Effect.onExit((exit) => Exit.isFailure(exit) ? putOriginalBack : Effect.void),
+        Effect.map(() => ({
+          start: (started, parked) => writeTaken(root, { ...record, parked, state: { kind: "started", claim, started } }),
+          discard: removeGrab(fs, grabbed),
+          release: fs.remove(canonical).pipe(
+            Effect.mapError(platformFailure("remove " + canonical)),
+            Effect.andThen(putOriginalBack)
+          )
+        }) satisfies Reservation)
+      )
     } satisfies Claimed
   })
 
 export const writeTaken = (root: string, record: TaskRecord): Effect.Effect<void, BacklogError, FileSystem.FileSystem> => {
   const paths = backlogPaths(root)
   const id = record.spec.id
-  return writeTaskFile(paths.folder("taken"), id, paths.taskFile("taken", id), renderTaskFile(record))
+  return writeAtomic(scratchName(paths.folder("taken"), id), paths.taskFile("taken", id), renderTaskFile(record))
 }
 
 export const publishClosed = (root: string, record: TaskRecord): Effect.Effect<boolean, BacklogError, FileSystem.FileSystem> =>

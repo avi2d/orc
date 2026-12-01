@@ -99,17 +99,18 @@ const claimAndStartTask = (
 
     const task = claimed.record
     const log = backlogPaths(root).logFile(id)
+    const reservation = yield* claimed.reserve(claim)
     const hasRoom = yield* Effect.gen(function*() {
-      yield* claimed.reserve(claim)
       if (machineOverfull(machine, yield* restore(readClaims))) return false
-      yield* claimed.start(claim, { at: yield* nowIso, log }, handAnswersToResume(task).parked)
+      yield* reservation.start({ at: yield* nowIso, log }, handAnswersToResume(task).parked)
       return true
     }).pipe(Effect.onExit((exit) =>
-      Exit.isSuccess(exit) && exit.value ? Effect.void : claimed.release
+      Exit.isSuccess(exit) && exit.value ? Effect.void : reservation.release
     ))
     if (!hasRoom) {
       return { kind: "given-back", task: task.spec.id, machine: machine.name } satisfies BeatAction
     }
+    yield* reservation.discard.pipe(Effect.catchTag("BacklogError", (error) => Effect.logWarning(error.detail)))
     const models = route.routed === undefined ? route.account.models : undefined
     const env = {
       ORC_TASK_LOG: log,
@@ -158,7 +159,6 @@ interface BeatContext {
   readonly tasks: ReadonlyArray<TaskRecord>
   readonly merged: ReadonlySet<string>
   readonly quota: QuotaReading
-  readonly overloaded: ReadonlyMap<string, string>
   readonly tokens: TokenCache
   readonly readClaims: ReturnType<typeof readActiveTasks>
 }
@@ -170,11 +170,17 @@ interface TaskConsideration {
   readonly placement: TaskPlacement | null
 }
 
+interface PlacementPass {
+  readonly fullMachines: Set<string>
+  overloaded: ReadonlyMap<string, string>
+  readonly readLoad: ReturnType<typeof readOverloaded>
+}
+
 const considerTask = Effect.fnUntraced(function*(
   context: BeatContext,
   deciderOwns: DeciderOwns,
   task: TaskRecord,
-  fullForPass: ReadonlySet<string>
+  pass: PlacementPass
 ): Effect.fn.Return<TaskConsideration, BacklogError | TaskFileError, BeatRequirements> {
   const waiting = taskWait(task, context.tasks, context.merged, deciderOwns)
   if (waiting !== null) {
@@ -186,9 +192,9 @@ const considerTask = Effect.fnUntraced(function*(
   const placeWithCurrentRoom = context.readClaims.pipe(
     Effect.map((tasks) => {
       const room = readRoom(context.config.machines, tasks).map((entry) =>
-        fullForPass.has(entry.machine) ? { ...entry, busy: entry.slots } : entry
+        pass.fullMachines.has(entry.machine) ? { ...entry, busy: entry.slots } : entry
       )
-      return placeTask(task, context.config, context.projects, room, context.overloaded)
+      return placeTask(task, context.config, context.projects, room, pass.overloaded)
     })
   )
   const initial = yield* placeWithCurrentRoom
@@ -202,7 +208,9 @@ const considerTask = Effect.fnUntraced(function*(
   const resumeWait = yield* parkedResumeWait(task, context.home, initial.machine)
   if (resumeWait !== null) return report(initial, waits(resumeWait))
 
-  const placement = readsToken || task.parked?.origin !== undefined ? yield* placeWithCurrentRoom : initial
+  const checkedRemotely = readsToken || task.parked?.origin !== undefined
+  if (checkedRemotely) pass.overloaded = yield* pass.readLoad
+  const placement = checkedRemotely ? yield* placeWithCurrentRoom : initial
   if (placement.kind === "waits") return report(placement, waits(placement.reason))
 
   return report(placement, yield* claimAndStartTask(context, task.spec.id, deciderOwns, placement, credential, route))
@@ -329,7 +337,6 @@ export const runBeat = (
       tasks,
       merged,
       quota,
-      overloaded: new Map(),
       tokens: new Map(),
       readClaims: readActiveTasks(root)
     }
@@ -343,13 +350,17 @@ export const runBeat = (
     const { latest, relayed } = yield* decideAndRelay(root, context, started, progress, current, sources.askDecider)
     const { reported, queue, deciderOwns } = yield* attentionActions(root, latest, [...settled.closed, ...relayed.closed, ...settled.asking, ...relayed.asking], at)
     const queued = startable(latest, settled.closed)
-    const overloaded = queued.length === 0 ? new Map<string, string>() : yield* readOverloaded(config.machines, home, sources.readLoad)
-    const fresh: BeatContext = { ...context, tasks: latest, overloaded }
+    const readLoad = readOverloaded(config.machines, home, sources.readLoad)
+    const pass: PlacementPass = {
+      fullMachines: new Set(),
+      overloaded: queued.length === 0 ? new Map() : yield* readLoad,
+      readLoad
+    }
+    const fresh: BeatContext = { ...context, tasks: latest }
     const renewals = yield* Effect.forEach(latest, (task) => renewTask(fresh, task))
-    const fullForPass = new Set<string>()
-    const considerInOrder = (task: TaskRecord) => considerTask(fresh, deciderOwns, task, fullForPass).pipe(
+    const considerInOrder = (task: TaskRecord) => considerTask(fresh, deciderOwns, task, pass).pipe(
       Effect.tap(({ action }) => Effect.sync(() => {
-        if (action.kind === "given-back") fullForPass.add(action.machine)
+        if (action.kind === "given-back") pass.fullMachines.add(action.machine)
       }))
     )
     const { actions, placements } = yield* Effect.forEach(queued, considerInOrder).pipe(

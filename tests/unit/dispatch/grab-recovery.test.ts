@@ -5,8 +5,9 @@ import { basename, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Path } from "effect"
 import { closeNow } from "../../../packages/run/src/app/dispatch-close"
-import { addTask, claimTask, listTasks, readActiveTasks, renderTaskFile, writeTaken } from "../../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, claimUnheld, listTasks, parseTaskFile, readActiveTasks, renderTaskFile, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { newGrab } from "../../../packages/run/src/entities/backlog/backlog-write"
+import { handAnswersToResume } from "../../../packages/run/src/entities/parked-runs/index"
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
 import { quietSources } from "../../lib/beat-sources"
 import { backlogStates, config, quotaReply } from "../../lib/dispatch-beat"
@@ -156,6 +157,46 @@ const writeBeatConfig = async (root: string, slots: number): Promise<void> => {
     projects: [{ name: spec.project, checkouts: { [claim.machine]: "/checkout" } }]
   }))
 }
+
+test("an outgoing beat counting canonical files cannot overfill the last slot before a new beat starts", async () => {
+  await withRoot(async (root) => {
+    const first = await run(addTask(root, spec))
+    const next = await run(addTask(root, spec))
+    const taken = join(root, "taken")
+    const firstFile = join(taken, first.spec.id + ".md")
+    const nextFile = join(taken, next.spec.id + ".md")
+    await writeBeatConfig(root, 1)
+    let outgoingBusy: number | undefined
+
+    const report = await run(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const outgoingGuard = Effect.gen(function*() {
+        expect(yield* claimTask(root, next.spec.id)).toBe(true)
+        yield* writeTaken(root, { ...next, state: { kind: "taken", claim } })
+        const names = yield* fs.readDirectory(taken)
+        const active = yield* Effect.forEach(names.filter((name) => name.endsWith(".md")), (name) =>
+          Effect.flatMap(fs.readFileString(join(taken, name)), (bytes) => parseTaskFile(join(taken, name), "taken", bytes))
+        )
+        outgoingBusy = active.filter(({ state }) =>
+          (state.kind === "taken" || state.kind === "started") && state.claim?.machine === claim.machine
+        ).length
+        if (outgoingBusy > 1) {
+          yield* writeTaken(root, next)
+          yield* fs.rename(nextFile, join(root, "new", next.spec.id + ".md"))
+        } else {
+          yield* writeTaken(root, { ...next, state: { kind: "started", claim, started: { at: spec.created, log: join(root, "logs", next.spec.id + ".log") } } })
+        }
+      }).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.orDie)
+      const rename: typeof fs.rename = (from, to) =>
+        (to === firstFile && outgoingBusy === undefined ? outgoingGuard : Effect.void).pipe(Effect.andThen(fs.rename(from, to)))
+      return yield* runBeat(root, root, quietSources()).pipe(Effect.provideService(FileSystem.FileSystem, { ...fs, rename }))
+    }))
+
+    expect(outgoingBusy).toBe(2)
+    expect(report.actions).toContainEqual({ kind: "started", task: first.spec.id, machine: claim.machine, account: "main", log: join(root, "logs", first.spec.id + ".log") })
+    expect(await backlogStates(root)).toEqual([first.spec.id + ":started", next.spec.id + ":new"])
+  })
+})
 
 test("the beat requeues its new claim instead of stranding it when the room check cannot read a moving claim", async () => {
   await withRoot(async (root) => {
@@ -329,6 +370,45 @@ test("a later task cannot take a slot freed after the beat gives back the head o
 })
 
 describe("a grab left by a killed process", () => {
+  test.each(["before", "after"] as const)("a dispatch killed %s publication does not confuse queued and delivered answers", async (when) => {
+    await withRoot(async (root) => {
+      const task = await run(addTask(root, spec))
+      const id = task.spec.id
+      const taken = join(root, "taken")
+      const canonical = join(taken, id + ".md")
+      const question = {
+        id: "r1", text: "Keep the flag?", asked: spec.created, blocks: true,
+        answer: { decider: "owner", words: "Keep it", at: spec.created, relayedTo: null }
+      } as const
+      const queued = { ...task, parked: { branch: "orc/orc-1", questions: [question] as const } }
+      await writeFile(join(root, "new", id + ".md"), renderTaskFile(queued))
+
+      const exit = await run(Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const killed = Effect.die("killed during start publication")
+        const rename: typeof fs.rename = (from, to) => {
+          if (to !== canonical) return fs.rename(from, to)
+          return when === "before" ? killed : fs.rename(from, to).pipe(Effect.andThen(killed))
+        }
+        return yield* Effect.gen(function*() {
+          const claimed = yield* claimUnheld(root, id, () => false)
+          if (claimed.kind !== "claimed") throw new Error("expected dispatch to claim the task")
+          const reservation = yield* claimed.reserve(claim)
+          return yield* Effect.exit(reservation.start({ at: spec.created, log: join(root, "logs", id + ".log") }, handAnswersToResume(claimed.record).parked))
+        }).pipe(Effect.provideService(FileSystem.FileSystem, { ...fs, rename }))
+      }))
+
+      expect(Exit.isFailure(exit)).toBe(true)
+      const grab = (await readdir(taken)).find((name) => isDispatchGrab(id, name))
+      if (grab === undefined) throw new Error("expected the killed dispatch to leave a reservation")
+      await rename(join(taken, grab), join(taken, grabbedName(id, deadPid).replace(".grab-", ".grab-dispatch-")))
+      const expected = when === "before"
+        ? { state: { kind: "new" }, parked: { questions: [question] } }
+        : { state: { kind: "started" }, parked: { questions: [{ ...question, answer: { ...question.answer, relayedTo: question.asked } }] } }
+      expect(await run(listTasks(root))).toMatchObject([expected])
+    })
+  })
+
   test("recovers a dispatch grab to new instead of restoring an unstarted reservation to taken", async () => {
     await withRoot(async (root) => {
       const task = await takeTask(root)

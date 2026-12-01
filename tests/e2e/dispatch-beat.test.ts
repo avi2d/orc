@@ -84,11 +84,15 @@ describe("orc beat", () => {
     })
   }, beatTimeout)
 
-  test.each(["a forwarded load check", "a token command"] as const)("a close during %s does not spill a task past the newly free primary", async (during) => {
+  test.each([
+    { scenario: "a close during a forwarded load check uses the newly free primary", during: "load", loadSpikes: false, machine: "mac" },
+    { scenario: "a close during a token command uses the newly free primary", during: "token", loadSpikes: false, machine: "mac" },
+    { scenario: "a load spike during a token command keeps later tasks off the newly free primary", during: "token", loadSpikes: true, machine: "linux" }
+  ] as const)("$scenario", async ({ during, loadSpikes, machine }) => {
     await withFixture({ mac: 1, linux: 4, floorPercent: 15 }, async (fixture) => {
       const start = ["sh", "-c", 'cat >/dev/null; printf "%s %s\\n" "$ORC_TASK_ID" "$ORC_TASK_MACHINE" >> "$START_LOG"']
       const primary = { name: "mac", priority: 1, slots: 1, start }
-      const secondary = { name: "linux", priority: 2, slots: 4, start: ["true"] }
+      const secondary = { name: "linux", priority: 2, slots: 4, start }
       const dispatch = join(fixture.dir, "home", "backlog", "dispatch.json")
       const quota = quotaConfig(15)
       const firstQuota = { ...quota, accounts: quota.accounts.filter(({ name }) => name === "main") }
@@ -99,7 +103,7 @@ describe("orc beat", () => {
       expect(await settledStarts(fixture, 1)).toEqual(["orc-1 mac"])
 
       const closePrimary = '"$1" "$2" backlog close orc-1 done >/dev/null || exit 1'
-      if (during === "a forwarded load check") {
+      if (during === "load") {
         const closeDuringLoad = [
           '[ "$3 $4" = "runner load" ] || exit 1',
           closePrimary,
@@ -109,21 +113,31 @@ describe("orc beat", () => {
         await writeFile(dispatch, JSON.stringify({ machines: [{ ...secondary, start: forward }, primary], quota }))
       } else {
         const token = { schema: "orc.token.v1", token: "fixture-not-a-token", expiresAt: new Date(Date.now() + 3_600_000).toISOString() }
-        const closeDuringToken = closePrimary + '\n' + 'printf "%s\\n" "$3"'
-        const tokenCommand = ["sh", "-c", closeDuringToken, "read-token", process.execPath, binPath, JSON.stringify(token)]
+        const loadFile = join(fixture.dir, "primary-load")
+        await writeFile(loadFile, "0\n")
+        const closeDuringToken = closePrimary + '\n' + 'printf "3\\n" > "$4"\nprintf "%s\\n" "$3"'
+        const tokenCommand = ["sh", "-c", closeDuringToken, "read-token", process.execPath, binPath, JSON.stringify(token), loadFile]
+        const readPrimaryLoad = '[ "$2 $3" = "runner load" ] || exit 1\ncat "$1"\nprintf "heavy queue: 0 queued, 0 bypasses this week\\n"'
+        const checkedPrimary = loadSpikes
+          ? { ...primary, loadLimit: 2, start: ["true", "runner", "start", "--", "sh", "-c", readPrimaryLoad, "check-load", loadFile] }
+          : primary
         await writeFile(dispatch, JSON.stringify({
-          machines: [secondary, primary].map((machine) => ({ ...machine, renew: ["true"] })),
+          machines: [secondary, checkedPrimary].map((entry) => ({ ...entry, renew: ["true"] })),
           quota: { ...quota, accounts: [...firstQuota.accounts, { name: "second", tokenCommand }] }
         }))
       }
-      await addTasks(fixture, 1)
+      const queued = loadSpikes ? ["orc-2", "orc-3"] : ["orc-2"]
+      await addTasks(fixture, queued.length)
       const report: unknown = JSON.parse(await orcOk(fixture, ["beat", "--json"], env))
       expect((await backlogTask(fixture, "orc-1"))?.status).toBe("closed")
+      const macPlacement = loadSpikes
+        ? { kind: "rejected", machine: "mac", code: "load", reason: "mac's five-minute load is 3, above its limit of 2" }
+        : { kind: "eligible", machine: "mac" }
       expect(report).toMatchObject({
-        actions: expect.arrayContaining([{ kind: "started", task: "orc-2", machine: "mac", account: "second", log: expect.any(String) }]),
-        placements: [{ task: "orc-2", machines: [{ kind: "eligible", machine: "linux" }, { kind: "eligible", machine: "mac" }] }]
+        actions: expect.arrayContaining(queued.map((task) => ({ kind: "started", task, machine, account: "second", log: expect.any(String) }))),
+        placements: queued.map((task) => ({ task, machines: [{ kind: "eligible", machine: "linux" }, macPlacement] }))
       })
-      expect(await settledStarts(fixture, 2)).toEqual(["orc-1 mac", "orc-2 mac"])
+      expect(await settledStarts(fixture, queued.length + 1)).toEqual(["orc-1 mac", ...queued.map((id) => id + " " + machine)])
     })
   }, beatTimeout)
 
