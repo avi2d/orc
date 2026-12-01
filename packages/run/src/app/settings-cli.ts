@@ -149,7 +149,7 @@ const validateSettings = (home: string, file: EditableFile, candidate: string): 
     }
   })
 
-export const runSettingsCli = <R>(args: SettingsArgs, orcHome: string, stdin: Effect.Effect<string, unknown, R>): Effect.Effect<void, never, R | FileSystem.FileSystem | Path.Path> =>
+export const runSettingsCli = <R>(args: SettingsArgs, orcHome: string, stdin: Effect.Effect<string, "stdin unreadable", R>): Effect.Effect<void, never, R | FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
     const path = yield* Path.Path
     const home = path.resolve(orcHome)

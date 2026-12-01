@@ -276,7 +276,7 @@ const program = Effect.gen(function*() {
     }
     case "ReadSettings":
     case "ValidateSettings": {
-      const stdin = Effect.tryPromise({ try: () => Bun.stdin.text(), catch: () => "stdin unreadable" })
+      const stdin = Effect.tryPromise({ try: () => Bun.stdin.text(), catch: () => "stdin unreadable" as const })
       return yield* runSettingsCli(args, orcHomeDir(Bun.env.ORC_HOME), stdin).pipe(Effect.provide(BunServices.layer))
     }
     case "PrintHelp": {
