@@ -219,7 +219,7 @@ const runBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
 
 const agentBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
   const steps = shown.reading?.kind === "ok" ? shown.reading.value.steps.filter((step) => step.name !== "review") : []
-  const choices = stepTabs(card.standing, steps, card.kind, card.delivery).filter((step) => step.kind === "step")
+  const choices = stepTabs(card.standing, steps, card.kind).filter((step) => step.kind === "step")
   return [
     ...(choices.length < 2 ? [] : [h_flex().id("agent-steps").px(20).py(8).flex_wrap().gap(4).flex_shrink_0()
       .children(choices.map((step) => button(t, `agent-step-${step.id}`, step.label,
