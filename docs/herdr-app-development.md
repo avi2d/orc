@@ -31,6 +31,9 @@ A model identifier outside the display format appears as hidden, not unset.
 Defaulted values use `{value, source}`, with `source` set to `file` or `default`.
 This covers review rounds, heavy limits and custom-command counts, machine pinning, quota floors, project delivery, automatic merge, and upstream counts.
 Other optional fields use null or presence summaries to distinguish unset values.
+`dispatch.value.machines` lists machines by [configured priority](run/backlog-configuration.md#machine-priority-slots-and-load), with `priority: null` when unset.
+The list breaks priority ties by order in `dispatch.json`, including ties between machines without a priority.
+The list shows slot limits, not live slot counts.
 Waits show quota or credential for recognized reasons and other for unrecognized reasons, instead of raw text that can include command output.
 
 To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.

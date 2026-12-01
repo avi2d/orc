@@ -20,13 +20,27 @@ const RawMachine = Schema.Struct({
   pinnedOnly: Schema.optionalKey(Schema.Boolean),
   start: Command,
   renew: Schema.optionalKey(Command),
-  loadLimit: Schema.optionalKey(Schema.Unknown)
+  loadLimit: Schema.optionalKey(Schema.Unknown),
+  priority: Schema.optionalKey(Schema.Unknown)
 })
 type RawMachine = typeof RawMachine.Type
-export type Machine = Omit<RawMachine, "loadLimit"> & { readonly loadLimit?: number }
+export type Machine = Omit<RawMachine, "loadLimit" | "priority"> & {
+  readonly loadLimit?: number
+  readonly priority?: number
+}
+
+export const machinePriorityOrder = (left: Pick<Machine, "priority">, right: Pick<Machine, "priority">): number => {
+  const first = left.priority ?? Infinity
+  const second = right.priority ?? Infinity
+  return first === second ? 0 : first < second ? -1 : 1
+}
 
 const checkedMachine = (machine: RawMachine): Machine | string => {
-  const { loadLimit, ...rest } = machine
+  const { priority, loadLimit, ...base } = machine
+  if (priority !== undefined && (typeof priority !== "number" || !Number.isInteger(priority) || priority <= 0)) {
+    return "the machine " + machine.name + " names the priority " + JSON.stringify(priority) + ", which is not a whole number above 0"
+  }
+  const rest = priority === undefined ? base : { ...base, priority }
   if (loadLimit === undefined) {
     return rest
   }
