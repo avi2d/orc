@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { taskBranch } from "../../../packages/run/src/entities/backlog/index"
 import { openReviewQuestions } from "../../../packages/run/src/entities/attention/index"
 import { fixtureTime, type Stage, situations } from "./manifest"
 import { machine } from "./seed-config"
@@ -11,7 +12,7 @@ export const seedLateAnswer = Effect.fnUntraced(function*(home: string, stage: S
   const backlog = home + "/backlog"
   const record = task(situations["thread-late"].task, "Add a printable plant label", "Print the plant name and its watering schedule on one label.", at(-52))
   const id = situations["thread-late"].run
-  const branch = "fixture/" + record.spec.id
+  const branch = taskBranch(record.spec.id)
   const question = { id: "label-size", text: "Which label size should we support first?", asked: at(-14), blocks: true }
   const ownerAnswer = { words: "Use the 50 by 30 mm label.", at: at(-4), decider: "owner" as const, relayedTo: null }
   yield* writeTask(backlog, {

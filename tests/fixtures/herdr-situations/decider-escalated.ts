@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { taskBranch } from "../../../packages/run/src/entities/backlog/index"
 import { openReviewQuestions, recordDecision, reviewQuestionId } from "../../../packages/run/src/entities/attention/index"
 import { fixtureTime, situations, type Stage } from "./manifest"
 import { machine } from "./seed-config"
@@ -21,7 +22,7 @@ export const seedEscalation = Effect.fnUntraced(function*(home: string, stage: S
     recommendation: "Keep the announced date"
   }
   const id = situations["decider-escalated"].run
-  const branch = "fixture/" + record.spec.id
+  const branch = taskBranch(record.spec.id)
   yield* writeTask(backlog, { ...record, parked: { branch, origin: { machine, run: id }, questions: [question] } })
   yield* openReviewQuestions(backlog, record.spec.id, [question])
   if (stage === "after") {

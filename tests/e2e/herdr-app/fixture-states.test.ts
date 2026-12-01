@@ -22,28 +22,33 @@ const decoded = <A>(reads: ReadonlyArray<SavedReply>, guard: Guard<A>, ...args: 
 const boardData = (reads: ReadonlyArray<SavedReply>) => {
   const tasks = decoded(reads, taskDetails, "backlog", "--json")
   const queue = decoded(reads, attention, "attention", "--json")
-  return { tasks, queue, inbox: inboxItems(tasks, queue.items) }
+  const inbox = inboxItems(tasks, queue.items)
+  const local = decoded(reads, runs, "runs", "--json", "--local")
+  const listed = decoded(reads, backlog, "backlog", "--json")
+  const cards = buildCards(local, listed, inbox, holdsOnTasks(tasks))
+  return { tasks, queue, inbox, cards }
 }
 
 for (const stage of stages) {
-  test(`run-died ${stage} does not put a live run in Inbox or lose the death event`, () => withFixtureHome(async (home) => {
+  test(`run-died ${stage} does not unlink its run, put a live run in Inbox, or lose the death event`, () => withFixtureHome(async (home) => {
     const reads = await readFixture(home, "run-died", stage)
     const { run, task, expected } = situations["run-died"]
     const shown = decoded(reads, show, "show", run, "--json")
     expect(shown.steps.at(-1)?.status).toBe(expected[stage].runStatus)
-    const { inbox } = boardData(reads)
+    const { inbox, cards } = boardData(reads)
+    expect(cards.find((card) => card.runId === run)?.id).toBe(task)
+    if (stage === "before") expect(cards.filter((card) => card.id === task)).toHaveLength(1)
     expect(inbox.map((item) => [item.task, item.kind])).toEqual(expected[stage].deathReported ? [[task, "event"]] : [])
   }), 20_000)
 
-  test(`thread-late ${stage} does not report delivery or restart a stopped run`, () => withFixtureHome(async (home) => {
+  test(`thread-late ${stage} does not unlink its run, report delivery, or restart a stopped run`, () => withFixtureHome(async (home) => {
     const reads = await readFixture(home, "thread-late", stage)
     const situation = situations["thread-late"]
     const history = decoded(reads, thread, "backlog", "thread", situation.task, "--json")
-    const local = decoded(reads, runs, "runs", "--json", "--local")
-    const tasks = decoded(reads, backlog, "backlog", "--json")
-    const board = boardData(reads)
-    const cards = buildCards(local, tasks, board.inbox, holdsOnTasks(board.tasks))
-    expect(cards.find((card) => card.runId === situation.run)?.standing.status).toBe("Failed")
+    const { cards } = boardData(reads)
+    const card = cards.find((card) => card.runId === situation.run)
+    expect(card?.id).toBe(situation.task)
+    expect(card?.standing.status).toBe("Failed")
     expect(history.entries.map(({ kind }) => kind)).toEqual([...situation.expected[stage].threadEntries])
     if (stage === "after") {
       const { ended } = decoded(reads, show, "show", situation.run, "--json")
@@ -69,9 +74,10 @@ for (const stage of stages) {
     if (updateFailure !== null) expect(queue.items[0]?.text).toContain(updateFailure)
   }), 20_000)
 
-  test(`decider-escalated ${stage} does not show a decider-owned question in the owner queue`, () => withFixtureHome(async (home) => {
-    const { inbox, queue } = boardData(await readFixture(home, "decider-escalated", stage))
-    const { task, expected } = situations["decider-escalated"]
+  test(`decider-escalated ${stage} does not unlink its run or show a decider-owned question in the owner queue`, () => withFixtureHome(async (home) => {
+    const { inbox, queue, cards } = boardData(await readFixture(home, "decider-escalated", stage))
+    const { run, task, expected } = situations["decider-escalated"]
+    expect(cards.find((card) => card.runId === run)?.id).toBe(task)
     const { questionOwner, recommendation } = expected[stage]
     expect(queue.items.find((item) => item.task === task)?.owner).toBe(questionOwner)
     expect(inbox.map((item) => [item.kind, item.recommendation])).toEqual(questionOwner === "user" ? [["decision", recommendation]] : [])

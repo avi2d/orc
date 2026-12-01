@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { taskBranch } from "../../../packages/run/src/entities/backlog/index"
 import { openRunDeaths } from "../../../packages/run/src/entities/attention/index"
 import { fixtureTime, situations, type Stage } from "./manifest"
 import { machine } from "./seed-config"
@@ -21,7 +22,7 @@ export const seedRunDeath = Effect.fnUntraced(function*(home: string, stage: Sta
     }
   })
   const run = yield* writeRun(home, record, {
-    id: situations["run-died"].run, branch: "fixture/" + record.spec.id, started: started.at,
+    id: situations["run-died"].run, branch: taskBranch(record.spec.id), started: started.at,
     end: stage === "before" ? { status: "running" } : { status: "failed", ended: at(-8), reason },
     log: stage === "before" ? "Reading the catalogue." : "Reading the catalogue.\nThe worker process exited."
   })
