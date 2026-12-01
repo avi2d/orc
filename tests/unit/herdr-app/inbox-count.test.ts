@@ -62,13 +62,13 @@ test("a selected Awaiting you run shows its question, options and recommendation
   agents.selectedKey = "garden-8"
   const words = wordsOf(agents.render())
   expect(words).toContain("Thread")
-  expect(words).toContain("The width of the herb bed")
-  expect(words).toContain("Plant one row so the path to the kitchen door stays clear.")
+  expect(words).toContain("<p>The width of the herb bed</p>\n")
+  expect(words).toContain("<p>Plant one row so the path to the kitchen door stays clear.</p>\n")
   expect(words).toContain("Narrow")
-  expect(words).not.toContain("Where should the bench go?")
+  expect(words).not.toContain("<p>Where should the bench go?</p>\n")
   agents.selectedKey = "garden-7"
   const other = wordsOf(agents.render())
-  expect(other).toContain("Where should the bench go?")
+  expect(other).toContain("<p>Where should the bench go?</p>\n")
   expect(other).toContain("No options recorded")
 })
 
@@ -405,7 +405,10 @@ test("a hold on a parent whose ship child closed with its PR still open names th
   if (detail === undefined) throw new Error("Missing orc-74")
   const hold = { at: "2026-11-25T10:00:00Z", who: "user" as const, kind: "hold" as const, id: null, text: reason }
   const panel = new OrcTask()
-  panel.reading = { kind: "ok", value: { tasks: parsed.value, runs: [], queued: [], local: [], thread: { kind: "ok", value: { task: held.id, entries: [hold] } } } }
+  panel.reading = {
+    selection: { id: held.id, revision: panel.shownRevision },
+    result: { kind: "ok", value: { tasks: parsed.value, runs: [], queued: [], local: [], thread: { kind: "ok", value: { task: held.id, entries: [hold] } } } }
+  }
   expect(panel.makeBoxes(detail)).toBe(false)
   panel.tab = "Thread"
   const thread = panel.tabBody(palette(), detail, [])
@@ -490,14 +493,19 @@ test("the task panel Thread groups your answers separately from agent answers an
   }), thread)
   if (told.kind !== "ok") throw new Error(told.reason)
   const panel = new OrcTask()
-  panel.reading = { kind: "ok", value: { tasks: tasks.value, runs: [], queued: [], local: [], thread: told } }
+  panel.reading = {
+    selection: { id: "garden-12", revision: panel.shownRevision },
+    result: { kind: "ok", value: { tasks: tasks.value, runs: [], queued: [], local: [], thread: told } }
+  }
   panel.tab = "Thread"
   click(find(panel.tabBody(palette(), tasks.value[0], []), "garden-12-decided"))
   const body = panel.tabBody(palette(), tasks.value[0], [])
   const owner = wordsUnder(body, "decided-by-owner")
   const agent = wordsUnder(body, "decided-by-agent")
-  expect(owner).toEqual(expect.arrayContaining(["You chose", "Bark mulch"]))
-  expect(owner).not.toContain("Two retries")
-  expect(agent).toEqual(expect.arrayContaining(["Chose", "Two retries", "answered: The task says to retry twice.", "escalated: The task does not say where the bench goes."]))
-  expect(agent).not.toContain("Bark mulch")
+  expect(owner).toEqual(expect.arrayContaining(["You chose", "<p>Bark mulch</p>\n"]))
+  expect(owner).not.toContain("<p>Two retries</p>\n")
+  expect(agent).toEqual(expect.arrayContaining([
+    "Chose", "<p>Two retries</p>\n", "<p>answered: The task says to retry twice.</p>\n", "<p>escalated: The task does not say where the bench goes.</p>\n"
+  ]))
+  expect(agent).not.toContain("<p>Bark mulch</p>\n")
 })

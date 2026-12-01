@@ -1,7 +1,7 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { run } from "herdr"
-import { openInbox, readBoardSelection, refreshWhenShown, selectBoardTask } from "../../src/views"
+import { openInbox, refreshWhenShown, selectBoardTask, taskSelection } from "../../src/views"
 import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, cardHeight, clampedLaneView, clickedSelection, kindLabel, laneJump, lanes, panelCommand, queueLine, tasksInLane, titleClip, wheelOffset } from "../../src/board"
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
@@ -62,7 +62,7 @@ export default class OrcBoard extends View {
   }
 
   selected(): string | null {
-    return readBoardSelection()
+    return taskSelection().id
   }
 
   syncPanel(): void {

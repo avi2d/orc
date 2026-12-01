@@ -15,11 +15,15 @@ import { novaDivider } from "../../src/nova-surfaces"
 import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
-import { agentsOpenKey, readBoardSelection, selectBoardTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
+import { agentsOpenKey, selectBoardTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
-type Tab = "Thread" | "Description" | "Info"
-const tabs: ReadonlyArray<Tab> = ["Thread", "Description", "Info"]
+const tabs = ["Description", "Thread", "Info"] as const
+type Tab = (typeof tabs)[number]
+type TaskRead = {
+  readonly selection: ReturnType<typeof taskSelection>
+  readonly result: Reading<TaskDocuments>
+}
 
 interface TaskDocuments {
   readonly tasks: ReadonlyArray<TaskDetail>
@@ -37,13 +41,13 @@ const taskStatus = (t: Palette, message: string, color: Palette["muted" | "block
     .child(closeTask(t))
 
 export default class OrcTask extends View {
-  reading: Reading<TaskDocuments> = { kind: "reading" }
+  reading: TaskRead | null = null
   visible = false
   lastRead = 0
   busy = false
   stale = false
   selectSeq = 0
-  tab: Tab = "Description"
+  tab: Tab = tabs[0]
   shownTask: string | null = null
   shownRevision = 0
   timeline = new ThreadTimeline()
@@ -51,15 +55,23 @@ export default class OrcTask extends View {
   sent = new Map<string, Sent>()
   merging: string | null = null
 
-  load = (): Promise<Reading<TaskDocuments>> => {
-    const id = readBoardSelection()
-    return Promise.all([
+  load = async (): Promise<TaskRead> => {
+    const selection = taskSelection()
+    const { id } = selection
+    const [tasks, runs, local, told] = await Promise.all([
       readJson("orc", ["backlog", "--json"], taskDetails),
       readJson("orc", ["runs", "--json"], taskRunsAndQueue),
       readJson("orc", ["runs", "--json", "--local"], taskRuns),
       id === null ? Promise.resolve(null) : readJson("orc", ["backlog", "thread", id, "--json"], thread)
-    ]).then(([tasks, runs, local, told]) =>
-      tasks.kind !== "ok" ? tasks : runs.kind !== "ok" ? runs : local.kind !== "ok" ? local : { kind: "ok", value: { tasks: tasks.value, runs: runs.value.runs, queued: runs.value.queued, local: local.value, thread: told } })
+    ])
+    const result: Reading<TaskDocuments> = tasks.kind !== "ok" ? tasks : runs.kind !== "ok" ? runs : local.kind !== "ok" ? local
+      : { kind: "ok", value: { tasks: tasks.value, runs: runs.value.runs, queued: runs.value.queued, local: local.value, thread: told } }
+    return { selection, result }
+  }
+
+  private readingFor(id: string): Reading<TaskDocuments> | null {
+    const read = this.reading
+    return read?.selection.id === id && read.selection.revision === this.shownRevision ? read.result : null
   }
 
   override init(_props: unknown, cx: AsyncContext): void {
@@ -90,9 +102,10 @@ export default class OrcTask extends View {
   }
 
   cards(task: TaskDetail): ReadonlyArray<ThreadCard> | null {
-    if (this.reading.kind !== "ok") return null
-    const told = this.reading.value.thread
-    return told?.kind === "ok" && told.value.task === task.id ? threadCards(told.value, task, holdsOnTasks(this.reading.value.tasks).get(task.id)) : null
+    const reading = this.readingFor(task.id)
+    if (reading?.kind !== "ok") return null
+    const told = reading.value.thread
+    return told?.kind === "ok" && told.value.task === task.id ? threadCards(told.value, task, holdsOnTasks(reading.value.tasks).get(task.id)) : null
   }
 
   askMerge(task: string): void {
@@ -109,7 +122,7 @@ export default class OrcTask extends View {
   merge(cx: Context): void {
     const task = this.merging
     this.merging = null
-    if (task === null || task !== readBoardSelection()) return
+    if (task === null || task !== taskSelection().id) return
     this.orc(cx, "merge", mergeArgv(task), () => undefined)
   }
 
@@ -121,7 +134,7 @@ export default class OrcTask extends View {
       this.selectSeq += 1
       this.shownTask = id
       this.shownRevision = revision
-      this.tab = "Description"
+      this.tab = tabs[0]
       for (const box of this.boxes.values()) box.release()
       this.timeline = new ThreadTimeline()
       this.boxes.clear()
@@ -129,7 +142,8 @@ export default class OrcTask extends View {
       if (id !== null) reloadNow(cx, this)
       changed = true
     }
-    const task = this.reading.kind === "ok" ? this.reading.value.tasks.find((entry) => entry.id === id) : undefined
+    const reading = id === null ? null : this.readingFor(id)
+    const task = reading?.kind === "ok" ? reading.value.tasks.find((entry) => entry.id === id) : undefined
     if (task !== undefined && this.makeBoxes(task)) changed = true
     if (changed) cx.notify()
   }
@@ -153,13 +167,14 @@ export default class OrcTask extends View {
     const { id, revision } = taskSelection()
     const root = novaDivider(t.mode, v_flex().id("root").size_full().min_w_0().bg(t.background).text_size(13).text_color(t.foreground), "left")
     if (id === null) return root.child(div().p(16).text_color(t.muted).child("Select a card to see its task"))
-    if (id !== this.shownTask || revision !== this.shownRevision || this.reading.kind === "reading") return root.child(taskStatus(t, "Reading the task", t.muted))
-    if (this.reading.kind === "failed") return root.child(taskStatus(t, this.reading.reason, t.blocked))
-    const task = this.reading.value.tasks.find((entry) => entry.id === id)
+    const reading = id === this.shownTask && revision === this.shownRevision ? this.readingFor(id) : null
+    if (reading === null || reading.kind === "reading") return root.child(taskStatus(t, "Reading the task", t.muted))
+    if (reading.kind === "failed") return root.child(taskStatus(t, reading.reason, t.blocked))
+    const task = reading.value.tasks.find((entry) => entry.id === id)
     if (task === undefined) return root.child(taskStatus(t, `${id} was not in the latest backlog read`, t.muted))
-    const runs = runsOfTask(this.reading.value.runs, task.id)
-    const local = new Set(this.reading.value.local.map((localRun) => localRun.id))
-    return root.child(this.header(t, task, runToOpen(runs, local), queueLine(this.reading.value.queued, task.id)))
+    const runs = runsOfTask(reading.value.runs, task.id)
+    const local = new Set(reading.value.local.map((localRun) => localRun.id))
+    return root.child(this.header(t, task, runToOpen(runs, local), queueLine(reading.value.queued, task.id)))
       .child(this.tabStrip(t))
       .child(this.tabBody(t, task, runs))
   }
@@ -184,7 +199,8 @@ export default class OrcTask extends View {
     const body = v_flex().id(`body-${this.tab}`).flex_1().min_h_0().overflow_y_scrollbar().p(16).gap(12)
     switch (this.tab) {
       case "Thread": {
-        const told = this.reading.kind === "ok" ? this.reading.value.thread : null
+        const reading = this.readingFor(task.id)
+        const told = reading?.kind === "ok" ? reading.value.thread : null
         if (told?.kind === "failed") return body.child(div().text_color(t.blocked).child(told.reason))
         const cards = this.cards(task)
         if (cards === null || told?.kind !== "ok") return body.child(h_flex().gap(8).child(novaSpinner(t.foreground, 16)).child("Reading the thread"))

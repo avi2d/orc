@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test"
 import { parseSettings } from "../../../packages/herdr-app/src/settings-data"
-import { appSettings, click, clipboardWrites, cx, documents, execReplies, find, nodes, openTask, parentOf, press, ran, sharedValues, spawned, visibleBorderEdges } from "./gpui-fakes"
+import { appSettings, click, clipboardWrites, cx, documents, execReplies, find, nodes, openTask, parentOf, press, ran, sharedValues, spawned, visibleBorderEdges, type ExecReply } from "./gpui-fakes"
 
 const command = "orc app settings --json"
 const home = "/scratch/orc"
@@ -27,7 +27,7 @@ const document = {
       ]
     }
   },
-  relatedFiles: { ownerRules: home + "/orchestrator.md", personalAgentOverrides: home + "/agents", checkoutAgentOverrides: ".orc/agents" }
+  relatedFiles: { ownerRules: home + "/orchestrator.md", personalAgentOverrides: home + "/agents", checkoutAgentOverrides: ".workspace/agent-overrides" }
 }
 
 const shown = (element: object | string): string =>
@@ -62,7 +62,7 @@ test("Settings refuses a new wire version", () => {
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
 })
 
-test("Files describes every path and each icon copies its own unshortened path without visible button text", async () => {
+test("Files shows and copies every supplied path without forcing the checkout path or showing copy button text", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
   documents.set(command, document)
@@ -230,7 +230,10 @@ test("a failed Board read cannot clear a Beat task link or prevent explicit Clos
     const panel = new OrcTask()
     panel.busy = true
     panel.syncBoxes(cx)
-    panel.reading = { kind: "ok", value: { tasks: [], runs: [], queued: [], local: [], thread: null } }
+    panel.reading = {
+      selection: { id: "garden-2", revision: panel.shownRevision },
+      result: { kind: "ok", value: { tasks: [], runs: [], queued: [], local: [], thread: null } }
+    }
     expect(shown(panel.render())).toContain("garden-2 was not in the latest backlog read")
     press(panel, "close")
     board.render()
@@ -289,6 +292,54 @@ test("a Beat task link cannot omit Close or show the old task before the pane sy
     }
     if (priorSelection === undefined) sharedValues.delete(selection)
     else sharedValues.set(selection, priorSelection)
+  }
+})
+
+test("a delayed Thread failure for the previous Beat task never appears while the next task loads", async () => {
+  const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
+  const { view, restore } = await beatBoardFixture()
+  const panel = new OrcTask()
+  const readA = Promise.withResolvers<ExecReply>()
+  const readB = Promise.withResolvers<ExecReply>()
+  const threadA = "orc backlog thread garden-1 --json"
+  const threadB = "orc backlog thread garden-2 --json"
+  const resultB = { code: 0, stdout: JSON.stringify({ schema: "orc.thread.v1", task: "garden-2", entries: [] }), stderr: "" }
+  const failedA = { code: 1, stdout: "", stderr: "Read for garden-1 failed" }
+  const emptyRuns = { schema: "orc.runs.v1", runs: [] }
+  const runCommands = ["orc runs --json", "orc runs --json --local"]
+  for (const line of runCommands) documents.set(line, emptyRuns)
+  documents.set(backlogCommand, { ...withWaitTask, tasks: [...withWaitTask.tasks, openTask("garden-2")] })
+  execReplies.set(threadA, readA.promise)
+  execReplies.set(threadB, readB.promise)
+  try {
+    await refresh(view)
+    press(view, "nav-Beat status")
+    press(view, "settings-open-garden-1")
+    const startA = spawned.length
+    panel.syncBoxes(cx)
+    expect(spawned.length).toBe(startA + 1)
+
+    press(view, "settings-open-garden-2")
+    panel.syncBoxes(cx)
+    panel.tab = "Thread"
+    readA.resolve(failedA)
+    await spawned[startA]
+    expect(spawned.length).toBe(startA + 2)
+    const pending = panel.render()
+    expect(shown(pending)).toContain("Reading the task")
+    expect(shown(pending)).not.toContain(failedA.stderr)
+    expect(find(pending, "close")).not.toBeNull()
+
+    readB.resolve(resultB)
+    await spawned[startA + 1]
+    expect(shown(panel.render())).toContain("Nothing is said on garden-2 yet")
+  } finally {
+    readA.resolve(failedA)
+    readB.resolve(resultB)
+    for (const line of runCommands) documents.delete(line)
+    execReplies.delete(threadA)
+    execReplies.delete(threadB)
+    restore()
   }
 })
 

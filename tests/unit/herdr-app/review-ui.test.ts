@@ -71,13 +71,13 @@ for (const background of ["#17191d", "#ffffff"]) {
     expect(titles).toContain("You chose: Full")
     expect(titles.some(text => /Owner|Agent|owner|agent/.test(text))).toBe(false)
     click(find(render(), "garden-42-event-2"))
-    expect(words(render())).toContain("A timeout blocks the full export.")
-    expect(words(render())).toContain("Sample")
-    expect(words(render())).toContain("Full")
+    expect(words(render())).toContain("<p>A timeout blocks the full export.</p>\n")
+    expect(words(render())).toContain("<p>Sample</p>\n")
+    expect(words(render())).toContain("<p>Full</p>\n")
     click(find(render(), "garden-42-decided"))
     const expanded = render()
     expect(words(expanded).some(text => /\b(owner|agent)\b/i.test(text))).toBe(false)
-    expect(words(expanded)).toContain("answered: Avoid the timeout.")
+    expect(words(expanded)).toContain("<p>answered: Avoid the timeout.</p>\n")
     const authors = descendants(expanded).flatMap(node => node.calls.filter(call => call.name === "accessibility_label").map(call => call.args[0]))
     expect(authors).toContain("Author: You")
     expect(authors).toContain("Author: Decider")
@@ -108,8 +108,8 @@ for (const background of ["#17191d", "#ffffff"]) {
       const selected = descendants(expanded).filter(node =>
         node.calls.some(call => call.name === "min_h" && call.args[0] === 44)
         && node.calls.some(call => call.name === "border_color" && call.args[0] === t.solid))
-      expect(selected.map(node => node.kids.flatMap(words).join(""))).toEqual(expected === null ? [] : [expected])
-      expect(words(expanded)).toContain("A timeout blocks the full export.")
+      expect(selected.map(node => node.kids.flatMap(words).join(""))).toEqual(expected === null ? [] : [`<p>${expected}</p>\n`])
+      expect(words(expanded)).toContain("<p>A timeout blocks the full export.</p>\n")
     }
   })
 
@@ -134,7 +134,7 @@ for (const background of ["#17191d", "#ffffff"]) {
     const render = () => div().children(timeline.rows(t, task.id, cards, actions))
     expect(words(render())).toContain("You chose: CSV for spreadsheets")
     click(find(render(), "garden-42-event-2"))
-    expect(words(render())).toContain("Support opens the export in a spreadsheet. The importer also accepts JSON.")
+    expect(words(render())).toContain("<p>Support opens the export in a spreadsheet. The importer also accepts JSON.</p>\n")
     const question = cards.find(card => card.reply !== null)
     if (question === undefined) throw new Error("Missing open question in review fixture")
     const row = `${task.id}-${question.key}`
@@ -148,7 +148,7 @@ for (const background of ["#17191d", "#ffffff"]) {
     expect(find(render(), `${row}-submit`)).toBeNull()
     expect(words(render())).toContain("You chose: Export a sample first")
     click(find(render(), "garden-42-event-4"))
-    expect(words(render())).toContain("The full export exceeds the request timeout. A sample lets us check the file before running the full job.")
+    expect(words(render())).toContain("<p>The full export exceeds the request timeout. A sample lets us check the file before running the full job.</p>\n")
   })
 
   test(`${background} Design System keeps every shadcn example instead of dropping the removed catalog's specimens`, async () => {

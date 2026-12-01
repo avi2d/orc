@@ -120,7 +120,7 @@ const relatedFiles = (value: unknown, at: string) => {
   if (ownerRules.kind === "refused") return ownerRules
   const personalAgentOverrides = string(object.value, "personalAgentOverrides", at)
   if (personalAgentOverrides.kind === "refused") return personalAgentOverrides
-  const checkoutAgentOverrides = literal(object.value, "checkoutAgentOverrides", at, ".orc/agents")
+  const checkoutAgentOverrides = string(object.value, "checkoutAgentOverrides", at)
   if (checkoutAgentOverrides.kind === "refused") return checkoutAgentOverrides
   return ok({ ownerRules: ownerRules.value, personalAgentOverrides: personalAgentOverrides.value, checkoutAgentOverrides: checkoutAgentOverrides.value })
 }
