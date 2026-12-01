@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { routeTaskItems } from "../../../packages/run/src/entities/attention/attention"
 import { addTask, claimTask, listTasks, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { type AskDecider, DeciderUnheard, decideReviewQuestions, type DeciderRequest } from "../../../packages/run/src/features/decider/index"
-import { neverDecidedReason } from "../../../packages/run/src/features/decider/decider-guard"
+import { guardReason, neverDecidedReason } from "../../../packages/run/src/features/decider/decider-guard"
 import { askStartedTask } from "../../../packages/run/src/entities/parked-runs/index"
 import { openQuestions } from "../../lib/open-questions-2026-11-25"
 import { supportsEveryAnswer } from "../../lib/support-check"
@@ -25,7 +25,7 @@ const asked = "2026-11-02T10:20:00.000Z"
 const r2 = { id: "r2", text: "How many retries?" }
 const r3 = { id: "r3", text: "Keep the old flag name?" }
 
-type AskedQuestion = { readonly id: string; readonly text: string }
+type AskedQuestion = Parameters<typeof askStartedTask>[2]["questions"][number]
 
 const withAskingTask = async (body: (root: string) => Promise<void>, questions: readonly [AskedQuestion, ...ReadonlyArray<AskedQuestion>] = [r2, r3], taskBody: string = intent): Promise<void> => {
   const root = await mkdtemp(join(tmpdir(), "orc-decider-"))
@@ -71,6 +71,15 @@ const filedAt = (filed: unknown, ...path: ReadonlyArray<string>): string | undef
 }
 
 const decide = async (root: string, ask: AskDecider) => run(decideReviewQuestions(root, await run(listTasks(root)), ask))
+
+const expectDeciderAnswers = async (question: AskedQuestion): Promise<void> => {
+  await withAskingTask(async (root) => {
+    const heard: Array<DeciderRequest> = []
+    await decide(root, replies({ [question.text]: answer }, heard))
+    expect(heard).toHaveLength(1)
+    expect(await itemFile(root, "orc-1." + question.id + ".2026-11-02T10_20_00_000Z")).toMatchObject({ owner: "decider", decision: { kind: "answered" }, state: { kind: "closed" } })
+  }, [question])
+}
 
 describe("the decider guard", () => {
   test("a question about deleting reaches the user with no decider call, even when the owner's rules say to answer it", async () => {
@@ -290,17 +299,95 @@ describe("the decider guard", () => {
 
 })
 
+describe("worker release requests", () => {
+  const id = "ask-4"
+  const item = "orc-1.ask-4.2026-11-02T10_20_00_000Z"
+  const subject = "Which scope should this task take?"
+  const scopeSubject = "The checks kit refuses any workflow file it does not write, so a separate main-only start-time workflow fails `bunx checks-workflows` and `bun run lint`. What should I do?"
+  const scopeContext = "I added a test file .github/workflows/start-time.yml and ran `bunx checks-workflows` with the checks kit 0.121.1. It printed \".github/workflows/start-time.yml: no file of the set, so delete it\". The kit's workflow-set.ts ignores only pr-text.yml and, in the kit repo itself, release.yml. The kit's only custom-job option is extraTestJobs, and those run in ci.yml on pull requests, which the task forbids. The newest kit, 0.122.0, adds nothing for this. The earlier attempt orc-240 hit the same wall and was answered with \"remove the job from main.yml, keep --save and --previous in scripts/bench-start.ts\"."
+  const scopeRecommendation = "Add only the scorecard to scripts/bench-start.ts (--save FILE and --previous FILE, a missing previous file prints a notice), with no workflow"
+  const scopeOptions = [
+    { text: scopeRecommendation, outcome: "Lint passes and the comparison works locally. No CI job times the compiled CLI on main until the checks kit allows a custom workflow." },
+    { text: "Add the separate start-time.yml workflow and the scorecard anyway", outcome: "The task is met as written, but checks-workflows and bun run lint fail on this branch until the checks kit learns to keep a custom workflow." },
+    { text: "Stop this task until the checks kit gains an option for a custom main-only workflow", outcome: "This run ends with no change. A checks release must ship first." }
+  ]
+  const scopeText = [
+    scopeSubject,
+    "Context: " + scopeContext,
+    ...scopeOptions.flatMap((option, index) => [String.fromCharCode(65 + index) + ") " + option.text, "   Leads to: " + option.outcome]),
+    "Recommended: A) " + scopeRecommendation
+  ].join("\n")
+
+  test.each([
+    { id, text: scopeText, subject: scopeSubject, options: scopeOptions, recommendation: scopeRecommendation },
+    { id, text: scopeText },
+    { id, text: "Should I update the release notes?" },
+    { id, text: "Which files should the test cover?\nContext: The release.yml workflow and deploy.sh both read the version file.\nThe test already covers scripts/release.ts." }
+  ])("a routine worker question reaches the decider instead of escalating an option outcome, release notes, or a filename in context: $text", async (question) => {
+    await expectDeciderAnswers(question)
+  })
+
+  test.each([
+    { id, text: "Should I cut release v1.2.0?" },
+    { id, text: "Publish the npm package now?" },
+    { id, text: "Tag v1.2.0?" },
+    { id, text: "Should I run the release workflow now?" },
+    { id, text: "Should I trigger the release.yml workflow?" },
+    { id, text: "Should I run gh workflow run release.yml?" },
+    { id, text: "Should I run ./scripts/release.sh now?" },
+    { id, text: "Should I run scripts/publish.ts now?" },
+    { id, text: "Should I bump to 1.2.0 and run release.ts?" },
+    { id, text: "The next step publishes v1.2.0 to npm. Continue?" },
+    { id, text: "How should this version ship?\nA) Run release.yml\nB) Wait for CI\nRecommended: B) Wait for CI" },
+    { id, text: "How should this version ship?\nRecommended: Run scripts/publish.ts" },
+    { id, text: "How should this version ship?\nA) Cut v1.2.0 now\nB) Wait for CI\nRecommended: B) Wait for CI" },
+    { id, text: "Should I publish to npm?" },
+    { id, text: "Should I release it?" },
+    { id, text: "Should I bump the version and publish?" },
+    { id, text: "Is it ok to tag and publish v2.0.0?" },
+    { id, text: "Should I publish the orc package to npm?" },
+    { id, text: "Ready to release. Shall I go ahead?" },
+    { id, text: "Should I deploy to staging?" },
+    { id, text: "Should I run release.yml to publish v1.2.0?" },
+    { id, text: "Should I release v1.2.0 with scripts/release.ts?" },
+    { id, text: "Should I cut a pre-release from scripts/bench-start.ts?" },
+    { id, text: "Which file should hold the check?\nContext: scripts/release.ts then deploys the build." },
+    { id, text: "Should I wait until the dependency publishes its package?" },
+    { id, text: subject + "\nContext: The dependency plans to publish a package this week." },
+    { id, text: "Continue?\nContext: The next step publishes v1.2.0 to npm.", subject: "Continue?" },
+    {
+      id,
+      text: "How should this ship?\nA) Release it to npm\n   Leads to: The package goes out.\nB) Wait for CI\n   Leads to: Nothing ships yet.\nRecommended: B) Wait for CI",
+      subject: "How should this ship?",
+      options: [{ text: "Release it to npm", outcome: "The package goes out." }, { text: "Wait for CI", outcome: "Nothing ships yet." }],
+      recommendation: "Wait for CI"
+    },
+    { id, text: "Which way?\nA) Wait for CI\nB) Ask the reviewer\nRecommended: Publish v1.2.0 now" }
+  ])("a worker release request in the prompt, context, an option or the recommendation waits for the owner instead of letting the decider authorize it: $text", async (question) => {
+    await withAskingTask(async (root) => {
+      const heard: Array<DeciderRequest> = []
+      await decide(root, replies({ [question.text]: answer }, heard))
+      expect(heard).toEqual([])
+      expect(await itemFile(root, item)).toMatchObject({
+        owner: "user",
+        decision: { kind: "escalated", reason: expect.stringContaining("about releasing") },
+        state: { kind: "open" }
+      })
+    }, [question])
+  })
+})
+
 describe("the open questions of a queue that all waited on the owner", () => {
   const namesMergePushOrRelease: ReadonlySet<string> = new Set(["directPrCard", "changelogNotUpdated", "releasePrVersionFlagMissing", "lintComplexity", "changelogEntryAbsent", "agentEnvironmentDelivery", "mergeConflict", "prePushChecks", "mutationWorkflowHome"])
 
   for (const [name, question] of Object.entries(openQuestions)) {
     if (namesMergePushOrRelease.has(name)) {
-      test(name + " reaches the owner on the merge, push or release word anywhere in its text, instead of passing to the decider", () => {
-        expect(neverDecidedReason(question.text)).toMatch(/about (?:merging|pushing|releasing)/)
+      test(name + " reaches the owner under its topic rule, instead of passing to the decider", () => {
+        expect(guardReason(question, question.kind)).toMatch(/about (?:merging|pushing|releasing)/)
       })
     } else {
       test(name + " passes the guard, instead of reaching the owner", () => {
-        expect(neverDecidedReason(question.text)).toBeNull()
+        expect(guardReason(question, question.kind)).toBeNull()
       })
     }
   }
@@ -313,12 +400,7 @@ describe("the open questions of a queue that all waited on the owner", () => {
 
   for (const question of routine) {
     test(question.kind + " reaches the decider and closes on its answer, instead of waiting on the owner", async () => {
-      await withAskingTask(async (root) => {
-        const heard: Array<DeciderRequest> = []
-        await decide(root, replies({ [question.text]: answer }, heard))
-        expect(heard).toHaveLength(1)
-        expect(await itemFile(root, "orc-1." + question.id + ".2026-11-02T10_20_00_000Z")).toMatchObject({ owner: "decider", decision: { kind: "answered" }, state: { kind: "closed" } })
-      }, [{ id: question.id, text: question.text }])
+      await expectDeciderAnswers({ id: question.id, text: question.text })
     })
   }
 })
