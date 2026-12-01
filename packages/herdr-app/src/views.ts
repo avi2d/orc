@@ -1,9 +1,22 @@
 import type { AsyncContext, Context } from "gpui-kit"
-import { layout, run } from "herdr"
+import { layout, run, setShared, shared } from "herdr"
 
 export const viewsStack = "orc-views"
-export const selectedTaskKey = "orc.board.selected"
+const selectedTaskKey = "orc.board.selected"
 export const agentsOpenKey = "orc.agents.open"
+
+export const taskSelection = (): { id: string | null; revision: number } => {
+  const value = shared(selectedTaskKey)
+  if (isRecord(value) && (typeof value["id"] === "string" || value["id"] === null) && typeof value["revision"] === "number") {
+    return { id: value["id"], revision: value["revision"] }
+  }
+  return { id: typeof value === "string" ? value : null, revision: 0 }
+}
+
+export const selectTask = (id: string | null): void => {
+  const current = taskSelection()
+  if (current.id !== id) setShared(selectedTaskKey, { id, revision: current.revision + 1 })
+}
 
 export interface OpenAsk {
   readonly run: string
