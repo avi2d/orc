@@ -41,7 +41,7 @@ The runner:
 
 Chat and the app:
   chat       Talk to the orchestrator, which adds, holds and answers tasks
-  app        Install the orc mods and layout into the Herdr App
+  app        Install the Herdr App mods or read their settings
 
 Accounts:
   login      Sign one account in through its vendor's own sign-in
@@ -932,12 +932,14 @@ Examples:
 
 ```text
 Usage: orc app install
+       orc app settings --json
 
 Holds the commands for the Herdr App, which shows the backlog, the runs and the
 machines in tabs.
 
 Subcommands:
-  install  Copy the orc mods and layout into the Herdr App
+  install   Copy the orc mods and layout into the Herdr App
+  settings  Read settings or validate a proposed config file without saving
 
 Examples:
   orc app install
@@ -956,6 +958,22 @@ upgrade.
 
 Examples:
   orc app install
+```
+
+#### orc app settings
+
+```text
+Usage: orc app settings --json
+       orc app settings validate <file> < candidate.json
+
+Reads the local Orc home and prints settings with credential data and command
+arguments omitted. Validation reads a proposed config.json,
+backlog/dispatch.json or backlog/projects.json from stdin. Neither command
+writes a config file or runs a configured command.
+
+Examples:
+  orc app settings --json
+  orc app settings validate config.json < candidate.json
 ```
 
 ## Accounts
