@@ -8,18 +8,12 @@ import { runFull } from "../../packages/run/src/features/running-a-task/run-loop
 import type { ResumePlan, RunCheckpoints } from "../../packages/run/src/features/running-a-task/run-ops"
 import type { HistoryRun, RecordedFixAttempt } from "../../packages/run/src/features/running-a-task/run-record"
 import { type FakeAgent, type FakeCheck, fakeOps } from "../lib/fake-ops"
-import { historyFor, withHome } from "../lib/run-loop-helpers"
+import { freshPlan, historyFor, withHome } from "../lib/run-loop-helpers"
 import { cleanFinish, commitOnBranch, git, sessionEnding, withPushedBase, withRepo } from "./run-helpers"
 
 const branch = "orc/test"
 const stamp = "2026-11-20T12:00:00.000Z"
 const expired = "this login reached its time limit and cannot be renewed"
-
-const freshPlan: ResumePlan = {
-  implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false,
-  answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false,
-  handover: null, priorDir: null, cleanupPriorDir: null
-}
 
 interface RunFixture {
   readonly run: HistoryRun
@@ -70,6 +64,16 @@ const finishSession = async (sessionDir: string, name: string, message: Record<s
 }
 
 const unexpectedCheck: FakeCheck = async () => { throw new Error("a check ran after the agent stopped") }
+
+const rebaseOnly = ({ run, sha }: RunFixture) => {
+  const plan: ResumePlan = { ...freshPlan, priorWriter: { name: "fix", attempt: 2 } }
+  const ops = fakeOps({
+    runAgent: async () => { throw new Error("an agent ran during a rebase-only run") },
+    execCheck: unexpectedCheck
+  }, run.hostSessionsDir)
+  const rebase = { head: sha, pr: "https://github.com/example/orc/pull/7" }
+  return runFull({ ...run, rebase }, ops, plan, checkpoints(() => {}))
+}
 
 describe("an Orc ship run that cannot continue", () => {
   test("an expired login in a fix fails that step without running more checks or another rebase", async () => {
@@ -133,17 +137,12 @@ describe("an Orc ship run that cannot continue", () => {
   })
 
   test.each(["unstaged", "staged"])("a rebase-only run refuses %s changes and names the previous fix instead of calling Git rebase", async (change) => {
-    await withRun(async ({ run, sha, rebases }) => {
+    await withRun(async (fixture) => {
+      const { run, rebases } = fixture
       const file = "seed.txt"
       await writeFile(join(run.worktreeDir, file), "unfinished edit\n")
       if (change === "staged") git(run.worktreeDir, ["add", file])
-      const rebase = { head: sha, pr: "https://github.com/example/orc/pull/7" }
-      const plan: ResumePlan = { ...freshPlan, priorWriter: { name: "fix", attempt: 2 } }
-      const ops = fakeOps({
-        runAgent: async () => { throw new Error("an agent ran during a rebase-only run") },
-        execCheck: unexpectedCheck
-      }, run.hostSessionsDir)
-      const result = await Effect.runPromise(runFull({ ...run, rebase }, ops, plan, checkpoints(() => {})).pipe(Effect.result))
+      const result = await Effect.runPromise(rebaseOnly(fixture).pipe(Effect.result))
       expect(Result.isFailure(result) && "message" in result.failure ? result.failure.message : null)
         .toBe("The fix step 2 left uncommitted changes in the run copy. Orc did not rebase orc/test. Commit or set aside the changes before rerunning.")
       expect(await rebases()).toEqual([])
@@ -152,16 +151,11 @@ describe("an Orc ship run that cannot continue", () => {
   })
 
   test("a rebase-only run rebases past an untracked file instead of refusing it as an uncommitted change", async () => {
-    await withRun(async ({ run, sha, rebases }) => {
+    await withRun(async (fixture) => {
+      const { run, rebases } = fixture
       git(run.worktreeDir, ["push", "-q", "origin", branch])
       await writeFile(join(run.worktreeDir, "notes.txt"), "scratch\n")
-      const rebase = { head: sha, pr: "https://github.com/example/orc/pull/7" }
-      const plan: ResumePlan = { ...freshPlan, priorWriter: { name: "fix", attempt: 2 } }
-      const ops = fakeOps({
-        runAgent: async () => { throw new Error("an agent ran during a rebase-only run") },
-        execCheck: unexpectedCheck
-      }, run.hostSessionsDir)
-      const result = await Effect.runPromise(runFull({ ...run, rebase }, ops, plan, checkpoints(() => {})))
+      const result = await Effect.runPromise(rebaseOnly(fixture))
       expect(result.completed).toBe(true)
       expect(await rebases()).toHaveLength(1)
       expect(await readFile(join(run.worktreeDir, "notes.txt"), "utf8")).toBe("scratch\n")
