@@ -96,6 +96,7 @@ const mouseDown = (made: Node): void => {
   }
 }
 
+export const appLayout: { current: unknown } = { current: null }
 export const documents = new Map<string, unknown>()
 export const sharedValues = new Map<string, unknown>()
 export const sessionFiles = new Map<string, string>()
@@ -152,6 +153,17 @@ export const cx: Context = Object.assign(IdleEntity, {
 export const click = (element: Node | null): void => {
   const handler = element?.calls.find((call) => call.name === "on_click")?.args[0]
   if (typeof handler === "function") handler({}, cx)
+}
+
+export const clickAt = (element: object, id: string): void => {
+  const target = find(element, id)
+  const route = paths(element).find(path => path.at(-1) === target)
+  if (route === undefined) throw new Error(`No click route for ${id}`)
+  for (const made of [...route].reverse()) {
+    const before = stopped.length
+    click(made)
+    if (stopped.length !== before) return
+  }
 }
 
 const listIds = new WeakMap<Node, unknown>()
@@ -327,7 +339,7 @@ void mock.module("herdr", () => ({
     executed.push(line)
     return line === "orc attention --json" && stalledAttention.pending !== null ? stalledAttention.pending : reply(line)
   },
-  shared: (key: string) => sharedValues.get(key) ?? null, setShared: (key: string, value: unknown) => { sharedValues.set(key, value) }, layout: () => null, theme: () => installedColors[resolvedTheme.name ?? String(appSettings["theme"])] ?? {},
+  shared: (key: string) => sharedValues.get(key) ?? null, setShared: (key: string, value: unknown) => { sharedValues.set(key, value) }, layout: () => appLayout.current, theme: () => installedColors[resolvedTheme.name ?? String(appSettings["theme"])] ?? {},
   settings: () => appSettings, openOverlay: (spec: OverlaySpec) => { dialog.overlay = spec },
   nextCommand: () => new Promise<string>((resolve) => { dialog.receive = resolve }), notify: (notice: { title: string; body?: string; level?: string }) => { notices.push(notice) },
   themes: () => [{ name: "graphite", light: false, colors: graphite }, { name: "paper", light: true, colors: paper }]

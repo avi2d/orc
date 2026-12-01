@@ -30,8 +30,19 @@ The actions `merge`, `delete`, `login`, `push`, and `release` go to you, as does
 ### The topic check
 
 The topic check sends questions about deletion, security, credentials, merging, pushing, releasing, going public, spending, irreversible actions, site appearance, legal text, and logins to you.
-For a worker question, or a review question with a missing or `unknown` action, it reads the whole question, including context and reports of completed actions.
-Those questions go to you if they name `merge conflicts` or say a step pushes a tag, even if they only ask whether to continue.
+For a worker question, or a review question with a missing or `unknown` action, the topic check reads the whole question, including context and reports of completed actions.
+For releasing, a worker question goes to you when its question, context, option texts or recommendation name releasing, publishing or deploying, or name a tag or cut of a version such as `v1.2.0`.
+The outcome of an option, the line that starts with `Leads to:`, does not count, and neither do `release notes`.
+In context, the check skips a release word directly after a dot or slash or directly before a file extension.
+For example, `release.yml` and `.github/workflows/release.yml` in context do not count, but asking to run them does.
+A review question with a missing or `unknown` action goes to you when any part of it names releasing, publishing or deploying.
+Both kinds of question go to you if they name `merge conflicts` or say a step pushes a tag, even if they only ask whether to continue.
+Any question or finding with no words goes to you, regardless of its action.
+The topic check uses the patterns in `packages/run/src/features/decider/decider-guard.ts`.
+Rules and policy do not widen either check.
+
+### Going public and deleting work
+
 Going public means making something public, doing it publicly, or posting, announcing, emailing or sharing to an outside place such as a client, a channel or an issue.
 An upstream repository, issue or project, or a service such as a gist, Discord, Slack or Reddit, counts on its own.
 The word public or share alone, as in `public API`, does not count.
@@ -41,9 +52,6 @@ The noun counts within three words after the verb without a joining word such as
 Own work needs a helper verb before the past form, as in `will be discarded` or `will be scrapped`.
 A hard reset, `git reset --hard`, `git branch -D`, `git stash drop` or `clear`, `git clean -f`, `git checkout -- .` and `git restore .` also count.
 The name `test runs` never counts as deleting work.
-Any question or finding with no words goes to you, regardless of its action.
-The topic check uses the fixed word list in `packages/run/src/features/decider/decider-guard.ts`.
-Rules and policy do not widen either check.
 
 ### Reply to a question
 
@@ -70,11 +78,17 @@ The decider can:
 
 A line of a question that starts with `Recommended:` names its recommended option, and leading whitespace before it is allowed.
 The policy tells the decider to answer such a question with that option, even when it picks between product choices the intent leaves open or the decider is not sure.
+The policy also tells the decider to escalate questions that would release, publish, tag or deploy a version, package or service.
+This applies even when that is the recommended option.
 When the decider still escalates a question with that line on one of those two bullets, orc answers it with the recommended option and records the policy's Rules sentence as the rule.
 An escalation on any other bullet, or with no bullet, stays with you, and so does a question on the topic list above.
 When the decider answers a question on that Rules sentence, orc records the question's `Recommended:` option as the answer, whatever option the reply named.
 Orc escalates such an answer to a question with no `Recommended:` line.
 The rule and the override apply to worker questions, review questions and review findings alike, once they reach the decider.
+
+For example, a task to label flaky tests asks "Should I tag the flaky test?" with `Recommended: yes`.
+That question stays with the decider, which follows the recommendation, because tagging a test does not tag a version, package or service.
+"Tag v1.2.0?" goes to you through the worker topic check, even with `Recommended: yes`.
 
 ### Settle routine review findings
 
@@ -85,7 +99,7 @@ The policy's Rules section settles these findings when they reach the decider:
 - A merge conflict with the base branch or a failed check gets a fix from the run, which then runs the checks again.
 - A finding with one remedy inside the task's intent and one that widens it gets the remedy inside the intent.
 
-A worker question or a review question without an action still goes to you if it names a merge conflict or a release.
+A worker question or a review question without an action still goes to you if it names a merge conflict.
 
 ### Handle a failed call
 
