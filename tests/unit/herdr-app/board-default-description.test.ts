@@ -30,6 +30,16 @@ test("opening each Board task kind shows Description instead of Thread", async (
   }
 })
 
+test("the Board task tab row does not put Thread before Description", async () => {
+  const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
+  const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
+  const strip = new OrcTask().tabStrip(palette())
+  const tabIds = nodes.get(strip)?.kids.map((child) =>
+    typeof child === "string" ? undefined : nodes.get(child)?.calls.find((call) => call.name === "id")?.args[0]
+  )
+  expect(tabIds).toEqual(["tab-Description", "tab-Thread", "tab-Info"])
+})
+
 test("the task keeps a chosen tab while open but resets even after a rapid close and reopen", async () => {
   const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
   const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
