@@ -407,6 +407,7 @@ test("a hold on a parent whose ship child closed with its PR still open names th
   const panel = new OrcTask()
   panel.reading = { kind: "ok", value: { tasks: parsed.value, runs: [], queued: [], local: [], thread: { kind: "ok", value: { task: held.id, entries: [hold] } } } }
   expect(panel.makeBoxes(detail)).toBe(false)
+  panel.tab = "Thread"
   const thread = panel.tabBody(palette(), detail, [])
   expect(wordsOf(thread)).toContain("Waits on orc-78")
   expect(find(thread, `send-hold-${hold.at}`)).toBeNull()
@@ -490,6 +491,7 @@ test("the task panel Thread groups your answers separately from agent answers an
   if (told.kind !== "ok") throw new Error(told.reason)
   const panel = new OrcTask()
   panel.reading = { kind: "ok", value: { tasks: tasks.value, runs: [], queued: [], local: [], thread: told } }
+  panel.tab = "Thread"
   click(find(panel.tabBody(palette(), tasks.value[0], []), "garden-12-decided"))
   const body = panel.tabBody(palette(), tasks.value[0], [])
   const owner = wordsUnder(body, "decided-by-owner")
