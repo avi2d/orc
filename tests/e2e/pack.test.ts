@@ -94,6 +94,8 @@ const expectedFiles = [
   "src/app/help.ts",
   "src/app/login-args.ts",
   "src/app/quota-cli.ts",
+  "src/app/settings-cli.ts",
+  "src/app/settings-projection.ts",
   "src/bin.ts",
   "src/features/chat/chat-backlog.ts",
   "src/features/chat/chat-board-bind.ts",

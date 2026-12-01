@@ -1,5 +1,5 @@
 import { Effect, type FileSystem, Schema } from "effect"
-import { AbsolutePath, ConfigError, duplicateOf, readJsonFileIfPresent } from "./json-file"
+import { AbsolutePath, ConfigError, decodeJsonText, duplicateOf, readJsonFileIfPresent } from "./json-file"
 
 export const ProviderId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/))
 
@@ -108,16 +108,23 @@ const reviewerProblem = (config: OrcConfigFile): string | null => {
   return null
 }
 
+const strict = { onExcessProperty: "error" } as const
+
+const checkedOrcConfig = (file: string, read: OrcConfigFile): Effect.Effect<OrcConfig, ConfigError> => {
+  const duplicate = duplicateOf(read.providers.map((provider) => provider.id))
+  const problem = duplicate === null ? reviewerProblem(read) : "the provider " + duplicate + " is named twice"
+  return problem === null
+    ? Effect.succeed({ ...read, file })
+    : Effect.fail(new ConfigError({ file, detail: problem }))
+}
+
+export const parseOrcConfig = (file: string, text: string): Effect.Effect<OrcConfig, ConfigError> =>
+  decodeJsonText(file, text, OrcConfigFile, strict).pipe(Effect.flatMap((read) => checkedOrcConfig(file, read)))
+
 export const readOrcConfig = (orcHome: string): Effect.Effect<OrcConfig, ConfigError, FileSystem.FileSystem> => {
   const file = orcConfigFile(orcHome)
-  return readJsonFileIfPresent(file, OrcConfigFile, { onExcessProperty: "error" }).pipe(
+  return readJsonFileIfPresent(file, OrcConfigFile, strict).pipe(
     Effect.flatMap((config) => config === null ? Schema.decodeUnknownEffect(OrcConfigFile)({ providers: [] }).pipe(Effect.orDie) : Effect.succeed(config)),
-    Effect.flatMap((read) => {
-      const duplicate = duplicateOf(read.providers.map((provider) => provider.id))
-      const problem = duplicate === null ? reviewerProblem(read) : "the provider " + duplicate + " is named twice"
-      return problem === null
-        ? Effect.succeed({ ...read, file })
-        : Effect.fail(new ConfigError({ file, detail: problem }))
-    })
+    Effect.flatMap((read) => checkedOrcConfig(file, read))
   )
 }

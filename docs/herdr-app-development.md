@@ -5,6 +5,21 @@ kind: how-to
 
 Use a scratch App to check a mod without driving your own [Herdr App](https://herdr.dev).
 
+## Read and validate Settings data
+
+Run `orc app settings --json` to read the local Orc home.
+The `orc.app.settings.v1` document reports each file as read, missing, unreadable, or invalid.
+Projects can also be blocked when the dispatch file cannot be read or validated.
+The document exposes provider and account types, model identifiers, and setting values, but not credentials, credential references, command arguments, or raw parser errors.
+A model identifier outside the display format appears as hidden, not unset.
+Waits show a category instead of the raw reason, which can include command output.
+
+To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
+Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.
+The `orc.app.settings.validation.v1` document reports valid, invalid, unreadable input, or a blocked dependency.
+Both commands exit successfully when they can report a result, including invalid input.
+Neither command executes configured commands or writes files.
+
 ## Start a scratch App
 
 1. Create an empty scratch home and its App configuration.

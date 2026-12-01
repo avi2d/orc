@@ -98,8 +98,8 @@ export const chatHelp: HelpEntry = {
 }
 
 export const appHelp: HelpEntry = {
-  usage: ["orc app install"],
-  summary: "Install the orc mods and layout into the Herdr App",
+  usage: ["orc app install", "orc app settings --json"],
+  summary: "Install the Herdr App mods or read their settings",
   about: "Holds the commands for the Herdr App, which shows the backlog, the runs and the machines in tabs.",
   options: [],
   examples: ["orc app install"]
@@ -111,6 +111,14 @@ export const appInstallHelp: HelpEntry = {
   about: "Builds the orc mods from this checkout when it has their sources, and copies them and the layout into ~/.config/herdr-app. Run it again after each orc upgrade.",
   options: [],
   examples: ["orc app install"]
+}
+
+export const appSettingsHelp: HelpEntry = {
+  usage: ["orc app settings --json", "orc app settings validate <file> < candidate.json"],
+  summary: "Read settings or validate a proposed config file without saving",
+  about: "Reads the local Orc home and prints settings with credential data and command arguments omitted. Validation reads a proposed config.json, backlog/dispatch.json or backlog/projects.json from stdin. Neither command writes a config file or runs a configured command.",
+  options: [],
+  examples: ["orc app settings --json", "orc app settings validate config.json < candidate.json"]
 }
 
 export const loginHelp: HelpEntry = {

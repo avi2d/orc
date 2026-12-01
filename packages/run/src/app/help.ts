@@ -1,6 +1,6 @@
 import { type AppWord, type CommandWord, commandWords, isCommandWord } from "./args"
 import type { AttentionWord } from "./dispatch-args"
-import { appHelp, appInstallHelp, chatHelp, logHelp, loginHelp, metricsHelp, refusalsHelp, runHelp, runsCleanupHelp, runsHelp, scoreHelp, showHelp, updateHelp } from "./help-entries-run"
+import { appHelp, appInstallHelp, appSettingsHelp, chatHelp, logHelp, loginHelp, metricsHelp, refusalsHelp, runHelp, runsCleanupHelp, runsHelp, scoreHelp, showHelp, updateHelp } from "./help-entries-run"
 import { attentionAnswerHelp, attentionHelp, backlogHelp, backlogVerbHelp, beatHelp, mergeHelp, quotaHelp } from "./help-entries-backlog"
 import { heavyHelp, heavyVerbHelp, machinesHelp, runnerHelp, runnerVerbHelp, versionHelp } from "./help-entries-runner"
 import { formatHelp, formatOverview, type HelpEntry, type OverviewGroup, type Row, usageBlock, wrap, terminalWidth } from "./help-format"
@@ -55,7 +55,7 @@ const commandHelp: Record<CommandWord, HelpEntry> = {
 }
 
 const attentionSubcommandHelp: Record<AttentionWord, HelpEntry> = { answer: attentionAnswerHelp }
-const appSubcommandHelp: Record<AppWord, HelpEntry> = { install: appInstallHelp }
+const appSubcommandHelp: Record<AppWord, HelpEntry> = { install: appInstallHelp, settings: appSettingsHelp }
 
 const subcommandHelp: Partial<Record<CommandWord, Readonly<Record<string, HelpEntry>>>> = {
   runs: { cleanup: runsCleanupHelp },
