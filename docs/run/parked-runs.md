@@ -73,7 +73,8 @@ The task has no question, and the beat resumes it without an answer once both re
 
 A resumed run can park again with no open blocking question and no answer given since it started.
 Resuming it again would hand it the same answers, so the beat holds the task for you instead.
-The hold reason names the run and its end reason.
+The hold reason names the run and the answered blocking questions it already had, and does not repeat the questions or their options.
+The task thread shows the hold as written by the beat.
 The closing beat prints `held <task-id> on <machine>: <reason>`.
 Each later beat prints `waits <task-id>: held for the owner: <reason>`.
 Run `orc backlog answer <task-id> <words>` to release the hold, and the next beat resumes the task.
