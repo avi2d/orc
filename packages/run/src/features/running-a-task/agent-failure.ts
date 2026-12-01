@@ -1,15 +1,15 @@
 import { Effect } from "effect"
 import { finalReplyError, type AgentFile, type PiEnd } from "../../entities/agent/index"
 import { providerOfModel } from "../../shared/config/index"
-import { type AgentFailureCause, agentFailureReason, providerProblem } from "../../shared/lib/index"
+import { type AgentFailureCause, agentFailureReason, type AgentSignIn, providerProblem } from "../../shared/lib/index"
 import type { HistoryRun } from "./run-record"
 
 export type RunAccount = Pick<HistoryRun, "account" | "agent">
 
-const reasonFor = (run: RunAccount, agent: Pick<AgentFile, "model">, step: string, cause: AgentFailureCause): string => {
+const credentialFor = (run: RunAccount, agent: Pick<AgentFile, "model">): AgentSignIn => {
   const provider = providerOfModel(agent.model)
-  const account = provider === providerOfModel(run.agent.model) ? run.account : undefined
-  return agentFailureReason(step, provider, account, cause)
+  const account = provider === providerOfModel(run.agent.model) ? run.account ?? null : null
+  return { provider, account }
 }
 
 const exitCause = (end: PiEnd, jsonl: string | null): AgentFailureCause | null => {
@@ -23,12 +23,17 @@ const exitCause = (end: PiEnd, jsonl: string | null): AgentFailureCause | null =
 
 export const agentExitFailure = (run: RunAccount, agent: Pick<AgentFile, "model">, step: string, end: PiEnd, jsonl: string | null): string | null => {
   const cause = exitCause(end, jsonl)
-  return cause === null ? null : reasonFor(run, agent, step, cause)
+  if (cause === null) return null
+  const { provider, account } = credentialFor(run, agent)
+  return agentFailureReason(step, provider, account ?? undefined, cause)
 }
 
-export const agentProviderFailure = (run: RunAccount, agent: Pick<AgentFile, "model">, step: string, end: PiEnd, jsonl: string | null): string | null => {
+export const agentProviderFailure = (run: RunAccount, agent: Pick<AgentFile, "model">, step: string, end: PiEnd, jsonl: string | null) => {
   const cause = exitCause(end, jsonl)
-  return cause === null || cause.kind === "error" || cause.kind === "exit" ? null : reasonFor(run, agent, step, cause)
+  if (cause === null || cause.kind === "error" || cause.kind === "exit") return null
+  const credential = credentialFor(run, agent)
+  const reason = agentFailureReason(step, credential.provider, credential.account ?? undefined, cause)
+  return cause.kind === "quota" ? { reason } : { reason, signInNeeded: credential }
 }
 
 export const readAgentSession = (run: Pick<HistoryRun, "fs">, sessionFile: string | null): Effect.Effect<string | null> =>

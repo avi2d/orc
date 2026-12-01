@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite"
 import type { ChildProcessSpawner } from "effect/process"
 import { latestRunForBranchName, openQuestionsForRun, runsForBranch } from "../../entities/run-history/index"
 import { formatHistoryError, openDatabase, stoppedEndReason, type RunRecord, RunStatusSchema } from "../../entities/run-history/index"
-import { ReviewerWait, reviewerWaitFileName, writtenReport } from "../../entities/run-history/index"
+import { ReviewerWait, reviewerWaitFileName, signInNeededFileName, writtenReport } from "../../entities/run-history/index"
 import { Asking, OpenQuestion, askingFileName, hasBlockingQuestion, isBlockingQuestion } from "../../entities/review-gate/index"
 import { readJsonFileIfPresent, throughFor, type Machine, ProviderRoom } from "../../shared/config/index"
 import { FailingMark, failingFileName, failingText } from "../../entities/agent/index"
@@ -12,7 +12,7 @@ import { orcGroup, PueueResult, PueueStatus } from "../../shared/process/index"
 import { LabelArg } from "../../entities/token/index"
 import { capture, decodeJson, type Command } from "../../shared/process/index"
 import { readHeld, refuse, resolveProjectDir, type RunnerRequirements } from "./runner"
-import { needsAgentSignIn } from "../../shared/lib/index"
+import { AgentSignIn, needsAgentSignIn } from "../../shared/lib/index"
 import { MachineUnreached, RunnerError } from "../../shared/process/index"
 
 const RUNNER_JSON_SCHEMA = "orc.runner.v1" as const
@@ -24,6 +24,7 @@ const RunSummary = Schema.Struct({
   endReason: Schema.NullOr(Schema.String),
   openQuestions: Schema.Array(OpenQuestion),
   report: Schema.optional(Schema.String),
+  signInNeeded: Schema.optional(AgentSignIn),
   asking: Schema.optional(Asking),
   failing: Schema.optional(FailingMark),
   split: Schema.optional(SplitDocument),
@@ -69,7 +70,7 @@ const failureReason = (result: typeof PueueResult.Type): string | null => {
 }
 
 export type RunEnding =
-  | { readonly kind: "close"; readonly outcome: "done" | "failed" | "stopped"; readonly reason: string; readonly pr: string | null; readonly report: string | null }
+  | { readonly kind: "close"; readonly outcome: "done" | "failed" | "stopped"; readonly reason: string; readonly pr: string | null; readonly report: string | null; readonly signInNeeded?: AgentSignIn }
   | { readonly kind: "park"; readonly questions: Arr.NonEmptyReadonlyArray<OpenQuestion>; readonly reason: string }
   | { readonly kind: "split"; readonly plan: SplitPlan }
   | { readonly kind: "reviewer-quota"; readonly wait: typeof ReviewerWait.Type }
@@ -94,8 +95,14 @@ export const endingFromResult = (result: RunnerResult, kind: TaskKind): RunEndin
   if (result.status !== "queued" && result.status !== "stashed" && result.run?.status === "stopped") {
     return { kind: "close", outcome: "stopped", reason: result.run.endReason ?? stoppedEndReason, pr: result.run.prLink ?? null, report: null }
   }
-  if (result.status === "failed" && result.run?.endReason != null && needsAgentSignIn(result.run.endReason)) {
-    return { kind: "close", outcome: "failed", reason: result.run.endReason, pr: result.run.prLink, report: result.run.report ?? null }
+  if (result.status === "failed" && result.run != null) {
+    const { endReason, prLink, report, signInNeeded } = result.run
+    if (signInNeeded !== undefined || (endReason !== null && needsAgentSignIn(endReason))) {
+      return {
+        kind: "close", outcome: "failed", reason: endReason ?? result.reason, pr: prLink, report: report ?? null,
+        ...(signInNeeded === undefined ? {} : { signInNeeded })
+      }
+    }
   }
   if (kind === "parent" && result.status === "failed") {
     return { kind: "close", outcome: "failed", reason: result.run?.endReason ?? result.reason, pr: null, report: result.run?.report ?? null }
@@ -247,7 +254,9 @@ const readRun = (home: string, checkout: string, task: string, interval: PueueIn
         }
         const summary = toSummary(run, yield* openQuestionsForRun(db, run.id), yield* writtenReport(runDirFor(home, run.id)), yield* liveFilesOf(run, home))
         const reviewerWait = yield* readReviewerWait(home, run, checkRoom)
-        return reviewerWait === null ? summary : { ...summary, reviewerWait }
+        const signInNeeded = run.status !== "failed" ? null
+          : yield* readJsonFileIfPresent(runDirFor(home, run.id) + "/" + signInNeededFileName, AgentSignIn)
+        return { ...summary, ...(reviewerWait === null ? {} : { reviewerWait }), ...(signInNeeded === null ? {} : { signInNeeded }) }
       })
     )
   })

@@ -355,7 +355,7 @@ export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps): 
         const failed = implementLong === null ? baseFailed : { ...baseFailed, sessionSize: implementLong.counts, commits: implementLong.commits, sessionFile: implementLong.sessionFile }
         yield* writeEvidence(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
         yield* writeReport(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        yield* finishRun(db, run.runId, failed, new Date().toISOString()).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
+        yield* finishRun(db, run, failed, new Date().toISOString()).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
         return failed
       })
     const ended = yield* runFull(run, ops, resume, checkpoints).pipe(
@@ -374,7 +374,7 @@ export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps): 
     if (handover !== null) {
       yield* recordHandoverEvidence(db, run.runId, handover).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
     }
-    yield* finishRun(db, run.runId, report, new Date().toISOString())
+    yield* finishRun(db, run, report, new Date().toISOString())
     if (ended.stopped !== null) {
       yield* markRunStopped(db, run.runId, new Date().toISOString(), ended.stopped)
     } else {

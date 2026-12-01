@@ -47,7 +47,9 @@ export const openRunDeaths = (root: string, actions: ReadonlyArray<BeatAction>, 
         const fs = yield* FileSystem.FileSystem
         const log = yield* fs.readFileString(backlogPaths(root).logFile(action.task)).pipe(Effect.catchTag("PlatformError", () => Effect.succeed("")))
         const tail = log.slice(-4096).trim()
-        const signIn = needsAgentSignIn(action.reason)
+        const signIn = (action.kind === "closed" && action.signInNeeded !== undefined) || needsAgentSignIn(action.reason)
+        const reuseNote = action.kind === "start-failed" ? ""
+          : " A rerun on " + action.machine + " reuses the run copy there, which still holds any uncommitted edits the failed step left"
         yield* openItem(root, itemId(action.task, "run-died", at), {
           kind: "run-died",
           task: action.task,
@@ -56,8 +58,7 @@ export const openRunDeaths = (root: string, actions: ReadonlyArray<BeatAction>, 
             "the run of " + action.task + " on " + action.machine,
             {
               text: signIn ? "sign in again, then rerun" : "rerun",
-              outcome: "orc backlog retry " + action.task + " returns the task to the backlog, and the next beat starts it."
-                + " A rerun on " + action.machine + " reuses the run copy there, which still holds any uncommitted edits the failed step left"
+              outcome: "orc backlog retry " + action.task + " returns the task to the backlog, and the next beat starts it." + reuseNote
             },
             { text: "close", outcome: "the task stays closed failed, and no run starts" }
           ),

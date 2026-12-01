@@ -1,3 +1,8 @@
+import { Schema } from "effect"
+
+export const AgentSignIn = Schema.Struct({ provider: Schema.String, account: Schema.NullOr(Schema.String) })
+export type AgentSignIn = typeof AgentSignIn.Type
+
 const agentFailurePrefix = "Agent failed in "
 const signInAgain = "Sign in again"
 

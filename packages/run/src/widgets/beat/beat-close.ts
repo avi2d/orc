@@ -122,6 +122,7 @@ const endClosed = (
         reason: ending.reason,
         pr: ending.pr,
         report: ending.report,
+        ...(ending.signInNeeded === undefined ? {} : { signInNeeded: ending.signInNeeded }),
         ...(remoteRun === null ? {} : { remoteRun })
       } satisfies BeatAction)
   })
@@ -297,7 +298,8 @@ export const closeFinished = (
       return { kind: "running", outputAt: reading.outputAt, action, failing: reading.failing, ...(reading.result.run == null ? {} : { run: reading.result.run.id }) } satisfies Progress
     }
     const run = deadRunOf(reading)
-    if (stale === null && ending.kind === "close" && ending.outcome === "failed" && !needsAgentSignIn(ending.reason) && task.retry === undefined && run !== undefined) {
+    if (stale === null && ending.kind === "close" && ending.outcome === "failed" && ending.signInNeeded === undefined
+      && !needsAgentSignIn(ending.reason) && task.retry === undefined && run !== undefined) {
       return yield* retryDeadRun(context.root, task.spec.id, claim.machine, run)
     }
     const ended = yield* endTask(context.root, context.home, task, claim.machine, ending, reading.kind === "read" ? reading.result.run?.id : undefined, through)

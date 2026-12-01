@@ -7,7 +7,7 @@ import { prBodyFileName, type ChecksRoundSummary, type HistoryRun, type OrcRunCo
 import { type DiagramTurnResult, runDiagramTurn } from "./diagram-turn"
 import type { PickedReviewer, ResumePlan, ReviewEligibility, ReviewerPick, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
 import { failedReviewSentence, reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
-import type { FailedReview, ReviewOutcome, ReviewFinding } from "./review-outcome"
+import { type FailedReview, type ReviewOutcome, type ReviewFinding, reviewFailureOf } from "./review-outcome"
 import { beatReadsChecks } from "./checks"
 import { leftFindings, leftReasonLine, reviewStopReason, sameFinding, type LeftFinding, type ReviewStop } from "./left-findings"
 import type { NoReviewerRoom } from "./reviewer-map"
@@ -26,6 +26,11 @@ type ReviewSection =
   | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "unfixed"; readonly findings: ReadonlyArray<ReviewFinding>; readonly failedReview?: FailedReview | undefined }
   | { readonly kind: "left"; readonly findings: ReadonlyArray<LeftFinding>; readonly failedReview?: FailedReview | undefined }
+
+const reviewSignIn = (review: ReviewOutcome): Pick<OrcRunReport, "signInNeeded"> => {
+  const signInNeeded = reviewFailureOf(review)?.signInNeeded
+  return signInNeeded === undefined ? {} : { signInNeeded }
+}
 
 const unfixedSection = (review: ReviewOutcome): ReviewSection =>
   review.status === "failed" ? { kind: "failed", reason: review.reason } : { kind: "unfixed", findings: review.findings, failedReview: review.failedReview }
@@ -49,11 +54,11 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
       }
       const reviewed = checked + reviewSentence(orcLoop.review)
       if (!("stop" in orcLoop)) {
-        return { ...settled, completed: false, prLink: null, endReason: reviewed }
+        return { ...settled, ...reviewSignIn(orcLoop.review), completed: false, prLink: null, endReason: reviewed }
       }
       const left = leftFindings(orcLoop.review.findings, orcLoop.sentPerRound, orcLoop.stop, orcLoop.askUserFindings)
       const pr = yield* openPullRequest(run, run.delivery.opener, drawDiagram, rounds, checkpoints, { kind: "left", findings: left, failedReview: orcLoop.review.failedReview })
-      return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + "The review fix loop stopped because " + reviewStopReason(orcLoop.stop) + ". " + pr.result }
+      return { ...settled, ...reviewSignIn(orcLoop.review), completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + "The review fix loop stopped because " + reviewStopReason(orcLoop.stop) + ". " + pr.result }
     }
     const { opener, reviewers } = run.delivery
     return yield* Effect.gen(function*() {
@@ -64,7 +69,7 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
       }
       const pr = yield* openPullRequest(run, opener, drawDiagram, rounds, checkpoints, unfixedSection(review))
       const reviewed = checked + reviewSentence(review)
-      return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + pr.result }
+      return { ...settled, ...reviewSignIn(review), completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + pr.result }
     }).pipe(
       Effect.catchTag("NoReviewerRoom", (error) =>
         writeReviewWait(run, plan, error, { sentPerRound: [], askUserFindings: [] }).pipe(
@@ -143,7 +148,8 @@ const pickedRound = (
     for (const [index, picked] of laterPicked.entries()) {
       const later = yield* recordedTurn(run, checkpoints, mode, firstAttempt + index + 1, picked)
       if (later.status === "failed") {
-        return yield* mergedReview(run, round, findings, { review: index + 2, reason: later.reason })
+        const { reason, signInNeeded } = later
+        return yield* mergedReview(run, round, findings, { review: index + 2, reason, ...(signInNeeded === undefined ? {} : { signInNeeded }) })
       }
       findings.push(...later.findings.filter((finding) => !findings.some((held) => sameFinding(held, finding))))
     }

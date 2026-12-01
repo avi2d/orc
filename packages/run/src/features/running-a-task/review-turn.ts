@@ -112,7 +112,7 @@ export const runReviewTurn = (
       sessionFile = result.success.sessionFile ?? sessionFile
       const jsonl = yield* readAgentSession(run, result.success.sessionFile)
       const failure = agentProviderFailure(account, reviewer, step, result.success.end, jsonl)
-      if (failure !== null) return withSession({ status: "failed", reason: failure })
+      if (failure !== null) return withSession({ status: "failed", ...failure })
       const findings = readFindings(jsonl === null ? null : finalReplyText(jsonl), mode)
       if (Result.isSuccess(findings)) {
         return withSession(yield* recordReview(run, findings.success, attempt))

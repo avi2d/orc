@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect"
+import type { AgentSignIn } from "../../shared/lib/index"
 
 const ReviewFinding = Schema.Struct({
   topic: Schema.NonEmptyString,
@@ -31,13 +32,20 @@ export type ReviewFinding = typeof ReviewFinding.Type | typeof OrcReviewFinding.
 
 export const RecordedReview = Schema.Struct({ status: Schema.Literal("passed"), findings: Schema.Array(Schema.Union([ReviewFinding, OrcReviewFinding])), file: Schema.String })
 
-export interface FailedReview {
-  readonly review: number
+interface ReviewFailure {
   readonly reason: string
+  readonly signInNeeded?: AgentSignIn
+}
+
+export interface FailedReview extends ReviewFailure {
+  readonly review: number
 }
 
 type PassedReview = typeof RecordedReview.Type & { readonly failedReview?: FailedReview }
 
-export type ReviewOutcome = (PassedReview | { readonly status: "failed"; readonly reason: string }) & { readonly sessionFile?: string }
+export type ReviewOutcome = (PassedReview | ({ readonly status: "failed" } & ReviewFailure)) & { readonly sessionFile?: string }
+
+export const reviewFailureOf = (review: ReviewOutcome): ReviewFailure | undefined =>
+  review.status === "failed" ? review : review.failedReview
 
 export type ReviewAtHeadOutcome = ReviewOutcome & { readonly reusedFrom: string | null }

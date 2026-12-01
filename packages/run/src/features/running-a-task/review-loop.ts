@@ -2,7 +2,8 @@ import { Effect } from "effect"
 import { OrcRunError } from "../../shared/lib/index"
 import { runChecksRound, summarizeChecksRound, type ChecksCommand } from "./checks"
 import { finishAfterChecks, reviewEligibility, reviewRound } from "./run-finish"
-import type { ReviewFinding } from "./review-outcome"
+import { type ReviewFinding, type ReviewOutcome, reviewFailureOf } from "./review-outcome"
+import { reviewSentence } from "./review-turn"
 import { passesRoundTwoBar, sameFinding, type ReviewStop } from "./left-findings"
 import type { RunStopped } from "./loop-pause"
 import { writeReviewWait } from "./review-wait"
@@ -107,8 +108,13 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
     const reviewers = run.delivery.reviewers
     const sentPerRound = [...plan.reviewWait?.sentPerRound ?? []]
     const askUserFindings = [...plan.reviewWait?.askUserFindings ?? []]
+    let reviewNeedingSignIn: ReviewOutcome | undefined
     const reviewNext = () =>
-      Effect.flatMap(reviewEligibility(run, plan, checkpoints), (eligibility) => reviewRound(run, reviewers, checkpoints, ops.runAgent, eligibility, "orc", sentPerRound.length + 1))
+      Effect.flatMap(reviewEligibility(run, plan, checkpoints), (eligibility) => reviewRound(run, reviewers, checkpoints, ops.runAgent, eligibility, "orc", sentPerRound.length + 1)).pipe(
+        Effect.tap((review) => Effect.sync(() => {
+          if (reviewFailureOf(review)?.signInNeeded !== undefined) reviewNeedingSignIn = review
+        }))
+      )
     return yield* Effect.gen(function*() {
       let review = yield* reviewNext()
       while (review.status === "passed") {
@@ -130,6 +136,13 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
         writeReviewWait(run, plan, error, { sentPerRound, askUserFindings }).pipe(
           Effect.as({ ...stopReport(loop, error.message), waitingForReviewer: true as const })
         )
-      )
+      ),
+      Effect.map((report) => {
+        if (report.completed || report.signInNeeded !== undefined || reviewNeedingSignIn === undefined) return report
+        const signInNeeded = reviewFailureOf(reviewNeedingSignIn)?.signInNeeded
+        return signInNeeded === undefined ? report : {
+          ...report, signInNeeded, endReason: report.endReason.trimEnd() + " " + reviewSentence(reviewNeedingSignIn)
+        }
+      })
     )
   })
