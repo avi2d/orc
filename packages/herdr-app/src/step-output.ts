@@ -1,6 +1,7 @@
 import { ScrollHandle } from "gpui-base"
 import { readTextFile } from "herdr"
 import { opensTurns } from "./run-agent"
+import { reviewTranscriptText } from "./run-review"
 import type { Keyed } from "./agents-view"
 import { type ChecksSummary, checkIndexFile, checksSummary, logLines, parseCheckIndex } from "./checks"
 import type { ShownStep } from "./guard-show"
@@ -18,6 +19,7 @@ export class StepOutput {
   private turnsText: string | null = null
 
   read(of: string, runId: string, step: ShownStep, taskFile: string): Promise<void> {
+    if (step.name === "review") return this.readTurns(of, step.piSessionFile, reviewTranscriptText)
     if (step.name === "checks") return this.readSummary(of, runId, step, taskFile)
     if (opensTurns(step)) {
       return this.readTurns(of, step.piSessionFile).then(() => {
@@ -57,13 +59,13 @@ export class StepOutput {
     })
   }
 
-  private readTurns(of: string, file: string | null): Promise<void> {
+  private readTurns(of: string, file: string | null, textOf: (text: string) => string = (text) => text): Promise<void> {
     if (file === null) {
       this.showTurns(of, "", "")
       return Promise.resolve()
     }
     return readTextFile(file).then(
-      (text) => this.showTurns(of, file, text ?? ""),
+      (text) => this.showTurns(of, file, text ?? "", textOf),
       () => {
         this.turnsText = null
         this.turns = { of, reading: { kind: "failed", reason: `Cannot read ${file}` } }
@@ -71,14 +73,16 @@ export class StepOutput {
     )
   }
 
-  private showTurns(of: string, file: string, text: string): void {
+  private showTurns(of: string, file: string, text: string, textOf: (reply: string) => string = (reply) => reply): void {
     if (this.turns?.of === of && text === this.turnsText) {
       return
     }
     const before = this.turns?.of === of && this.turns.reading.kind === "ok" ? this.turns.reading.value.length : 0
     const parsed = sessionTurns(text)
     this.turnsText = text
-    this.turns = { of, reading: parsed.kind === "ok" ? { kind: "ok", value: parsed.value } : { kind: "failed", reason: `${file}: ${parsed.reason}` } }
+    this.turns = { of, reading: parsed.kind === "ok"
+      ? { kind: "ok", value: parsed.value.map((turn) => ({ ...turn, text: textOf(turn.text) })) }
+      : { kind: "failed", reason: `${file}: ${parsed.reason}` } }
     if (parsed.kind === "ok" && parsed.value.length > before) {
       this.turnsScroll.scroll_to_item(parsed.value.length - 1)
     }

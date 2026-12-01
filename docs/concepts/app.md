@@ -24,14 +24,12 @@ Selecting a card opens the task panel, with the task's whole conversation and it
 ## The Agents tab
 
 The Agents tab lists the runs and the queued tasks.
-For the selected run it shows the task's thread and one tab per step with the agent's turns or the checks.
+For the selected run it shows the task's thread, the agent's turns and checks, and the review or report.
 It also shows the changes on the branch.
 
 ![Agents tab on the Thread of a run whose worker asks a question, with two options and an answer box](../images/herdr-agents-thread.png)
 
-A run whose pull request waits for your word ends in an Approve tab, which merges through `orc merge`.
-
-![Agents tab on the Approve tab of a run whose PR waits](../images/herdr-agents-approve.png)
+Use the **Review** tab of a ship run to approve its pull request through `orc merge`.
 
 ## The Resources tab
 

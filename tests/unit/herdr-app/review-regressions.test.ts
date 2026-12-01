@@ -5,7 +5,7 @@ import type { LocalAgents } from "../../../packages/herdr-app/src/agents-read"
 import type { InboxAnswer } from "../../../packages/herdr-app/src/inbox"
 import type { TaskDetail } from "../../../packages/herdr-app/src/task"
 import type { ThreadLine } from "../../../packages/herdr-app/src/thread"
-import { click, cx, documents, executed, find, nodes, spawned, typeIn } from "./gpui-fakes"
+import { click, cx, documents, executed, find, nodes, sessionFiles, spawned, typeIn } from "./gpui-fakes"
 
 const wordsOf = (element: object | string): ReadonlyArray<string> =>
   typeof element === "string" ? [element] : (nodes.get(element)?.kids ?? []).flatMap(wordsOf)
@@ -15,6 +15,8 @@ const hrefsOf = (element: object | string): ReadonlyArray<unknown> => {
   if (made === undefined) return []
   return [...made.calls.filter((call) => call.name === "href").map((call) => call.args[0]), ...made.kids.flatMap(hrefsOf)]
 }
+
+const tabsOf = (element: object): ReadonlyArray<string> => find(element, "tabs")?.kids.flatMap(wordsOf) ?? []
 
 const idle = () => ({ cancel: () => undefined, is_done: () => true })
 const idleCx = Object.assign(class extends cx {}, { spawn: idle, timer: { ...cx.timer, every: idle } })
@@ -52,7 +54,7 @@ test.each([
   documents.set(command, { schema: "orc.show.v1", run: { taskFile: "task.md", prLink: link, endReason }, steps: [step] })
   try {
     await agents.readSelectedRun()
-    click(find(agents.render(), "tab-step-2"))
+    click(find(agents.render(), "tab-agent"))
     executed.length = 0
     await agents.readSelectedRun()
     const rendered = agents.render()
@@ -73,11 +75,11 @@ test.each([
 })
 
 test.each([
-  { name: "review", status: "running", reason: null, session: null, title: "Step running" },
+  { name: "review", status: "running", reason: null, session: null, title: "Review in progress" },
   { name: "no-mistakes", status: "running", reason: null, session: null, title: "Step running" },
-  { name: "review", status: "failed", reason: "The run failed during delivery", session: null, title: "Step failed" },
+  { name: "review", status: "failed", reason: "The run failed during delivery", session: null, title: "Review failed" },
   { name: "no-mistakes", status: "failed", reason: "The run failed during delivery", session: null, title: "Step failed" },
-  { name: "review", status: "failed", reason: "The run failed during delivery", session: "/work/review.jsonl", title: "Step failed" }
+  { name: "review", status: "failed", reason: "The run failed during delivery", session: "/work/review.jsonl", title: "Review failed" }
 ])("the $status $name tab does not attribute the run reason to the step or read a nonexistent log ($session)", async ({ name, status, reason, session, title }) => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const agents = new OrcAgents()
@@ -98,6 +100,32 @@ test.each([
   }
 })
 
+test("a failed review with an empty Pi session does not hide its recorded failure reason", async () => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  const card = done("garden-1", "Plant herbs")
+  agents.list = { kind: "ok", cards: [{ ...card, delivery: "orc", standing: { status: "Failed" } }], reread: null }
+  const command = "orc show garden-1 --json"
+  const file = "/work/empty-review.jsonl"
+  const reason = "Agent could not start: provider unavailable"
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "/work/task.md" }, steps: [{
+    id: 1, name: "review", attempt: 1, status: "failed", model: "test/reviewer", thinking: null,
+    piSessionFile: file, from: null, evidence: [], signals: [{ name: "review-failure", value: reason }]
+  }] })
+  sessionFiles.set(file, "")
+  try {
+    executed.length = 0
+    await agents.readSelectedRun()
+    const words = wordsOf(agents.render())
+    expect(words).toContain("Review failed")
+    expect(words).toContain(reason)
+    expect(executed).not.toContain("orc log garden-1 1")
+  } finally {
+    documents.delete(command)
+    sessionFiles.delete(file)
+  }
+})
+
 test.each([true, false])("Find does not carry another run's draft or Changes into the result (draft: %s)", async (drafting) => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
   const agents = new OrcAgents()
@@ -107,7 +135,7 @@ test.each([true, false])("Find does not carry another run's draft or Changes int
   agents.list = { kind: "ok", cards: [done("garden-1", "Alpha"), done("garden-2", "Beta")], reread: null }
   expect(agents.selectedCard()?.key).toBe("garden-1")
   if (drafting) {
-    click(find(agents.render(), "tab-approve"))
+    click(find(agents.render(), "tab-review"))
     typeIn(agents.review, "Fix Alpha")
   }
   agents.told = { of: "garden-1", reading: { kind: "ok", value: { task: "garden-1", entries: [] } } }
@@ -156,7 +184,7 @@ test("Find resets the open tab and the run's state while it keeps the same run s
   agents.refresh = () => undefined
   agents.init(null, idleCx)
   agents.list = { kind: "ok", cards: [done("garden-1", "Alpha"), done("garden-2", "Beta")], reread: null }
-  click(find(agents.render(), "tab-approve"))
+  click(find(agents.render(), "tab-review"))
   typeIn(agents.review, "Fix Alpha")
   const told = { of: "garden-1", reading: { kind: "ok", value: { task: "garden-1", entries: [] } } } as const
   agents.told = told
@@ -166,11 +194,75 @@ test("Find resets the open tab and the run's state while it keeps the same run s
   typeIn(agents.find, "Alp")
   typeIn(agents.find, "Alph")
   expect(agents.selectedKey).toBe("garden-1")
-  expect(agents.chosen).toEqual({ kind: "approve" })
+  expect(agents.chosen).toEqual({ kind: "review" })
   expect(agents.review.value()).toBe("Fix Alpha")
   expect(agents.told).toBe(told)
   expect(agents.changesProblem).toBe("Alpha's checkout is unavailable")
   expect(agents.sharedChanges).toBe(shared)
+})
+
+test("a direct-PR run does not add step tabs or show the review JSON in its numbered turns", async () => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  agents.refresh = () => undefined
+  agents.list = { kind: "ok", cards: [{ ...done("garden-1", "Plant herbs"), delivery: "direct-PR" }], reread: null }
+  const command = "orc show garden-1 --json"
+  const reviewFile = "/work/review.json"
+  const session = "/work/review.jsonl"
+  const finding = { id: "F1", file: "bed.ts", line: 10, severity: "major", action: "Check the soil first", description: "The bed drains too fast." }
+  const raw = JSON.stringify([finding])
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "/work/task.md", prLink }, steps: [{
+    id: 3, name: "review", attempt: 1, status: "passed", model: "test/reviewer", thinking: null,
+    piSessionFile: session, from: null, evidence: [{ direction: "out", kind: "review", path: reviewFile }]
+  }] })
+  sessionFiles.set(reviewFile, raw)
+  sessionFiles.set(session, JSON.stringify({
+    type: "message", id: "review-reply", parentId: null, message: {
+      role: "assistant", content: [{ type: "text", text: raw }],
+      usage: { input: 100, output: 30, cacheRead: 0, cacheWrite: 0 }, timestamp: 1796034600000
+    }
+  }) + "\n")
+  try {
+    expect(tabsOf(agents.render())).toEqual(["Thread", "Agent", "Review"])
+    await agents.readSelectedRun()
+    const summary = agents.render()
+    expect(wordsOf(summary)).toContain("Review complete")
+    expect(wordsOf(summary)).toContain("The bed drains too fast.")
+    click(find(summary, "review-turn-3"))
+    executed.length = 0
+    await agents.readSelectedRun()
+    const round = agents.render()
+    expect(tabsOf(round)).toEqual(["Thread", "Agent", "Review"])
+    expect(find(round, "turn-review-reply")).not.toBeNull()
+    expect(agents.output.turns?.reading).toMatchObject({ kind: "ok", value: [{ number: 1, text: "" }] })
+    expect(executed).not.toContain("orc log garden-1 3")
+    click(find(round, "review-back"))
+    expect(wordsOf(agents.render())).toContain("Review complete")
+  } finally {
+    documents.delete(command)
+    sessionFiles.delete(reviewFile)
+    sessionFiles.delete(session)
+  }
+})
+
+test.each(["scout", "task"] as const)("a %s report goes to the Markdown renderer instead of a Review tab or a plain text log", async (kind) => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  agents.list = { kind: "ok", cards: [{ ...done("garden-1", "Check the garden"), kind, sendBack: null, openPr: null }], reread: null }
+  const command = "orc show garden-1 --json"
+  const report = "/work/agent-report.md"
+  const markdown = "# Soil check\n\n- Use `compost`.\n"
+  documents.set(command, { schema: "orc.show.v1", run: { taskFile: "/work/task.md", report }, steps: [] })
+  sessionFiles.set(report, markdown)
+  try {
+    await agents.readSelectedRun()
+    const shown = agents.render()
+    expect(tabsOf(shown)).toEqual(["Thread", "Agent", "Report"])
+    expect(find(shown, "report-garden-1")?.calls).toContainEqual({ name: "markdown", args: [markdown] })
+  } finally {
+    documents.delete(command)
+    sessionFiles.delete(report)
+  }
 })
 
 const at = "2026-11-25T07:48:00.000Z"
