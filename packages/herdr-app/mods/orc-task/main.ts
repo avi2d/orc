@@ -15,7 +15,7 @@ import { novaDivider } from "../../src/nova-surfaces"
 import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
-import { agentsOpenKey, readBoardSelection, selectBoardTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
+import { agentsOpenKey, selectBoardTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
 type Tab = "Thread" | "Description" | "Info"
@@ -122,7 +122,7 @@ export default class OrcTask extends View {
   merge(cx: Context): void {
     const task = this.merging
     this.merging = null
-    if (task === null || task !== readBoardSelection()) return
+    if (task === null || task !== taskSelection().id) return
     this.orc(cx, "merge", mergeArgv(task), () => undefined)
   }
 

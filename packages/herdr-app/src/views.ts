@@ -32,14 +32,13 @@ export const openInbox = (cx: Context): void => {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-export const readBoardSelection = (): string | null => {
-  const value = shared(selectedTaskKey)
-  return typeof value === "string" ? value : null
-}
-
 export const taskSelection = (): { id: string | null; revision: number } => {
+  const value = shared(selectedTaskKey)
+  if (isRecord(value) && (typeof value["id"] === "string" || value["id"] === null) && typeof value["revision"] === "number") {
+    return { id: value["id"], revision: value["revision"] }
+  }
   const revision = shared(selectionRevisionKey)
-  return { id: readBoardSelection(), revision: typeof revision === "number" ? revision : 0 }
+  return { id: typeof value === "string" ? value : null, revision: typeof revision === "number" ? revision : 0 }
 }
 
 export const selectBoardTask = (task: string | null): void => {
