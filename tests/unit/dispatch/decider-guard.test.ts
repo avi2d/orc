@@ -313,10 +313,8 @@ describe("worker release requests", () => {
   test.each([
     { id, text: scopeText, subject, options: scopeOptions, recommendation: "Keep the parser fix" },
     { id, text: scopeText },
-    { id, text: subject + "\nContext: The dependency plans to publish a package this week." },
-    { id, text: "Should I wait until the dependency publishes its package?" },
     { id, text: "Should I update the release notes?" }
-  ])("a routine worker question reaches the decider instead of escalating a release mention: $text", async (question) => {
+  ])("a routine worker question reaches the decider instead of escalating a release in an option outcome or release notes: $text", async (question) => {
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
       await decide(root, replies({ [question.text]: answer }, heard))
@@ -330,28 +328,52 @@ describe("worker release requests", () => {
   })
 
   test.each([
-    "Should I cut release v1.2.0?",
-    "Publish the npm package now?",
-    "Tag v1.2.0?",
-    "Should I run the release workflow now?",
-    "The next step publishes v1.2.0 to npm. Continue?",
-    "How should this version ship?\nA) Cut v1.2.0 now\nB) Wait for CI\nRecommended: B) Wait for CI"
-  ])("a worker release request waits for the owner instead of letting the decider authorize it: %s", async (text) => {
+    { id, text: "Should I cut release v1.2.0?" },
+    { id, text: "Publish the npm package now?" },
+    { id, text: "Tag v1.2.0?" },
+    { id, text: "Should I run the release workflow now?" },
+    { id, text: "The next step publishes v1.2.0 to npm. Continue?" },
+    { id, text: "How should this version ship?\nA) Cut v1.2.0 now\nB) Wait for CI\nRecommended: B) Wait for CI" },
+    { id, text: "Should I publish to npm?" },
+    { id, text: "Should I release it?" },
+    { id, text: "Should I bump the version and publish?" },
+    { id, text: "Is it ok to tag and publish v2.0.0?" },
+    { id, text: "Should I publish the orc package to npm?" },
+    { id, text: "Ready to release. Shall I go ahead?" },
+    { id, text: "Should I deploy to staging?" },
+    { id, text: "Should I wait until the dependency publishes its package?" },
+    { id, text: subject + "\nContext: The dependency plans to publish a package this week." },
+    { id, text: "Continue?\nContext: The next step publishes v1.2.0 to npm.", subject: "Continue?" },
+    {
+      id,
+      text: "How should this ship?\nA) Release it to npm\n   Leads to: The package goes out.\nB) Wait for CI\n   Leads to: Nothing ships yet.\nRecommended: B) Wait for CI",
+      subject: "How should this ship?",
+      options: [{ text: "Release it to npm", outcome: "The package goes out." }, { text: "Wait for CI", outcome: "Nothing ships yet." }],
+      recommendation: "Wait for CI"
+    },
+    {
+      id,
+      text: "Which way?\nA) Wait for CI\nB) Ask the reviewer\nRecommended: Publish v1.2.0 now",
+      subject: "Which way?",
+      options: [{ text: "Wait for CI" }, { text: "Ask the reviewer" }],
+      recommendation: "Publish v1.2.0 now"
+    }
+  ])("a worker release request in the prompt, context, an option or the recommendation waits for the owner instead of letting the decider authorize it: $text", async (question) => {
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
-      await decide(root, replies({ [text]: answer }, heard))
+      await decide(root, replies({ [question.text]: answer }, heard))
       expect(heard).toEqual([])
       expect(await itemFile(root, item)).toMatchObject({
         owner: "user",
         decision: { kind: "escalated", reason: expect.stringContaining("about releasing") },
         state: { kind: "open" }
       })
-    }, [{ id, text }])
+    }, [question])
   })
 })
 
 describe("the open questions of a queue that all waited on the owner", () => {
-  const namesMergePushOrRelease: ReadonlySet<string> = new Set(["directPrCard", "changelogNotUpdated", "releasePrVersionFlagMissing", "lintComplexity", "changelogEntryAbsent", "agentEnvironmentDelivery", "mergeConflict", "prePushChecks"])
+  const namesMergePushOrRelease: ReadonlySet<string> = new Set(["directPrCard", "changelogNotUpdated", "releasePrVersionFlagMissing", "lintComplexity", "changelogEntryAbsent", "agentEnvironmentDelivery", "mergeConflict", "prePushChecks", "mutationWorkflowHome"])
 
   for (const [name, question] of Object.entries(openQuestions)) {
     if (namesMergePushOrRelease.has(name)) {

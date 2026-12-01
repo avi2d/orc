@@ -31,10 +31,9 @@ The actions `merge`, `delete`, `login`, `push`, and `release` go to you, as does
 
 The topic check sends questions about deletion, security, credentials, merging, pushing, releasing, going public, spending, irreversible actions, site appearance, legal text, and logins to you.
 For a worker question, or a review question with a missing or `unknown` action, the topic check reads the whole question, including context and reports of completed actions.
-Releasing is the exception for worker questions.
-A worker question goes to you when it asks to publish, tag, cut, or deploy a release, or offers one of those actions as an option.
-A release mentioned in context or as an option outcome does not count as a release request by itself.
-A review question with a missing or `unknown` action still goes to you when it mentions a release.
+For releasing, a worker question goes to you when its question, context, option texts or recommendation name releasing, publishing or deploying, or name a tag or cut of a version such as `v1.2.0`.
+The outcome of an option, the line that starts with `Leads to:`, does not count, and neither do `release notes`.
+A review question with a missing or `unknown` action goes to you when any part of it names releasing, publishing or deploying.
 Both kinds of question go to you if they name `merge conflicts` or say a step pushes a tag, even if they only ask whether to continue.
 Going public means making something public, doing it publicly, or posting, announcing, emailing or sharing to an outside place such as a client, a channel or an issue.
 An upstream repository, issue or project, or a service such as a gist, Discord, Slack or Reddit, counts on its own.
@@ -74,6 +73,7 @@ The decider can:
 
 A line of a question that starts with `Recommended:` names its recommended option, and leading whitespace before it is allowed.
 The policy tells the decider to answer such a question with that option, even when it picks between product choices the intent leaves open or the decider is not sure.
+The policy also tells the decider to escalate any question that would release, publish, tag or deploy, even when that is the recommended option.
 When the decider still escalates a question with that line on one of those two bullets, orc answers it with the recommended option and records the policy's Rules sentence as the rule.
 An escalation on any other bullet, or with no bullet, stays with you, and so does a question on the topic list above.
 When the decider answers a question on that Rules sentence, orc records the question's `Recommended:` option as the answer, whatever option the reply named.
