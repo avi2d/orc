@@ -1,6 +1,6 @@
 import { type AsyncContext, type Context, type Element, View, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
-import { openOverlay, run, setShared, shared } from "herdr"
+import { openOverlay, run, setShared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
 import { messageMarkdown } from "../../src/message-view"
@@ -15,7 +15,7 @@ import { novaDivider } from "../../src/nova-surfaces"
 import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
-import { agentsOpenKey, selectedTaskKey, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
+import { agentsOpenKey, selectTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
 type Tab = "Thread" | "Description" | "Info"
@@ -29,10 +29,7 @@ interface TaskDocuments {
   readonly thread: Reading<Thread> | null
 }
 
-const selectedTask = (): string | null => {
-  const value = shared(selectedTaskKey)
-  return typeof value === "string" ? value : null
-}
+const selectedTask = (): string | null => taskSelection().id
 
 export default class OrcTask extends View {
   reading: Reading<TaskDocuments> = { kind: "reading" }
@@ -41,8 +38,9 @@ export default class OrcTask extends View {
   busy = false
   stale = false
   selectSeq = 0
-  tab: Tab = "Thread"
+  tab: Tab = "Description"
   shownTask: string | null = null
+  shownRevision = 0
   timeline = new ThreadTimeline()
   boxes = new Map<string, InputState>()
   sent = new Map<string, Sent>()
@@ -112,12 +110,13 @@ export default class OrcTask extends View {
 
   // InputState.new refuses to run during render, so boxes are made here on a timer tick.
   syncBoxes(cx: AsyncContext): void {
-    const id = selectedTask()
+    const { id, revision } = taskSelection()
     let changed = false
-    if (id !== this.shownTask) {
+    if (id !== this.shownTask || revision !== this.shownRevision) {
       this.selectSeq += 1
       this.shownTask = id
-      this.tab = "Thread"
+      this.shownRevision = revision
+      this.tab = "Description"
       for (const box of this.boxes.values()) box.release()
       this.timeline = new ThreadTimeline()
       this.boxes.clear()
@@ -168,7 +167,7 @@ export default class OrcTask extends View {
       setShared(agentsOpenKey, { run: open, at: Date.now() })
       run("layout.select", { stack: viewsStack, child: "orc-agents" })
     })] : waiting !== null ? [div().flex_shrink_0().py(4).text_color(t.muted).child(waiting)] : []
-    const close = iconButton(t, "close", "x", "Close task", () => setShared(selectedTaskKey, null))
+    const close = iconButton(t, "close", "x", "Close task", () => selectTask(null))
     return novaDivider(t.mode, h_flex().px(16).py(12).gap(12).items_start(), "bottom").child(facts).children(actions).child(close)
   }
 
