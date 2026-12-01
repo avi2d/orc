@@ -156,6 +156,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/run-exec.ts` | The sandbox a run opens, the install that prepares the copy and the steps that run in it |
 | `packages/run/src/features/running-a-task/run-loop.ts` | The implement, check and fix steps of one run |
 | `packages/run/src/features/running-a-task/run-finish.ts` | The review and PR steps after the checks pass |
+| `packages/run/src/features/running-a-task/agent-failure.ts` | The reason a step's Pi exit or error reply gives, with the step, the account and the sign-in need |
 | `packages/run/src/features/running-a-task/run-resume.ts` | The prior run's session and passed steps a resume starts from |
 | `packages/run/src/features/running-a-task/checks.ts` | The check commands `.no-mistakes.yaml` names and their run in the copy |
 | `packages/run/src/features/running-a-task/run-folders.ts` | A run's folders, its copy of the task file and the instructions file `--instructions` names |
@@ -350,6 +351,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
+| `packages/run/src/shared/lib/agent-failure.ts` | The wording of an agent failure reason, the login and quota causes it reads, and the check that a reason asks for a sign-in |
 | `packages/run/src/shared/lib/run-session.ts` | The `OrcRunError` a run fails with |
 | `packages/run/src/shared/lib/toon.ts` | Read TOON fields and tables from command output |
 | `packages/run/src/shared/lib/table.ts` | The table formatter the runs and refusals listings share |
