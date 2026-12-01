@@ -7,7 +7,7 @@ export const reviewText = (text: string): string => text
   .replace(/ {2,}/g, " ").trim()
 
 const sentences = (text: string): ReadonlyArray<string> =>
-  Array.from(new Intl.Segmenter("en", { granularity: "sentence" }).segment(text), ({ segment }) => segment.trim())
+  text.split(/(?<=[.!?。！？])\s+/u)
 
 const shortTitle = (text: string): string => {
   const limit = 96
