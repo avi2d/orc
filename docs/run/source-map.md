@@ -14,6 +14,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/app/dispatch-args.ts` | The flag parsing for `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` |
 | `packages/run/src/app/dispatch-cli.ts` | The `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` commands |
 | `packages/run/src/app/quota-cli.ts` | The `orc quota` command |
+| `packages/run/src/app/settings-cli.ts` | The `orc app settings` argument parsing, the read of the Orc home files and the validation of a proposed file |
+| `packages/run/src/app/settings-projection.ts` | The settings the Herdr App may see, with credentials, command arguments and raw wait text left out |
 | `packages/run/src/app/dispatch-args-runner.ts` | The `orc runner` verb parsing and the shared `--json` flag and reach split |
 | `packages/run/src/app/dispatch-args-heavy.ts` | The `orc heavy` verb parsing |
 | `packages/run/src/app/help.ts` | The help pages: the overview, the per-command help, the usage error text and the closest-command suggestion |

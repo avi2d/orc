@@ -2,6 +2,7 @@ import { answerValueFlags } from "./dispatch-args-answer"
 import { type DispatchArgs, parseDispatchArgs } from "./dispatch-args"
 import { parseRunArgs, type RunAgentArgs } from "../features/running-a-task/index"
 import { type LoginArgs, parseLoginArgs } from "./login-args"
+import { type SettingsArgs, parseSettingsArgs } from "./settings-cli"
 export type OrcArgs =
   | { readonly kind: "PrintVersion" }
   | { readonly kind: "ShowVersion" }
@@ -20,6 +21,7 @@ export type OrcArgs =
   | { readonly kind: "Dispatch"; readonly args: Exclude<DispatchArgs, { readonly kind: "UsageError" }> }
   | { readonly kind: "Chat"; readonly sessionFile: string | null }
   | { readonly kind: "InstallApp" }
+  | SettingsArgs
   | LoginArgs
   | { readonly kind: "Update"; readonly json: boolean }
   | { readonly kind: "UsageError"; readonly detail: string }
@@ -143,16 +145,13 @@ const toDispatch = (command: Parameters<typeof parseDispatchArgs>[0], rest: read
   return dispatch.kind === "UsageError" ? dispatch : { kind: "Dispatch", args: dispatch }
 }
 
-const appSubcommands = {
-  install: (): OrcArgs => ({ kind: "InstallApp" })
-} satisfies Record<string, () => OrcArgs>
-
-export type AppWord = keyof typeof appSubcommands
-const isAppWord = (word: string): word is AppWord => Object.hasOwn(appSubcommands, word)
+export type AppWord = "install" | "settings"
 
 const parseAppArgs = (rest: readonly string[]): OrcArgs => {
-  const [word = ""] = rest
-  return rest.length === 1 && isAppWord(word) ? appSubcommands[word]() : { kind: "UsageError", detail: "orc app takes install" }
+  const [word, ...args] = rest
+  if (word === "settings") return parseSettingsArgs(args)
+  if (word === "install" && args.length === 0) return { kind: "InstallApp" }
+  return { kind: "UsageError", detail: "orc app takes install or settings" }
 }
 const parseChatArgs = (rest: readonly string[]): OrcArgs => {
   if (rest.length === 0) {

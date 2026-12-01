@@ -24,7 +24,7 @@ const readTextIfPresent = (file: string): Effect.Effect<string | null, ConfigErr
     )
   })
 
-const decodeJsonText = <S extends Schema.Top>(
+export const decodeJsonText = <S extends Schema.Top>(
   file: string,
   text: string,
   schema: S,

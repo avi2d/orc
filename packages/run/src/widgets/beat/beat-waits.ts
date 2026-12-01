@@ -12,6 +12,12 @@ export type BeatWaits = Pick<typeof BeatWaitsFile.Type, "at"> & { readonly reaso
 
 const beatWaitsFile = (root: string): string => root + "/waits.json"
 
+export const parseBeatWaits = (file: string, text: string): Effect.Effect<BeatWaits, BacklogError> =>
+  Schema.decodeEffect(BeatWaitsFile)(text).pipe(
+    Effect.mapError((error) => new BacklogError({ detail: file + " holds no beat waits orc reads: " + error.message })),
+    Effect.map((reading) => ({ at: reading.at, reasons: new Map(reading.waits.map((wait) => [wait.task, wait.reason] as const)) }))
+  )
+
 export const readBeatWaits = (root: string): Effect.Effect<BeatWaits | null, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const file = beatWaitsFile(root)
@@ -19,10 +25,7 @@ export const readBeatWaits = (root: string): Effect.Effect<BeatWaits | null, Bac
     if (text === null) {
       return null
     }
-    const reading = yield* Schema.decodeEffect(BeatWaitsFile)(text).pipe(
-      Effect.mapError((error) => new BacklogError({ detail: file + " holds no beat waits orc reads: " + error.message }))
-    )
-    return { at: reading.at, reasons: new Map(reading.waits.map((wait) => [wait.task, wait.reason] as const)) }
+    return yield* parseBeatWaits(file, text)
   })
 
 export const writeBeatWaits = (root: string, at: string, waits: ReadonlyArray<BeatWait>): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>

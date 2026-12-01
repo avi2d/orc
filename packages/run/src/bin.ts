@@ -16,6 +16,7 @@ import { helpText, overview, usageErrorText } from "./app/help"
 import { runDispatch } from "./app/dispatch-cli"
 import { isStandinInvocation, launcherCommand, runStandinInvocation } from "./entities/heavy-queue/index"
 import { runQuotaCli } from "./app/quota-cli"
+import { runSettingsCli } from "./app/settings-cli"
 import { readReviewerRoom } from "./widgets/beat/index"
 import { decodeJson, pueue, PueueState, queuedTasks, RunnerError, selfCommand } from "./shared/process/index"
 import { formatReport, formatReportOutcome, runAgentStep, runReportStep } from "./features/running-a-task/index"
@@ -272,6 +273,11 @@ const program = Effect.gen(function*() {
         Effect.provide(BunServices.layer),
         Effect.catchTag("ConfigError", (error) => Console.error("orc: " + error.file + ": " + error.detail).pipe(Effect.andThen(Effect.fail("dispatch.json unreadable"))))
       )
+    }
+    case "ReadSettings":
+    case "ValidateSettings": {
+      const stdin = Effect.tryPromise({ try: () => Bun.stdin.text(), catch: () => "stdin unreadable" as const })
+      return yield* runSettingsCli(args, orcHomeDir(Bun.env.ORC_HOME), stdin).pipe(Effect.provide(BunServices.layer))
     }
     case "PrintHelp": {
       yield* Console.log(helpText(args.words))
