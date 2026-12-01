@@ -33,6 +33,7 @@ If you omit `--output`, the command prints the paths in a new temporary director
 Each PNG has a JSON file with the case, stage, theme, landing view, viewport, and App and Orc versions.
 Opening and capturing need macOS with the native Herdr App and `herdr-core`.
 
+The launcher makes that home under `TMPDIR`, or under `/tmp` when the `TMPDIR` path is too long for the App socket.
 The launcher starts with a fresh home and serves only the reads listed for the case.
 It refuses writes, including answers, and never falls back to an installed `orc`.
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.

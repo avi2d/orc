@@ -8,7 +8,7 @@ import { buildFixtureApp } from "./app-build"
 import { withFixtureHome } from "../home"
 import { isSituationId, situations, stages, type Stage, type SituationId } from "../manifest"
 import { landings, themes, type Theme } from "./captures"
-import { nativeTools, openNative } from "./native"
+import { fitsNativeSockets, nativeTools, openNative } from "./native"
 import { readFixture } from "../read"
 
 const usage = [
@@ -52,7 +52,7 @@ const show = async (
   await copyFile(picture, base + ".png", constants.COPYFILE_EXCL)
   await writeFile(base + ".json", JSON.stringify({ id, stage, theme, clock, viewport, landing, versions }, null, 2) + "\n", { flag: "wx" })
   console.log(base + ".png")
-})
+}, process.env, fitsNativeSockets)
 
 const main = async (): Promise<void> => {
   const args = process.argv.slice(2)

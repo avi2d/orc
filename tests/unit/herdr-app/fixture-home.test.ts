@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { withFixtureHome } from "../../fixtures/situations/home"
+import { fitsNativeSockets } from "../../fixtures/situations/herdr/native"
 
 const withRoot = async (use: (root: string) => Promise<void>): Promise<void> => {
   const root = await mkdtemp(join(await realpath(tmpdir()), "fixture-home-test-"))
@@ -23,6 +24,16 @@ test("seeds under a TMPDIR inside the XDG cache home instead of refusing it as l
     return home
   }, host)
   expect(home.startsWith(scratch + "/")).toBe(true)
+  expect(await readdir(scratch)).toEqual([])
+}))
+
+test("moves the fixture App home to the system temp directory instead of refusing a TMPDIR too long for its socket", () => withRoot(async (root) => {
+  const scratch = join(root, "t".repeat(80))
+  await mkdir(scratch)
+  const host = { TMPDIR: scratch, ORC_HOME: join(root, "orc"), HERDR_APP_HOME: join(root, "app") }
+  const home = await withFixtureHome(async (home) => home, host, fitsNativeSockets)
+  expect(home.startsWith(await realpath("/tmp") + "/")).toBe(true)
+  expect(Buffer.byteLength(join(home, ".config/herdr-app/herdr-app.sock"))).toBeLessThanOrEqual(103)
   expect(await readdir(scratch)).toEqual([])
 }))
 

@@ -31,12 +31,15 @@ export const nativeTools = async (): Promise<NativeTools> => {
   return { bundle, coreDir: dirname(core), jq: need("jq") }
 }
 
+const macSocketPathLimit = 103
+
+export const fitsNativeSockets = (home: string): boolean =>
+  Buffer.byteLength(join(home, ".config/herdr-app/herdr-app.sock")) <= macSocketPathLimit
+
 export const openNative = async (
   home: string, tools: NativeTools, capture: boolean
 ): Promise<void> => {
   const socket = join(home, "core.sock")
-  const appSocket = join(home, ".config/herdr-app/herdr-app.sock")
-  if (Buffer.byteLength(appSocket) > 103) throw new Error("Set TMPDIR to a shorter scratch path for the fixture App sockets.")
   await symlink(tools.jq, join(home, "bin/jq"))
   const child = Bun.spawn(["/bin/bash", scratchApp, process.execPath, "--no-env-file", frame, ...(capture ? ["capture"] : [])], {
     cwd: home,

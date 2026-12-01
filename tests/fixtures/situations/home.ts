@@ -20,17 +20,32 @@ const liveHomes = (host: HostEnv): ReadonlyArray<string> => [
   host["HERDR_APP_HOME"] || join(host["XDG_CONFIG_HOME"] || join(homedir(), ".config"), "herdr-app")
 ]
 
-export const withFixtureHome = async <A>(use: (home: string) => Promise<A>, host: HostEnv = process.env): Promise<A> => {
-  const parent = await realpath(host["TMPDIR"] || tmpdir())
-  const live = await withRealpaths(liveHomes(host))
+const homePrefix = "orc-fixture-"
+const homeShape = (parent: string): string => join(parent, homePrefix + "XXXXXX")
+const systemScratch = "/tmp"
+
+const scratchParent = async (candidate: string, live: ReadonlyArray<string>): Promise<string> => {
+  const parent = await realpath(candidate)
   if (live.some((path) => includesPath(path, parent))) {
     throw new Error(`The temp directory ${parent} lies inside the live Orc or App home. Set TMPDIR outside the live Orc and App homes.`)
+  }
+  return parent
+}
+
+export const withFixtureHome = async <A>(
+  use: (home: string) => Promise<A>, host: HostEnv = process.env, fits: (home: string) => boolean = () => true
+): Promise<A> => {
+  const live = await withRealpaths(liveHomes(host))
+  const inherited = await scratchParent(host["TMPDIR"] || tmpdir(), live)
+  const parent = fits(homeShape(inherited)) ? inherited : await scratchParent(systemScratch, live)
+  if (!fits(homeShape(parent))) {
+    throw new Error(`Neither ${inherited} nor ${parent} is short enough for the fixture home. Set TMPDIR to a shorter scratch path.`)
   }
   const protectedPaths = await withRealpaths([
     userInfo().homedir, homedir(), ...live,
     host["XDG_CONFIG_HOME"], host["XDG_STATE_HOME"], host["XDG_DATA_HOME"], host["XDG_CACHE_HOME"], host["XDG_RUNTIME_DIR"]
   ])
-  const home = await mkdtemp(join(parent, "orc-fixture-"))
+  const home = await mkdtemp(join(parent, homePrefix))
   try {
     if (protectedPaths.some((path) => includesPath(home, path))) {
       throw new Error("Fixture home contains the login or live App home.")
