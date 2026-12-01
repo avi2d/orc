@@ -28,7 +28,7 @@ export const agentExitFailure = (run: RunAccount, agent: Pick<AgentFile, "model"
   return agentFailureReason(step, provider, account ?? undefined, cause)
 }
 
-export const agentProviderFailure = (run: RunAccount, agent: Pick<AgentFile, "model">, step: string, end: PiEnd, jsonl: string | null) => {
+export const agentProviderFailure = (run: RunAccount, agent: Pick<AgentFile, "model">, step: string, end: PiEnd, jsonl: string | null): { readonly reason: string; readonly signInNeeded?: AgentSignIn } | null => {
   const cause = exitCause(end, jsonl)
   if (cause === null || cause.kind === "error" || cause.kind === "exit") return null
   const credential = credentialFor(run, agent)

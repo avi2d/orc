@@ -4,11 +4,11 @@ import type { ChildProcessSpawner } from "effect/process"
 import { latestRunForBranchName, openQuestionsForRun, runsForBranch } from "../../entities/run-history/index"
 import { formatHistoryError, openDatabase, stoppedEndReason, type RunRecord, RunStatusSchema } from "../../entities/run-history/index"
 import { ReviewerWait, reviewerWaitFileName, signInNeededFileName, writtenReport } from "../../entities/run-history/index"
-import { Asking, OpenQuestion, askingFileName, hasBlockingQuestion, isBlockingQuestion } from "../../entities/review-gate/index"
+import { Asking, OpenQuestion, askingFileName, hasBlockingQuestion } from "../../entities/review-gate/index"
 import { readJsonFileIfPresent, throughFor, type Machine, ProviderRoom } from "../../shared/config/index"
-import { FailingMark, failingFileName, failingText } from "../../entities/agent/index"
+import { FailingMark, failingFileName } from "../../entities/agent/index"
 import { runDirFor, type TaskKind, TaskId, readPlanDocument, SplitDocument, type SplitPlan, splitReasonPrefix, parentBranch, taskBranch } from "../../entities/backlog/index"
-import { orcGroup, PueueResult, PueueStatus } from "../../shared/process/index"
+import { PueueResult, PueueStatus } from "../../shared/process/index"
 import { LabelArg } from "../../entities/token/index"
 import { capture, decodeJson, type Command } from "../../shared/process/index"
 import { readHeld, refuse, resolveProjectDir, type RunnerRequirements } from "./runner"
@@ -90,19 +90,28 @@ const reportEnding = (result: FinishedResult): RunEnding => {
   return { kind: "close", outcome: "failed", reason: "the run wrote no report: " + why, pr: null, report: null }
 }
 
+const signInEnding = (result: RunnerResult): RunEnding | null => {
+  if (result.status !== "failed" || result.run == null) {
+    return null
+  }
+  const { endReason, prLink, report, signInNeeded } = result.run
+  if (signInNeeded === undefined && (endReason === null || !needsAgentSignIn(endReason))) {
+    return null
+  }
+  return {
+    kind: "close", outcome: "failed", reason: endReason ?? result.reason, pr: prLink, report: report ?? null,
+    ...(signInNeeded === undefined ? {} : { signInNeeded })
+  }
+}
+
 // The beat ends a started task from this, so its done and failed match what runner result reports.
 export const endingFromResult = (result: RunnerResult, kind: TaskKind): RunEnding | null => {
   if (result.status !== "queued" && result.status !== "stashed" && result.run?.status === "stopped") {
     return { kind: "close", outcome: "stopped", reason: result.run.endReason ?? stoppedEndReason, pr: result.run.prLink ?? null, report: null }
   }
-  if (result.status === "failed" && result.run != null) {
-    const { endReason, prLink, report, signInNeeded } = result.run
-    if (signInNeeded !== undefined || (endReason !== null && needsAgentSignIn(endReason))) {
-      return {
-        kind: "close", outcome: "failed", reason: endReason ?? result.reason, pr: prLink, report: report ?? null,
-        ...(signInNeeded === undefined ? {} : { signInNeeded })
-      }
-    }
+  const signIn = signInEnding(result)
+  if (signIn !== null) {
+    return signIn
   }
   if (kind === "parent" && result.status === "failed") {
     return { kind: "close", outcome: "failed", reason: result.run?.endReason ?? result.reason, pr: null, report: result.run?.report ?? null }
@@ -367,37 +376,3 @@ export const killHeldThrough = (command: Command, task: string, label?: string |
 }
 
 export const runnerJson = (result: RunnerResult): typeof RunnerDocument.Type => ({ schema: RUNNER_JSON_SCHEMA, result })
-
-const headLine = (result: RunnerResult): string => {
-  switch (result.status) {
-    case "unknown": {
-      return result.task + ": no pueue task in group " + orcGroup + " holds it"
-    }
-    case "queued":
-    case "stashed": {
-      return result.task + ": " + result.status + " as pueue task " + result.pueueTask
-    }
-    case "running":
-    case "paused": {
-      return result.task + ": " + result.status + " as pueue task " + result.pueueTask + " since " + result.started +
-        (result.outputAt === undefined ? "" : ", output last written " + result.outputAt)
-    }
-    case "succeeded": {
-      return result.task + ": succeeded as pueue task " + result.pueueTask + ", " + result.started + " to " + result.ended
-    }
-    case "failed": {
-      return result.task + ": failed as pueue task " + result.pueueTask + ", " + result.started + " to " + result.ended + ": " + result.reason
-    }
-  }
-}
-
-const runLine = (task: string, run: RunSummary | null): string =>
-  run === null
-    ? "orc holds no run on " + taskBranch(task) + " or " + parentBranch(task)
-    : "orc run " + run.id + " " + run.status + (run.prLink === null ? "" : ", PR " + run.prLink) + (run.report === undefined ? "" : ", report " + run.report) +
-      (run.endReason === null ? "" : ": " + run.endReason) +
-      (run.asking === undefined || !hasBlockingQuestion(run.asking) ? "" : ", waiting until " + run.asking.until + " for the owner's answer to " + run.asking.questions.filter(isBlockingQuestion).map((question) => question.id).join(", ")) +
-      (run.failing === undefined ? "" : ", " + failingText(run.failing) + " since " + run.failing.since)
-
-export const formatResult = (result: RunnerResult): string =>
-  result.status === "unknown" && result.run == null ? headLine(result) : [headLine(result), runLine(result.task, result.run ?? null)].join("\n")

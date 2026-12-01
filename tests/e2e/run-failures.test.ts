@@ -82,38 +82,51 @@ const rebaseOnly = ({ run, sha }: RunFixture) => {
   return runFull({ ...run, rebase }, ops, plan, checkpoints(() => {}))
 }
 
+const expiringReviewer = (sha: string, expiredRound: number, sessionsDir: string) => {
+  let reviewTurns = 0
+  const ops = fakeOps({
+    runAgent: async ({ agent }, sessions) => {
+      if (agent.kind !== "reviewer") {
+        return { sessionFile: await finishSession(sessions, agent.kind, cleanFinish), commits: [{ sha }] }
+      }
+      reviewTurns += 1
+      const rejected = reviewTurns === expiredRound
+      const message = rejected
+        ? { role: "assistant", stopReason: "error", errorMessage: expired, content: [] }
+        : { role: "assistant", stopReason: "stop", content: [{ type: "text", text: JSON.stringify([
+          { topic: "fixture", id: "r1", severity: "error", file: "seed.txt", line: 1, description: "Change the fixture", action: "auto-fix" }
+        ]) }] }
+      return { sessionFile: await finishSession(sessions, "review-" + reviewTurns, message), commits: [], exitCode: rejected ? 1 : 0 }
+    },
+    execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
+  }, sessionsDir)
+  return { ops, turns: () => reviewTurns }
+}
+
+const failedPueue = (home: string, run: HistoryRun) => Layer.merge(BunServices.layer, pueueDone(home, { Failed: 1 }, run.projectDir))
+
+const closeFailedRun = async (home: string, run: HistoryRun, layer: ReturnType<typeof failedPueue>) => {
+  const start = ["orc", "runner", "start"] as const
+  const sweep = { ...config, machines: [{ name: "mac", slots: 1, start }] }
+  const task = (await Effect.runPromise(listTasks(home).pipe(Effect.provide(layer)))).at(0)
+  if (task === undefined) throw new Error("missing task")
+  const progress = await Effect.runPromise(closeFinished({ root: home, home, config: sweep }, task).pipe(Effect.provide(layer)))
+  return progress
+}
+
 const reviewerLoginFailure = (expiredRound: 1 | 2): Promise<void> =>
   withRun(async ({ run, sha, home }) => {
     const start = ["orc", "runner", "start"] as const
     await startTaskOne(home, start, null)
     await writeFile(run.taskPath, "Change the fixture.\n")
-    let reviewTurns = 0
-    const ops = fakeOps({
-      runAgent: async ({ agent }, sessions) => {
-        if (agent.kind !== "reviewer") {
-          return { sessionFile: await finishSession(sessions, agent.kind, cleanFinish), commits: [{ sha }] }
-        }
-        reviewTurns += 1
-        const rejected = reviewTurns === expiredRound
-        const message = rejected
-          ? { role: "assistant", stopReason: "error", errorMessage: expired, content: [] }
-          : { role: "assistant", stopReason: "stop", content: [{ type: "text", text: JSON.stringify([
-            { topic: "fixture", id: "r1", severity: "error", file: "seed.txt", line: 1, description: "Change the fixture", action: "auto-fix" }
-          ]) }] }
-        return { sessionFile: await finishSession(sessions, "review-" + reviewTurns, message), commits: [], exitCode: rejected ? 1 : 0 }
-      },
-      execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
-    }, run.hostSessionsDir)
+    const { ops, turns } = expiringReviewer(sha, expiredRound, run.hostSessionsDir)
     const db = await openDb(home)
     const report = await Effect.runPromise(runWithHistory(db, run, ops)).finally(() => db.close())
     expect(report.completed).toBe(false)
     expect(report.fixAttempts).toBe(expiredRound - 1)
-    expect(reviewTurns).toBe(expiredRound)
-    const sweep = { ...config, machines: [{ name: "mac", slots: 1, start }] }
-    const layer = Layer.merge(BunServices.layer, pueueDone(home, { Failed: 1 }, run.projectDir))
-    const task = (await Effect.runPromise(listTasks(home).pipe(Effect.provide(layer)))).at(0)
-    if (task === undefined) throw new Error("missing task")
-    const progress = await Effect.runPromise(closeFinished({ root: home, home, config: sweep }, task).pipe(Effect.provide(layer)))
+    expect(turns()).toBe(expiredRound)
+    const layer = failedPueue(home, run)
+    const progress = await closeFailedRun(home, run, layer)
     expect(progress).toMatchObject({ kind: "ended", action: { kind: "closed", outcome: "failed" } })
     if (progress.kind !== "ended") throw new Error("missing closing action")
     await Effect.runPromise(openRunDeaths(home, [progress.action], stamp).pipe(Effect.provide(layer)))
@@ -132,24 +145,8 @@ describe("an Orc ship run that cannot continue", () => {
       const start = ["orc", "runner", "start"] as const
       await startTaskOne(home, start, null)
       await writeFile(run.taskPath, "Change the fixture.\n")
-      let reviewTurns = 0
       let roomReadings = 0
-      const ops = fakeOps({
-        runAgent: async ({ agent }, sessions) => {
-          if (agent.kind !== "reviewer") {
-            return { sessionFile: await finishSession(sessions, agent.kind, cleanFinish), commits: [{ sha }] }
-          }
-          reviewTurns += 1
-          const rejected = reviewTurns === 2
-          const message = rejected
-            ? { role: "assistant", stopReason: "error", errorMessage: expired, content: [] }
-            : { role: "assistant", stopReason: "stop", content: [{ type: "text", text: JSON.stringify([
-              { topic: "fixture", id: "r1", severity: "error", file: "seed.txt", line: 1, description: "Change the fixture", action: "auto-fix" }
-            ]) }] }
-          return { sessionFile: await finishSession(sessions, "review-" + reviewTurns, message), commits: [], exitCode: rejected ? 1 : 0 }
-        },
-        execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
-      }, run.hostSessionsDir)
+      const { ops, turns } = expiringReviewer(sha, 2, run.hostSessionsDir)
       const reviewers = mapReviewers({
         map: { default: { otherFamily: ["openai/reviewer"], sameFamily: ["author"] } },
         reviewer,
@@ -166,18 +163,15 @@ describe("an Orc ship run that cannot continue", () => {
       expect(report.fixAttempts).toBe(1)
       expect(report.waitingForReviewer).toBe(true)
       expect(report.signInNeeded).toEqual({ provider: "claude-bridge", account: null })
-      expect(reviewTurns).toBe(2)
+      expect(turns()).toBe(2)
       expect(roomReadings).toBe(2)
-      const sweep = { ...config, machines: [{ name: "mac", slots: 1, start }] }
-      const layer = Layer.merge(BunServices.layer, pueueDone(home, { Failed: 1 }, run.projectDir))
+      const layer = failedPueue(home, run)
       const result = await Effect.runPromise(readResult("orc-1", home).pipe(Effect.provide(layer)))
       expect(result.run).toMatchObject({
         status: "failed", reviewerWait: { reason: expect.stringContaining("no model left") },
         signInNeeded: { provider: "claude-bridge", account: null }
       })
-      const task = (await Effect.runPromise(listTasks(home).pipe(Effect.provide(layer)))).at(0)
-      if (task === undefined) throw new Error("missing task")
-      const progress = await Effect.runPromise(closeFinished({ root: home, home, config: sweep }, task).pipe(Effect.provide(layer)))
+      const progress = await closeFailedRun(home, run, layer)
       expect(progress).toMatchObject({
         kind: "ended", action: { kind: "closed", outcome: "failed", reason: expect.stringContaining("Sign in again to the local claude-bridge account") }
       })
