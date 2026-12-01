@@ -3,7 +3,7 @@ import { anchorOf, machineNames, OrcMachines, orcPipelineOf, orcRunOf, pipelineF
 
 export const orcStagesOf = (reported: ReportedTasks): Effect.Effect<ReadonlyMap<string, string> | undefined, Config.ConfigError, OrcMachines> =>
   Effect.gen(function* () {
-    const folders = pipelineFoldersOf(reported.view.tasks, "orc run");
+    const folders = pipelineFoldersOf(reported.view.tasks);
     if (folders.length === 0) return undefined;
     const machines = yield* OrcMachines;
     const names = yield* machineNames;

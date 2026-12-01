@@ -110,7 +110,6 @@ export {
   type TaskUsage,
 } from "./entities/task-board";
 export { LiveTasksReport } from "./entities/task-board";
-export { type GateHold, gateHoldOf } from "./entities/task-pipeline";
 export { decodeLiveTasksReport, liveTasksReport } from "./entities/task-board";
 export { historyDays, type TaskSamples, TaskSamplesSource, taskSamplesAt, taskSamplesSourceLayer } from "./entities/task-board";
 export { type KeptProcess, keptCpuSeconds, type LimitEpisode, type MachineLimit, type ResolvedDetail, resolvedOf, type TaskHistory, taskHistories } from "./entities/task-board";
@@ -133,9 +132,8 @@ export {
 } from "./entities/task-board";
 export { mergedTaskLevels, unsetTaskLevels } from "./entities/task-board";
 export { type PlannedRow, type PlannedState, plannedStateOf } from "./entities/task";
-export { decodeNoMistakes, type NoMistakesRun, type NoMistakesSnapshot, type NoMistakesStep } from "./entities/task-pipeline";
 export { decodeOrcRuns, decodeOrcShow, type OrcRun, type OrcSnapshot, type OrcStage } from "./entities/task-pipeline";
-export { anchorOf, checksOf, cueMarkOf, cuePipelineOf, detailWithoutWaitsOf, donePipelineOf, fixRoundOf, fullReviewPipelineOf, kindOf, markGlyphOf, modelBadgeOf, noMistakesRunOf, orcPipelineOf, orcRunOf, type PipelineFolder, pipelineFoldersOf, type PipelineKind, pipelineKinds, type PipelineStage, rebuildStage, stageMarkNames, type StageMark, stageNamesOf, summaryOf, type TaskDerivedState, type TaskPipeline, unknownPipelineOf, waitsOnOf } from "./entities/task-pipeline";
+export { anchorOf, checksOf, cueMarkOf, cuePipelineOf, detailWithoutWaitsOf, donePipelineOf, fixRoundOf, kindOf, markGlyphOf, modelBadgeOf, orcPipelineOf, orcRunOf, type PipelineFolder, pipelineFoldersOf, type PipelineKind, pipelineKinds, type PipelineStage, rebuildStage, stageMarkNames, type StageMark, stageNamesOf, summaryOf, type TaskDerivedState, type TaskPipeline, unknownPipelineOf, waitsOnOf } from "./entities/task-pipeline";
 export { longStageOf, type Staleness, stalenessOf } from "./entities/task-board";
 
 export { LocalTasks, localTasksLayer, localTasksLayerWithin, type TasksMachine, TasksMachines, tasksMachinesLayer, watchedLocalTasksLayerWithin, watchedRead } from "./entities/task";
@@ -276,7 +274,7 @@ export { type DispatchView, dispatchView, type RoomEntry, type RunRow, type Wait
 
 export { type AttentionItem, type AttentionQueue, AttentionSource, attentionSourceLayer } from "./entities/dispatch";
 
-export { type NoMistakesMachine, NoMistakesMachines, noMistakesMachinesLayer, type OrcMachine, OrcMachines, orcMachinesLayer } from "./entities/task-pipeline";
+export { type OrcMachine, OrcMachines, orcMachinesLayer } from "./entities/task-pipeline";
 
 export { type AccountStanding, accountStandings, quotaBlocks, type QuotaBlock, type QuotaBlockBody } from "./entities/session-quota";
 export * from "./features/panel-feeds";

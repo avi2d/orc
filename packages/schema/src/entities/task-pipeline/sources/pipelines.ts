@@ -2,7 +2,6 @@ import { Config, Context, Duration, Effect, Layer } from "effect";
 import { CommandRunner } from "../../../shared/lib";
 import { mapOutcome, ok, type Outcome, type Reading } from "../../../shared/lib";
 import { runDecoded, stamped } from "../../../shared/lib";
-import { decodeNoMistakes, type NoMistakesRun, type NoMistakesSnapshot } from "../contract/no-mistakes";
 import { decodeOrcRuns, decodeOrcShow, type OrcSnapshot } from "../contract/orc";
 
 import { machineNames, selector } from "../../../shared/config";
@@ -11,13 +10,6 @@ export interface PipelineFolder {
   readonly folder: string;
   readonly branches: ReadonlyArray<string>;
 }
-
-export interface NoMistakesMachine {
-  readonly name: string;
-  readonly read: (folders: ReadonlyArray<PipelineFolder>) => Effect.Effect<Reading<NoMistakesSnapshot>>;
-}
-
-export class NoMistakesMachines extends Context.Service<NoMistakesMachines, ReadonlyArray<NoMistakesMachine>>()("orc-dash/NoMistakesMachines") {}
 
 export interface OrcMachine {
   readonly name: string;
@@ -44,49 +36,6 @@ const detailedById = <A extends { readonly id: string }>(runs: ReadonlyArray<A>,
   }
   return [...byId.values()];
 };
-
-const noMistakesRunsOf = (
-  listed: Outcome<ReadonlyArray<NoMistakesRun>>,
-  branches: ReadonlyArray<string>,
-  detail: (id: string) => Effect.Effect<Outcome<ReadonlyArray<NoMistakesRun>>, never, CommandRunner>,
-) =>
-  Effect.gen(function* () {
-    if (listed.kind !== "ok") return listed;
-    const bare = branches.flatMap((branch) => {
-      const newest = listed.value.find((run) => run.branch === branch);
-      return newest === undefined || newest.steps.length > 0 ? [] : [newest.id];
-    });
-    const detailed = yield* Effect.forEach(bare, detail, { concurrency: "unbounded" });
-    return merged<NoMistakesRun>([listed, ...detailed]);
-  });
-
-const noMistakesIn = ({ folder, branches }: PipelineFolder) =>
-  Effect.gen(function* () {
-    const listed = yield* runDecoded({ argv: ["no-mistakes", "axi", "status"], cwd: folder, timeout }, decodeNoMistakes);
-    return yield* noMistakesRunsOf(listed, branches, (id) =>
-      runDecoded({ argv: ["no-mistakes", "axi", "status", "--run", id], timeout }, decodeNoMistakes),
-    );
-  });
-
-const noMistakesOf = (
-  name: string,
-  runner: CommandRunner["Service"],
-  readFolder: (
-    folder: PipelineFolder,
-  ) => Effect.Effect<Outcome<ReadonlyArray<NoMistakesRun>>, never, CommandRunner>,
-): NoMistakesMachine => ({
-  name,
-  read: (folders) =>
-    Effect.provideService(
-      stamped(
-        Effect.map(Effect.forEach(folders, readFolder, { concurrency: "unbounded" }), (outcomes) =>
-          mapOutcome(merged(outcomes), (runs) => detailedById(runs, (run) => run.steps.length)),
-        ),
-      ),
-      CommandRunner,
-      runner,
-    ),
-});
 
 const orcRunsOf = (outcomes: ReadonlyArray<Outcome<OrcSnapshot>>) =>
   mapOutcome(merged(outcomes.map((outcome) => mapOutcome(outcome, (snapshot) => snapshot.runs))), (runs) => ({
@@ -127,14 +76,6 @@ const remoteScript = (folder: string, tool: string): string => `cd ${shellQuoted
 
 const remoteArgv = (prefix: string, script: string): readonly [string, ...string[]] => ["sh", "-c", `${prefix} ${shellQuoted(script)}`];
 
-const remoteNoMistakesIn = (prefix: string) => ({ folder, branches }: PipelineFolder) =>
-  Effect.gen(function* () {
-    const listed = yield* runDecoded({ argv: remoteArgv(prefix, remoteScript(folder, "no-mistakes axi status")), timeout }, decodeNoMistakes);
-    return yield* noMistakesRunsOf(listed, branches, (id) =>
-      runDecoded({ argv: remoteArgv(prefix, `no-mistakes axi status --run ${shellQuoted(id)}`), timeout }, decodeNoMistakes),
-    );
-  });
-
 const remoteOrcIn = (prefix: string) => ({ folder, branches }: PipelineFolder) =>
   Effect.gen(function* () {
     const listed = yield* runDecoded({ argv: remoteArgv(prefix, remoteScript(folder, "orc runs --json --local")), timeout }, decodeOrcRuns);
@@ -158,16 +99,6 @@ const orcOf = (
       runner,
     ),
 });
-
-export const noMistakesMachinesLayer: Layer.Layer<NoMistakesMachines, Config.ConfigError, CommandRunner> = Layer.effect(
-  NoMistakesMachines,
-  Effect.gen(function* () {
-    const { names, remote } = yield* pipelinesConfig;
-    const runner = yield* CommandRunner;
-    const prefix = remote === undefined ? undefined : sshPrefixOf(remote);
-    return [noMistakesOf(names.local, runner, noMistakesIn), ...(prefix === undefined ? [] : [noMistakesOf(names.remote, runner, remoteNoMistakesIn(prefix))])];
-  }),
-);
 
 export const orcMachinesLayer: Layer.Layer<OrcMachines, Config.ConfigError, CommandRunner> = Layer.effect(
   OrcMachines,

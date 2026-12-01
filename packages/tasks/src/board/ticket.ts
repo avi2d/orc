@@ -3,7 +3,6 @@ import {
   anchorOf,
   cueMarkOf,
   detailWithoutWaitsOf,
-  gateHoldOf,
   isLive,
   markGlyphOf,
   modelBadgeOf,
@@ -74,11 +73,6 @@ const metaPartsOf = (task: TaskRow, origin: TaskOrigin, now: DateTime.Utc, zone:
     const seen = task.endedAt === undefined ? undefined : `last seen ${clock(task.endedAt, now, zone)}`;
     return [started, seen, `ran ${lasted(task.seconds)}`, lane].filter((part): part is string => part !== undefined);
   }
-  const gate = gateHoldOf(task.pipeline);
-  if (gate !== undefined) {
-    const verb = task.state === "working" ? "running for" : `${task.state} for`;
-    return gate.seconds === undefined ? [started, lane] : [started, `${verb} ${lasted(gate.seconds)}`, lane];
-  }
   const verb = task.state === "working" ? "running for" : `${task.state} for`;
   return [started, `${verb} ${lasted(task.seconds)}`, lane];
 };
@@ -144,7 +138,7 @@ const stageDetailOf = (task: TaskRow, pipeline: TaskPipeline, shown: Block, widt
   }
   const unsaid = { ...anchor, detail: unsaidDetailOf(anchor.detail, shown) };
   const activity = activityOf(task, anchor, now);
-  return [...pills, ...currentOf(task, pipeline, unsaid, now, width), ...(activity === "" ? [] : [[span(ellipsize(activity, width), "muted")]])];
+  return [...pills, ...currentOf(task, unsaid, now, width), ...(activity === "" ? [] : [[span(ellipsize(activity, width), "muted")]])];
 };
 
 const headerOf = (task: TaskRow, width: number): Line => {
@@ -156,9 +150,6 @@ const headerOf = (task: TaskRow, width: number): Line => {
 };
 
 const statusLinesOf = (task: TaskRow, width: number): Block => {
-  const gate = gateHoldOf(task.pipeline);
-  if (gate !== undefined)
-    return [truncate([span(`${markGlyphOf(gate.mark)} waiting for a decision`, markToneOf(gate.mark), { bold: true })], width)];
   const glyph = markGlyphOf(stateMarkOf(task.state));
   const tone = stateTones[task.state];
   if (task.state !== "waiting") return [truncate([span(`${glyph} ${statusTextOf(task)}`, tone, { bold: true })], width)];
@@ -227,10 +218,8 @@ export const plannedTicketLines = (row: PlannedRow, now: DateTime.Utc, width: nu
 export const ticketLines = (task: TaskRow, origin: TaskOrigin, now: DateTime.Utc, zone: DateTime.TimeZone, width: number): Block => {
   const meta = wrapParts(metaPartsOf(task, origin, now, zone), width).map((text): Line => [span(ellipsize(text, width), "muted")]);
   const title = wrapParts(task.title.split(" "), width, " ", 2).slice(0, 2).map((text): Line => [span(ellipsize(text, width), "foreground")]);
-  const gate = gateHoldOf(task.pipeline);
   const workerDetail = task.state === "waiting" && task.detail !== undefined ? detailWithoutWaitsOf(task.detail) : task.detail;
-  const rest = gate === undefined ? workerDetail : undefined;
-  const description = descriptionLinesOf(rest, width);
+  const description = descriptionLinesOf(workerDetail, width);
   const status = statusLinesOf(task, width);
   const pipeline = task.pipeline === undefined ? [] : stageDetailOf(task, task.pipeline, [...description, ...status], width, now);
   return [headerOf(task, width), ...title, ...description, ...status, ...meta, ...modelLinesOf(task, width), keptLineOf(task, width), ...pipeline, ...episodeLines(task, now, zone, width)];

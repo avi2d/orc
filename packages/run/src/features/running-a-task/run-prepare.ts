@@ -17,7 +17,7 @@ export interface PreparedAgents {
   readonly folders: RunFolders
   readonly agent: AgentFile
   readonly fixer: AgentFile
-  readonly reviewer: PreparedReviewer
+  readonly reviewer: PreparedReviewer | null
   readonly plan: SandboxPlan
   readonly planReviewer: (entry: ReviewerEntry, piAgentDir: string) => Effect.Effect<SandboxPlan, OrcRunError>
 }
@@ -65,11 +65,11 @@ export const prepareRoles = Effect.fnUntraced(function*(
   const agent = yield* finishAgentFile(implementerFile, { configModel: configModel(configured.implementer), thinking: pins.implementerThinking })
   const fixer = yield* finishAgentFile(fixerFile, { configModel: configModel(configured.fixer), thinking: pins.fixerThinking })
   const chain = delivery === "orc" ? config.reviewers : undefined
-  const reviewer: PreparedReviewer = chain !== undefined
+  const reviewer: PreparedReviewer | null = chain !== undefined
     ? { kind: "orc-chain", chain: yield* chainReviewers(yield* readAgentFile("reviewer", location), chain, config) }
-    : delivery === "direct-PR" || delivery === "orc"
+    : delivery !== undefined
     ? { kind: delivery, reviewer: yield* resolveAgentFile("reviewer", { ...location, configModel: configModel(route?.reviewer ?? fixer.model) }) }
-    : { kind: "no-mistakes" }
+    : null
   return { agent, fixer, reviewer }
 }, Effect.mapError((cause) => new OrcRunError({ message: cause.message })))
 
@@ -97,12 +97,12 @@ export const prepareAgents = (
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read dispatched models: " + cause.message }))
     )
     const { agent, fixer, reviewer } = yield* prepareRoles({ projectDir: checkout.projectDir, orcHome: home, agentsDir }, config, delivery, pins, route)
-    if (reviewer.kind === "orc-chain" && sandboxKind === "nono") {
+    if (reviewer?.kind === "orc-chain" && sandboxKind === "nono") {
       return yield* refuse("orc: " + config.file + " names a reviewer chain, whose reviewer runs on another provider than the implementer, and the nono sandbox carries one provider's credential, so run it with --sandbox none")
     }
     const piBinary = Bun.which("pi")
     const nodeBinary = Bun.which("node")
-    const models = reviewer.kind === "direct-PR" || reviewer.kind === "orc" ? { agent: agent.model, fixer: fixer.model, reviewer: reviewer.reviewer.model } : { agent: agent.model, fixer: fixer.model }
+    const models = reviewer !== null && reviewer.kind !== "orc-chain" ? { agent: agent.model, fixer: fixer.model, reviewer: reviewer.reviewer.model } : { agent: agent.model, fixer: fixer.model }
     const provider = yield* Effect.fromResult(routeOfAgents(config, models, pins.provider)).pipe(Effect.mapError((message) => new OrcRunError({ message })))
     if (piBinary === null) {
       return yield* refuse("orc: pi is not on the host PATH")

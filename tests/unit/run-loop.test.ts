@@ -12,18 +12,22 @@ import type { HistoryRun } from "../../packages/run/src/features/running-a-task/
 import { runFull } from "../../packages/run/src/features/running-a-task/run-loop"
 import type { AgentRun, RunCheckpoints } from "../../packages/run/src/features/running-a-task/run-ops"
 import { fakeOps } from "../lib/fake-ops"
-import { fixer, historyFor, implementer, openDb, runLoopCheckpoints, seedRefusedPrior, stubGit, stubNoMistakesBin, withHome } from "../lib/run-loop-helpers"
+import { fixer, historyFor, implementer, openDb, runLoopCheckpoints, seedRefusedPrior, stubGit, withHome } from "../lib/run-loop-helpers"
+
+const historyAfterPrior = async (db: Database, home: string): Promise<HistoryRun> => {
+  const project = join(home, "project")
+  await mkdir(project, { recursive: true })
+  const git = await stubGit(home)
+  await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
+  return Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git))
+}
 
 describe("resumed runs publish inherited progress atomically", () => {
   test("the new attempt records its run row and every inherited step together", async () => {
     await withHome(async (home) => {
       const db = await openDb(home)
       try {
-        const project = join(home, "project")
-        await mkdir(project, { recursive: true })
-        const git = await stubGit(home)
-        await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
-        const run = await Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git, ""))
+        const run = await historyAfterPrior(db, home)
           const plan = await Effect.runPromise(buildResumePlan(db, run))
           expect(plan.skipImplement).toBe(true)
           expect(plan.skipChecks).toBe(true)
@@ -47,22 +51,15 @@ describe("resumed runs publish inherited progress atomically", () => {
     await withHome(async (home) => {
       const db = await openDb(home)
       try {
-        const project = join(home, "project")
-        await mkdir(project, { recursive: true })
-        const git = await stubGit(home)
-        await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
-        const bin = await stubNoMistakesBin(home)
-        const run = await Effect.runPromise(historyFor(
-          "next-b", home, project, "2026-10-19T10:00:00.000Z", git,
-          bin + ":" + (process.env.PATH ?? "")
-        ))
+        const run = await historyAfterPrior(db, home)
           await mkdir(run.runDir, { recursive: true })
           await writeFile(join(run.runDir, "task.md"), "Do the thing.\n")
           const plan = await Effect.runPromise(buildResumePlan(db, run))
           await Effect.runPromise(recordResumePublish(db, run, plan))
           const calls = { implementStart: 0, implementDone: 0, agent: 0, checks: 0 }
           const ops = fakeOps({
-            runAgent: async () => {
+            runAgent: async ({ agent }) => {
+              if (agent.kind === "reviewer") return { commits: [] }
               calls.agent += 1
               throw new Error("the agent ran despite skipped work")
             },
@@ -97,11 +94,7 @@ describe("resumed runs publish inherited progress atomically", () => {
     await withHome(async (home) => {
       const db = await openDb(home)
       try {
-        const project = join(home, "project")
-        await mkdir(project, { recursive: true })
-        const git = await stubGit(home)
-        await seedRefusedPrior(db, join(home, "runs", "prior-a"), project)
-        const base = await Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git, ""))
+        const base = await historyAfterPrior(db, home)
         const run: HistoryRun = {
           ...base,
           agent: { ...implementer, model: "other/implementer", thinking: "low", path: "bundled/other-implementer.md" },
@@ -161,8 +154,7 @@ describe("a run sent back with the owner's review", () => {
         const git = await stubGit(home)
         const priorDir = join(home, "runs", "prior-a")
         await seedRefusedPrior(db, priorDir, project)
-        const bin = await stubNoMistakesBin(home)
-        const base = await Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git, bin + ":" + (process.env.PATH ?? "")))
+        const base = await Effect.runPromise(historyFor("next-b", home, project, "2026-10-19T10:00:00.000Z", git))
         const run: HistoryRun = { ...base, answers: [{ question: "send-back", answer: "rename the flag", decider: "owner" }, { question: "send-back-2", answer: "and its help", decider: "owner" }] }
         await mkdir(run.runDir, { recursive: true })
         await writeFile(run.taskPath, "Do the thing.\n")
@@ -174,6 +166,7 @@ describe("a run sent back with the owner's review", () => {
         let checks = 0
         const ops = fakeOps({
           runAgent: async (agentRun) => {
+            if (agentRun.agent.kind === "reviewer") return { commits: [] }
             runs.push(agentRun)
             await mkdir(run.hostSessionsDir, { recursive: true })
             await writeFile(join(run.hostSessionsDir, "2026-10-19T10-01-00-000Z_sent.jsonl"), JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "renamed\nORC_COMPLETE" }] } }) + "\n")
@@ -198,7 +191,7 @@ describe("a run sent back with the owner's review", () => {
   }, 20_000)
 })
 
-const freshPlan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, allow: [], answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
+const freshPlan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
 
 const looping = { kind: "looping", label: "bun run test" } as const
 
@@ -209,7 +202,7 @@ const withLoopRun = async (answerWaitSeconds: number, use: (db: Database, run: H
       const project = join(home, "project")
       await mkdir(project, { recursive: true })
       const git = await stubGit(home)
-      const base = await Effect.runPromise(historyFor("loop-1", home, project, "2026-10-19T10:00:00.000Z", git, ""))
+      const base = await Effect.runPromise(historyFor("loop-1", home, project, "2026-10-19T10:00:00.000Z", git))
       const run: HistoryRun = { ...base, answerWaitSeconds }
       await mkdir(run.runDir, { recursive: true })
       await Effect.runPromise(recordRun(db, { id: run.runId, project, branch: run.branch, taskFile: run.taskPath, status: "running", started: run.started }).pipe(Effect.asVoid))
@@ -259,7 +252,8 @@ describe("a run Pi loops in", () => {
       const runs: Array<AgentRun> = []
       const ops = fakeOps({
         runAgent: async (agentRun) => {
-          runs.push(agentRun)
+          if (agentRun.agent.kind === "reviewer") return { commits: [] }
+            runs.push(agentRun)
           if (runs.length === 1) {
             void answerOnceAsked(run.runDir, "Continue, run one test file at a time")
             return { end: looping, sessionFile: "/sessions/first.jsonl", commits: [{ sha: "a1" }] }
@@ -339,7 +333,7 @@ const resumeAfterSpentFixes = async (db: Database, home: string, release: string
     }))
   }
   const git = await stubGit(home)
-  const base = await Effect.runPromise(historyFor("released-b", home, project, "2026-10-19T10:00:00.000Z", git, ""))
+  const base = await Effect.runPromise(historyFor("released-b", home, project, "2026-10-19T10:00:00.000Z", git))
   await writeFile(join(project, ".no-mistakes.yaml"), "commands:\n  lint: bun run lint\n")
   return { ...base, answers: [{ question: release, answer: "Fix the lint failure first" }] }
 }
@@ -539,8 +533,8 @@ describe("runFull has no checkpoint-free mode", () => {
         const project = join(home, "project")
         await mkdir(project, { recursive: true })
         const git = await stubGit(home)
-        const run = await Effect.runPromise(historyFor("next-x", home, project, "2026-10-19T10:00:00.000Z", git, ""))
-        const plan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, allow: [], answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
+        const run = await Effect.runPromise(historyFor("next-x", home, project, "2026-10-19T10:00:00.000Z", git))
+        const plan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
         let agentCalls = 0
         let checkCalls = 0
         const ops = fakeOps({

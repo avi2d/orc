@@ -1,7 +1,7 @@
 import { Effect, type FileSystem } from "effect"
 import type { BeatAction } from "../../entities/attention/index"
 import { deliveryFor, type RunDelivery } from "../../shared/config/index"
-import { checkoutOn, type DispatchConfig, type Machine, modeOf, type Project } from "../../shared/config/index"
+import { checkoutOn, type DispatchConfig, type Machine, type Project } from "../../shared/config/index"
 import { answerWait, type BacklogError, closedUndone, decisionWait, type DeciderOwns, listTasks, type TaskFileError, type TaskRecord, childCount, dependencyWaits, isHeld, missingOriginWait, taskPriorities } from "../../entities/backlog/index"
 
 export interface MachineRoom {
@@ -251,7 +251,7 @@ export const placeTask = (
     kind: "place",
     machine: best.machine,
     checkout: best.checkout,
-    delivery: deliveryFor(modeOf(project), task.spec.internal),
+    delivery: deliveryFor(project, task.spec.internal),
     instructions: project.instructions ?? null,
     machines
   }

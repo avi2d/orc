@@ -117,7 +117,7 @@ Every other file call is refused, such as `bun run` on a bare path or `bun` on a
 - A runner started through a runtime's absolute path.
 - A runner called by path from a script file that a shell other than Bash runs, such as `sh test.sh`, or from a program other than the launchers in [Runners called by path](#runners-called-by-path) that starts it without a shell.
 - A runner the list does not name.
-- The [no-mistakes](https://github.com/kunchenguid/no-mistakes) review and fix agents, unless the no-mistakes config starts them through orc's agent wrapper, as the next section says.
+- Agents started by an external review tool, unless that tool starts them through orc's agent wrapper as [External review agents](#external-review-agents) describes.
 
 ## The Pi prompt
 The Pi prompt that orc sends with each task is an instruction the agent reads, not a refusal.
@@ -125,16 +125,21 @@ It says to leave repository tests to GitHub CI, and to run no tests locally.
 It also says: You may run build, lint, or typecheck.
 The stand ins in the section above refuse only test runs, so a build, a lint or a typecheck is never refused by them.
 
-## The no-mistakes review and fix agents
-The no-mistakes daemon starts its review and fix agents with the daemon's own environment, never with the environment of the shell that runs `no-mistakes axi run`.
-So `HEAVY_TESTS_CI_ONLY=1` and the stand-in folders that `orc run` sets for its own steps never reach those agents.
+## External review agents
+External review tools that accept an agent path can use orc's wrappers to refuse local tests and queue builds, lints, and typechecks.
+Orc itself no longer starts no-mistakes.
+A tool that starts agents in its own environment does not inherit the stand-in folders or `HEAVY_TESTS_CI_ONLY=1` from `orc run`.
 
 `orc heavy path`, `orc run` and `orc runner start` write an agent wrapper for `claude`, `codex`, `opencode` and `pi` into `~/.orc/heavy/agents`.
 A wrapper sets `HEAVY_TESTS_CI_ONLY=1`, puts `~/.orc/heavy/ci-only` and `~/.orc/heavy/bin` first on `PATH`, and starts the real agent.
-It starts the first copy of the agent on the daemon's `PATH` that is not the wrapper itself.
+It starts the first copy of the agent on the calling tool's `PATH` that is not the wrapper itself.
 If no such copy exists, it exits 127 with a line naming the agent.
 
-The review and fix agents refuse test runs only when `~/.no-mistakes/config.yaml` holds `agent_path_override.<agent>` pointing at `~/.orc/heavy/agents/<agent>`, where `<agent>` is the agent no-mistakes runs.
+Set the external tool's agent path to `~/.orc/heavy/agents/<agent>`, where `<agent>` is `claude`, `codex`, `opencode`, or `pi`.
+Run `orc heavy path` before starting the tool, so the wrapper exists.
+Keep the real agent on the tool's `PATH`.
+
+For a manually started [no-mistakes](https://github.com/kunchenguid/no-mistakes) daemon, set `agent_path_override.<agent>` in `~/.no-mistakes/config.yaml` to the wrapper's absolute path.
 On the maintainer's machines, the skills repository generates that config.
 Orc never writes that global file itself.
 To check whether the key is there, run `grep agent_path_override ~/.no-mistakes/config.yaml`.
@@ -150,7 +155,6 @@ agent_path_override:
 
 no-mistakes reads `agent_path_override` only from that global file, so it applies to every repository the daemon gates on the machine.
 Every review and fix agent it starts then refuses a test run as the list above says, and its builds, lints and typechecks queue through the stand-ins.
-Run `orc heavy path` once before the next no-mistakes run, so the wrapper exists.
 
 ## Sandboxed runs
 Under the nono sandbox, orc puts `~/.orc/heavy/ci-only` and `~/.orc/heavy/bin` first on the agent's `PATH`, ahead of the runtime folders.

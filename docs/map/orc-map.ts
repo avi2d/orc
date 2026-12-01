@@ -237,25 +237,17 @@ export const parts: readonly MapPart[] = [
     title: "Checks and review",
     short: "Failed checks get fixed, then review",
     page: "concepts/checks-and-review",
-    details: { text: "The agent fixes failed checks. Most code changes also go through no-mistakes." }
+    details: { text: "The agent fixes failed checks. Orc reviews the branch before opening a pull request." }
   },
   { id: "chk-gate", inside: "checks", title: "The checks", short: "Commands named in .no-mistakes.yaml", details: { text: "The commands the project names in .no-mistakes.yaml." } },
   { id: "chk-fixer", inside: "checks", title: "A fixer", short: "A second Pi repairs the failure", details: { text: "A second Pi gets the failing output and repairs it. Then the checks run again." } },
-  { id: "chk-review", inside: "checks", title: "The review", short: "no-mistakes reads the branch", details: { text: "When configured, no-mistakes reads the branch with the task as its intent." } },
+  { id: "chk-review", inside: "checks", title: "The review", short: "A Pi reviewer reads the branch", details: { text: "The reviewer reads the diff against the task." } },
   {
     id: "chk-findings",
     inside: "checks",
     title: "What orc does with a finding",
-    short: "Fix it, ignore it, or ask you",
-    details: { points: ["auto-fix: asks no-mistakes to fix it", "no-op: ignores it", "ask-user or any other action: a question that waits", "gate-cap after 20 gates: a question that waits"] }
-  },
-  {
-    id: "chk-wait",
-    inside: "checks",
-    title: "A question waits at the gate",
-    tone: "ask",
-    short: "Waits 30 minutes, then the task parks",
-    details: { text: "By default, for 30 minutes. With no answer the task parks on its branch, and resumes on an answer." }
+    short: "Fix findings or record them",
+    details: { points: ["orc: fix findings and review again", "direct-PR: record findings without fixing", "ask-user: list in the pull request body"] }
   },
   { id: "chk-deliver", inside: "checks", title: "Deliver", short: "Push and open a pull request", details: { text: "A code change is pushed and gets a pull request. Report tasks follow a separate path." } },
 
@@ -264,7 +256,7 @@ export const parts: readonly MapPart[] = [
   { id: "stopped", inside: "ends", title: "Stopped", tone: "end", short: "You stopped the run." },
   { id: "failed", inside: "ends", title: "Failed", tone: "end", short: "It could not start, died or stayed red", details: { text: "It could not start, it died, or its checks stayed red." } },
   { id: "report", inside: "ends", title: "A report", tone: "ok", short: "A scout or task run ends here", details: { text: "A scout or task run ends with a report, not a pull request." } },
-  { id: "pull-request", inside: "ends", title: "A pull request", tone: "ok", short: "A checked code change for you", details: { text: "A code change, checked before it reaches you. Delivery may include review." } },
+  { id: "pull-request", inside: "ends", title: "A pull request", tone: "ok", short: "A checked code change for you", details: { text: "A code change, checked before it reaches you. The review result is in the pull request body." } },
   { id: "merge", mono: true, inside: "ends", title: "orc merge", short: "You land it once CI is green", page: "concepts/merge", details: { text: "You land the pull request once CI is green." } },
   { id: "merge-ask", inside: "merge", title: "Who asks", short: "You, the chat or the app", details: { points: ["you, with orc merge", "the chat, with its merge tool", "the app, with its Approve step"] } },
   { id: "merge-holds", inside: "merge", title: "Do all three hold?", short: "Named, open and green", details: { points: ["the task names a pull request", "it is open", "every check reported green"] } },
@@ -314,11 +306,8 @@ export const links: readonly MapLink[] = [
   { from: "chk-fixer", to: "chk-gate", label: "again", tone: "aside" },
   { from: "chk-fixer", to: "att-question", label: "a question", tone: "ask" },
   { from: "chk-gate", to: "chk-review", label: "green", tone: "work" },
-  { from: "chk-gate", to: "chk-deliver", label: "direct PR", tone: "work" },
   { from: "chk-review", to: "chk-findings", tone: "work" },
-  { from: "chk-findings", to: "chk-wait", label: "a question", tone: "ask" },
   { from: "chk-findings", to: "chk-deliver", tone: "work" },
-  { from: "chk-wait", to: "att-question", label: "a question", tone: "ask" },
 
   { from: "att-question", to: "att-guarded", tone: "ask" },
   { from: "att-guarded", to: "att-you", label: "yes", tone: "ask" },

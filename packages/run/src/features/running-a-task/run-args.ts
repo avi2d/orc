@@ -1,13 +1,13 @@
-import { askUserWord, type QuestionAnswer } from "../../entities/review-gate/index"
+import { type QuestionAnswer } from "../../entities/review-gate/index"
 import { isRunKind, type RunKind, unknownRunKind } from "../../entities/backlog/index"
-import { isRunDelivery, type RunDelivery, runDeliveries } from "../../shared/config/index"
+import { defaultDelivery, isRunDelivery, type RunDelivery, runDeliveries } from "../../shared/config/index"
 import { sandboxKinds, type SandboxKind } from "../../shared/sandbox/index"
 import { isThinkingLevel, piThinkingLevels, type PiThinkingLevel } from "../../entities/agent/index"
 
-export type RunAgentArgs = { readonly kind: "RunAgent"; readonly taskFile: string | null; readonly taskKind: RunKind; readonly delivery: RunDelivery; readonly branch: string | undefined; readonly sandbox: SandboxKind | undefined; readonly tokenFile: string | undefined; readonly provider: string | undefined; readonly implementerModel: string | undefined; readonly fixerModel: string | undefined; readonly implementerThinking: PiThinkingLevel | undefined; readonly fixerThinking: PiThinkingLevel | undefined; readonly instructions: string | undefined; readonly allow: ReadonlyArray<typeof askUserWord>; readonly answers: ReadonlyArray<QuestionAnswer> }
+export type RunAgentArgs = { readonly kind: "RunAgent"; readonly taskFile: string | null; readonly taskKind: RunKind; readonly delivery: RunDelivery; readonly branch: string | undefined; readonly sandbox: SandboxKind | undefined; readonly tokenFile: string | undefined; readonly provider: string | undefined; readonly implementerModel: string | undefined; readonly fixerModel: string | undefined; readonly implementerThinking: PiThinkingLevel | undefined; readonly fixerThinking: PiThinkingLevel | undefined; readonly instructions: string | undefined; readonly answers: ReadonlyArray<QuestionAnswer> }
 
 type RunSplit =
-  | { readonly kind: "ok"; readonly taskKind: RunKind; readonly delivery: RunDelivery; readonly branch: string | undefined; readonly sandbox: SandboxKind | undefined; readonly tokenFile: string | undefined; readonly provider: string | undefined; readonly implementerModel: string | undefined; readonly fixerModel: string | undefined; readonly implementerThinking: PiThinkingLevel | undefined; readonly fixerThinking: PiThinkingLevel | undefined; readonly instructions: string | undefined; readonly allow: ReadonlyArray<typeof askUserWord>; readonly answers: ReadonlyArray<QuestionAnswer>; readonly kept: ReadonlyArray<string> }
+  | { readonly kind: "ok"; readonly taskKind: RunKind; readonly delivery: RunDelivery | undefined; readonly branch: string | undefined; readonly sandbox: SandboxKind | undefined; readonly tokenFile: string | undefined; readonly provider: string | undefined; readonly implementerModel: string | undefined; readonly fixerModel: string | undefined; readonly implementerThinking: PiThinkingLevel | undefined; readonly fixerThinking: PiThinkingLevel | undefined; readonly instructions: string | undefined; readonly answers: ReadonlyArray<QuestionAnswer>; readonly kept: ReadonlyArray<string> }
   | { readonly kind: "error"; readonly detail: string }
 type AnswerParse =
   | { readonly kind: "ok"; readonly value: QuestionAnswer }
@@ -27,16 +27,6 @@ const parseAnswerAssignment = (raw: string): AnswerParse => {
     return { kind: "error", detail: "unknown question for --answer: " + question }
   }
   return { kind: "ok", value: { question, answer } }
-}
-type AllowTake =
-  | { readonly kind: "ok"; readonly word: typeof askUserWord }
-  | { readonly kind: "error"; readonly detail: string }
-const takeAllowWord = (rest: readonly string[], index: number): AllowTake => {
-  const word = rest[index + 1] ?? ""
-  if (word === "" || word.startsWith("--")) {
-    return { kind: "error", detail: "orc run takes a word after --allow" }
-  }
-  return word === askUserWord ? { kind: "ok", word } : { kind: "error", detail: "unknown word for --allow: " + word }
 }
 type AnswerTake =
   | { readonly kind: "ok"; readonly value: QuestionAnswer }
@@ -76,7 +66,6 @@ interface RunFlags {
   implementerThinking: PiThinkingLevel | undefined
   fixerThinking: PiThinkingLevel | undefined
   instructions: string | undefined
-  readonly allow: Array<typeof askUserWord>
   readonly answers: Array<QuestionAnswer>
   readonly seen: Set<string>
 }
@@ -94,7 +83,7 @@ const thinkingFlags: ReadonlyArray<{ readonly flag: string; readonly key: "imple
   { flag: "--implementer-thinking", key: "implementerThinking" },
   { flag: "--fixer-thinking", key: "fixerThinking" }
 ]
-const valueFlags = new Set(["--kind", "--delivery", "--sandbox", "--allow", "--answer", ...stringFlags.map((entry) => entry.flag), ...thinkingFlags.map((entry) => entry.flag)])
+const valueFlags = new Set(["--kind", "--delivery", "--sandbox", "--answer", ...stringFlags.map((entry) => entry.flag), ...thinkingFlags.map((entry) => entry.flag)])
 const takeTaskKind = (rest: readonly string[], index: number, flags: RunFlags): FlagTake => {
   const word = rest[index + 1] ?? ""
   if (flags.taskKind !== undefined || word === "" || word.startsWith("--")) {
@@ -138,14 +127,6 @@ const takeSandbox = (rest: readonly string[], index: number, flags: RunFlags): F
   flags.sandbox = kind
   return { kind: "taken" }
 }
-const takeAllow = (rest: readonly string[], index: number, flags: RunFlags): FlagTake => {
-  const taken = takeAllowWord(rest, index)
-  if (taken.kind === "error") {
-    return taken
-  }
-  flags.allow.push(taken.word)
-  return { kind: "taken" }
-}
 const takeAnswer = (rest: readonly string[], index: number, flags: RunFlags): FlagTake => {
   const taken = takeAnswerValue(rest, index, flags.seen)
   if (taken.kind === "error") {
@@ -170,14 +151,12 @@ const takeValueFlag = (rest: readonly string[], index: number, flags: RunFlags):
       return takeDelivery(rest, index, flags)
     case "--sandbox":
       return takeSandbox(rest, index, flags)
-    case "--allow":
-      return takeAllow(rest, index, flags)
     default:
       return takeAnswer(rest, index, flags)
   }
 }
 const splitRunArgs = (rest: readonly string[]): RunSplit => {
-  const flags: RunFlags = { taskKind: undefined, delivery: undefined, branch: undefined, sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, allow: [], answers: [], seen: new Set() }
+  const flags: RunFlags = { taskKind: undefined, delivery: undefined, branch: undefined, sandbox: undefined, tokenFile: undefined, provider: undefined, implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined, instructions: undefined, answers: [], seen: new Set() }
   const kept: Array<string> = []
   for (let index = 0; index < rest.length; index += 1) {
     const token = rest[index] ?? ""
@@ -191,7 +170,7 @@ const splitRunArgs = (rest: readonly string[]): RunSplit => {
     }
     index += 1
   }
-  return { kind: "ok", taskKind: flags.taskKind ?? "ship", delivery: flags.delivery ?? "no-mistakes", branch: flags.branch, sandbox: flags.sandbox, tokenFile: flags.tokenFile, provider: flags.provider, implementerModel: flags.implementerModel, fixerModel: flags.fixerModel, implementerThinking: flags.implementerThinking, fixerThinking: flags.fixerThinking, instructions: flags.instructions, allow: flags.allow, answers: flags.answers, kept }
+  return { kind: "ok", taskKind: flags.taskKind ?? "ship", delivery: flags.delivery, branch: flags.branch, sandbox: flags.sandbox, tokenFile: flags.tokenFile, provider: flags.provider, implementerModel: flags.implementerModel, fixerModel: flags.fixerModel, implementerThinking: flags.implementerThinking, fixerThinking: flags.fixerThinking, instructions: flags.instructions, answers: flags.answers, kept }
 }
 export const parseRunArgs = (rest: readonly string[]): RunAgentArgs | { readonly kind: "UsageError"; readonly detail: string } => {
   const split = splitRunArgs(rest)
@@ -204,12 +183,12 @@ export const parseRunArgs = (rest: readonly string[]): RunAgentArgs | { readonly
   if (split.kept.length > 1) {
     return { kind: "UsageError", detail: `unexpected argument: ${split.kept[1]}` }
   }
-  if (split.taskKind !== "ship" && (split.allow.length > 0 || split.answers.length > 0)) {
-    return { kind: "UsageError", detail: "orc run --kind " + split.taskKind + " ends in a report, so it takes no --allow or --answer" }
+  if (split.taskKind !== "ship" && split.answers.length > 0) {
+    return { kind: "UsageError", detail: "orc run --kind " + split.taskKind + " ends in a report, so it takes no --answer" }
   }
-  if (split.taskKind !== "ship" && split.delivery !== "no-mistakes") {
+  if (split.taskKind !== "ship" && split.delivery !== undefined) {
     return { kind: "UsageError", detail: "orc run --kind " + split.taskKind + " ends in a report, so it takes no --delivery" }
   }
   const taskFile = split.kept.length === 1 ? split.kept[0] : null
-  return { kind: "RunAgent", taskFile, taskKind: split.taskKind, delivery: split.delivery, branch: split.branch, sandbox: split.sandbox, tokenFile: split.tokenFile, provider: split.provider, implementerModel: split.implementerModel, fixerModel: split.fixerModel, implementerThinking: split.implementerThinking, fixerThinking: split.fixerThinking, instructions: split.instructions, allow: split.allow, answers: split.answers }
+  return { kind: "RunAgent", taskFile, taskKind: split.taskKind, delivery: split.delivery ?? defaultDelivery, branch: split.branch, sandbox: split.sandbox, tokenFile: split.tokenFile, provider: split.provider, implementerModel: split.implementerModel, fixerModel: split.fixerModel, implementerThinking: split.implementerThinking, fixerThinking: split.fixerThinking, instructions: split.instructions, answers: split.answers }
 }

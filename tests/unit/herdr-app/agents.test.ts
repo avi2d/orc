@@ -269,17 +269,17 @@ describe("the selected run's step tabs", () => {
     const tabs = stepTabs({ status: "Running" }, [
       { id: 1, name: "implement", attempt: 1, status: "passed", from: null },
       { id: 2, name: "checks", attempt: 1, status: "failed", from: null }
-    ], "ship", null)
-    expect(tabs.map(tabText)).toEqual(["passed Agent", "failed Checks 1", "next Fix 1", "next Checks 2", "next No mistakes"])
+    ], "ship")
+    expect(tabs.map(tabText)).toEqual(["passed Agent", "failed Checks 1", "next Fix 1", "next Checks 2", "next PR"])
   })
 
   test("a running step that waits on an answer still lists the steps to come, not only itself", () => {
-    const tabs = stepTabs({ status: "Awaiting you", waiting: { on: "answer", items: [answer("orc-7")] } }, [{ id: 1, name: "implement", attempt: 1, status: "running", from: null }], "ship", null)
-    expect(tabs.map(tabText)).toEqual(["running Agent", "next Checks 1", "next No mistakes"])
+    const tabs = stepTabs({ status: "Awaiting you", waiting: { on: "answer", items: [answer("orc-7")] } }, [{ id: 1, name: "implement", attempt: 1, status: "running", from: null }], "ship")
+    expect(tabs.map(tabText)).toEqual(["running Agent", "next Checks 1", "next PR"])
   })
 
-  test("a run not yet started lists every step as still to come, not an empty row", () => {
-    expect(stepTabs({ status: "Queued" }, [], "ship", null).map(tabText)).toEqual(["next Agent", "next Checks 1", "next No mistakes"])
+  test("a queued ship run shows PR instead of expecting the retired delivery step", () => {
+    expect(stepTabs({ status: "Queued" }, [], "ship").map(tabText)).toEqual(["next Agent", "next Checks 1", "next PR"])
   })
 
   test("a failed run lists no steps to come after the one that failed", () => {
@@ -288,12 +288,12 @@ describe("the selected run's step tabs", () => {
   })
 
   test("a stopped run records its running step as failed, not still running", () => {
-    const tabs = stepTabs({ status: "Failed" }, [{ id: 1, name: "implement", attempt: 1, status: "running", from: null }], "ship", null)
+    const tabs = stepTabs({ status: "Failed" }, [{ id: 1, name: "implement", attempt: 1, status: "running", from: null }], "ship")
     expect(tabs.map(tabText)).toEqual(["failed Agent"])
   })
 
   test("a scout run shows only its Agent step, not Checks and PR", () => {
-    expect(stepTabs({ status: "Queued" }, [], "scout", null).map(tabText)).toEqual(["next Agent"])
+    expect(stepTabs({ status: "Queued" }, [], "scout").map(tabText)).toEqual(["next Agent"])
   })
 
   test("a resumed run puts its carried steps before its own, not carried checks after its delivery step", () => {
@@ -303,7 +303,7 @@ describe("the selected run's step tabs", () => {
       { id: 9, name: "no-mistakes", attempt: 1, status: "passed", from: null },
       { id: 3, name: "fix", attempt: 1, status: "passed", from: "run-a" },
       { id: 4, name: "checks", attempt: 2, status: "passed", from: "run-b" }
-    ], "ship", null)
+    ], "ship")
     expect(tabs.map(tabText)).toEqual(["passed Agent", "failed Checks 1", "passed Fix 1", "passed Checks 2", "passed No mistakes"])
     expect(tabs.map((tab) => tab.kind === "step" ? tab.from : "next")).toEqual(["run-a", "run-a", "run-a", "run-b", null])
   })
@@ -317,8 +317,8 @@ describe("the selected run's step tabs", () => {
       { id: 5, name: "fix", attempt: 2, status: "passed", from: null },
       { id: 6, name: "checks", attempt: 1, status: "failed", from: null },
       { id: 7, name: "fix", attempt: 1, status: "running", from: null }
-    ], "ship", null)
-    expect(tabs.map(tabText)).toEqual(["passed Agent", "failed Checks 1", "failed Checks 2", "passed Fix 1", "passed Fix 2", "failed Checks 3", "running Fix 3", "next Checks 4", "next No mistakes"])
+    ], "ship")
+    expect(tabs.map(tabText)).toEqual(["passed Agent", "failed Checks 1", "failed Checks 2", "passed Fix 1", "passed Fix 2", "failed Checks 3", "running Fix 3", "next Checks 4", "next PR"])
   })
 
   test("a failed checks round names its next fix after the fixes before it, not Fix 1 again", () => {
@@ -327,12 +327,8 @@ describe("the selected run's step tabs", () => {
       { id: 2, name: "checks", attempt: 1, status: "failed", from: null },
       { id: 3, name: "fix", attempt: 1, status: "passed", from: null },
       { id: 4, name: "checks", attempt: 1, status: "failed", from: null }
-    ], "ship", null)
-    expect(tabs.map(tabText)).toEqual(["passed Agent", "failed Checks 1", "passed Fix 1", "failed Checks 2", "next Fix 2", "next Checks 3", "next No mistakes"])
-  })
-
-  test("a PR-delivered run ends in PR, not No mistakes", () => {
-    expect(stepTabs({ status: "Queued" }, [], "ship", "direct-PR").map(tabText)).toEqual(["next Agent", "next Checks 1", "next PR"])
+    ], "ship")
+    expect(tabs.map(tabText)).toEqual(["passed Agent", "failed Checks 1", "passed Fix 1", "failed Checks 2", "next Fix 2", "next Checks 3", "next PR"])
   })
 })
 

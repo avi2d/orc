@@ -129,7 +129,6 @@ describe("task levels beside an untagged session in the same folder, and the oth
       live: undefined,
       liveConfigured: origin === "local",
       pueue: undefined,
-      noMistakes: undefined,
       orc: undefined,
       sessions: view,
       now: DateTime.makeUnsafe(fifthIn),

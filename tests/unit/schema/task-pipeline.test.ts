@@ -5,17 +5,13 @@ import {
   cueMarkOf,
   cuePipelineOf,
   detailWithoutWaitsOf,
-  decodeNoMistakes,
   decodeOrcRuns,
   decodeOrcShow,
   fixRoundOf,
-  fullReviewPipelineOf,
-  gateHoldOf,
   kindOf,
   longStageOf,
   markGlyphOf,
   modelBadgeOf,
-  noMistakesRunOf,
   ok,
   orcPipelineOf,
   orcRunOf,
@@ -34,22 +30,6 @@ import { valueOf } from "../../lib/outcomes";
 import { taskReadings } from "../../lib/task-levels-fixture";
 
 describe("every kind of work keeps its own stage row, a quick fix without review stages and no invented row", () => {
-  test("a full review fix runs the eleven recorded steps", () => {
-    expect(stageNamesOf("full review fix")).toEqual([
-      "build",
-      "intent",
-      "catch up with main",
-      "review",
-      "test",
-      "docs",
-      "lint",
-      "push",
-      "PR",
-      "CI",
-      "merge",
-    ]);
-  });
-
   test("a quick fix runs build, PR, CI and merge, with no review step", () => {
     const stages = stageNamesOf("quick fix");
     expect(stages).toEqual(["build", "PR", "CI", "merge"]);
@@ -60,13 +40,12 @@ describe("every kind of work keeps its own stage row, a quick fix without review
   test("local only, scout and orc runs each keep their own row", () => {
     expect(stageNamesOf("local only")).toEqual(["build", "ready branch", "your approval", "land locally"]);
     expect(stageNamesOf("scout")).toEqual(["investigate", "report", "your calls", "follow-ups filed"]);
-    expect(stageNamesOf("orc run")).toEqual(["take task", "isolated copy", "agent", "checks", "fix, up to 3", "no-mistakes PR", "report"]);
+    expect(stageNamesOf("orc run")).toEqual(["take task", "isolated copy", "agent", "checks", "fix, up to 3", "PR", "report"]);
   });
 
-  test("a kind outside the five has no row rather than a borrowed one", () => {
+  test("a kind outside the four has no row rather than a borrowed one", () => {
     expect(kindOf("build")).toBeUndefined();
     expect(kindOf("Full Review Fix")).toBeUndefined();
-    expect(kindOf("full review fix")).toBe("full review fix");
   });
 });
 
@@ -84,178 +63,6 @@ describe("every stage mark keeps its own glyph and tone, a needs-you stage not i
   test("an unread stage dims past next", () => {
     expect(markToneOf("unknown")).not.toBe(markToneOf("next"));
     expect(markToneOf("needsYou")).not.toBe(markToneOf("waiting"));
-  });
-});
-
-describe("a full review fix reads its recorded pipeline steps, a merge not done from a passed pipeline alone", () => {
-  const run = valueOf(decodeNoMistakes(fixture("no-mistakes/run.txt"))).find((entry) => entry.id === "01M5CFR1F0AA7A1FF8AM4DYM9V");
-
-  test("the recorded run keeps its reviewer, findings, outcome and PR", () => {
-    expect(run).toMatchObject({
-      branch: "fm/orc-dash-fast-start",
-      status: "completed",
-      pr: "https://github.com/avi2d/orc/pull/39",
-      outcome: "passed",
-      findings: "7 awaiting, 1 auto-fix",
-      reviewer: "pi/openai/gpt-6.1-sol",
-    });
-    expect(run?.steps.map((step) => step.step)).toEqual(["intent", "rebase", "review", "test", "document", "lint", "push", "pr", "ci"]);
-  });
-
-  test("the recorded steps land on their canonical stages, with the review time kept", () => {
-    const pipeline = fullReviewPipelineOf(run, "working");
-    const marks = new Map(pipeline.stages.map((stage) => [stage.name, stage.mark]));
-    expect(pipeline.kind).toBe("full review fix");
-    expect(marks.get("build")).toBe("done");
-    expect(marks.get("intent")).toBe("done");
-    expect(marks.get("catch up with main")).toBe("done");
-    expect(marks.get("review")).toBe("done");
-    expect(marks.get("test")).toBe("done");
-    expect(marks.get("docs")).toBe("done");
-    expect(marks.get("lint")).toBe("done");
-    expect(marks.get("push")).toBe("done");
-    expect(marks.get("PR")).toBe("done");
-    expect(marks.get("CI")).toBe("done");
-    expect(pipeline.stages.find((stage) => stage.name === "review")?.seconds).toBeCloseTo(4501, 0);
-  });
-
-  test("a passed pipeline still leaves the merge for you, and names its reviewer short beside the review's findings", () => {
-    const pipeline = fullReviewPipelineOf(run, "working");
-    expect(pipeline.stages.find((stage) => stage.name === "merge")?.mark).toBe("next");
-    expect(pipeline.stages.find((stage) => stage.name === "review")?.detail).toBe("reviewer Sol · 7 awaiting, 1 auto-fix");
-    expect(pipeline.stages.find((stage) => stage.name === "test")?.detail).toBeUndefined();
-  });
-
-  test("a run nobody recorded leaves an unread row", () => {
-    expect(fullReviewPipelineOf(undefined, "working").stages.every((stage) => stage.mark === "unknown")).toBe(true);
-  });
-
-  test("an overview row without step rows dims its row instead of guessing stages, and a completed run validates nothing", () => {
-    if (run === undefined) throw new Error("no recorded run");
-    const pipeline = fullReviewPipelineOf({ ...run, steps: [] }, "working");
-    expect(pipeline.stages.every((stage) => stage.mark === "unknown")).toBe(true);
-    expect(pipeline.validating).toBe(false);
-  });
-
-  test("a completed run skips a middle stage its steps never name", () => {
-    if (run === undefined) throw new Error("no recorded run");
-    const pipeline = fullReviewPipelineOf({ ...run, steps: run.steps.filter((step) => step.step !== "document") }, "working");
-    expect(pipeline.stages.find((stage) => stage.name === "docs")?.mark).toBe("skipped");
-    expect(pipeline.stages.find((stage) => stage.name === "test")?.mark).toBe("done");
-  });
-
-  test("a failed step stops its stage and finishes what came before", () => {
-    const failed =
-      run === undefined
-        ? undefined
-        : { ...run, steps: run.steps.filter((step) => step.step !== "test" && step.step !== "document" && step.step !== "lint" && step.step !== "push" && step.step !== "pr" && step.step !== "ci").concat([{ step: "test", status: "failed", findings: 2, durationMs: 1000, active: undefined }]) };
-    const stages = fullReviewPipelineOf(failed, "working").stages;
-    const marks = new Map(stages.map((stage) => [stage.name, stage.mark]));
-    expect(marks.get("test")).toBe("failed");
-    expect(stages.find((stage) => stage.name === "test")?.detail).toBe("2 findings");
-    expect(marks.get("review")).toBe("done");
-    expect(marks.get("docs")).toBe("unknown");
-  });
-});
-
-describe("a full review fix reads every status no-mistakes prints", () => {
-  const fixing = valueOf(decodeNoMistakes(fixture("no-mistakes/run-fixing.txt"))).find((entry) => entry.id === "01M5CXGP3C0WRHQ6XN7NAX7HQ5");
-  if (fixing === undefined) throw new Error("no recorded run");
-  const withReview = (status: string) => ({ ...fixing, steps: fixing.steps.map((step) => (step.step === "review" ? { ...step, status } : step)) });
-  const markOf = (status: string) => fullReviewPipelineOf(withReview(status), "working").stages.find((stage) => stage.name === "review")?.mark;
-
-  test("a fixing review works now, its earlier steps done and its later ones next", () => {
-    const pipeline = fullReviewPipelineOf(fixing, "working");
-    expect(pipeline.stages.map((stage) => stage.mark)).toEqual(["done", "done", "done", "active", "next", "next", "next", "next", "next", "next", "unknown"]);
-    expect(anchorOf(pipeline.stages)?.name).toBe("review");
-    expect(pipeline.validating).toBe(true);
-  });
-
-  test("the open review keeps its time so far and its fix round from the active row", () => {
-    expect(fixing.steps.find((step) => step.step === "review")?.active).toEqual({ seconds: 498, round: "fix 1" });
-    expect(fixing.steps.find((step) => step.step === "test")?.active).toBeUndefined();
-    const review = fullReviewPipelineOf(fixing, "working").stages.find((stage) => stage.name === "review");
-    expect(review?.seconds).toBe(498);
-    expect(review?.detail).toBe("reviewer Opus · 6 awaiting, 6 auto-fix · fix 1 of 2");
-  });
-
-  test("awaiting approval needs you, parked waits on something else, and cancelled stops", () => {
-    expect(markOf("awaiting_approval")).toBe("needsYou");
-    expect(anchorOf(fullReviewPipelineOf(withReview("awaiting_approval"), "working").stages)?.name).toBe("review");
-    expect(markOf("parked")).toBe("waiting");
-    expect(markOf("cancelled")).toBe("failed");
-  });
-
-  test("a blocked worker turns its open stage red while the validation keeps running", () => {
-    const pipeline = fullReviewPipelineOf(fixing, "blocked");
-    expect(pipeline.stages.find((stage) => stage.name === "review")?.mark).toBe("failed");
-    expect(pipeline.stages.filter((stage) => stage.mark === "failed")).toHaveLength(1);
-    expect(pipeline.validating).toBe(true);
-  });
-});
-
-describe("a recorded gate hold carries its parked time", () => {
-  const fixing = valueOf(decodeNoMistakes(fixture("no-mistakes/run-fixing.txt"))).find((entry) => entry.id === "01M5CXGP3C0WRHQ6XN7NAX7HQ5");
-  if (fixing === undefined) throw new Error("no recorded run");
-  const gated = (status: string, parkedSeconds: number | undefined = 8100, state: "working" | "blocked" = "working") =>
-    fullReviewPipelineOf({ ...fixing, parkedSeconds, steps: fixing.steps.map((step) => (step.step === "review" ? { ...step, status } : step)) }, state);
-
-  test("the parked clock decodes from the pipeline's own scalar", () => {
-    const parked = valueOf(decodeNoMistakes(`run:\n  id: "r1"\n  branch: fm/x\n  status: running\n  awaiting_agent: parked 2h15m\n  head: abc\n`));
-    expect(parked[0]?.parkedSeconds).toBe(8100);
-    const missing = valueOf(decodeNoMistakes(`run:\n  id: "r2"\n  branch: fm/x\n  status: running\n  head: abc\n`));
-    expect(missing[0]?.parkedSeconds).toBeUndefined();
-  });
-
-  test("an open review without a gate status holds nothing", () => {
-    expect(gateHoldOf(gated("fixing"))).toBeUndefined();
-  });
-
-  test("a review awaiting you holds a needs-you gate for the parked clock", () => {
-    expect(gateHoldOf(gated("awaiting_approval", 7500))).toEqual({ mark: "needsYou", seconds: 7500 });
-  });
-
-  test("a parked review holds a waiting gate for the parked clock", () => {
-    expect(gateHoldOf(gated("parked", 8100))).toEqual({ mark: "waiting", seconds: 8100 });
-  });
-
-  test("a stopped worker's gate reads as stopped, not held", () => {
-    expect(gateHoldOf(gated("awaiting_approval", 7500, "blocked"))).toBeUndefined();
-  });
-
-  test("a cue row built from worker detail holds no gate even when it waits", () => {
-    expect(gateHoldOf(cuePipelineOf("scout", "waiting", "needs a decision on 3 review findings", []))).toBeUndefined();
-    expect(gateHoldOf(cuePipelineOf("quick fix", "parked", "drive call running in background", []))).toBeUndefined();
-  });
-
-  test("a finished run and an unread row hold no gate", () => {
-    const done = valueOf(decodeNoMistakes(fixture("no-mistakes/run.txt"))).find((entry) => entry.id === "01M5CFR1F0AA7A1FF8AM4DYM9V");
-    if (done === undefined) throw new Error("no recorded run");
-    expect(gateHoldOf(fullReviewPipelineOf(done, "working"))).toBeUndefined();
-    expect(gateHoldOf(fullReviewPipelineOf(undefined, "working"))).toBeUndefined();
-    expect(gateHoldOf(undefined)).toBeUndefined();
-  });
-});
-
-describe("the recorded overview joins each run to its branch, and no run invented from an unreadable line", () => {
-  const snapshot = valueOf(decodeNoMistakes(fixture("no-mistakes/overview.txt")));
-
-  test("the overview keeps every run with its branch, status and PR", () => {
-    expect(snapshot).toHaveLength(8);
-    expect(snapshot.find((run) => run.id === "01M5CRTKB9KS7MPBNCZA1EFWFH")).toMatchObject({
-      branch: "fm/orc-dash-projects-hide-done",
-      status: "failed",
-      pr: "",
-    });
-  });
-
-  test("a task meets the run on its own branch and no other", () => {
-    expect(noMistakesRunOf(snapshot, ["fm/orc-dash-fast-start"])?.id).toBe("01M5CFR1F0AA7A1FF8AM4DYM9V");
-    expect(noMistakesRunOf(snapshot, ["fm/never-recorded"])).toBeUndefined();
-  });
-
-  test("an unreadable line reads as no runs rather than invented ones", () => {
-    expect(valueOf(decodeNoMistakes("nothing the tool printed\n"))).toEqual([]);
   });
 });
 
@@ -385,7 +192,6 @@ describe("badges name the machine, the model and the kind, no model badge the se
     expect(modelBadgeOf(undefined)).toBeUndefined();
     expect(modelBadgeOf("gpt-5")).toBe("gpt-5");
   });
-
 });
 
 describe("test runs get readable names, with no leading cd, no redirection kept as a word, and no cat or rm named as the test run", () => {
@@ -469,7 +275,6 @@ describe("an orc run reads orc show, a listing never read as a run", () => {
         samples: [],
         live: undefined,
         pueue: undefined,
-        noMistakes: undefined,
         orc: ok(captured),
       }),
     ).projects.flatMap((project) => project.tasks).find((task) => task.id === "orc-step-7");
@@ -477,13 +282,13 @@ describe("an orc run reads orc show, a listing never read as a run", () => {
     expect(row?.state).toBe("working");
   });
 
-  test("the no-mistakes capture maps the no-mistakes step to the no-mistakes PR stage", () => {
+  test("a historical delivery step still marks the PR stage instead of leaving it unknown", () => {
     const captured = valueOf(decodeOrcShow(fixture("orc/show-nomistakes.json")));
     expect(orcRunOf(captured, "20261024-115512-4e7b22", [])?.stages.find((stage) => stage.name === "no-mistakes")?.status).toBe("running");
     const pipeline = orcPipelineOf(orcRunOf(captured, "20261024-115512-4e7b22", []), "working");
     const marks = new Map(pipeline.stages.map((stage) => [stage.name, stage.mark]));
     expect([marks.get("agent"), marks.get("checks")]).toEqual(["done", "done"]);
-    expect(marks.get("no-mistakes PR")).toBe("active");
+    expect(marks.get("PR")).toBe("active");
     expect(marks.get("report")).toBe("unknown");
   });
 
@@ -518,13 +323,12 @@ describe("only open tasks of a recorded kind ask for a read", () => {
   const tasks = valueOf(decodeTasksReport(fixture("tasks/pipeline.json"))).view.tasks;
 
   test("each folder asks once with every branch its open tasks work on", () => {
-    expect(pipelineFoldersOf(tasks, "full review fix")).toEqual([{ folder: "/home/example/work/harbor", branches: ["fm/orc-dash-fast-start"] }]);
-    expect(pipelineFoldersOf(tasks, "orc run").map((wanted) => wanted.folder)).toEqual(["/home/example/work/harbor"]);
-    expect(pipelineFoldersOf(tasks.filter((task) => task.kind !== "full review fix"), "full review fix")).toEqual([]);
+    expect(pipelineFoldersOf(tasks).map((wanted) => wanted.folder)).toEqual(["/home/example/work/harbor"]);
+    expect(pipelineFoldersOf(tasks.filter((task) => task.kind !== "orc run"))).toEqual([]);
   });
 
   test("a finished task asks for nothing", () => {
-    const finished = tasks.map((task) => (task.kind === "full review fix" ? { ...task, state: "done" as const, endedAt: task.startedAt } : task));
-    expect(pipelineFoldersOf(finished, "full review fix")).toEqual([]);
+    const finished = tasks.map((task) => (task.kind === "orc run" ? { ...task, state: "done" as const, endedAt: task.startedAt } : task));
+    expect(pipelineFoldersOf(finished)).toEqual([]);
   });
 });

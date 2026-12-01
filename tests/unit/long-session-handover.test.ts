@@ -4,18 +4,18 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Database } from "bun:sqlite"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, FileSystem, Path } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { DateTime, Effect, FileSystem } from "effect"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { buildResumePlan } from "../../packages/run/src/features/running-a-task/run-resume"
 import { readShow } from "../../packages/run/src/features/seeing-runs/index"
 import { openDatabase } from "../../packages/run/src/entities/run-history/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
-import { subprocessNoMistakesRunner, type NoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { historyFor as sharedHistoryFor } from "../lib/run-loop-helpers"
+import { fixtureDelivery } from "../lib/fixture-delivery"
 import { drawTasks, type TasksReadings } from "@avi2dg/orc-tasks"
 import { plain } from "@avi2dg/orc-ui"
-import { askSetupFor, handoverFileName, longSessionWarning } from "../../packages/run/src/entities/agent/index"
+import { handoverFileName, longSessionWarning } from "../../packages/run/src/entities/agent/index"
 import { anchorOf, decodeOrcShow, ok, orcPipelineOf, orcRunOf, taskLevels } from "@avi2dg/orc-schema"
 import { pipelineTaskReadings } from "../lib/task-levels-fixture"
 import { valueOf } from "../lib/outcomes"
@@ -76,26 +76,7 @@ const openDb = (home: string): Promise<Database> =>
   Effect.runPromise(openDatabase(home).pipe(Effect.provide(BunServices.layer)))
 
 const historyFor = (runId: string, home: string, projectDir: string, started: string, git: string) =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const runDir = path.join(home, "runs", runId)
-    const run: HistoryRun = {
-      fs, path, spawner, git, projectDir, runId, runDir,
-      piSessionDir: path.join(runDir, "session"),
-      hostSessionsDir: path.join(runDir, "sessions"),
-      taskPath: path.join(runDir, "task.md"),
-      instructions: null,
-      agent: implementer, fixer, branch: "orc/sample", sandbox: "none", started,
-      asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
-      worktreeDir: projectDir,
-      machine: null,
-      delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git, worktreeDir: projectDir }) },
-      allow: [], answers: []
-    }
-    return run
-  }).pipe(Effect.provide(BunServices.layer))
+  sharedHistoryFor(runId, home, projectDir, started, git).pipe(Effect.map((run): HistoryRun => ({ ...run, agent: implementer, fixer, branch: "orc/sample", sandbox: "none" })))
 
 describe("a handover after a passed implement", () => {
   test("resumes the passed implement session instead of starting fresh when the handover follows a passed implement", async () => {
@@ -156,8 +137,8 @@ describe("a handover after a passed implement", () => {
   })
 })
 
-describe("a handover written after no-mistakes", () => {
-  test("lists a commit that landed during no-mistakes instead of only the checkpoint and loop commits", async () => {
+describe("a handover written after PR creation", () => {
+  test("lists a commit that landed during PR creation instead of only the checkpoint and loop commits", async () => {
     await withHome(async (home) => {
       const db = await openDb(home)
       try {
@@ -167,32 +148,24 @@ describe("a handover written after no-mistakes", () => {
         const logFile = join(home, "branch-log.txt")
         await writeFile(logFile, "abc1234\x1fImplement A\n")
         const git = await branchLogGit(home, logFile)
-        const run = await Effect.runPromise(historyFor("run-nm", home, project, "2026-10-01T09:00:00.000Z", git))
+        const run = await Effect.runPromise(historyFor("run-pr", home, project, "2026-10-01T09:00:00.000Z", git))
         await mkdir(run.runDir, { recursive: true })
         await writeFile(run.taskPath, "Add a sample widget to the demo page.\n")
         const finalText = "work done\nORC_COMPLETE"
         const sessionJsonl = compactions(5) + JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: finalText }] } }) + "\n"
         const sessionDir = run.hostSessionsDir
         await mkdir(sessionDir, { recursive: true })
-        await writeFile(join(sessionDir, "2026-10-01T09-00-00-000Z_long-nm.jsonl"), sessionJsonl)
-        const fixedAfterLoop: NoMistakesRunner = {
-          init: Effect.die("no init in this test"),
-          start: () => Effect.promise(() =>
-            appendFile(logFile, "def5678\x1fFix B\n").then(() => ({
-              stdout: "outcome: passed\npr: https://example.com/pr/1\n",
-              stderr: "",
-              exitCode: 0
-            }))
-          ),
-          reattach: Effect.die("no reattach in this test"),
-          respond: () => Effect.die("no gate in this test"),
-          answer: () => Effect.die("no question in this test"),
-          status: () => Effect.die("no status check in this test"),
-          logs: () => Effect.die("no logs in this test")
+        await writeFile(join(sessionDir, "2026-10-01T09-00-00-000Z_long-pr.jsonl"), sessionJsonl)
+        const opener = {
+          ...fixtureDelivery.opener,
+          create: () => Effect.promise(async () => {
+            await appendFile(logFile, "def5678\x1fFix B\n")
+            return { stdout: "https://example.com/o/r/pull/1", stderr: "", exitCode: 0 }
+          })
         }
-        const report = await Effect.runPromise(runWithHistory(db, { ...run, delivery: { kind: "no-mistakes", runner: fixedAfterLoop } }, fakeOps({
+        const report = await Effect.runPromise(runWithHistory(db, { ...run, delivery: { ...fixtureDelivery, opener } }, fakeOps({
           runAgent: async () => ({
-            sessionId: "long-nm",
+            sessionId: "long-pr",
             commits: [{ sha: "abc1234" }]
           }),
           execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })

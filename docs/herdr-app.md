@@ -35,7 +35,7 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 | --- | --- | --- |
 | Board | `cmd-1` | The backlog tasks in five lanes, and the task panel for the selected card |
 | Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
-| Agents | `cmd-3` | The runs and the queued tasks, and the selected run's steps, step output and changes |
+| Agents | `cmd-3` | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
 | Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
 
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
@@ -118,7 +118,7 @@ The **Project** select shows runs for configured projects by default.
 Choose **All runs** in it to include runs from other projects.
 Opening a run of another project from the Inbox switches the **Project** select to **All runs**.
 A merged PR shows its run as Done, and a closed PR shows its run as Failed.
-The **Approve** tab names each stage of a merge, as [Approve a run's PR](herdr-app-agents.md#approve-a-runs-pr) says.
+The merge button names each stage, as [Approve a run's PR](herdr-app-agents.md#approve-a-runs-pr) describes.
 
 <div id="start-a-scratch-app"><span id="recapture-the-board-screenshots"></span><span id="change-the-mods"></span></div>
 
@@ -126,18 +126,18 @@ The **Approve** tab names each stage of a merge, as [Approve a run's PR](herdr-a
 
 ## Read a Checks step
 
-On the **Agents** tab, select a run and then select a **Checks** tab.
-It shows one row per check with a status icon, its name and its time.
-If a log has no recorded check boundaries, the tab shows the whole log instead.
+On the **Agents** tab, select a run, open **Agent**, and select a **Checks** step such as **Checks 1**.
+It shows one row per check with a status icon, its name, and its time.
+If a log has no recorded check boundaries, the step shows the whole log instead.
 
 Passed checks stay folded.
 A failed check opens below its row.
 Select the row to fold or reopen it.
-For a failed `bun test` check, the tab shows the failed test names, their errors, and the pass and fail counts.
+For a failed `bun test` check, the step shows the failed test names, their errors, and the pass and fail counts.
 For other failed checks, it shows the last 20 lines before the exit.
 If the step ended before a check reported its result, the row says **Interrupted**.
 
-![Agents tab on a failed run's Checks tab, showing passed typecheck and unit checks and a failed e2e check](images/herdr-agents-checks.png)
+![Agents tab showing a failed Checks step, showing passed typecheck and unit checks and a failed e2e check](images/herdr-agents-checks.png)
 
 ## Related topics
 

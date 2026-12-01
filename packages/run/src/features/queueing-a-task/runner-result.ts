@@ -4,7 +4,6 @@ import type { ChildProcessSpawner } from "effect/process"
 import { latestRunForBranchName, openQuestionsForRun, runsForBranch } from "../../entities/run-history/index"
 import { formatHistoryError, openDatabase, stoppedEndReason, type RunRecord, RunStatusSchema } from "../../entities/run-history/index"
 import { ReviewerWait, reviewerWaitFileName, writtenReport } from "../../entities/run-history/index"
-import { gateLogFileName } from "../../entities/review-gate/index"
 import { Asking, OpenQuestion, askingFileName, hasBlockingQuestion, isBlockingQuestion } from "../../entities/review-gate/index"
 import { readJsonFileIfPresent, throughFor, type Machine, ProviderRoom } from "../../shared/config/index"
 import { FailingMark, failingFileName, failingText } from "../../entities/agent/index"
@@ -256,7 +255,7 @@ const runLogAt = (home: string, runId: string): Effect.Effect<string | null, nev
     const names = yield* fs.readDirectory(dir).pipe(Effect.catchTag("PlatformError", () => Effect.succeed([] as ReadonlyArray<string>)))
     let latest: string | null = null
     for (const name of names) {
-      if (name !== "agent.log" && name !== gateLogFileName && !/^fix-.*\.log$/.test(name) && !/^review-\d+\.log$/.test(name) && !/^checks-.*\.txt$/.test(name)) {
+      if (name !== "agent.log" && !/^fix-.*\.log$/.test(name) && !/^review-\d+\.log$/.test(name) && !/^checks-.*\.txt$/.test(name)) {
         continue
       }
       const info = yield* fs.stat(dir + "/" + name).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))

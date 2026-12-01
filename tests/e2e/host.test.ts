@@ -115,7 +115,7 @@ const shimEnv = (): Record<string, string> => ({
 })
 
 describe("hostGitShim", () => {
-  test("lets the gate keys no-mistakes writes into a worktree pass", async () => {
+  test("permits an inert receive option and an overridden hooks path", async () => {
     await withShimRepo({ "receive.advertisePushOptions": "true", "core.hooksPath": "/tmp/orc-evil-hooks" }, async (shim, dir) => {
       const result = Bun.spawnSync([shim, "rev-parse", "--is-bare-repository"], { cwd: dir, env: shimEnv() })
       expect(result.exitCode).toBe(0)

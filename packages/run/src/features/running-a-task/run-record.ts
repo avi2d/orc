@@ -3,10 +3,10 @@ import type { ChildProcessSpawner } from "effect/process"
 import type { AgentFile, AskSetup } from "../../entities/agent/index"
 import type { SandboxKind } from "../../shared/sandbox/index"
 import { orcCompletionLine } from "../../entities/agent/index"
-import type { AllowWord, NoMistakesRecord, NoMistakesRunner, QuestionAnswer } from "../../entities/review-gate/index"
+import type { QuestionAnswer } from "../../entities/review-gate/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { toFileUrl } from "../../entities/run-history/index"
-import { noMistakesFindingLines, reportFileName, reportMarkdown, runStatus, type OrcRunCommit, type OrcRunReport } from "../../entities/run-history/index"
+import { reportFileName, reportMarkdown, runStatus, type OrcRunCommit, type OrcRunReport } from "../../entities/run-history/index"
 import { handoverFileName, handoverNote, lastAssistantReply, longSessionWarning } from "../../entities/agent/index"
 import { branchCommits } from "../../shared/process/index"
 import { readFailure } from "../../shared/config/index"
@@ -16,7 +16,6 @@ import type { ReviewerPick } from "./run-ops"
 export type { ChecksRoundSummary, OrcRunCommit, OrcRunReport, RecordedFixAttempt } from "../../entities/run-history/index"
 
 export type RunDeliverer =
-  | { readonly kind: "no-mistakes"; readonly runner: NoMistakesRunner }
   | { readonly kind: "direct-PR"; readonly opener: PullRequestOpener; readonly reviewer: AgentFile }
   | { readonly kind: "orc"; readonly opener: PullRequestOpener; readonly reviewer: ReviewerPick; readonly maxFixRounds: number }
 
@@ -45,7 +44,6 @@ export interface HistoryRun {
   readonly worktreeDir: string
   readonly machine: string | null
   readonly delivery: RunDeliverer
-  readonly allow?: ReadonlyArray<AllowWord> | undefined
   readonly answers?: ReadonlyArray<QuestionAnswer> | undefined
   readonly answerWaitSeconds?: number | undefined
 }
@@ -96,28 +94,9 @@ export const formatReport = (report: OrcRunReport): string =>
     "handover: " + handoverText(report),
     "checks: " + checksText(report.checksRounds, report.fixAttempts),
     "pr: " + (report.prLink ?? "none"),
-    "no-mistakes: " + (report.noMistakes === null ? "never ran" : noMistakesSummary(report.noMistakes)),
     "status: " + runStatus(report),
     report.endReason
   ].join("\n")
-
-const noMistakesSummary = (record: NoMistakesRecord): string =>
-  record.status + ", " + record.findings.length.toString() + (record.findings.length === 1 ? " finding" : " findings") + ", " +
-  record.gatesAnswered.toString() + (record.gatesAnswered === 1 ? " gate answered" : " gates answered") + ", " +
-  (record.reviewer === null ? "reviewer not named" : "reviewed by " + record.reviewer)
-
-export const noMistakesFile = (run: HistoryRun): string => run.path.join(run.runDir, "no-mistakes.txt")
-
-const noMistakesText = (record: NoMistakesRecord): string =>
-  [
-    "no-mistakes result: " + record.status,
-    "PR: " + (record.prLink ?? "none"),
-    "reviewer: " + (record.reviewer ?? "not named"),
-    "findings: " + record.findings.length.toString(),
-    "gates answered: " + record.gatesAnswered.toString(),
-    ...noMistakesFindingLines(record),
-    record.result
-  ].join("\n") + "\n"
 
 export const failedReport = (run: HistoryRun, reason: string): OrcRunReport => ({
   runId: run.runId,
@@ -138,7 +117,6 @@ export const failedReport = (run: HistoryRun, reason: string): OrcRunReport => (
   fixes: [],
   fixAttempts: 0,
   prLink: null,
-  noMistakes: null,
   endReason: reason
 })
 
@@ -182,12 +160,7 @@ export const writeEvidence = (run: HistoryRun, report: OrcRunReport): Effect.Eff
     ...checksEvidenceLines(report.checksRounds, report.fixAttempts, (file) => run.path.basename(file)),
     report.endReason
   ]
-  const implement = run.fs.writeFileString(run.path.join(run.runDir, "implement-1.md"), lines.join("\n") + "\n")
-  const mistakes = report.noMistakes === null
-    ? Effect.void
-    : run.fs.writeFileString(noMistakesFile(run), noMistakesText(report.noMistakes))
-  return implement.pipe(
-    Effect.andThen(mistakes),
+  return run.fs.writeFileString(run.path.join(run.runDir, "implement-1.md"), lines.join("\n") + "\n").pipe(
     Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot write the evidence file: " + String(cause) }))
   )
 }

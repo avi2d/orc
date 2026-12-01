@@ -9,7 +9,7 @@ import { ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { askSetupFor } from "../../packages/run/src/entities/agent/index"
 import { openDatabase } from "../../packages/run/src/entities/run-history/index"
-import { subprocessNoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { fixtureDelivery } from "../lib/fixture-delivery"
 import type { QuestionAnswer } from "../../packages/run/src/entities/review-gate/index"
 import { routeOfAgents } from "../../packages/run/src/shared/config/model-route"
 import { readOrcConfig } from "../../packages/run/src/shared/config/orc-config"
@@ -131,8 +131,8 @@ const parkRun = async (root: string, db: Database, parking: Parking): Promise<st
       asks: askSetupFor(runDir, path.join(runDir, "session"), 600, answers, []),
       worktreeDir: project,
       machine: null,
-      delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git, worktreeDir: project }) },
-      allow: [], answers, resumeRun: parking.resumes?.runId
+      delivery: fixtureDelivery,
+      answers, resumeRun: parking.resumes?.runId
     }
     return value
   }).pipe(Effect.provide(BunServices.layer)))

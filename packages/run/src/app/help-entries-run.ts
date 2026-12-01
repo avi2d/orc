@@ -1,4 +1,3 @@
-import { askUserWord } from "../entities/review-gate/index"
 import { runKinds } from "../entities/backlog/index"
 import { runDeliveries } from "../shared/config/index"
 import { sandboxKinds } from "../shared/sandbox/index"
@@ -8,12 +7,12 @@ import type { HelpEntry } from "./help-format"
 const choice = (values: ReadonlyArray<string>): string => "<" + values.join("|") + ">"
 
 export const runHelp: HelpEntry = {
-  usage: ["orc run [<task-file>] [--kind " + choice(runKinds) + "] [--delivery " + choice(runDeliveries) + "] [--branch <name>] [--sandbox " + choice(sandboxKinds) + "] [--token-file <path>] [--provider <id>] [--implementer-model <model>] [--fixer-model <model>] [--implementer-thinking <level>] [--fixer-thinking <level>] [--instructions <path>] [--allow " + askUserWord + "] [--answer <id>=<text>]"],
+  usage: ["orc run [<task-file>] [--kind " + choice(runKinds) + "] [--delivery " + choice(runDeliveries) + "] [--branch <name>] [--sandbox " + choice(sandboxKinds) + "] [--token-file <path>] [--provider <id>] [--implementer-model <model>] [--fixer-model <model>] [--implementer-thinking <level>] [--fixer-thinking <level>] [--instructions <path>] [--answer <id>=<text>]"],
   summary: "Run one task file in this checkout and end in a PR or a report",
-  about: "Runs the task in the clean checkout you are in: Pi writes the change, the checks run, and no-mistakes reviews it and opens the PR. Give --branch with no task file to resume a stopped run on that branch.",
+  about: "Runs the task in the clean checkout you are in: Pi writes the change, the checks run, and orc reviews it and opens the PR. Give --branch with no task file to resume a stopped run on that branch.",
   options: [
     { flag: "--kind " + choice(runKinds), meaning: "What the task ends in. ship ends in a PR, scout and task end in a report, and parent runs a parent's final check. Defaults to ship." },
-    { flag: "--delivery " + choice(runDeliveries), meaning: "How a ship task reaches its PR. Defaults to no-mistakes. direct-PR records a review before opening the PR, and orc rebases, reviews and fixes the findings in up to two rounds by default, set by review.maxFixRounds, before opening the PR without a CI verdict." },
+    { flag: "--delivery " + choice(runDeliveries), meaning: "How a ship task reaches its PR. Defaults to orc. direct-PR records a review before opening the PR, and orc rebases, reviews and fixes the findings in up to two rounds by default, set by review.maxFixRounds, before opening the PR without a CI verdict." },
     { flag: "--branch <name>", meaning: "The branch to commit to, or to resume. Defaults to orc/<run-id>." },
     { flag: "--sandbox " + choice(sandboxKinds), meaning: "Where the agent runs. The default is no per-agent sandbox: none runs the agent on the host as you, and the safety boundary is the isolated space around the whole agent system. Queued tasks always run that way. Pass nono to sandbox a run you start by hand." },
     { flag: "--token-file <path>", meaning: "A file holding the provider token the run uses." },
@@ -23,7 +22,6 @@ export const runHelp: HelpEntry = {
     { flag: "--implementer-thinking <level>", meaning: "The implementer thinking level, used instead of the one the agent file names." },
     { flag: "--fixer-thinking <level>", meaning: "The fixer thinking level, used instead of the one the agent file names." },
     { flag: "--instructions <path>", meaning: "A project instructions file handed to Pi." },
-    { flag: "--allow " + askUserWord, meaning: "Decline findings marked exactly ask-user, on a resume. Findings with any other action still wait as questions." },
     { flag: "--answer <id>=<text>", meaning: "Answer a review question or an ask-user finding by its id, on a resume. Give it once per answer." }
   ],
   examples: [
@@ -86,7 +84,7 @@ export const refusalsHelp: HelpEntry = {
 export const metricsHelp: HelpEntry = {
   usage: ["orc metrics [--json]"],
   summary: "Count each run's failed steps, gate stops, minutes and fix rounds",
-  about: "Prints one row per run, newest first: its failed steps, gate stops, minutes from start to end and fix rounds. Gate stops count each failed checks round, each orc review turn that started a fix round or failed, and each no-mistakes step the run parked at, once per step. A resumed run counts only the steps it ran itself.",
+  about: "Prints one row per run, newest first: its failed steps, gate stops, minutes from start to end and fix rounds. Gate stops count each failed checks round, each orc review turn that started a fix round or failed, and, for historical runs, each no-mistakes step the run parked at, once per step. A resumed run counts only the steps it ran itself.",
   options: [{ flag: "--json", meaning: "Print the counts as an orc.metrics.v1 JSON document." }],
   examples: ["orc metrics"]
 }

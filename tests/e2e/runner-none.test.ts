@@ -108,7 +108,7 @@ describe("orc runner queue for a kind none account", () => {
       await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({ tasks: {}, groups: {} }))
       await orcOk(fixture, ["backlog", "add", "orc", "task.md", "--priority", "0", "--machine", "linux"])
       await orcOk(fixture, ["beat"])
-      expect(await queuedArgs(fixture)).toEqual(bareRunArgs(fixture, "orc-1", "acme", ["env", "ORC_RUN_MACHINE=linux"]))
+      expect(await queuedArgs(fixture)).toEqual([...bareRunArgs(fixture, "orc-1", "acme", ["env", "ORC_RUN_MACHINE=linux"]), "--delivery", "orc"])
       await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({
         tasks: {
           "77": {

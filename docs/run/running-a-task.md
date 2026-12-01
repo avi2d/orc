@@ -8,10 +8,8 @@ A ship run creates an isolated worktree, asks [Pi](https://pi.dev) to make the c
 
 ## Before you run
 
-Install `git`, `pi`, `node`, and [`no-mistakes`](https://github.com/kunchenguid/no-mistakes) on the host `PATH`.
-A `direct-PR` or `orc` run does not need `no-mistakes`.
+Install `git`, `gh`, `pi`, and `node` on the host `PATH`.
 Install [`nono`](https://nono.sh) to sandbox a run you start by hand with `--sandbox nono`.
-For no-mistakes delivery, use version 1.90.0 or later.
 
 Configure the provider and models as [Configuring providers](configuring-providers.md) describes.
 If the provider uses a Pi login, check it with `pi auth check --provider <id>`.
@@ -40,25 +38,23 @@ Orc runs only `build`, `lint`, and `typecheck` as local checks.
 In the first checks round, orc prints a warning on stderr naming skipped commands.
 The `prepare` command runs before Pi starts and is not skipped.
 Without local checks, orc records the round as `skipped`.
-Orc then hands off to no-mistakes or opens the direct PR.
+Orc reviews the branch before it opens the PR.
 [GitHub](https://github.com) CI runs repository tests.
 Keep test runners out of those commands and `prepare`.
 In Pi sessions, `prepare` and local checks, stand-ins first on `PATH`, and under `--sandbox none` a `BASH_ENV` guard for runners called by path, refuse a test run when it starts, directly or through a script, as [Test runs in agent sessions](heavy-queue.md#test-runs-in-agent-sessions) lists.
 A `node` runner started from a Yarn script is not confirmed as refused, as [What is not blocked](heavy-queue.md#what-is-not-blocked) says.
-The no-mistakes review runs under the daemon's own `PATH`, so Orc starts no-mistakes with its local Test step skipped.
-The no-mistakes review and fix agents refuse test runs only when `~/.no-mistakes/config.yaml` holds `agent_path_override.<agent>` pointing at `~/.orc/heavy/agents/<agent>` for the agent no-mistakes runs, as [The no-mistakes review and fix agents](heavy-queue.md#the-no-mistakes-review-and-fix-agents) says.
 
 ## Base updates and PR checks
 
-Orc starts no-mistakes without its preflight Rebase step.
-An existing task branch keeps its base during the run instead of rebasing just because the base moved.
-Orc skips the no-mistakes CI step and reads PR checks in the beat.
+The default `orc` delivery rebases the branch onto the default branch before running checks.
+`direct-PR` leaves the base unchanged.
+The beat reads PR checks after the run.
 When a pull request run exists, Orc tells workers not to start or rerun CI by hand.
 
 ## Choose the run
 
-A ship run uses no-mistakes delivery by default.
-To push and open the PR without no-mistakes, add `--delivery direct-PR`.
+A ship run uses `orc` delivery by default.
+To record one review without fixing its findings, add `--delivery direct-PR`.
 For a report instead of a PR, add `--kind scout --sandbox none` or `--kind task --sandbox none`.
 See [Delivery modes](delivery-modes.md) and [Task kinds](task-kinds.md).
 
@@ -89,23 +85,6 @@ A ship run stops Pi after 45 minutes without output when no tool is running.
 Set `ORC_IDLE_TIMEOUT_SECONDS` to a positive whole number to change that limit.
 A running tool is not interrupted by the idle limit.
 
-## Answer a review question
-
-To ask each review question for a recommended option, add the `path_instructions` entry in [Installing no-mistakes](installing-no-mistakes.md#ask-each-review-question-for-a-recommended-option).
-
-A no-mistakes run waits 30 minutes for an unanswered review question.
-Set `ORC_ANSWER_WAIT_SECONDS` to change the wait, or set it to `0` to refuse the gate immediately.
-The beat delivers answers from `orc backlog answer`, as [Parked runs](parked-runs.md) describes.
-If the wait ends without an answer, the task parks.
-
-To resume a refused gate, pass `--answer question-<id>="<text>"`.
-To give no-mistakes guidance for a finding, use `--answer <finding-id>="<text>"`.
-If no-mistakes defers a finding to the PR follow-ups, the run report marks the finding as deferred.
-The report also tells you if no fix round ran at that gate or if no-mistakes did not apply your answer.
-Use `--allow ask-user` to decline findings marked exactly `ask-user`.
-Findings with any other action still wait as questions.
-For another refusal, rerun with `--allow` and the kind named in the report.
-
 ## Resume a run
 
 In the same checkout, run `orc run --branch <name>`.
@@ -119,8 +98,8 @@ It also leaves a reused worktree outside `$ORC_HOME` in place.
 
 ## Results
 
-A no-mistakes ship run succeeds when Pi completes with `ORC_COMPLETE` on its own line, the branch has a new commit, the configured local checks pass, and no-mistakes opens the PR.
-A direct-PR run succeeds when Pi completes, the branch has a new commit, the configured local checks pass, and the PR opens.
+A ship run succeeds when Pi completes, the branch has a new commit, the configured local checks pass, and Orc opens or reuses a PR.
+In `orc` mode, the review and any fixes must also finish.
 The beat reads the PR checks and opens an attention item when they are green.
 A stopped or failed run exits with status 1 and records the reason.
 See [Merging a task's PR](merging-a-tasks-pr.md) for what follows.

@@ -1,7 +1,6 @@
 import { type Array as Arr, Console, Effect } from "effect"
 import type { AgentFile } from "../../entities/agent/index"
 import { subprocessPullRequestOpener } from "../../entities/pull-request/index"
-import { subprocessNoMistakesRunner, type SubprocessRunnerOptions } from "../../entities/review-gate/index"
 import type { DefaultCredential, ReviewerEntry, RoomReading } from "../../shared/config/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { chosenReviewerLine, pickChainEntry } from "./reviewer-chain"
@@ -15,7 +14,6 @@ export interface ChainReviewer extends ReviewerEntry {
 
 export type PreparedReviewer =
   | { readonly kind: "direct-PR"; readonly reviewer: AgentFile }
-  | { readonly kind: "no-mistakes" }
   | { readonly kind: "orc"; readonly reviewer: AgentFile }
   | { readonly kind: "orc-chain"; readonly chain: Arr.NonEmptyReadonlyArray<ChainReviewer> }
 
@@ -43,7 +41,7 @@ export const chainReviewer = (options: ReviewerChainOptions): ReviewerPick => {
     })
 }
 
-export const subprocessDeliverer = (host: SubprocessRunnerOptions & { readonly branch: string; readonly maxFixRounds: number }, prepared: PreparedReviewer, pickChain: (chain: Arr.NonEmptyReadonlyArray<ChainReviewer>) => ReviewerPick): RunDeliverer => {
+export const subprocessDeliverer = (host: Omit<Parameters<typeof subprocessPullRequestOpener>[0], "gh"> & { readonly maxFixRounds: number }, prepared: PreparedReviewer, pickChain: (chain: Arr.NonEmptyReadonlyArray<ChainReviewer>) => ReviewerPick): RunDeliverer => {
   switch (prepared.kind) {
     case "direct-PR":
       return { kind: "direct-PR", opener: subprocessPullRequestOpener({ ...host, gh: "gh" }), reviewer: prepared.reviewer }
@@ -51,7 +49,5 @@ export const subprocessDeliverer = (host: SubprocessRunnerOptions & { readonly b
       return { kind: "orc", opener: subprocessPullRequestOpener({ ...host, gh: "gh" }), reviewer: fixedReviewer(prepared.reviewer), maxFixRounds: host.maxFixRounds }
     case "orc-chain":
       return { kind: "orc", opener: subprocessPullRequestOpener({ ...host, gh: "gh" }), reviewer: pickChain(prepared.chain), maxFixRounds: host.maxFixRounds }
-    case "no-mistakes":
-      return { kind: "no-mistakes", runner: subprocessNoMistakesRunner(host) }
   }
 }

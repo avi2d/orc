@@ -2,7 +2,7 @@ import type { Effect } from "effect"
 import type { AgentFile, PiRun, PiTokenUse, LongSessionCounts } from "../../entities/agent/index"
 import type { CommandResult } from "../../shared/sandbox/index"
 import type { OrcRunError } from "../../shared/lib/index"
-import type { AllowWord, NoMistakesRecord, OpenQuestion, QuestionAnswer } from "../../entities/review-gate/index"
+import type { OpenQuestion, QuestionAnswer } from "../../entities/review-gate/index"
 import type { DirectPrRecord } from "../../entities/pull-request/index"
 import type { ChecksRoundSummary, OrcRunCommit, RecordedFixAttempt } from "../../entities/run-history/index"
 import type { ReviewAtHeadOutcome } from "./review-outcome"
@@ -45,7 +45,6 @@ export interface ResumePlan {
   readonly inheritedImplement: { readonly agentFile: string | null; readonly model: string | null; readonly thinking: string | null } | null
   readonly skipImplement: boolean
   readonly skipChecks: boolean
-  readonly allow: ReadonlyArray<AllowWord>
   readonly answers: ReadonlyArray<QuestionAnswer>
   readonly inheritedRounds: ReadonlyArray<ChecksRoundSummary>
   readonly inheritedFixes: ReadonlyArray<RecordedFixAttempt>
@@ -79,8 +78,6 @@ export interface RunCheckpoints {
   readonly fixStart: (attempt: number, started: string) => Effect.Effect<void, OrcRunError>
   readonly fixSession: (attempt: number, file: string) => Effect.Effect<void, OrcRunError>
   readonly fixDone: (fix: RecordedFixAttempt) => Effect.Effect<void, OrcRunError>
-  readonly noMistakesStart: (started: string) => Effect.Effect<void, OrcRunError>
-  readonly noMistakesDone: (record: NoMistakesRecord) => Effect.Effect<void, OrcRunError>
   readonly reviewStart: (reviewer: AgentFile, attempt: number, started: string) => Effect.Effect<void, OrcRunError>
   readonly reviewDone: (reviewer: AgentFile | null, attempt: number, outcome: ReviewAtHeadOutcome, started: string, ended: string) => Effect.Effect<void, OrcRunError>
   readonly pullRequestStart: (started: string) => Effect.Effect<void, OrcRunError>
