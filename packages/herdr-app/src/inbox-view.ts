@@ -1,6 +1,7 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
-import { type Sent, failureLine, optionView, section, sendOrc } from "./ask-view"
+import { type Sent, failureLine, optionTile, section, sendOrc } from "./ask-view"
+import { messageMarkdown } from "./message-view"
 import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./nova-orc"
 import { type InboxApproval, type InboxItem, choice, inboxArgv, optionByNumber } from "./inbox"
 import { linkedCardText } from "./links-view"
@@ -236,14 +237,14 @@ export class InboxAnswers {
 
   option(t: Palette, item: InboxItem, option: AskOption, askMerge: AskMerge): Element {
     const enabled = !this.busy(item.key) && choice(item, option).kind !== "unavailable"
-    const display = optionView(t, `option-${item.key}-${option.letter}`, option, (control) => {
-      const shown = control.max_w_full().whitespace_normal().when(option.text === item.recommendation, (tile) => tile.border_color(t.ring))
-      return enabled ? novaHighlight(t.mode, shown, false)
-        .on_click((_event, cx) => this.choose(cx, item, option, askMerge)) : shown.text_color(t.dim)
-    })
+    const id = `option-${item.key}-${option.letter}`
+    const tile = optionTile(t, id, option, label => messageMarkdown(t, `${id}-label`, label, enabled ? t.foreground : t.dim))
+      .max_w_full().when(option.text === item.recommendation, shown => shown.border_color(t.ring))
+    const display = enabled ? novaHighlight(t.mode, tile, false)
+      .on_click((_event, cx) => this.choose(cx, item, option, askMerge)) : tile.text_color(t.dim)
     return v_flex().gap(3).min_w_0().items_start()
       .child(display)
-      .child(linkedCardText(`option-outcome-${item.key}-${option.letter}`, option.outcome ?? "No outcome recorded").text_color(t.muted).whitespace_normal())
+      .child(messageMarkdown(t, `${id}-outcome`, option.outcome ?? "No outcome recorded", t.muted))
   }
 
   actions(t: Palette, item: InboxItem, askMerge: AskMerge): ReadonlyArray<Element> {
@@ -260,21 +261,21 @@ export class InboxAnswers {
   item(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
     const ask = item.ask
     return card(t).id(`item-${item.key}`).gap(6).p(12).min_w_0().flex_shrink_0()
-      .child(h_flex().gap(8).flex_wrap()
-        .child(div().font_semibold().child(item.task))
-        .child(linkedCardText(`title-${item.key}`, item.title).min_w_0().text_color(t.muted).whitespace_normal()))
+      .child(h_flex().gap(8).items_start()
+        .child(div().flex_none().font_semibold().child(item.task))
+        .child(div().flex_1().min_w_0().child(messageMarkdown(t, `title-${item.key}`, item.title, t.muted))))
       .child(h_flex().gap(6).items_center().text_size(12).flex_wrap()
         .child(novaSpeakerAvatar(t.mode, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16))
         .child(div().text_color(t.muted).child(inboxKind[item.kind]))
         .children(item.asked === null ? [] : [div().text_color(t.muted).child(shortTime(item.asked))])
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))
-      .child(section(t, "About", linkedCardText(`question-${item.key}`, ask.question).whitespace_normal()))
+      .child(section(t, "About", messageMarkdown(t, `question-${item.key}`, ask.question)))
       .child(ask.options.length === 0 ? div().text_color(t.muted).child("No options recorded")
         : section(t, "Options", v_flex().gap(8).children(ask.options.map((option) => this.option(t, item, option, askMerge)))))
       .children(item.action.kind !== "event" ? [] : [div().text_color(t.muted).whitespace_normal().child("An answer records your choice. It does not run the command in the outcome.")])
-      .child(section(t, "Recommendation", linkedCardText(`recommendation-${item.key}`, item.recommendation ?? "No recommendation recorded").whitespace_normal()))
+      .child(section(t, "Recommendation", messageMarkdown(t, `recommendation-${item.key}`, item.recommendation ?? "No recommendation recorded")))
       .children(this.actions(t, item, askMerge))
       .children(failureLine(t, this.sent.get(item.key)))
-      .children(ask.context === null ? [] : [section(t, "Details", linkedCardText(`context-${item.key}`, ask.context).whitespace_normal())])
+      .children(ask.context === null ? [] : [section(t, "Details", messageMarkdown(t, `context-${item.key}`, ask.context))])
   }
 }

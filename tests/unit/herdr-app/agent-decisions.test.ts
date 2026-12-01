@@ -23,7 +23,7 @@ test("opening an agent decision removes it after a reload instead of clearing ot
     click(find(view.render(), row))
     await Promise.all(spawned)
     const detail = wordsOf(view.render())
-    expect(detail).toEqual(expect.arrayContaining(["Back", decided.text, decided.answer.words]))
+    expect(detail).toEqual(expect.arrayContaining(["Back", `<p>${decided.text}</p>\n`, `<p>${decided.answer.words}</p>\n`]))
     expect(detail).not.toContain("Thread")
     spawned.length = 0
     click(find(view.render(), "back-to-inbox"))
@@ -31,11 +31,31 @@ test("opening an agent decision removes it after a reload instead of clearing ot
     const restarted = new OrcInbox()
     restarted.reading = await restarted.load()
     expect(find(restarted.render(), row)).toBeNull()
-    expect(wordsOf(restarted.render())).toEqual(expect.arrayContaining(["No new agent decisions", "Where should the bench go?"]))
+    expect(wordsOf(restarted.render())).toEqual(expect.arrayContaining(["No new agent decisions", "<p>Where should the bench go?</p>\n"]))
   } finally {
     documents.clear()
     sessionFiles.clear()
   }
+})
+
+test("the decision detail formats the title, question, and current answer instead of showing Markdown punctuation", async () => {
+  const { default: OrcInbox } = await import("../../../packages/herdr-app/mods/orc-inbox/main")
+  const [decided] = fixture.decided
+  const question = "**foo bar**"
+  const words = "*foo bar*"
+  const view = new OrcInbox()
+  view.decisionReview.screen = {
+    kind: "ready",
+    target: { id: decided.id, task: decided.task, title: "`foo`", answer: { at: decided.answer.at, decider: "agent", inferred: false, words } },
+    detail: { question, context: null, reason: null, answer: { kind: "agent", words, replacement: null } },
+    editor: { kind: "closed" }
+  }
+  const page = view.render()
+  const title = find(page, "decision-title-text-0")
+  expect(title?.kids).toEqual(["<p><code>foo</code></p>\n"])
+  expect(title?.calls.find(call => call.name === "text_size")?.args).toEqual([13])
+  expect(find(page, "decision-question-text-0")?.kids).toEqual(["<p><strong>foo bar</strong></p>\n"])
+  expect(find(page, "decision-decider-answer-text-0")?.kids).toEqual(["<p><em>foo bar</em></p>\n"])
 })
 
 test("a missing Thread decision leaves its Inbox row unread instead of marking it seen", async () => {

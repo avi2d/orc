@@ -39,7 +39,9 @@ const markdown = new Marked({
         ? `${label} (<a href="${escapeAttribute(token.href)}">${escapeText(token.href)}</a>)`
         : label
     },
-    em(token) { return this.parser.parseInline(token.tokens) },
+    em({ tokens }) {
+      return wrapInlineLines(this.parser.parseInline(tokens), "<em>", "</em>")
+    },
     del(token) { return this.parser.parseInline(token.tokens) },
     link(token) {
       const label = this.parser.parseInline(token.tokens)

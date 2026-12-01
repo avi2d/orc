@@ -5,6 +5,7 @@ import type { Refreshed } from "./views"
 
 type Saved<A> = { readonly kind: "ok"; readonly value: A; readonly at: number; readonly refreshError?: string }
 type Timed<A> = Saved<A> | Exclude<Reading<A>, { kind: "ok" }>
+export type ResourceReading<A> = Refreshed<Timed<A>>
 
 const saved = <A>(doc: unknown, guard: Guard<A>): Guarded<Saved<A>> => {
   const record = fields(doc, "")
@@ -21,7 +22,7 @@ const savedOrNull = <A>(doc: unknown, guard: Guard<A>): Saved<A> | null => {
   return reading.kind === "ok" ? reading.value : null
 }
 
-export const resourceReading = <A>(report: string, guard: Guard<A>): Refreshed<Timed<A>> => {
+export const resourceReading = <A>(report: string, guard: Guard<A>): ResourceReading<A> => {
   const key = "orc.resources." + report
   let last = savedOrNull(shared(key), guard)
   const failed = (reason: string): Timed<A> => last === null ? { kind: "failed", reason } : { ...last, refreshError: reason }
@@ -41,9 +42,8 @@ export const resourceReading = <A>(report: string, guard: Guard<A>): Refreshed<T
   }
 }
 
-export const readingTime = <A>(host: Refreshed<Timed<A>>): string | null => {
+export const readingTime = <A>(host: ResourceReading<A>): string | null => {
   if (host.reading.kind !== "ok") return null
   const shown = "Read " + new Date(host.reading.at).toLocaleString()
-  if (host.busy) return shown + ". Refreshing…"
-  return host.reading.refreshError === undefined ? shown : shown + ". Refresh failed: " + host.reading.refreshError
+  return host.busy ? shown + ". Refreshing…" : shown
 }
