@@ -5,10 +5,10 @@ import { attention } from "../../../packages/herdr-app/src/guard-attention"
 import { show } from "../../../packages/herdr-app/src/guard-show"
 import { holdsOnTasks, inboxItems, waitsOnLabel } from "../../../packages/herdr-app/src/inbox"
 import { taskDetails, thread } from "../../../packages/herdr-app/src/task-guard"
-import { withFixtureHome } from "../../fixtures/herdr-situations/home"
-import { situations, stages } from "../../fixtures/herdr-situations/manifest"
-import { readFixture } from "../../fixtures/herdr-situations/read"
-import { type SavedReply, savedReply } from "../../fixtures/herdr-situations/routes"
+import { withFixtureHome } from "../../fixtures/situations/home"
+import { situations, stages } from "../../fixtures/situations/manifest"
+import { readFixture } from "../../fixtures/situations/read"
+import { type SavedReply, savedReply } from "../../fixtures/situations/routes"
 
 const decoded = <A>(reads: ReadonlyArray<SavedReply>, guard: Guard<A>, ...args: ReadonlyArray<string>): A => {
   const reply = savedReply(reads, "orc", args)
@@ -46,9 +46,9 @@ for (const stage of stages) {
     const situation = situations["thread-late"]
     const history = decoded(reads, thread, "backlog", "thread", situation.task, "--json")
     const { cards } = boardData(reads)
-    const card = cards.find((card) => card.runId === situation.run)
-    expect(card?.id).toBe(situation.task)
-    expect(card?.standing.status).toBe("Failed")
+    const runCard = cards.find((candidate) => candidate.runId === situation.run)
+    expect(runCard?.id).toBe(situation.task)
+    expect(runCard?.standing.status).toBe("Failed")
     expect(history.entries.map(({ kind }) => kind)).toEqual([...situation.expected[stage].threadEntries])
     if (stage === "after") {
       const { ended } = decoded(reads, show, "show", situation.run, "--json")

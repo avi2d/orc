@@ -35,7 +35,7 @@
     "docs:check": "bun scripts/check-doc-sections.ts",
     "docs:build": "bun run docs:check && vitepress build docs",
     "docs:preview": "vitepress preview docs",
-    "fixtures": "bun --no-env-file tests/fixtures/herdr-situations/herdr/cli.ts",
+    "fixtures": "bun --no-env-file tests/fixtures/situations/herdr/cli.ts",
     "dashboard": "bun packages/cli/src/bin.ts",
     "dashboard-print": "bun packages/cli/src/bin.ts --print",
     "session-quota-json": "bun packages/cli/src/bin.ts report session-quota",

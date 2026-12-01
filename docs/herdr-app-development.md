@@ -35,7 +35,7 @@ Opening and capturing need macOS with the native Herdr App and `herdr-core`.
 
 The launcher starts with a fresh home and serves only the reads listed for the case.
 It refuses writes, including answers, and never falls back to an installed `orc`.
-The seeds and expected states in `tests/fixtures/herdr-situations/` do not depend on Herdr.
+The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
 The `herdr/` subdirectory maps those cases to App views.
 
 ## Read and validate Settings data

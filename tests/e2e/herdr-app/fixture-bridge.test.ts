@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fixtureAdapter } from "../../fixtures/herdr-situations/herdr/app-build"
+import { fixtureAdapter } from "../../fixtures/situations/herdr/app-build"
 
 test("bundled fixture calls never fall through to the host or touch a file outside the fixture", async () => {
   const outside = await mkdtemp(join(tmpdir(), "fixture-sentinel-"))

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { orcReadRoutes, savedReply } from "../../fixtures/herdr-situations/routes"
+import { orcReadRoutes, savedReply } from "../../fixtures/situations/routes"
 
 const reply = { code: 0, stdout: "fixture output", stderr: "" }
 const replies = orcReadRoutes(["garden-2"], [{ id: "fixture-late", steps: [1] }]).map((route) => ({ ...route, reply }))
