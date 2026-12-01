@@ -1,11 +1,11 @@
 import { div, type Context, type Element } from "gpui-kit"
 import { v_flex } from "gpui-base"
-import { optionView, type Sent } from "./ask-view"
+import { optionTile, type Sent } from "./ask-view"
 import { questionnaire, trace, type PickControls, type PickQuestion } from "./conversation-kit"
 import { waitsOnLabel } from "./inbox"
-import { linkedText } from "./links-view"
-import { messageMarkdown } from "./message-view"
+import { messageMarkdown, messageProse } from "./message-view"
 import { novaSpinner } from "./nova-spinner"
+import { nova } from "./nova-tokens"
 import type { Palette } from "./nova-theme-values"
 import { threadRow } from "./thread-row"
 import { whoLabel, type AskText, type ThreadCard } from "./thread"
@@ -19,11 +19,13 @@ export interface ThreadActions extends Pick<ThreadControls, "reply" | "failure">
 }
 
 const original = (t: Palette, id: string, ask: AskText): PickQuestion => ({
-  title: linkedText(`${id}-title`, ask.question),
-  description: ask.context === null ? null : linkedText(`${id}-context`, ask.context),
-  choices: ask.options.map(option => option.picture === null
-    ? linkedText(`${id}-choice-${option.letter}`, option.text)
-    : optionView(t, `${id}-choice-${option.letter}`, option, element => element))
+  title: messageProse(`${id}-title`, ask.question).text_size(nova.size.body).font_family(nova.font.sans),
+  description: ask.context === null ? null : messageProse(`${id}-context`, ask.context),
+  choices: ask.options.map(option => {
+    const choice = `${id}-choice-${option.letter}`
+    return option.picture === null ? messageProse(choice, option.text)
+      : optionTile(t, choice, option, label => messageProse(`${choice}-label`, label))
+  })
 })
 
 const selectedChoice = (ask: AskText, words: string): number | null => {

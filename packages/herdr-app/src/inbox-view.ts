@@ -1,10 +1,10 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
 import { type Sent, failureLine, optionTile, section, sendOrc } from "./ask-view"
-import { messageMarkdown } from "./message-view"
+import { linkedCardText } from "./links-view"
+import { messageMarkdown, messageProse } from "./message-view"
 import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./nova-orc"
 import { type InboxApproval, type InboxItem, choice, inboxArgv, optionByNumber } from "./inbox"
-import { linkedCardText } from "./links-view"
 import type { palette } from "./nova-theme"
 import { shortTime } from "./task"
 import { type AskOption, whoLabel } from "./thread"
@@ -195,8 +195,8 @@ export class InboxAnswers {
         .child(h_flex().gap(8).items_center()
           .child(linkedCardText(`${id}-text`, option.text).text_size(13).font_weight(500).text_color(checked ? t.foreground : t.muted).whitespace_normal())
           .children(option.text === item.recommendation ? [div().text_size(12).text_color(t.muted).child("Recommended")] : []))
-        .child(linkedCardText(`${id}-outcome`, outcome).text_size(12).text_color(t.muted).whitespace_normal())
-        .children(option.picture === null ? [] : [linkedCardText(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.muted).whitespace_normal()]))
+        .child(messageProse(`${id}-outcome`, outcome).text_size(12).text_color(t.muted).whitespace_normal())
+        .children(option.picture === null ? [] : [messageProse(`${id}-picture`, `Picture: ${option.picture}`).text_size(12).text_color(t.muted).whitespace_normal()]))
       .children(index < keyedOptions ? [kbd(t, String(index + 1))] : [])
     return enabled
       ? row.on_click((_event, cx) => this.pick(cx, item, option, askMerge))
@@ -224,12 +224,12 @@ export class InboxAnswers {
         .children(this.look.pick === "fill" ? [] : [novaSpeakerAvatar(t.mode, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16)])
         .child(div().text_color(t.muted).child(asked))
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))
-      .child(linkedCardText(`ask-question-${item.key}`, ask.question).font_weight(600).whitespace_normal())
-      .children(ask.context === null ? [] : [linkedCardText(`ask-context-${item.key}`, ask.context).whitespace_normal()])
+      .child(messageProse(`ask-question-${item.key}`, ask.question).font_weight(600).whitespace_normal())
+      .children(ask.context === null ? [] : [messageProse(`ask-context-${item.key}`, ask.context).whitespace_normal()])
       .child(ask.options.length === 0 ? div().text_size(12).text_color(t.muted).child("No options recorded")
         : v_flex().gap(2).children(ask.options.map((option, index) => this.optionRow(t, item, option, index, askMerge))))
       .children(item.recommendation === null || ask.options.some((option) => option.text === item.recommendation) ? []
-        : [linkedCardText(`ask-recommendation-${item.key}`, `Recommended: ${item.recommendation}`).text_size(12).text_color(t.muted).whitespace_normal()])
+        : [messageProse(`ask-recommendation-${item.key}`, `Recommended: ${item.recommendation}`).text_size(12).text_color(t.muted).whitespace_normal()])
       .children(item.action.kind !== "event" ? [] : [div().text_size(12).text_color(t.muted).whitespace_normal().child("An answer records your choice. It does not run the command in the outcome.")])
       .children(this.askActions(t, item))
       .children(failureLine(t, this.sent.get(item.key)))
