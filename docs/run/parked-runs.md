@@ -74,7 +74,7 @@ The task has no question, and the beat resumes it without an answer once both re
 A resumed run can park again with no open blocking question and no answer given since it started.
 Resuming it again would hand it the same answers, so the beat holds the task for you instead.
 The hold reason names the run and the answered blocking questions it already had, and does not repeat the questions or their options.
-The task thread and the Herdr App Inbox show the hold as written by the beat.
+The task thread and the [Herdr App](https://herdr.dev) Inbox show the hold as written by the beat.
 The backlog JSON includes the hold's author in `hold.who`.
 The closing beat prints `held <task-id> on <machine>: <reason>`.
 Each later beat prints `waits <task-id>: held for the owner: <reason>`.

@@ -143,15 +143,14 @@ export const parkStartedTask = (
 ): Effect.Effect<TaskRecord, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   parkInNew(root, id, (record, machine) =>
     Effect.gen(function*() {
-      const open = latestAskings(asked)
       const lastAsking = asked.find((question) => question.asking !== undefined)?.asking ?? asked.find((question) => question.asked !== undefined)?.asked ?? null
       const known = record.parked?.questions ?? []
-      const questions = parkedQuestions(open, known, lastAsking, (question) => question.asked ?? at)
+      const questions = parkedQuestions(latestAskings(asked), known, lastAsking, (question) => question.asked ?? at)
       yield* openReviewQuestions(root, id, newlyAsked(questions, known))
       const priorOrigin = record.parked?.origin
       const stale = run !== undefined && priorOrigin?.run === run
       const origin = run === undefined ? priorOrigin : { machine, run, ...(priorOrigin?.pr === undefined ? {} : { pr: priorOrigin.pr }), ...(stale ? { resumeAttempts: 1 as const } : {}) }
-      const hold = stale && priorOrigin?.resumeAttempts === 1
+      const hold = stale && priorOrigin.resumeAttempts === 1
         ? nextHold(record.hold, { reason: "resume of " + id + " failed to start twice; the answers are kept", until: null, questions: [], answer: null, at, repeat: true })
         : repeatsResume(record, questions, run) ? repeatHold(record, run, at) : record.hold
       return { ...record, hold, parked: { branch, questions, ...(origin === undefined ? {} : { origin }), at: stale ? record.parked?.at : at, ...(record.parked?.sentBackAt === undefined ? {} : { sentBackAt: record.parked.sentBackAt }) } }
