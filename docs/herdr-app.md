@@ -41,6 +41,8 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
 Click an underlined link in any tab to open it in your browser.
+If a tab has keyboard focus, pressing a tab shortcut moves focus to the tab it opens.
+Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
 
 ## Open the design system gallery
 
