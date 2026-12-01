@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, spyOn, test } from "bun:test"
 import { parseSettings } from "../../../packages/herdr-app/src/settings-data"
 import { click, clipboardWrites, cx, documents, execReplies, find, nodes, press, ran, sharedValues, spawned } from "./gpui-fakes"
 
@@ -6,6 +6,10 @@ const command = "orc app settings --json"
 const home = "/scratch/orc"
 const waitPath = home + "/backlog/waits.json"
 const sensitive = "fixture-do-not-show"
+const priorityExplanation = {
+  summary: "Priority P1 is below this project’s minimum, P0.",
+  next: "Raise the task’s priority to P0 or lower the project’s minimum."
+}
 const document = {
   schema: "orc.app.settings.v1",
   home,
@@ -14,7 +18,14 @@ const document = {
   projects: { path: home + "/backlog/projects.json", status: "blocked", dependency: "backlog/dispatch.json" },
   waits: {
     path: waitPath, status: "read",
-    value: { at: "2026-01-01T00:00:00Z", waits: [{ task: "garden-1", category: "quota", reason: sensitive }] }
+    value: {
+      at: "2026-01-01T00:00:00Z",
+      waits: [
+        { task: "garden-1", category: "other", title: "Plant the spring garden", explanation: priorityExplanation },
+        { task: "garden-2", category: "other", title: "Prepare the seed beds", explanation: { ...priorityExplanation, private: sensitive } },
+        { task: "garden-3", category: "other", reason: sensitive }
+      ]
+    }
   },
   relatedFiles: { ownerRules: home + "/orchestrator.md", personalAgentOverrides: home + "/agents", checkoutAgentOverrides: ".orc/agents" }
 }
@@ -29,11 +40,20 @@ const refresh = async (view: { render(): object }): Promise<void> => {
   await spawned[before]
 }
 
-test("Settings decodes wait categories without retaining unknown fields or raw reasons", () => {
+test("Settings decodes task titles and explanations without retaining unknown fields or legacy raw reasons", () => {
   const read = parseSettings(JSON.stringify(document))
   expect(read?.config).toEqual({ status: "read", path: home + "/config.json" })
   expect(read?.waits).toEqual({
-    path: waitPath, status: "read", value: { at: "2026-01-01T00:00:00Z", waits: [{ task: "garden-1", category: "quota" }] }
+    path: waitPath,
+    status: "read",
+    value: {
+      at: "2026-01-01T00:00:00Z",
+      waits: [
+        { task: "garden-1", title: "Plant the spring garden", explanation: priorityExplanation },
+        { task: "garden-2", title: "Prepare the seed beds", explanation: priorityExplanation },
+        { task: "garden-3", title: null, explanation: null }
+      ]
+    }
   })
   expect(JSON.stringify(read)).not.toContain(sensitive)
 })
@@ -97,8 +117,8 @@ test("a narrow Settings window replaces the sidebar and opens the selected wait'
     press(view, "section-select")
     press(view, "section-select-Beat status")
     expect(find(view.render(), "section-select-menu")).toBeNull()
-    expect(shown(view.render())).toContain("Recorded 2026-01-01 00:00:00 UTC")
-    expect(shown(view.render())).toContain("Quota")
+    expect(shown(view.render())).toContain("Tasks left waiting")
+    expect(shown(view.render())).toContain("Plant the spring garden")
     expect(shown(view.render())).not.toContain(sensitive)
     const actions = ran.length
     press(view, "settings-open-garden-1")
@@ -111,6 +131,34 @@ test("a narrow Settings window replaces the sidebar and opens the selected wait'
   }
 })
 
+test("Beat status does not repeat a shared reason or imply that an old report proves the scheduler stopped", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  documents.set(command, document)
+  const clock = spyOn(Date, "now").mockReturnValue(Date.parse("2026-01-03T00:00:00Z"))
+  try {
+    await refresh(view)
+    press(view, "nav-Beat status")
+    const screenshotText = shown(view.render())
+    expect(screenshotText).toContain("Last run 2 days ago")
+    expect(screenshotText).toContain("No recent run")
+    expect(screenshotText).not.toContain("stopped")
+    expect(screenshotText.split(priorityExplanation.summary)).toHaveLength(2)
+    expect(screenshotText).toContain(priorityExplanation.next)
+    expect(screenshotText).toContain("Plant the spring garden garden-1")
+    expect(screenshotText).toContain("Prepare the seed beds garden-2")
+    expect(screenshotText).toContain("Reason unavailable")
+    expect(screenshotText).not.toContain("Other")
+    expect(screenshotText).not.toContain(sensitive)
+    clock.mockReturnValue(Date.parse("2026-01-01T00:02:00Z"))
+    expect(shown(view.render())).toContain("Last run 2 minutes ago Recent run")
+    expect(shown(view.render())).not.toContain("No recent run")
+  } finally {
+    clock.mockRestore()
+    documents.delete(command)
+  }
+})
+
 test("a failed Settings read does not echo stderr or present missing data as an empty snapshot", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
@@ -120,7 +168,7 @@ test("a failed Settings read does not echo stderr or present missing data as an 
     click(find(view.render(), "nav-Beat status"))
     const text = shown(view.render())
     expect(text).toContain("Could not read local Orc settings")
-    expect(text).not.toContain("No beat snapshot yet")
+    expect(text).not.toContain("No scheduler run recorded")
     expect(text).not.toContain(sensitive)
   } finally {
     execReplies.delete(command)

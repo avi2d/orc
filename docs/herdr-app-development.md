@@ -31,7 +31,10 @@ A model identifier outside the display format appears as hidden, not unset.
 Defaulted values use `{value, source}`, with `source` set to `file` or `default`.
 This covers review rounds, heavy limits and custom-command counts, machine pinning, quota floors, project delivery, automatic merge, and upstream counts.
 Other optional fields use null or presence summaries to distinguish unset values.
-Waits show quota or credential for recognized reasons and other for unrecognized reasons, instead of raw text that can include command output.
+Each wait includes a task title when Orc can read the task file.
+An explanation is present for recognized priority, quota, and credential waits.
+Orc does not return the raw wait reason because it can include command output.
+The older category field remains available to clients of the first Settings release.
 
 To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
 Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.

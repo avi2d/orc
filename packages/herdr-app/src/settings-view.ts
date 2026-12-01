@@ -16,8 +16,6 @@ const fileStatus = {
   blocked: "Needs dispatch"
 } as const
 
-const categoryLabel = { quota: "Quota", credential: "Credentials", other: "Other" } satisfies Record<BeatWait["category"], string>
-
 type CopyPath = (path: string, cx: Context) => void
 
 type FileRow = { readonly id: string; readonly title: string; readonly description: string; readonly path: string }
@@ -79,32 +77,76 @@ const openBoardTask = (task: string): void => {
   run("layout.select", { stack: viewsStack, child: "orc-board" })
 }
 
-const waitRow = (t: Palette, wait: BeatWait): Element =>
-  novaDivider(t.mode, h_flex().min_w_0().gap(12).px(8).py(4).items_center(), "bottom")
-    .child(novaControl(t.mode, `settings-open-${wait.task}`, novaText(wait.task).truncate(), "ghost", () => openBoardTask(wait.task))
-      .flex_1().min_w_0().h(28).justify_start().px(4).tooltip(`Open ${wait.task} on the Board`)
-      .accessibility_label(`Open ${wait.task} on the Board`))
-    .child(novaText(categoryLabel[wait.category]).w(96).flex_none())
+const waitRow = (t: Palette, { task, title }: BeatWait): Element => {
+  const contents = v_flex().min_w_0().gap(2)
+    .child(novaText(title ?? task, "sm", "medium").truncate())
+  if (title !== null) contents.child(novaText(task, "xs").text_color(t.muted))
+  return novaControl(t.mode, `settings-open-${task}`, contents, "ghost", () => openBoardTask(task))
+    .min_w_0().w_full().justify_start().px(12).py(8)
+    .tooltip(`Open ${title ?? task} on the Board`).accessibility_label(`Open ${title ?? task} on the Board`)
+}
 
-const waitTable = (t: Palette, waits: readonly BeatWait[]): Element =>
-  novaCardFrame(t.mode).w_full()
-    .child(novaDivider(t.mode, h_flex().min_w_0().gap(12).px(8).py(8), "bottom")
-      .child(novaText("Queued task", "sm", "medium").flex_1().pl(4))
-      .child(novaText("Wait type", "sm", "medium").w(96).flex_none()))
-    .children(waits.map((wait) => waitRow(t, wait)))
+type WaitGroup = { readonly summary: string; readonly next: string | null; readonly waits: BeatWait[] }
+
+const groupedWaits = (waits: readonly BeatWait[]): WaitGroup[] => {
+  const groups = new Map<string, WaitGroup>()
+  for (const wait of waits) {
+    const summary = wait.explanation?.summary ?? "Reason unavailable"
+    const next = wait.explanation === null ? "Check the scheduler log for details." : wait.explanation.next
+    const key = JSON.stringify([summary, next])
+    const group = groups.get(key)
+    if (group === undefined) groups.set(key, { summary, next, waits: [wait] })
+    else group.waits.push(wait)
+  }
+  return [...groups.values()]
+}
+
+const waitGroup = (t: Palette, { summary, next, waits }: WaitGroup): Element => {
+  const header = v_flex().min_w_0().gap(4).px(12).py(8).child(novaText(summary, "sm", "medium"))
+  if (next !== null) header.child(novaText(next, "sm").text_color(t.muted))
+  return novaCardFrame(t.mode).w_full()
+    .child(novaDivider(t.mode, header, "bottom"))
+    .children(waits.map((wait, index) => {
+      const row = waitRow(t, wait)
+      return index === waits.length - 1 ? row : novaDivider(t.mode, row, "bottom")
+    }))
+}
+
+const minute = 60_000
+const hour = 60 * minute
+const day = 24 * hour
+const recentRunWindow = 15 * minute
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "always" })
+
+const relativeRun = (age: number): string => {
+  if (age < minute) return "just now"
+  if (age < hour) return relative.format(-Math.floor(age / minute), "minute")
+  if (age < day) return relative.format(-Math.floor(age / hour), "hour")
+  return relative.format(-Math.floor(age / day), "day")
+}
+
+const lastRun = (t: Palette, at: string | null): Element => {
+  const age = at === null ? Number.NaN : Date.now() - Date.parse(at)
+  if (at === null || !Number.isFinite(age) || age < 0) {
+    return novaAlert(t.mode, "Last run time unavailable", "The wait report does not have a usable time. Check the scheduler log.")
+  }
+  const exact = at.replace("T", " ").replace(/Z$/, " UTC")
+  return h_flex().gap(8).items_center().flex_wrap()
+    .child(novaText(`Last run ${relativeRun(age)}`, "base", "semibold").tooltip(exact))
+    .child(novaBadge(t.mode, age >= recentRunWindow ? "No recent run" : "Recent run", "outline"))
+}
 
 export const settingsBeat = (t: Palette, { waits }: SettingsDocument): Element => {
   switch (waits.status) {
-    case "missing": return novaEmpty(t.mode, "No beat snapshot yet", "The beat writes a snapshot when it runs. This does not mean every task can start.")
-    case "unreadable": return novaAlert(t.mode, "Could not read the wait snapshot", "Check access to backlog/waits.json and refresh Settings.")
-    case "invalid": return novaAlert(t.mode, "Wait snapshot has an invalid format", "Run the beat to write a new backlog/waits.json, then refresh Settings.")
+    case "missing": return novaEmpty(t.mode, "No scheduler run recorded", "Check that your schedule runs orc beat. The scheduler writes a wait report when it runs.")
+    case "unreadable": return novaAlert(t.mode, "Could not read the scheduler wait report", "Check access to backlog/waits.json and refresh Settings.")
+    case "invalid": return novaAlert(t.mode, "Scheduler wait report is invalid", "Check the scheduler log, then refresh after the next run.")
     case "read": return v_flex().gap(12)
-      .child(waits.value.at === null
-        ? novaAlert(t.mode, "Snapshot time unavailable", "The snapshot does not have a usable timestamp.")
-        : novaText(`Recorded ${waits.value.at.replace("T", " ").replace(/(?:\.\d+)?Z$/, " UTC")}`, "sm", "medium"))
-      .child(novaText("Waits recorded by the last beat are not a live queue.").text_color(t.muted))
+      .child(lastRun(t, waits.value.at))
       .child(waits.value.waits.length === 0
-        ? novaEmpty(t.mode, "No waits recorded", "The last snapshot contains no queued tasks waiting for placement.")
-        : waitTable(t, waits.value.waits))
+        ? novaEmpty(t.mode, "No waits recorded", "The last run did not report any tasks waiting to start.")
+        : v_flex().gap(8)
+          .child(novaText("Tasks left waiting", "base", "semibold"))
+          .children(groupedWaits(waits.value.waits).map((group) => waitGroup(t, group))))
   }
 }

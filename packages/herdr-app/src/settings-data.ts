@@ -1,4 +1,4 @@
-import { arrayOf, child, fields, guardJson, literal, nullableString, ok, oneOf, string, type Guard, type Guarded } from "./guard"
+import { absentOrString, arrayOf, child, fields, guardJson, literal, nullableString, ok, oneOf, string, type Guard, type Guarded } from "./guard"
 
 const fileProblems = ["missing", "unreadable", "invalid"] as const
 const waitCategories = ["quota", "credential", "other"] as const
@@ -33,9 +33,12 @@ const projects: Guard<FileLocation | BlockedProjects> = (value, at) => {
   return ok({ status: "blocked", path: path.value, dependency: dependency.value })
 }
 
+type WaitExplanation = { readonly summary: string; readonly next: string | null }
+
 export interface BeatWait {
   readonly task: string
-  readonly category: typeof waitCategories[number]
+  readonly title: string | null
+  readonly explanation: WaitExplanation | null
 }
 
 interface BeatSnapshot {
@@ -50,7 +53,18 @@ const wait: Guard<BeatWait> = (value, at) => {
   if (task.kind === "refused") return task
   const category = oneOf(object.value, "category", at, waitCategories)
   if (category.kind === "refused") return category
-  return ok({ task: task.value, category: category.value })
+  const title = absentOrString(object.value, "title", at)
+  if (title.kind === "refused") return title
+  const raw = object.value["explanation"]
+  if (raw === undefined || raw === null) return ok({ task: task.value, title: title.value, explanation: null })
+  const explanationAt = child(at, "explanation")
+  const explanation = fields(raw, explanationAt)
+  if (explanation.kind === "refused") return explanation
+  const summary = string(explanation.value, "summary", explanationAt)
+  if (summary.kind === "refused") return summary
+  const next = nullableString(explanation.value, "next", explanationAt)
+  if (next.kind === "refused") return next
+  return ok({ task: task.value, title: title.value, explanation: { summary: summary.value, next: next.value } })
 }
 
 const snapshot: Guard<BeatSnapshot> = (value, at) => {

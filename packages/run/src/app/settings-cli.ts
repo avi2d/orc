@@ -1,5 +1,5 @@
 import { Console, Effect, FileSystem, Option, Path, Result, Schema } from "effect"
-import { BacklogError } from "../entities/backlog/index"
+import { BacklogError, backlogPaths, parseTaskFile, type TaskFileError } from "../entities/backlog/index"
 import { parseDispatchConfig, parseOrcConfig, parseProjects, type ConfigError } from "../shared/config/index"
 import { parseBeatWaits } from "../widgets/beat/index"
 import { dispatchSettings, orcSettings, projectSettings, waitSettings } from "./settings-projection"
@@ -38,7 +38,7 @@ const readText = (file: string): Effect.Effect<ReadText, never, FileSystem.FileS
     Effect.catchTag("PlatformError", () => Effect.succeed({ status: "unreadable" } as const))
   )
 
-type ParseError = ConfigError | BacklogError | Schema.SchemaError
+type ParseError = ConfigError | BacklogError | TaskFileError | Schema.SchemaError
 
 const readSettingsFile = <A, R>(path: string, parse: (text: string) => Effect.Effect<A, ParseError, R>): Effect.Effect<SettingsReading<A>, never, FileSystem.FileSystem | R> =>
   Effect.gen(function*() {
@@ -49,6 +49,7 @@ const readSettingsFile = <A, R>(path: string, parse: (text: string) => Effect.Ef
       Effect.catchTags({
         ConfigError: () => Effect.succeed({ status: "invalid", path } as const),
         BacklogError: () => Effect.succeed({ status: "invalid", path } as const),
+        TaskFileError: () => Effect.succeed({ status: "invalid", path } as const),
         SchemaError: () => Effect.succeed({ status: "invalid", path } as const)
       })
     )
@@ -64,11 +65,29 @@ const decodeSource = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unk
 const settingsSchema = "orc.app.settings.v1"
 const validationSchema = "orc.app.settings.validation.v1"
 
+const readWaitTaskTitle = Effect.fnUntraced(function*(backlog: string, task: string) {
+  const paths = backlogPaths(backlog)
+  for (const folder of ["closed", "taken", "new"] as const) {
+    const file = paths.folder(folder) + "/" + task + ".md"
+    const reading = yield* readSettingsFile(file, (text) => parseTaskFile(file, folder, text))
+    if (reading.status === "read") return reading.value.spec.title.trim() || null
+  }
+  return null
+})
+
+const readSettingsWaits = Effect.fnUntraced(function*(backlog: string) {
+  const path = backlog + "/waits.json"
+  const reading = yield* readSettingsFile(path, (text) => parseBeatWaits(path, text).pipe(Effect.map(waitSettings)))
+  if (reading.status !== "read") return reading
+  const waits = yield* Effect.forEach(reading.value.waits, (entry) =>
+    readWaitTaskTitle(backlog, entry.task).pipe(Effect.map((title) => ({ ...entry, title }))), { concurrency: 8 })
+  return { ...reading, value: { at: reading.value.at, waits } }
+})
+
 const readSettings = (home: string) =>
   Effect.gen(function*() {
     const configPath = home + "/config.json"
     const projectsPath = home + "/backlog/projects.json"
-    const waitsPath = home + "/backlog/waits.json"
     const config = yield* readSettingsFile(configPath, (text) => Effect.gen(function*() {
       const value = yield* parseOrcConfig(configPath, text)
       const source = yield* decodeSource(text)
@@ -85,7 +104,7 @@ const readSettings = (home: string) =>
       : yield* readText(projectsPath).pipe(Effect.map((input) => input.status === "read"
         ? { status: "blocked" as const, path: projectsPath, dependency: "backlog/dispatch.json" as const }
         : { status: input.status, path: projectsPath }))
-    const waits = yield* readSettingsFile(waitsPath, (text) => parseBeatWaits(waitsPath, text).pipe(Effect.map(waitSettings)))
+    const waits = yield* readSettingsWaits(home + "/backlog")
     const path = yield* Path.Path
     return {
       schema: settingsSchema,

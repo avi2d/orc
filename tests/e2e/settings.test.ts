@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { binPath } from "./dispatch-helpers"
@@ -248,6 +248,40 @@ test("settings distinguishes explicitly saved defaults from omitted defaults", (
         value: {
           review: { maxFixRounds: { value: 2, source: "default" } },
           heavy: { limit: { value: "auto", source: "default" }, customCommandCount: { value: 0, source: "default" } }
+        }
+      }
+    })
+  }))
+
+test("settings reports a priority floor with the task title and omits lookalike reasons with secret suffixes", () =>
+  withHome(async (root, home) => {
+    const queued = join(home, "backlog", "new")
+    await mkdir(queued)
+    await copyFile(new URL("../fixtures/herdr-board/backlog/new/garden-1.md", import.meta.url), join(queued, "garden-1.md"))
+    const reason = "P1 is under the floor P0 of the project garden"
+    await writeFile(join(home, "backlog", "waits.json"), JSON.stringify({
+      at: snapshotTime,
+      waits: [
+        { task: "garden-1", reason },
+        { task: "garden-2", reason: reason + " " + sentinel },
+        { task: "../outside-1", reason }
+      ]
+    }))
+    expect(runSettings(root, home, ["--json"])).toMatchObject({
+      waits: {
+        status: "read",
+        value: {
+          at: snapshotTime,
+          waits: [
+            {
+              task: "garden-1", title: "Plant the spring garden",
+              explanation: {
+                summary: "Priority P1 is below this project’s minimum, P0.",
+                next: "Raise the task’s priority to P0 or lower the project’s minimum."
+              }
+            },
+            { task: "garden-2", title: null, explanation: null }
+          ]
         }
       }
     })
