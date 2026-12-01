@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { routeTaskItems } from "../../../packages/run/src/entities/attention/attention"
 import { addTask, claimTask, listTasks, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { type AskDecider, DeciderUnheard, decideReviewQuestions, type DeciderRequest } from "../../../packages/run/src/features/decider/index"
-import { neverDecidedReason } from "../../../packages/run/src/features/decider/decider-guard"
+import { guardReason, neverDecidedReason } from "../../../packages/run/src/features/decider/decider-guard"
 import { askStartedTask } from "../../../packages/run/src/entities/parked-runs/index"
 import { openQuestions } from "../../lib/open-questions-2026-11-25"
 import { supportsEveryAnswer } from "../../lib/support-check"
@@ -25,7 +25,7 @@ const asked = "2026-11-02T10:20:00.000Z"
 const r2 = { id: "r2", text: "How many retries?" }
 const r3 = { id: "r3", text: "Keep the old flag name?" }
 
-type AskedQuestion = { readonly id: string; readonly text: string }
+type AskedQuestion = Parameters<typeof askStartedTask>[2]["questions"][number]
 
 const withAskingTask = async (body: (root: string) => Promise<void>, questions: readonly [AskedQuestion, ...ReadonlyArray<AskedQuestion>] = [r2, r3], taskBody: string = intent): Promise<void> => {
   const root = await mkdtemp(join(tmpdir(), "orc-decider-"))
@@ -290,17 +290,77 @@ describe("the decider guard", () => {
 
 })
 
+describe("worker release requests", () => {
+  const id = "ask-4"
+  const item = "orc-1.ask-4.2026-11-02T10_20_00_000Z"
+  const subject = "Which scope should this task take?"
+  const scopeOptions = [
+    { text: "Keep the parser fix", outcome: "Only the parser changes." },
+    { text: "Update the docs", outcome: "Only the example changes." },
+    { text: "Wait for the dependency", outcome: "A checks release must ship first" }
+  ]
+  const scopeText = [
+    subject,
+    "A) Keep the parser fix",
+    "   Leads to: Only the parser changes.",
+    "B) Update the docs",
+    "   Leads to: Only the example changes.",
+    "C) Wait for the dependency",
+    "   Leads to: A checks release must ship first",
+    "Recommended: A) Keep the parser fix"
+  ].join("\n")
+
+  test.each([
+    { id, text: scopeText, subject, options: scopeOptions, recommendation: "Keep the parser fix" },
+    { id, text: scopeText },
+    { id, text: subject + "\nContext: The dependency plans to publish a package this week." },
+    { id, text: "Should I wait until the dependency publishes its package?" },
+    { id, text: "Should I update the release notes?" }
+  ])("a routine worker question reaches the decider instead of escalating a release mention: $text", async (question) => {
+    await withAskingTask(async (root) => {
+      const heard: Array<DeciderRequest> = []
+      await decide(root, replies({ [question.text]: answer }, heard))
+      expect(heard).toHaveLength(1)
+      expect(await itemFile(root, item)).toMatchObject({
+        owner: "decider",
+        decision: { kind: "answered" },
+        state: { kind: "closed" }
+      })
+    }, [question])
+  })
+
+  test.each([
+    "Should I cut release v1.2.0?",
+    "Publish the npm package now?",
+    "Tag v1.2.0?",
+    "Should I run the release workflow now?",
+    "The next step publishes v1.2.0 to npm. Continue?",
+    "How should this version ship?\nA) Cut v1.2.0 now\nB) Wait for CI\nRecommended: B) Wait for CI"
+  ])("a worker release request waits for the owner instead of letting the decider authorize it: %s", async (text) => {
+    await withAskingTask(async (root) => {
+      const heard: Array<DeciderRequest> = []
+      await decide(root, replies({ [text]: answer }, heard))
+      expect(heard).toEqual([])
+      expect(await itemFile(root, item)).toMatchObject({
+        owner: "user",
+        decision: { kind: "escalated", reason: expect.stringContaining("about releasing") },
+        state: { kind: "open" }
+      })
+    }, [{ id, text }])
+  })
+})
+
 describe("the open questions of a queue that all waited on the owner", () => {
-  const namesMergePushOrRelease: ReadonlySet<string> = new Set(["directPrCard", "changelogNotUpdated", "releasePrVersionFlagMissing", "lintComplexity", "changelogEntryAbsent", "agentEnvironmentDelivery", "mergeConflict", "prePushChecks", "mutationWorkflowHome"])
+  const namesMergePushOrRelease: ReadonlySet<string> = new Set(["directPrCard", "changelogNotUpdated", "releasePrVersionFlagMissing", "lintComplexity", "changelogEntryAbsent", "agentEnvironmentDelivery", "mergeConflict", "prePushChecks"])
 
   for (const [name, question] of Object.entries(openQuestions)) {
     if (namesMergePushOrRelease.has(name)) {
-      test(name + " reaches the owner on the merge, push or release word anywhere in its text, instead of passing to the decider", () => {
-        expect(neverDecidedReason(question.text)).toMatch(/about (?:merging|pushing|releasing)/)
+      test(name + " reaches the owner under its topic rule, instead of passing to the decider", () => {
+        expect(guardReason(question, question.kind)).toMatch(/about (?:merging|pushing|releasing)/)
       })
     } else {
       test(name + " passes the guard, instead of reaching the owner", () => {
-        expect(neverDecidedReason(question.text)).toBeNull()
+        expect(guardReason(question, question.kind)).toBeNull()
       })
     }
   }

@@ -30,8 +30,12 @@ The actions `merge`, `delete`, `login`, `push`, and `release` go to you, as does
 ### The topic check
 
 The topic check sends questions about deletion, security, credentials, merging, pushing, releasing, going public, spending, irreversible actions, site appearance, legal text, and logins to you.
-For a worker question, or a review question with a missing or `unknown` action, it reads the whole question, including context and reports of completed actions.
-Those questions go to you if they name `merge conflicts` or say a step pushes a tag, even if they only ask whether to continue.
+For a worker question, or a review question with a missing or `unknown` action, the topic check reads the whole question, including context and reports of completed actions.
+Releasing is the exception for worker questions.
+A worker question goes to you when it asks to publish, tag, cut, or deploy a release, or offers one of those actions as an option.
+A release mentioned in context or as an option outcome does not count as a release request by itself.
+A review question with a missing or `unknown` action still goes to you when it mentions a release.
+Both kinds of question go to you if they name `merge conflicts` or say a step pushes a tag, even if they only ask whether to continue.
 Going public means making something public, doing it publicly, or posting, announcing, emailing or sharing to an outside place such as a client, a channel or an issue.
 An upstream repository, issue or project, or a service such as a gist, Discord, Slack or Reddit, counts on its own.
 The word public or share alone, as in `public API`, does not count.
@@ -42,7 +46,7 @@ Own work needs a helper verb before the past form, as in `will be discarded` or 
 A hard reset, `git reset --hard`, `git branch -D`, `git stash drop` or `clear`, `git clean -f`, `git checkout -- .` and `git restore .` also count.
 The name `test runs` never counts as deleting work.
 Any question or finding with no words goes to you, regardless of its action.
-The topic check uses the fixed word list in `packages/run/src/features/decider/decider-guard.ts`.
+The topic check uses the patterns in `packages/run/src/features/decider/decider-guard.ts`.
 Rules and policy do not widen either check.
 
 ### Reply to a question
@@ -85,7 +89,7 @@ The policy's Rules section settles these findings when they reach the decider:
 - A merge conflict with the base branch or a failed check gets a fix from the run, which then runs the checks again.
 - A finding with one remedy inside the task's intent and one that widens it gets the remedy inside the intent.
 
-A worker question or a review question without an action still goes to you if it names a merge conflict or a release.
+A worker question or a review question without an action still goes to you if it names a merge conflict.
 
 ### Handle a failed call
 
