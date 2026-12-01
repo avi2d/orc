@@ -5,8 +5,8 @@ kind: explanation
 ---
 # The app and the dashboard
 
-Orc has two screens, a layout for the [Herdr App](https://herdr.dev) and the `orc-dash` terminal dashboard, and neither holds any state of its own.
-Both only run the `orc` commands and draw what those commands print, so the screens and the command line never disagree.
+Orc has two screens: a layout for the [Herdr App](https://herdr.dev) and the `orc-dash` terminal dashboard.
+The screens read Orc's work data through commands and reports.
 
 ![The app and the dashboard: two screens over the same commands](../diagrams/app.svg)
 

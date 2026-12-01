@@ -32,9 +32,10 @@ Defaulted values use `{value, source}`, with `source` set to `file` or `default`
 This covers review rounds, heavy limits and custom-command counts, machine pinning, quota floors, project delivery, automatic merge, and upstream counts.
 Other optional fields use null or presence summaries to distinguish unset values.
 Each wait includes a task title when Orc can read the task file.
-An explanation is present for recognized priority, quota, and credential waits.
+Recognized waits get an explanation for a project priority floor, an account selection failure, or unavailable credentials.
+The account selection explanation does not say whether the accounts ran out of quota.
 Orc does not return the raw wait reason because it can include command output.
-The older category field remains available to clients of the first Settings release.
+Orc keeps the `category` field for older clients, but the App uses the explanation instead.
 
 To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
 Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.

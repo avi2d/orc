@@ -27,8 +27,10 @@ Click inside a lane before using the arrow keys, Page Up, Page Down, Home, or En
 ![Task panel showing a held example task with one answered and one open question](images/herdr-task-held.png)
 
 Select a card to open its task panel.
-Select it again, press Escape, or select ✕ to close the panel.
+Select the card again, press Escape with the Board focused, or use the **Close task** icon to close the panel.
 The panel keeps its state when you switch tabs.
+If a backlog read omits the selected task, the panel stays open.
+The **Close task** icon is available while details are loading, missing, or unreadable.
 
 | Tab | What it shows |
 | --- | --- |
