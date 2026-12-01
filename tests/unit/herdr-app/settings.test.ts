@@ -228,7 +228,8 @@ test("a failed Board read cannot clear a Beat task link or prevent explicit Clos
     expect(board.selected()).toBe("garden-2")
 
     const panel = new OrcTask()
-    panel.shownTask = board.selected()
+    panel.busy = true
+    panel.syncBoxes(cx)
     panel.reading = { kind: "ok", value: { tasks: [], runs: [], queued: [], local: [], thread: null } }
     expect(shown(panel.render())).toContain("garden-2 was not in the latest backlog read")
     press(panel, "close")
@@ -269,8 +270,10 @@ test("a Beat task link cannot omit Close or show the old task before the pane sy
     const nextRead = spawned.length
     panel.syncBoxes(cx)
     await spawned[nextRead]
-    expect(shown(panel.render())).toContain("Nothing is said on garden-1 yet")
+    expect(find(panel.render(), "body-Description")).not.toBeNull()
     expect(find(panel.render(), "tab-Info")).not.toBeNull()
+    press(panel, "tab-Thread")
+    expect(shown(panel.render())).toContain("Nothing is said on garden-1 yet")
 
     press(view, "settings-open-garden-2")
     const switching = shown(panel.render())

@@ -21,7 +21,7 @@ const reviewer: AgentFile = {
   source: "bundled"
 }
 
-const finding = { id: "stray-comment", file: "src/a.ts", line: 3, severity: "minor" as const, action: "Cut the comment.", description: "The comment restates the code." }
+const finding = { topic: "stray-comment", id: "stray-comment", file: "src/a.ts", line: 3, severity: "minor" as const, action: "Cut the comment.", description: "The comment restates the code." }
 
 const gitBin = Bun.which("git") ?? "git"
 
@@ -184,9 +184,19 @@ describe("the orc review turn sends the project's path rules for the changed fil
     expect(runs[0]?.prompt).not.toContain("path rules")
   })
 
+  test("a direct-PR finding without a topic is retried rather than accepted, so the two reviews' findings can be matched", async () => {
+    const { topic, ...withoutTopic } = finding
+    const { outcome, runs, saved } = await review([JSON.stringify([withoutTopic]), JSON.stringify([finding])])
+    expect(runs).toHaveLength(2)
+    expect(runs[1]?.prompt).toContain("orc could not read your findings")
+    expect(outcome).toMatchObject({ status: "passed", findings: [{ topic }] })
+    expect(JSON.parse(saved ?? "null")).toEqual([finding])
+  })
+
   test("an orc finding without a topic is retried rather than accepted for id matching", async () => {
-    const missing = { ...finding, severity: "error" }
-    const complete = { ...missing, topic: "stray-comment" }
+    const { topic, ...withoutTopic } = finding
+    const missing = { ...withoutTopic, severity: "error" }
+    const complete = { ...missing, topic }
     const { outcome, runs, saved } = await review([JSON.stringify([missing]), JSON.stringify([complete])], { mode: "orc", config: "commands: {}\n" })
     expect(runs).toHaveLength(2)
     expect(outcome).toMatchObject({ status: "passed", findings: [complete] })

@@ -15,7 +15,7 @@ import { novaDivider } from "../../src/nova-surfaces"
 import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
-import { agentsOpenKey, readBoardSelection, selectBoardTask, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
+import { agentsOpenKey, readBoardSelection, selectBoardTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
 type Tab = "Thread" | "Description" | "Info"
@@ -43,8 +43,9 @@ export default class OrcTask extends View {
   busy = false
   stale = false
   selectSeq = 0
-  tab: Tab = "Thread"
+  tab: Tab = "Description"
   shownTask: string | null = null
+  shownRevision = 0
   timeline = new ThreadTimeline()
   boxes = new Map<string, InputState>()
   sent = new Map<string, Sent>()
@@ -114,12 +115,13 @@ export default class OrcTask extends View {
 
   // InputState.new refuses to run during render, so boxes are made here on a timer tick.
   syncBoxes(cx: AsyncContext): void {
-    const id = readBoardSelection()
+    const { id, revision } = taskSelection()
     let changed = false
-    if (id !== this.shownTask) {
+    if (id !== this.shownTask || revision !== this.shownRevision) {
       this.selectSeq += 1
       this.shownTask = id
-      this.tab = "Thread"
+      this.shownRevision = revision
+      this.tab = "Description"
       for (const box of this.boxes.values()) box.release()
       this.timeline = new ThreadTimeline()
       this.boxes.clear()
@@ -148,10 +150,10 @@ export default class OrcTask extends View {
 
   render(): Element {
     const t = palette()
-    const id = readBoardSelection()
+    const { id, revision } = taskSelection()
     const root = novaDivider(t.mode, v_flex().id("root").size_full().min_w_0().bg(t.background).text_size(13).text_color(t.foreground), "left")
     if (id === null) return root.child(div().p(16).text_color(t.muted).child("Select a card to see its task"))
-    if (id !== this.shownTask || this.reading.kind === "reading") return root.child(taskStatus(t, "Reading the task", t.muted))
+    if (id !== this.shownTask || revision !== this.shownRevision || this.reading.kind === "reading") return root.child(taskStatus(t, "Reading the task", t.muted))
     if (this.reading.kind === "failed") return root.child(taskStatus(t, this.reading.reason, t.blocked))
     const task = this.reading.value.tasks.find((entry) => entry.id === id)
     if (task === undefined) return root.child(taskStatus(t, `${id} was not in the latest backlog read`, t.muted))

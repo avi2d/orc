@@ -75,7 +75,7 @@ test.each([
 })
 
 test.each([
-  { name: "review", status: "running", reason: null, session: null, title: "Review in progress" },
+  { name: "review", status: "running", reason: null, session: null, title: "Reviewing: round 1" },
   { name: "no-mistakes", status: "running", reason: null, session: null, title: "Step running" },
   { name: "review", status: "failed", reason: "The run failed during delivery", session: null, title: "Review failed" },
   { name: "no-mistakes", status: "failed", reason: "The run failed during delivery", session: null, title: "Step failed" },
@@ -226,9 +226,11 @@ test("a direct-PR run does not add step tabs or show the review JSON in its numb
     expect(tabsOf(agents.render())).toEqual(["Thread", "Agent", "Review"])
     await agents.readSelectedRun()
     const summary = agents.render()
-    expect(wordsOf(summary)).toContain("Review complete")
+    expect(wordsOf(summary)).toContain("Review complete with open findings")
     expect(wordsOf(summary)).toContain("The bed drains too fast.")
-    click(find(summary, "review-turn-3"))
+    expect(find(summary, "review-turn-3")).toBeNull()
+    click(find(summary, "review-open-turns"))
+    click(find(agents.render(), "review-turn-3"))
     executed.length = 0
     await agents.readSelectedRun()
     const round = agents.render()
@@ -237,7 +239,8 @@ test("a direct-PR run does not add step tabs or show the review JSON in its numb
     expect(agents.output.turns?.reading).toMatchObject({ kind: "ok", value: [{ number: 1, text: "" }] })
     expect(executed).not.toContain("orc log garden-1 3")
     click(find(round, "review-back"))
-    expect(wordsOf(agents.render())).toContain("Review complete")
+    click(find(agents.render(), "review-history-back"))
+    expect(wordsOf(agents.render())).toContain("Review complete with open findings")
   } finally {
     documents.delete(command)
     sessionFiles.delete(reviewFile)

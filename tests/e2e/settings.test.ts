@@ -71,7 +71,10 @@ test("settings projects defaults and reviewer order without returning secrets or
         { id: "alt", credential: "package", packages: ["https://demo.invalid/" + sentinel], env: { PROVIDER_KEY: sentinel } },
         { id: "file", credential: "token-file", tokenFile: { path: join(root, sentinel) } }
       ],
-      reviewers: [{ provider: "alt", model: "alt/review" }, { provider: "demo", model: "demo/review" }],
+      reviewers: {
+        "demo/write": { otherFamily: ["alt/review"], sameFamily: ["demo/review", "author"] },
+        default: { otherFamily: ["demo/review"], sameFamily: ["author"] }
+      },
       models: { planner: "demo/https://example.invalid?key=" + sentinel },
       heavy: { through: command },
       update: { command }
@@ -99,8 +102,12 @@ test("settings projects defaults and reviewer order without returning secrets or
             { id: "file", credential: "token-file", reference: "file" }
           ],
           reviewers: [
-            { provider: "alt", model: { kind: "model", value: "alt/review" } },
-            { provider: "demo", model: { kind: "model", value: "demo/review" } }
+            { writer: { kind: "default" }, otherFamily: [{ kind: "model", value: "demo/review" }], sameFamily: [{ kind: "author" }] },
+            {
+              writer: { kind: "model", value: "demo/write" },
+              otherFamily: [{ kind: "model", value: "alt/review" }],
+              sameFamily: [{ kind: "model", value: "demo/review" }, { kind: "author" }]
+            }
           ],
           models: { planner: { kind: "hidden" } },
           review: { maxFixRounds: { value: 2, source: "default" } },
@@ -138,11 +145,11 @@ test("settings validation rejects bad reviewer and checkout references without s
     await writeFile(path, original)
     const candidate = {
       providers: [{ id: "demo", credential: "pi-login" }],
-      reviewers: [{ provider: "demo", model: "alt/" + sentinel }]
+      reviewers: { default: { otherFamily: ["Alt/" + sentinel], sameFamily: ["author"] } }
     }
     expect(runSettings(root, home, ["validate", "config.json"], candidate)).toEqual(validation("config.json", "invalid"))
     expect(runSettings(root, home, ["validate", "config.json"], { providers: [], [sentinel]: true })).toEqual(validation("config.json", "invalid"))
-    expect(runSettings(root, home, ["validate", "config.json"], { ...candidate, reviewers: [{ provider: "demo", model: "demo/review" }] })).toEqual(validation("config.json", "valid"))
+    expect(runSettings(root, home, ["validate", "config.json"], { ...candidate, reviewers: { default: { otherFamily: ["demo/review"], sameFamily: ["author"] } } })).toEqual(validation("config.json", "valid"))
     expect(await readFile(path, "utf8")).toBe(original)
 
     const projects = { projects: [{ name: "garden", checkouts: { sample: "/example/garden" } }] }

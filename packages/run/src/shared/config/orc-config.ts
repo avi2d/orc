@@ -1,4 +1,4 @@
-import { Effect, type FileSystem, Schema } from "effect"
+import { Effect, type FileSystem, JsonSchema, Schema } from "effect"
 import { AbsolutePath, ConfigError, decodeJsonText, duplicateOf, readJsonFileIfPresent } from "./json-file"
 
 export const ProviderId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/))
@@ -64,11 +64,40 @@ const UpdateConfig = Schema.Struct({
   command: Schema.optional(Schema.NonEmptyArray(Schema.String.check(Schema.isNonEmpty())))
 })
 
-const ReviewerEntry = Schema.Struct({
-  provider: ProviderId,
-  model: ModelRef
+const reviewerModelPattern = "^[a-z0-9-]+/[a-z0-9.-]+$"
+
+const ReviewerModelId = Schema.String.check(Schema.isPattern(new RegExp(reviewerModelPattern), {
+  toJsonSchema: () => [{ pattern: reviewerModelPattern }, true]
+})).annotate({ identifier: "modelId", description: "provider/model, as in the providers list" })
+
+export const authorReviewer = "author"
+
+const ReviewerName = Schema.Union([
+  ReviewerModelId,
+  Schema.Literal(authorReviewer).annotate({ description: "the model that implemented the change, in a new reviewer session" })
+]).annotate({ identifier: "reviewer" })
+export type ReviewerName = typeof ReviewerName.Type
+
+const ReviewerList = Schema.Array(ReviewerName).check(Schema.isMinLength(1), Schema.isUnique()).annotate({
+  identifier: "list",
+  description: "Tried in order; a model out of quota or switched off is skipped"
 })
-export type ReviewerEntry = typeof ReviewerEntry.Type
+
+const ReviewPlan = Schema.Struct({
+  otherFamily: ReviewerList.annotateKey({ description: "Review 1: models from a family other than the writer's" }),
+  sameFamily: ReviewerList.annotateKey({ description: "Review 2: models from the writer's family, may be the writer's own model" })
+}).annotate({ identifier: "plan" })
+
+export const ReviewerMap = Schema.StructWithRest(Schema.Struct({ default: ReviewPlan }), [Schema.Record(ReviewerModelId, ReviewPlan)]).annotate({
+  title: "Orc reviewers",
+  description: "Key: the model that implemented the change. Each change gets two reviews, each in its own reviewer session."
+})
+export type ReviewerMap = typeof ReviewerMap.Type
+
+export const reviewerMapJsonSchema = (): JsonSchema.JsonSchema => {
+  const document = Schema.toJsonSchemaDocument(ReviewerMap, { onExcessProperty: "error" })
+  return { $schema: JsonSchema.META_SCHEMA_URI_DRAFT_2020_12, ...document.schema, $defs: document.definitions }
+}
 
 const ReviewConfig = Schema.Struct({
   maxFixRounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(Schema.withDecodingDefaultKey(Effect.succeed(2)))
@@ -76,7 +105,7 @@ const ReviewConfig = Schema.Struct({
 
 const OrcConfigFile = Schema.Struct({
   providers: Schema.Array(Provider),
-  reviewers: Schema.optional(Schema.NonEmptyArray(ReviewerEntry)),
+  reviewers: Schema.optional(ReviewerMap),
   review: ReviewConfig.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   heavy: Schema.optional(HeavyConfig),
   update: Schema.optional(UpdateConfig),
@@ -96,26 +125,14 @@ export interface OrcConfig extends OrcConfigFile {
 
 const orcConfigFile = (orcHome: string): string => orcHome + "/config.json"
 
-const reviewerProblem = (config: OrcConfigFile): string | null => {
-  for (const entry of config.reviewers ?? []) {
-    if (!entry.model.startsWith(entry.provider + "/")) {
-      return "the reviewer model " + entry.model + " is not from its provider " + entry.provider
-    }
-    if (!config.providers.some((provider) => provider.id === entry.provider)) {
-      return "the reviewer provider " + entry.provider + " is not among the providers"
-    }
-  }
-  return null
-}
-
 const strict = { onExcessProperty: "error" } as const
 
 const checkedOrcConfig = (file: string, read: OrcConfigFile): Effect.Effect<OrcConfig, ConfigError> => {
   const duplicate = duplicateOf(read.providers.map((provider) => provider.id))
-  const problem = duplicate === null ? reviewerProblem(read) : "the provider " + duplicate + " is named twice"
-  return problem === null
-    ? Effect.succeed({ ...read, file })
-    : Effect.fail(new ConfigError({ file, detail: problem }))
+  if (duplicate !== null) {
+    return Effect.fail(new ConfigError({ file, detail: "the provider " + duplicate + " is named twice" }))
+  }
+  return Effect.succeed({ ...read, file })
 }
 
 export const parseOrcConfig = (file: string, text: string): Effect.Effect<OrcConfig, ConfigError> =>

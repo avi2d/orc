@@ -1,15 +1,13 @@
-import { Array as Arr, Effect } from "effect"
-import { providerOfModel } from "../../shared/config/index"
+import { Effect } from "effect"
 import { OrcRunError } from "../../shared/lib/index"
 import { runChecksRound, summarizeChecksRound, type ChecksCommand } from "./checks"
-import { finishAfterChecks, reviewOrc } from "./run-finish"
+import { finishAfterChecks, reviewEligibility, reviewRound } from "./run-finish"
 import type { ReviewFinding } from "./review-outcome"
 import { passesRoundTwoBar, sameFinding, type ReviewStop } from "./left-findings"
 import type { RunStopped } from "./loop-pause"
 import { writeReviewWait } from "./review-wait"
-import type { ResumePlan, ReviewEligibility, RunCheckpoints, SandboxOps } from "./run-ops"
+import type { ResumePlan, RunCheckpoints, SandboxOps } from "./run-ops"
 import type { ChecksRoundSummary, HistoryRun, OrcRunCommit, OrcRunReport, RecordedFixAttempt } from "./run-record"
-import { sentBackAnswersOf } from "./worker-question"
 
 interface ReviewLoop {
   readonly run: HistoryRun
@@ -99,29 +97,18 @@ const runOneRound = (loop: ReviewLoop, findings: ReadonlyArray<ReviewFinding>, r
     return yield* checkAfterFix(loop)
   })
 
-const reviewEligibility = ({ checkpoints, plan }: Pick<ReviewLoop, "checkpoints" | "plan">): Effect.Effect<ReviewEligibility, OrcRunError> =>
-  checkpoints.branchWriterModels.pipe(Effect.map((models) => ({
-    implementerProviders: Arr.dedupe([...plan.reviewWait?.implementerProviders ?? [], ...models.map(providerOfModel)]),
-    resumedForQuota: plan.reviewWait !== undefined
-  })))
-
-const appliedSendBackIds = (plan: ResumePlan): ReadonlyArray<string> =>
-  Arr.dedupe([...plan.reviewWait?.appliedSendBackIds ?? [], ...sentBackAnswersOf(plan.answers).map(({ question }) => question)])
-
 export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, OrcRunError | RunStopped> =>
   Effect.gen(function*() {
     const { run, ops, base, rounds, fixes, commits, plan, checkpoints } = loop
     if (run.delivery.kind !== "orc") {
-      return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan.priorDir)
+      return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan)
     }
     const limit = run.delivery.maxFixRounds
-    const reviewer = run.delivery.reviewer
+    const reviewers = run.delivery.reviewers
     const sentPerRound = [...plan.reviewWait?.sentPerRound ?? []]
     const askUserFindings = [...plan.reviewWait?.askUserFindings ?? []]
-    const eligibility = reviewEligibility(loop)
-    const reviewNext = () => eligibility.pipe(Effect.flatMap((writers) =>
-      reviewOrc(run, reviewer, checkpoints, ops.runAgent, sentPerRound.length + 1, writers)
-    ))
+    const reviewNext = () =>
+      Effect.flatMap(reviewEligibility(run, plan, checkpoints), (eligibility) => reviewRound(run, reviewers, checkpoints, ops.runAgent, eligibility, "orc", sentPerRound.length + 1))
     return yield* Effect.gen(function*() {
       let review = yield* reviewNext()
       while (review.status === "passed") {
@@ -129,7 +116,7 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
         collectAskUser(askUserFindings, review.findings)
         const stop = stopForReview(review.findings, round, limit, sentPerRound)
         if (stop !== null) {
-          return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan.priorDir, { review, sentPerRound, stop, askUserFindings, eligibility: yield* eligibility })
+          return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan, { review, sentPerRound, stop, askUserFindings })
         }
         const sent = findingsForRound(review.findings, round)
         sentPerRound.push(sent)
@@ -137,11 +124,11 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
         if (failure !== null) return stopReport(loop, failure)
         review = yield* reviewNext()
       }
-      return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan.priorDir, { review })
+      return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan, { review })
     }).pipe(
-      Effect.catchTag("NoReviewerRoom", ({ implementerProviders, message }) =>
-        writeReviewWait(run, { implementerProviders, reason: message, sentPerRound, askUserFindings, appliedSendBackIds: appliedSendBackIds(plan) }).pipe(
-          Effect.as({ ...stopReport(loop, message), waitingForReviewer: true as const })
+      Effect.catchTag("NoReviewerRoom", (error) =>
+        writeReviewWait(run, plan, error, { sentPerRound, askUserFindings }).pipe(
+          Effect.as({ ...stopReport(loop, error.message), waitingForReviewer: true as const })
         )
       )
     )

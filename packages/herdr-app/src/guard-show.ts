@@ -23,6 +23,8 @@ const shownSignal: Guard<{ readonly name: string; readonly value: string }> = (v
 
 export interface ShownStep extends Step {
   readonly withoutLog?: true
+  readonly started?: string | null
+  readonly ended?: string | null
   readonly model: string | null
   readonly thinking: string | null
   readonly piSessionFile: string | null
@@ -57,11 +59,16 @@ const shownStep: Guard<ShownStep> = (value, at) => {
   if (piSessionFile.kind === "refused") return piSessionFile
   const from = nullableString(record.value, "from", at)
   if (from.kind === "refused") return from
+  const started = absentOrString(record.value, "started", at)
+  if (started.kind === "refused") return started
+  const ended = absentOrString(record.value, "ended", at)
+  if (ended.kind === "refused") return ended
   const { name } = brief.value
   const legacyLog = name === "implement" || name === "fix" || name === "checks"
   const artifacts = stepArtifacts(record.value, at, legacyLog)
   return artifacts.kind === "refused" ? artifacts : ok({
-    ...brief.value, model: model.value, thinking: thinking.value, piSessionFile: piSessionFile.value, from: from.value, ...artifacts.value
+    ...brief.value, started: started.value, ended: ended.value, model: model.value, thinking: thinking.value,
+    piSessionFile: piSessionFile.value, from: from.value, ...artifacts.value
   })
 }
 

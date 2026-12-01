@@ -110,10 +110,11 @@ Orc loads the implementer agent from the project's `.orc/agents/implementer.md`,
 The fixer agent loads the same way from `fixer.md`.
 The reviewer agent file is the project's `.orc/agents/reviewer.md`, then `$ORC_HOME/agents/reviewer.md`, then the bundled `packages/run/agents/reviewer.md`.
 The bundled reviewer prints only its findings JSON array, with nothing before or after it and no code fence.
-Each finding has `id`, `file`, `line`, `severity`, `action`, and `description`.
+Each finding has `topic`, `id`, `file`, `line`, `severity`, `action`, and `description`.
 An implementer or fixer model comes from its file, its role's model flag, or `config.json`, in that order.
 The implementer and the fixer must use a configured provider, and both must use the same provider.
 The reviewer runs only in direct-PR and orc delivery, on the fixer model unless its file names a model, and it must use the same provider.
+With a `reviewers` map in `config.json`, each of the two reviews takes its model from the map instead, as [Delivery modes](delivery-modes.md#two-reviews) describes.
 Orc runs the reviewer with read, grep, find, and ls, regardless of the tools named in its agent file.
 Orc refuses models absent from Pi or with a context window of 150,000 tokens or less.
 Pi compacts context at 150,000 tokens in the nono sandbox.

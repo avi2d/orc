@@ -67,7 +67,7 @@ Older parked records have no `origin` field.
 ## A run with no reviewer room
 
 A run that [found no reviewer with room](delivery-modes.md#no-reviewer-room) parks in the backlog as a parked task, with the machine and run in `parked_origin` and the reason in its `reviewerQuota`.
-The task has no question, and the beat resumes it without an answer once a reviewer has room.
+The task has no question, and the beat resumes it without an answer once both reviews have a model with room.
 
 ## A resume that parks again
 

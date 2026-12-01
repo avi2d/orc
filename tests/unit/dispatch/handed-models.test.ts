@@ -76,9 +76,9 @@ describe("models the beat hands to orc run", () => {
     const roles = await Effect.runPromise(prepareRoles(
       { projectDir: "/unused/project", orcHome: "/unused/home", agentsDir: undefined },
       { file: "config.json", providers: [], models: { implementer: "legacy/worker", fixer: "legacy/repair" } },
-      "direct-PR", { implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined }, route
+      "direct-PR", "none", { implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined }, route, null
     ).pipe(Effect.provide(BunServices.layer)))
-    expect({ implementer: roles.agent.model, fixer: roles.fixer.model, reviewer: roles.reviewer?.kind === "direct-PR" ? roles.reviewer.reviewer.model : null }).toEqual(models)
+    expect({ implementer: roles.agent.model, fixer: roles.fixer.model, reviewer: roles.reviewer?.kind === "fixed" ? roles.reviewer.reviewer.model : null }).toEqual(models)
     expect(run).not.toContain("--implementer-model")
     expect(run).not.toContain("--fixer-model")
   })
@@ -93,7 +93,7 @@ describe("models the beat hands to orc run", () => {
     const roles = await Effect.runPromise(prepareRoles(
       { projectDir: "/unused/project", orcHome: "/unused/home", agentsDir: undefined },
       { file: "config.json", providers: [] },
-      undefined, args, models
+      undefined, "none", args, models, null
     ).pipe(Effect.provide(BunServices.layer)))
     expect([roles.agent.model, roles.fixer.model]).toEqual(role === "implementer"
       ? ["keyed/pinned", "keyed/repair"]
@@ -112,10 +112,10 @@ describe("models the beat hands to orc run", () => {
       const roles = await Effect.runPromise(prepareRoles(
         { projectDir: root, orcHome: root, agentsDir: undefined },
         { file: "config.json", providers: [] },
-        "direct-PR", { implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined },
-        { implementer: "keyed/worker", fixer: "keyed/repair", reviewer: "keyed/check" }
+        "direct-PR", "none", { implementerModel: undefined, fixerModel: undefined, implementerThinking: undefined, fixerThinking: undefined },
+        { implementer: "keyed/worker", fixer: "keyed/repair", reviewer: "keyed/check" }, null
       ).pipe(Effect.provide(BunServices.layer)))
-      expect([roles.agent.model, roles.fixer.model, roles.reviewer?.kind === "direct-PR" ? roles.reviewer.reviewer.model : null]).toEqual(role === "implementer"
+      expect([roles.agent.model, roles.fixer.model, roles.reviewer?.kind === "fixed" ? roles.reviewer.reviewer.model : null]).toEqual(role === "implementer"
         ? ["keyed/pinned", "keyed/repair", "keyed/check"]
         : ["keyed/worker", "keyed/pinned", "keyed/check"])
     } finally {
@@ -136,14 +136,14 @@ describe("models the beat hands to orc run", () => {
       const roles = await Effect.runPromise(prepareRoles(
         { projectDir: root, orcHome: root, agentsDir: undefined },
         { file: "config.json", providers: [], models: { implementer: "keyed/config-worker", fixer: "keyed/config-repair" } },
-        "direct-PR", {
+        "direct-PR", "none", {
           implementerModel: role === "implementer" ? "keyed/flag" : undefined,
           fixerModel: role === "fixer" ? "keyed/flag" : undefined,
           implementerThinking: undefined, fixerThinking: undefined
         },
-        routed ? { implementer: "keyed/worker", fixer: "keyed/repair" } : undefined
+        routed ? { implementer: "keyed/worker", fixer: "keyed/repair" } : undefined, null
       ).pipe(Effect.provide(BunServices.layer)))
-      expect([roles.agent.model, roles.fixer.model, roles.reviewer?.kind === "direct-PR" ? roles.reviewer.reviewer.model : null]).toEqual([...expected])
+      expect([roles.agent.model, roles.fixer.model, roles.reviewer?.kind === "fixed" ? roles.reviewer.reviewer.model : null]).toEqual([...expected])
     } finally {
       await rm(root, { recursive: true, force: true })
     }

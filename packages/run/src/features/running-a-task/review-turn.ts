@@ -5,7 +5,7 @@ import type { HistoryRun } from "./run-record"
 import { OrcRunError } from "../../shared/lib/index"
 import type { AgentRun, AgentRunResult, SandboxOps } from "./run-ops"
 import { pathRulesSection, projectPathRules } from "./review-path-rules"
-import { decodeOrcReviewFindings, RecordedReview, ReviewFindings, type ReviewFinding, type ReviewOutcome, type ReviewAtHeadOutcome } from "./review-outcome"
+import { decodeOrcReviewFindings, type FailedReview, RecordedReview, ReviewFindings, type ReviewFinding, type ReviewOutcome, type ReviewAtHeadOutcome } from "./review-outcome"
 
 const ReviewCheckpoint = Schema.Struct({ head: Schema.String, outcome: RecordedReview })
 const decodeCheckpoint = Schema.decodeUnknownOption(Schema.fromJsonString(ReviewCheckpoint))
@@ -51,6 +51,10 @@ export const readDiff = (
 const reviewPrompt = (reviewer: AgentFile, taskFile: string, diffFile: string): string =>
   [reviewer.body, "", "The task sits in " + taskFile + ".", "The branch diff sits in " + diffFile + "."].join("\n")
 
+const topicRule = "\nAdd a topic field to each finding: a short stable slug for the problem. Keep the same topic for the same problem across review rounds and across reviewers."
+
+const orcRules = "\nFor this review, severity must be error, warning or info, instead of any other severity names. Set action to exactly ask-user when the finding needs the user's decision; otherwise describe the fix."
+
 const rerunPrompt = (problem: string): string =>
   [
     "orc could not read your findings: " + problem + ".",
@@ -91,7 +95,7 @@ export const runReviewTurn = (
     if (Result.isFailure(rules)) {
       return { status: "failed", reason: rules.failure.message }
     }
-    const first = reviewPrompt(reviewer, run.path.join(run.piSessionDir, "task.md"), diffed.success) + (mode === "orc" ? "\nFor this review, severity must be error, warning or info, instead of any other severity names. Add a topic field to each finding: a short stable slug for the problem. Keep the same topic for the same problem across review rounds. Set action to exactly ask-user when the finding needs the user's decision; otherwise describe the fix." : "") + pathRulesSection(rules.success)
+    const first = reviewPrompt(reviewer, run.path.join(run.piSessionDir, "task.md"), diffed.success) + topicRule + (mode === "orc" ? orcRules : "") + pathRulesSection(rules.success)
     let prompt = first
     let resumeSession: string | null = null
     let problem = ""
@@ -116,12 +120,11 @@ export const runReviewTurn = (
     return withSession({ status: "failed", reason: "the reviewer gave " + maxReviewAnswers.toString() + " answers orc could not read, the last because " + problem })
   })
 
-export const reviewAtHead = (
-  run: Pick<HistoryRun, "fs" | "path" | "runDir" | "piSessionDir" | "spawner" | "git" | "projectDir" | "worktreeDir" | "branch">,
-  runAgent: SandboxOps["runAgent"],
-  reviewer: AgentFile,
-  priorDir: string | null
-): Effect.Effect<ReviewAtHeadOutcome> =>
+export const reviewAtHead = <E>(
+  run: Pick<HistoryRun, "fs" | "path" | "runDir" | "spawner" | "git" | "worktreeDir" | "branch">,
+  priorDir: string | null,
+  review: Effect.Effect<ReviewOutcome, E>
+): Effect.Effect<ReviewAtHeadOutcome, E> =>
   Effect.gen(function*() {
     const head = yield* runGit(run.spawner, run.git, ["rev-parse", "--verify", run.branch], run.worktreeDir).pipe(
       Effect.map((result) => result.exitCode === 0 ? result.stdout.trim() : ""),
@@ -133,8 +136,8 @@ export const reviewAtHead = (
     const reusedFrom = reusable !== null && priorDir !== null ? run.path.basename(priorDir) : null
     const outcome = reusable !== null
       ? yield* recordReview(run, reusable.outcome.findings, 1)
-      : yield* runReviewTurn(run, runAgent, reviewer)
-    if (outcome.status === "passed" && head !== "") {
+      : yield* review
+    if (outcome.status === "passed" && outcome.failedReview === undefined && head !== "") {
       const file = run.path.join(run.runDir, checkpointFileName)
       const { status, findings, file: reviewFile } = outcome
       yield* run.fs.writeFileString(file, JSON.stringify({ head, outcome: { status, findings, file: reviewFile } }) + "\n").pipe(Effect.result)
@@ -142,7 +145,13 @@ export const reviewAtHead = (
     return { ...outcome, reusedFrom }
   })
 
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()
+
+export const failedReviewSentence = (failed: FailedReview): string =>
+  "Review " + failed.review.toString() + " failed, so only the findings of the reviews before it count: " + oneLine(failed.reason) + "."
+
 export const reviewSentence = (outcome: ReviewOutcome): string =>
   outcome.status === "passed"
     ? "The review turn recorded " + outcome.findings.length.toString() + (outcome.findings.length === 1 ? " finding" : " findings") + " in " + outcome.file + ". "
-    : "The review turn failed, so the review did not pass: " + outcome.reason.replace(/\s+/g, " ").trim() + ". "
+      + (outcome.failedReview === undefined ? "" : failedReviewSentence(outcome.failedReview) + " ")
+    : "The review turn failed, so the review did not pass: " + oneLine(outcome.reason) + ". "

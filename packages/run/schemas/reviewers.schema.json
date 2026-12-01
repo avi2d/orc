@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "default": {
+      "$ref": "#/$defs/plan"
+    }
+  },
+  "required": [
+    "default"
+  ],
+  "propertyNames": {
+    "anyOf": [
+      {
+        "enum": [
+          "default"
+        ]
+      },
+      {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+/[a-z0-9.-]+$",
+        "description": "provider/model, as in the providers list"
+      }
+    ]
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/plan"
+  },
+  "title": "Orc reviewers",
+  "description": "Key: the model that implemented the change. Each change gets two reviews, each in its own reviewer session.",
+  "$defs": {
+    "modelId": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+/[a-z0-9.-]+$",
+      "description": "provider/model, as in the providers list"
+    },
+    "reviewer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/modelId"
+        },
+        {
+          "type": "string",
+          "enum": [
+            "author"
+          ],
+          "description": "the model that implemented the change, in a new reviewer session"
+        }
+      ]
+    },
+    "list": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reviewer"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Tried in order; a model out of quota or switched off is skipped"
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "otherFamily": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/list"
+            },
+            {
+              "description": "Review 1: models from a family other than the writer's"
+            }
+          ]
+        },
+        "sameFamily": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/list"
+            },
+            {
+              "description": "Review 2: models from the writer's family, may be the writer's own model"
+            }
+          ]
+        }
+      },
+      "required": [
+        "otherFamily",
+        "sameFamily"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

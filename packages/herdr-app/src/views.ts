@@ -3,6 +3,7 @@ import { layout, run, setShared, shared } from "herdr"
 
 export const viewsStack = "orc-views"
 const selectedTaskKey = "orc.board.selected"
+const selectionRevisionKey = "orc.board.selectionRevision"
 export const agentsOpenKey = "orc.agents.open"
 
 export interface OpenAsk {
@@ -36,7 +37,15 @@ export const readBoardSelection = (): string | null => {
   return typeof value === "string" ? value : null
 }
 
+export const taskSelection = (): { id: string | null; revision: number } => {
+  const revision = shared(selectionRevisionKey)
+  return { id: readBoardSelection(), revision: typeof revision === "number" ? revision : 0 }
+}
+
 export const selectBoardTask = (task: string | null): void => {
+  const current = taskSelection()
+  if (current.id === task) return
+  setShared(selectionRevisionKey, current.revision + 1)
   setShared(selectedTaskKey, task)
 }
 

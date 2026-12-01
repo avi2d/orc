@@ -32,20 +32,33 @@ This example names opencode-go through a [Pi](https://pi.dev) login, anthropic t
 
 [Dispatch rules](dispatch-rules.md) can pick different agent models for each backlog task.
 
-## Reviewer chain
-The optional `reviewers` list names the reviewers an [`orc` delivery](delivery-modes.md#reviewer-chain) run tries, in order.
-Each entry names a `provider` from `providers` and a `model` from that provider:
+## Reviewers
+The optional `reviewers` map gives each change two reviews, as [Two reviews](delivery-modes.md#two-reviews) describes.
+Each key names the model that implemented the change, and the `default` entry serves every implementer the map does not name:
 
 ```json
 {
-  "reviewers": [
-    { "provider": "opencode-go", "model": "opencode-go/kimi-k2" },
-    { "provider": "anthropic", "model": "anthropic/claude-opus-5-5" }
-  ]
+  "reviewers": {
+    "claude-bridge/claude-opus-5-5": {
+      "otherFamily": ["opencode-go/kimi-k2", "opencode-go/glm-5"],
+      "sameFamily": ["claude-bridge/claude-sonnet-5-5", "author"]
+    },
+    "default": {
+      "otherFamily": ["claude-bridge/claude-opus-5-5"],
+      "sameFamily": ["author"]
+    }
+  }
 }
 ```
 
-Orc refuses an empty list, a model that does not start with its provider and a slash, and a provider that `providers` does not name.
+- `otherFamily` lists the models for review 1, from a family other than the writer's.
+- `sameFamily` lists the models for review 2, from the writer's own family.
+- `author` names the model that implemented the change, which reviews in a new session of its own.
+
+Each name is `<provider>/<model>` in lowercase letters, digits, dots and dashes.
+Orc refuses a map without `default`, an empty list, a name twice in one list and a key other than `otherFamily` and `sameFamily`.
+A model whose provider `providers` does not list counts as switched off, so orc skips it.
+The JSON schema of the map ships in the package as `schemas/reviewers.schema.json`.
 
 ## Provider credentials
 

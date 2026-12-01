@@ -1,4 +1,4 @@
-import { type Guard, arrayOf, fields, guardJson, number, ok, oneOf, string } from "./guard"
+import { type Guard, absentOrString, arrayOf, fields, guardJson, number, ok, oneOf, string } from "./guard"
 import type { Show, ShownStep } from "./guard-show"
 
 const severities = ["error", "warning", "info", "blocker", "major", "minor"] as const
@@ -6,6 +6,7 @@ const findingGuard: Guard<{
   readonly file: string
   readonly line: number | null
   readonly topic: string | null
+  readonly title: string | null
   readonly severity: typeof severities[number]
   readonly action: string
   readonly description: string
@@ -18,13 +19,15 @@ const findingGuard: Guard<{
   if (line.kind === "refused") return line
   const topic = record.value["topic"] === undefined ? ok(null) : string(record.value, "topic", at)
   if (topic.kind === "refused") return topic
+  const title = absentOrString(record.value, "title", at)
+  if (title.kind === "refused") return title
   const severity = oneOf(record.value, "severity", at, severities)
   if (severity.kind === "refused") return severity
   const action = string(record.value, "action", at)
   if (action.kind === "refused") return action
   const description = string(record.value, "description", at)
   return description.kind === "refused" ? description : ok({
-    file: file.value, line: line.value, topic: topic.value, severity: severity.value, action: action.value, description: description.value
+    file: file.value, line: line.value, topic: topic.value, title: title.value, severity: severity.value, action: action.value, description: description.value
   })
 }
 
@@ -51,44 +54,51 @@ const reviewFile = (step: ShownStep): string | null =>
 const fixFile = (step: ShownStep): string | null =>
   step.evidence?.find((item) => item.direction === "in" && /(?:^|\/)review-fix-\d+\.json$/.test(item.path ?? ""))?.path ?? null
 
-const signal = (step: ShownStep, name: string): string | null =>
+const reviewSignal = (step: ShownStep, name: string): string | null =>
   step.signals?.find((item) => item.name === name)?.value ?? null
 
 export interface ReviewTurn {
+  readonly kind: "review"
   readonly step: ShownStep
   readonly findings: ReadonlyArray<ReviewFinding> | null
 }
 
-export const lastPassedReview = (turns: ReadonlyArray<ReviewTurn>): ReviewTurn | undefined =>
+const lastPassedReview = (turns: ReadonlyArray<ReviewTurn>): ReviewTurn | undefined =>
   turns.filter(({ step }) => step.status === "passed").at(-1)
 
 export const findingCount = ({ step, findings }: ReviewTurn): number | null => {
   if (findings !== null) return findings.length
-  const recorded = signal(step, "review-findings")
+  const recorded = reviewSignal(step, "review-findings")
   if (recorded === null || !/^\d+$/.test(recorded)) return null
   const count = Number(recorded)
   return Number.isSafeInteger(count) ? count : null
 }
 
 interface ReviewFix {
-  readonly round: number
-  readonly findings: ReadonlyArray<ReviewFinding> | null
+  readonly kind: "fix"
+  readonly step: ShownStep
+  readonly input: { readonly round: number; readonly findings: ReadonlyArray<ReviewFinding> | null } | null
 }
+
+export type ReviewStep = ReviewTurn | ReviewFix | { readonly kind: "checks" | "pr"; readonly step: ShownStep }
+
+export const reviewTurns = (steps: ReadonlyArray<ReviewStep>): ReadonlyArray<ReviewTurn> =>
+  steps.flatMap((item) => item.kind === "review" ? [item] : [])
 
 type ReviewPhase = "pending" | "not-run" | "reviewing" | "fixing" | "checking" | "between" | "complete" | "failed" | "interrupted" | "quota"
 
 export interface RunReview {
   readonly phase: ReviewPhase
-  readonly turns: ReadonlyArray<ReviewTurn>
-  readonly fixRoundsFinished: number
+  readonly steps: ReadonlyArray<ReviewStep>
+  readonly maxReviewRounds: number | null
+  readonly ended: string | null
+  readonly prLink: string | null
   readonly lastFindings: ReadonlyArray<ReviewFinding> | null
   readonly decisions: ReadonlyArray<ReviewFinding>
   readonly incomplete: boolean
-  readonly notReportedAgain: number | null
+  readonly notReportedAgain: ReadonlyArray<ReviewFinding> | null
   readonly reason: string | null
 }
-
-const isReview = (step: ShownStep): boolean => step.name === "review"
 
 const phaseAfterReview = (last: ShownStep | undefined, ended: boolean, mode: string | null): ReviewPhase => {
   if (mode === "direct-PR" || last?.name === "pr") return "complete"
@@ -129,59 +139,73 @@ const decisionsFrom = (turns: ReadonlyArray<ReviewTurn>): ReadonlyArray<ReviewFi
   return [...held.values(), ...unkeyed]
 }
 
-const missingKeys = (before: ReadonlyArray<ReviewFinding>, after: ReadonlyArray<ReviewFinding>): ReadonlyArray<string> | null => {
+const addUnreported = (
+  gone: Map<string, ReviewFinding>, targets: ReadonlyArray<ReviewFinding> | null, after: ReadonlyArray<ReviewFinding> | null
+): boolean => {
+  if (targets === null || after === null) return false
   const reported = new Set(after.map(findingKey))
-  const missing: Array<string> = []
-  for (const finding of before) {
+  for (const finding of targets) {
     const key = findingKey(finding)
-    if (key === null) return null
-    if (!reported.has(key)) missing.push(key)
+    if (key === null) return false
+    if (finding.action !== "ask-user" && !reported.has(key)) gone.set(key, finding)
   }
-  return missing
+  return true
 }
 
-const goneAfterFix = (turns: ReadonlyArray<ReviewTurn>, fixes: ReadonlyArray<ReviewFix>): number | null => {
-  const gone = new Set<string>()
+const goneAfterFix = (turns: ReadonlyArray<ReviewTurn>, steps: ReadonlyArray<ReviewStep>): ReadonlyArray<ReviewFinding> | null => {
+  const gone = new Map<string, ReviewFinding>()
   let rechecked = false
-  for (const { round, findings } of fixes) {
-    const after = turns.find(({ step }) => step.attempt === round + 1)
-    if (after === undefined || after.step.status !== "passed") continue
+  for (const { input } of finishedReviewFixes(steps)) {
+    if (input === null) continue
+    const after = turns.find(({ step }) => step.attempt === input.round + 1 && step.status === "passed")
+    if (after === undefined) continue
     rechecked = true
-    if (after.findings === null || findings === null) return null
-    const missing = missingKeys(findings, after.findings)
-    if (missing === null) return null
-    for (const key of missing) gone.add(key)
+    if (!addUnreported(gone, input.findings, after.findings)) return null
   }
-  const latest = lastPassedReview(turns)
-  for (const key of latest?.findings?.map(findingKey) ?? []) {
+  for (const finding of lastPassedReview(turns)?.findings ?? []) {
+    const key = findingKey(finding)
     if (key !== null) gone.delete(key)
   }
-  return rechecked ? gone.size : null
+  return rechecked ? [...gone.values()] : null
 }
 
-export const readRunReview = async (show: Show, mode: string | null, read: ReadFile): Promise<RunReview> => {
-  const steps = show.steps.filter(isReview)
-  const lastReview = steps.at(-1)
+export const finishedReviewFixes = (steps: ReadonlyArray<ReviewStep>): ReadonlyArray<ReviewFix> =>
+  steps.flatMap((item) => item.kind === "fix" && item.step.status === "passed" && item.input !== null ? [item] : [])
+
+const readReviewStep = async (step: ShownStep, read: ReadFile): Promise<ReviewStep | null> => {
+  switch (step.name) {
+    case "review": return { kind: "review", step, findings: await readFindings(read, reviewFile(step)) }
+    case "fix": {
+      const file = fixFile(step)
+      const round = /review-fix-(\d+)\.json$/.exec(file ?? "")?.[1]
+      const input = file === null || round === undefined ? null : { round: Number(round), findings: await readFindings(read, file) }
+      return { kind: "fix", step, input }
+    }
+    case "checks": return { kind: "checks", step }
+    case "pr": return { kind: "pr", step }
+    default: return null
+  }
+}
+
+export const readRunReview = async (show: Show, mode: string | null, read: ReadFile, maxFixRounds: number | null = null): Promise<RunReview> => {
+  const lastReview = show.steps.filter((step) => step.name === "review").at(-1)
   const quotaFile = show.taskFile.replace(/[^/]+$/, "reviewer-wait.json")
-  const fixInputs = show.steps.flatMap((step) => {
-    const file = step.name === "fix" && step.status === "passed" ? fixFile(step) : null
-    const round = /review-fix-(\d+)\.json$/.exec(file ?? "")?.[1]
-    return file === null || round === undefined ? [] : [{ round: Number(round), file }]
-  })
-  const [turns, fixes, wait] = await Promise.all([
-    Promise.all(steps.map(async (step) => ({ step, findings: await readFindings(read, reviewFile(step)) }))),
-    Promise.all(fixInputs.map(async ({ round, file }) => ({ round, findings: await readFindings(read, file) }))),
-    mode === "orc" && lastReview?.status === "failed" && lastReview.model === null ? readOptional(read, quotaFile) : null
+  const [recorded, wait] = await Promise.all([
+    Promise.all(show.steps.map((step) => readReviewStep(step, read))),
+    lastReview?.status === "failed" && lastReview.model === null ? readOptional(read, quotaFile) : null
   ])
+  const steps = recorded.filter((item) => item !== null)
+  const turns = reviewTurns(steps)
   const phase = phaseOf(show, mode, wait !== null, lastReview)
   const incomplete = turns.some(({ step, findings }, index) => step.attempt !== index + 1 || (step.status === "passed" && findings === null))
-  const latest = lastPassedReview(turns)
   const reason = (phase === "failed" || phase === "quota") && lastReview !== undefined
-    ? signal(lastReview, "review-failure")
-    : phase === "interrupted" || phase === "complete" ? show.endReason ?? null : null
+    ? reviewSignal(lastReview, "review-failure")
+    : phase === "interrupted" ? show.endReason ?? null : null
   return {
-    phase, turns, fixRoundsFinished: fixes.length, lastFindings: latest?.findings ?? null, decisions: decisionsFrom(turns), incomplete,
-    notReportedAgain: incomplete ? null : goneAfterFix(turns, fixes), reason
+    phase, steps, ended: show.ended, prLink: show.prLink,
+    maxReviewRounds: maxFixRounds === null ? null : maxFixRounds + 1,
+    lastFindings: lastPassedReview(turns)?.findings ?? null, decisions: decisionsFrom(turns), incomplete,
+    notReportedAgain: incomplete ? null : goneAfterFix(turns, steps), reason
   }
 }
 
