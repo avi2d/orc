@@ -28,7 +28,9 @@ Click inside a lane before using the arrow keys, Page Up, Page Down, Home, or En
 
 Select a card to open its task panel.
 Select the card again, press Escape with the Board focused, or use the **Close task** icon to close the panel.
-The panel keeps its state when you switch tabs.
+Each newly opened task starts on **Description**.
+Switching between the task panel's tabs does not reset the panel.
+While the panel loads that task, it shows **Reading the task** instead of details or errors from your previous selection.
 If a backlog read omits the selected task, the panel stays open.
 The **Close task** icon is available while details are loading, missing, or unreadable.
 

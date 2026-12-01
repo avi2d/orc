@@ -48,11 +48,13 @@ Click an underlined link in any tab to open it in your browser.
 Select **Settings** and choose **Files** to see the paths and status of local Orc files, including files Orc could not find.
 Each row says what Orc uses the file for.
 **Related files** lists instruction paths without checking their contents.
-Select the copy icon after a path to copy it without opening the file.
+**Project agent instructions** shows the path relative to the checkout as supplied by Orc.
+Select the copy icon after a path to copy the full path as supplied, without opening the file.
 Choose **Beat status** to see when the scheduler last wrote its wait report and which tasks it left waiting.
-If the last report is at least 15 minutes old, the page marks it as not recent.
-That time does not tell Orc whether your schedule is still active.
+If the last report is at least 15 minutes old, the page shows **No recent report**.
+The report time does not tell you whether your schedule is still active.
 Tasks with the same explanation appear together.
+Each task shows its title and ID, or just its ID if the title is unavailable.
 Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
 Use **Refresh** after a change on disk.
 Settings does not change any file.
