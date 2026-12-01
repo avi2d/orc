@@ -1,7 +1,6 @@
 import { absentOrString, arrayOf, child, fields, guardJson, literal, nullableString, ok, oneOf, string, type Guard, type Guarded } from "./guard"
 
 const fileProblems = ["missing", "unreadable", "invalid"] as const
-const waitCategories = ["quota", "credential", "other"] as const
 
 type FileProblem = typeof fileProblems[number]
 
@@ -51,8 +50,6 @@ const wait: Guard<BeatWait> = (value, at) => {
   if (object.kind === "refused") return object
   const task = string(object.value, "task", at)
   if (task.kind === "refused") return task
-  const category = oneOf(object.value, "category", at, waitCategories)
-  if (category.kind === "refused") return category
   const title = absentOrString(object.value, "title", at)
   if (title.kind === "refused") return title
   const raw = object.value["explanation"]

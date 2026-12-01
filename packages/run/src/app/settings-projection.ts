@@ -163,7 +163,7 @@ const explainWait = (reason: string, category: ReturnType<typeof waitCategory>):
     }
   }
   switch (category) {
-    case "quota": return { summary: "No eligible account had enough quota.", next: "Wait for quota to reset or check the dispatch quota settings." }
+    case "quota": return { summary: "The scheduler could not select an account.", next: "Check the scheduler log or the task dispatch rules." }
     case "credential": return { summary: "An account credential was unavailable.", next: "Check the dispatch account’s credentials." }
     case "other": return null
   }

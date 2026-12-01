@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test"
 import { parseSettings } from "../../../packages/herdr-app/src/settings-data"
-import { click, clipboardWrites, cx, documents, execReplies, find, nodes, press, ran, sharedValues, spawned } from "./gpui-fakes"
+import { appSettings, click, clipboardWrites, cx, documents, execReplies, find, nodes, openTask, parentOf, press, ran, sharedValues, spawned, visibleBorderEdges } from "./gpui-fakes"
 
 const command = "orc app settings --json"
 const home = "/scratch/orc"
@@ -22,8 +22,8 @@ const document = {
       at: "2026-01-01T00:00:00Z",
       waits: [
         { task: "garden-1", category: "other", title: "Plant the spring garden", explanation: priorityExplanation },
-        { task: "garden-2", category: "other", title: "Prepare the seed beds", explanation: { ...priorityExplanation, private: sensitive } },
-        { task: "garden-3", category: "other", reason: sensitive }
+        { task: "garden-2", category: sensitive, title: "Prepare the seed beds", explanation: { ...priorityExplanation, private: sensitive } },
+        { task: "garden-3", reason: sensitive }
       ]
     }
   },
@@ -40,7 +40,7 @@ const refresh = async (view: { render(): object }): Promise<void> => {
   await spawned[before]
 }
 
-test("Settings decodes task titles and explanations without retaining unknown fields or legacy raw reasons", () => {
+test("Settings does not reject valid Files or waits when the unused category is absent or unfamiliar", () => {
   const read = parseSettings(JSON.stringify(document))
   expect(read?.config).toEqual({ status: "read", path: home + "/config.json" })
   expect(read?.waits).toEqual({
@@ -58,10 +58,8 @@ test("Settings decodes task titles and explanations without retaining unknown fi
   expect(JSON.stringify(read)).not.toContain(sensitive)
 })
 
-test("Settings refuses a new wire version and refuses raw text as a wait category", () => {
+test("Settings refuses a new wire version", () => {
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
-  const waits = { ...document.waits, value: { ...document.waits.value, waits: [{ task: "garden-1", category: sensitive }] } }
-  expect(parseSettings(JSON.stringify({ ...document, waits }))).toBeNull()
 })
 
 test("Files describes every path and each icon copies its own unshortened path without visible button text", async () => {
@@ -97,11 +95,10 @@ test("Files describes every path and each icon copies its own unshortened path w
   }
 })
 
-test("a narrow Settings window replaces the sidebar and opens the selected wait's task on the Board", async () => {
+test("a narrow Settings window replaces the sidebar with a section menu that closes on selection", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
   documents.set(command, document)
-  const selected = sharedValues.get("orc.board.selected")
   try {
     await refresh(view)
     expect(find(view.render(), "settings-sidebar")).not.toBeNull()
@@ -120,14 +117,66 @@ test("a narrow Settings window replaces the sidebar and opens the selected wait'
     expect(shown(view.render())).toContain("Tasks left waiting")
     expect(shown(view.render())).toContain("Plant the spring garden")
     expect(shown(view.render())).not.toContain(sensitive)
-    const actions = ran.length
-    press(view, "settings-open-garden-1")
-    expect(sharedValues.get("orc.board.selected")).toBe("garden-1")
-    expect(ran.slice(actions)).toEqual([{ name: "layout.select", args: { stack: "orc-views", child: "orc-board" } }])
   } finally {
     documents.delete(command)
-    if (selected === undefined) sharedValues.delete("orc.board.selected")
-    else sharedValues.set("orc.board.selected", selected)
+  }
+})
+
+test("a Beat task link survives a stale Board snapshot but a fresh read clears a missing task", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
+  const view = new OrcSettings()
+  const board = new OrcBoard()
+  const backlogCommand = "orc backlog --json"
+  const attentionCommand = "orc attention --json"
+  const selection = "orc.board.selected"
+  const priorSelection = sharedValues.get(selection)
+  const backlog = { schema: "orc.backlog.v1", projects: [{ name: "garden" }], tasks: [openTask("garden-9")] }
+  sharedValues.delete(selection)
+  documents.set(command, document)
+  documents.set(backlogCommand, backlog)
+  documents.set(attentionCommand, { schema: "orc.attention.v1", items: [] })
+  try {
+    board.reading = await board.load()
+    expect(find(board.render(), "card-garden-9")).not.toBeNull()
+    await refresh(view)
+    press(view, "nav-Beat status")
+
+    const olderRead = board.load()
+    documents.set(backlogCommand, { ...backlog, tasks: [...backlog.tasks, openTask("garden-1")] })
+    const actions = ran.length
+    press(view, "settings-open-garden-1")
+    expect(find(board.render(), "card-garden-1")).toBeNull()
+    board.reading = await olderRead
+    board.render()
+    expect(board.selected()).toBe("garden-1")
+
+    board.reading = await board.load()
+    const refreshed = board.render()
+    expect(find(refreshed, "card-garden-1")).not.toBeNull()
+    expect(board.selected()).toBe("garden-1")
+    expect(ran.slice(actions)).toEqual([
+      { name: "layout.select", args: { stack: "orc-views", child: "orc-board" } },
+      { name: "layout.show", args: { id: "orc-task" } }
+    ])
+
+    click(find(refreshed, "card-garden-1"))
+    board.render()
+    expect(ran.at(-1)).toEqual({ name: "layout.hide", args: { id: "orc-task" } })
+
+    press(view, "settings-open-garden-2")
+    board.render()
+    expect(board.selected()).toBe("garden-2")
+    board.reading = await board.load()
+    board.render()
+    expect(board.selected()).toBeNull()
+    expect(ran.at(-1)).toEqual({ name: "layout.hide", args: { id: "orc-task" } })
+  } finally {
+    documents.delete(command)
+    documents.delete(backlogCommand)
+    documents.delete(attentionCommand)
+    if (priorSelection === undefined) sharedValues.delete(selection)
+    else sharedValues.set(selection, priorSelection)
   }
 })
 
@@ -159,21 +208,29 @@ test("Beat status does not repeat a shared reason or imply that an old report pr
   }
 })
 
-test("Beat group dividers do not give the first task button a visible resting border", async () => {
+test("Beat rows keep every top rule without a resting button outline in Graphite and Paper", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
+  const theme = appSettings["theme"]
   documents.set(command, document)
   try {
     await refresh(view)
     press(view, "nav-Beat status")
-    const page = view.render()
-    for (const task of ["garden-1", "garden-2", "garden-3"]) {
-      const button = find(page, `settings-open-${task}`)
-      expect(button?.calls.filter(({ name }) => name.startsWith("border_")))
-        .toEqual([{ name: "border_color", args: ["#00000000"] }])
+    for (const preset of ["Graphite", "Paper"]) {
+      appSettings["theme"] = preset
+      const page = view.render()
+      for (const { task } of document.waits.value.waits) {
+        const button = find(page, `settings-open-${task}`)
+        if (button === null) throw new Error(`Missing task button for ${task} in ${preset}`)
+        const row = parentOf(page, button)
+        if (row === undefined) throw new Error(`Missing row for ${task} in ${preset}`)
+        expect(visibleBorderEdges(row)).toEqual(["top"])
+        expect(visibleBorderEdges(button)).toEqual([])
+      }
     }
   } finally {
     documents.delete(command)
+    appSettings["theme"] = theme
   }
 })
 

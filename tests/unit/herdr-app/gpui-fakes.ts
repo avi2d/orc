@@ -49,6 +49,26 @@ const paths = (element: object | string, parents: ReadonlyArray<Node> = []): Rea
   return [path, ...made.kids.flatMap((kid) => paths(kid, path))]
 }
 
+export const parentOf = (root: object, child: Node): Node | undefined =>
+  paths(root).find((path) => path.at(-1) === child)?.at(-2)
+
+const borderWidths = {
+  top: ["border", "border_y", "border_t"],
+  right: ["border", "border_x", "border_r"],
+  bottom: ["border", "border_y", "border_b"],
+  left: ["border", "border_x", "border_l"]
+}
+
+export const visibleBorderEdges = (element: Node): ReadonlyArray<string> => {
+  const color = element.calls.findLast(({ name }) => name === "border_color")?.args[0]
+  if (typeof color !== "string" || /^#[0-9a-f]{6}00$/i.test(color)) return []
+  return Object.entries(borderWidths).flatMap(([edge, setters]) => {
+    const width = element.calls.findLast(({ name }) => setters.includes(name))?.args[0]
+    const length = typeof width === "string" ? Number.parseFloat(width) : width
+    return typeof length === "number" && length > 0 ? [edge] : []
+  })
+}
+
 let rendering = false
 
 export const renderFrame = <T>(draw: () => T): T => {

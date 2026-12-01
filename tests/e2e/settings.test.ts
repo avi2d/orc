@@ -6,6 +6,10 @@ import { binPath } from "./dispatch-helpers"
 
 const sentinel = "settings-secret-fixture"
 const snapshotTime = "2026-01-01T00:00:00Z"
+const accountSelectionExplanation = {
+  summary: "The scheduler could not select an account.",
+  next: "Check the scheduler log or the task dispatch rules."
+}
 
 const withHome = async (use: (root: string, home: string) => Promise<void>) => {
   const root = await mkdtemp(join(tmpdir(), "orc-settings-e2e-"))
@@ -112,7 +116,16 @@ test("settings projects defaults and reviewer order without returning secrets or
         }
       },
       projects: { status: "read", value: [{ name: "garden", checkoutMachines: ["demo-node"], mode: { value: "orc", source: "default" }, automaticMerge: { value: false, source: "default" }, upstreamCount: { value: 0, source: "default" } }] },
-      waits: { status: "read", value: { at: snapshotTime, waits: [{ task: "garden-1", category: "quota" }, { task: "garden-2", category: "other" }] } }
+      waits: {
+        status: "read",
+        value: {
+          at: snapshotTime,
+          waits: [
+            { task: "garden-1", category: "quota", explanation: accountSelectionExplanation },
+            { task: "garden-2", category: "other" }
+          ]
+        }
+      }
     })
     expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], dispatch)).toEqual(validation("backlog/dispatch.json", "valid"))
     expect(await Bun.file(marker).exists()).toBe(false)
@@ -287,7 +300,7 @@ test("settings reports a priority floor with the task title and omits lookalike 
     })
   }))
 
-test("settings leaves resume, reviewer, hold and unknown waits neutral instead of claiming placement", () =>
+test("settings does not claim an account selection failure proves quota was exhausted", () =>
   withHome(async (root, home) => {
     await writeFile(join(home, "backlog", "waits.json"), JSON.stringify({
       at: snapshotTime,
@@ -314,7 +327,7 @@ test("settings leaves resume, reviewer, hold and unknown waits neutral instead o
             { task: "garden-4", category: "other" },
             { task: "garden-5", category: "other" },
             { task: "garden-6", category: "other" },
-            { task: "garden-7", category: "quota" },
+            { task: "garden-7", category: "quota", explanation: accountSelectionExplanation },
             { task: "garden-8", category: "credential" }
           ]
         }

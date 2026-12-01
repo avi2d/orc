@@ -35,7 +35,13 @@ export default class OrcBoard extends View {
   panelShown: boolean | null = null
   focusHandle: FocusHandle | null = null
 
-  load = readBoard
+  load = async (): Promise<Reading<BoardDocuments>> => {
+    const selected = this.selected()
+    const reading = await readBoard()
+    const kept = selectionOnBoard(selected, reading.kind === "ok" ? reading.value.backlog.tasks : null)
+    if (kept !== selected && selected === this.selected()) setShared(selectedTaskKey, kept)
+    return reading
+  }
 
   loadQueue = (): Promise<Reading<ReadonlyArray<QueuedRun>>> => readJson("orc", ["runs", "--json"], boardQueue)
 
@@ -66,14 +72,11 @@ export default class OrcBoard extends View {
     return typeof value === "string" ? value : null
   }
 
-  // setShared redraws every mod and layout.show moves the columns, so both go out only when the value changed.
   syncPanel(): void {
     const selected = this.selected()
-    const kept = selectionOnBoard(selected, this.reading.kind === "ok" ? this.reading.value.backlog.tasks : null)
-    if (kept !== selected) setShared(selectedTaskKey, kept)
-    const command = panelCommand(kept, this.panelShown)
+    const command = panelCommand(selected, this.panelShown)
     if (command !== null) {
-      this.panelShown = kept !== null
+      this.panelShown = selected !== null
       run(command, { id: taskBlock })
     }
   }
