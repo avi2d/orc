@@ -13,6 +13,7 @@ It reads an existing `no-mistakes-prod-only` mode as `direct-PR` for tasks marke
 ## Orc delivery
 An `orc` run fetches `origin` and rebases its branch onto the default branch recorded by `refs/remotes/origin/HEAD` before running the project checks.
 If the rebase fails, the run does not open a PR.
+Orc refuses the rebase when the run copy holds an uncommitted change to a tracked file, and the failure names the step that left it.
 After the checks pass, the run reviews the branch and fixes findings in up to two rounds by default.
 Set `review.maxFixRounds` in `$ORC_HOME/config.json` to a positive integer to change the limit.
 When the first round runs, it sends every finding to the fixer, except findings marked `ask-user`.
