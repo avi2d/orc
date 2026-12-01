@@ -3,7 +3,7 @@ kind: how-to
 ---
 # Show orc in the Herdr App
 
-The `orc` layout adds Board, Resources, Agents, and Inbox tabs to the [Herdr App](https://herdr.dev), with chat available on each tab.
+The `orc` layout adds Board, Resources, Agents, Inbox, and Settings tabs to the [Herdr App](https://herdr.dev), with chat available on each tab.
 Run `orc app install` after each orc upgrade to update the mods.
 The command builds mods from a checkout, so a separate `bun run build` is not needed.
 
@@ -23,9 +23,9 @@ To install the layout:
    Check `keys.json` for your `layout.switch` binding.
    Use it again to return to your other layout.
 
-The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-drawer`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
+The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-settings`, `orc-drawer`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
 It also copies `orc.json`, `orc.svg`, and `orc-design-system.json` to `~/.config/herdr-app/layouts/`.
-It adds `cmd-1`, `cmd-2`, `cmd-3`, `cmd-4`, and `cmd-k` under `layout:orc` in `keys.json`.
+It adds `cmd-1`, `cmd-2`, `cmd-3`, `cmd-4`, `cmd-5`, and `cmd-k` under `layout:orc` in `keys.json`.
 Existing bindings stay in place and are reported as skipped.
 The command writes only names beginning with `orc`, leaving Herdr's own mods and layouts untouched.
 
@@ -37,10 +37,20 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 | Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
 | Agents | `cmd-3` | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
 | Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
+| Settings | `cmd-5` | The local Orc files and the last beat wait snapshot |
 
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
 Click an underlined link in any tab to open it in your browser.
+
+## Check local settings and beat waits
+
+Select **Settings** and choose **Files** to see which files Orc found in its local home.
+Use **Copy path** to copy a path without opening the file.
+Choose **Beat status** to see the wait reasons recorded in the last snapshot.
+Select a task ID to open it on the Board.
+Use **Refresh** after a change on disk.
+Settings does not change any file.
 
 ## Open the design system gallery
 

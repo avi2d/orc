@@ -17,7 +17,8 @@ export const views = [
   { id: "orc-board", label: "Board", key: "⌘1" },
   { id: "orc-resources", label: "Resources", key: "⌘2" },
   { id: "orc-agents", label: "Agents", key: "⌘3" },
-  { id: "orc-inbox", label: "Inbox", key: "⌘4" }
+  { id: "orc-inbox", label: "Inbox", key: "⌘4" },
+  { id: "orc-settings", label: "Settings", key: "⌘5" }
 ] as const
 
 const inboxSelect = { command: "layout.select", args: { stack: viewsStack, child: "orc-inbox" } } as const

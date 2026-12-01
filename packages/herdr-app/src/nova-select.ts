@@ -12,7 +12,7 @@ const text = (control: Element): Element => control.font_family(nova.font.sans)
 export const novaSelectTrigger = (mode: NovaMode, id: string, label: string, height: number, width: number, press: Press, dismiss?: Press): Element => {
   const colors = novaColors[mode]
   const trigger = Button.new(id).h(height).w(width).flex_none().rounded(height >= space(8) ? nova.radius.lg : nova.radius.md)
-    .border(nova.border).border_color(colors.input).text_color(colors.foreground)
+    .border(nova.border).border_color(colors.input).focus(style => style.border_color(colors.ring)).text_color(colors.foreground)
     .bg(mode === "light" ? "#00000000" : "#ffffff0b").pl(space(2.5)).pr(space(2)).cursor_pointer()
     .tab_stop(true).on_mouse_down("left", (_event, cx) => press(cx))
     .on_key_down((event, cx) => {
@@ -38,6 +38,7 @@ export const novaSelectMenu = <A>(mode: NovaMode, id: string, width: number, cho
       const label = name(choice)
       const row = Button.new(`${id}-${label}`).pressed(chosen(choice)).w_full().h(space(7)).rounded(nova.radius.md)
         .pl(space(1.5)).pr(space(2)).cursor_pointer().hover(style => style.bg(colors.accent))
+        .border(nova.border).border_color("#00000000").focus(style => style.bg(colors.accent).border_color(colors.ring))
         .on_click((_event, cx) => pick(choice, cx))
       return (chosen(choice) ? row.bg(colors.accent) : row).child(h_flex().items_center().w_full()
         .child(div().flex_1().min_w_0().truncate().child(label))

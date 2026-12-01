@@ -13,13 +13,14 @@ export const novaScrollArea = (id: string, height: number, rows: readonly Elemen
 export const novaSplit = (id: string, left: Element, right: Element): Element =>
   h_resizable(id).w_full().h(space(24)).child(resizable_panel().child(left)).child(resizable_panel().child(right))
 
-export const novaSidebar = (mode: NovaMode, heading: string, labels: readonly string[], current: string, select: (value: string,cx: Context) => void): Element => {
+export const novaSidebar = <A extends string>(mode: NovaMode, heading: string, labels: readonly A[], current: A, select: (value: A, cx: Context) => void): Element => {
   const c = novaColors[mode]
   return v_flex().w(space(64)).h_full().p(space(2)).bg(c.sidebar).text_color(c["sidebar-foreground"])
     .child(h_flex().h(space(8)).items_center().px(space(2)).child(novaText(heading,"xs","medium").text_color(c["muted-foreground"])))
     .children(labels.map(label => {
       const selected = current === label
       const row = Button.new(`nav-${label}`).pressed(selected).h(space(8)).w_full().justify_start().px(space(2)).rounded(nova.radius.md)
+        .border(nova.border).border_color("#00000000").focus(style => style.border_color(c["sidebar-ring"]))
         .hover(style => style.bg(c["sidebar-accent"]).text_color(c["sidebar-accent-foreground"]))
         .child(novaText(label)).on_click((_event, cx) => select(label, cx))
       return selected ? row.bg(c["sidebar-accent"]).text_color(c["sidebar-accent-foreground"]) : row
