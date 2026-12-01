@@ -139,8 +139,7 @@ export const parkStartedTask = (
   branch: string,
   asked: Arr.NonEmptyReadonlyArray<AskedQuestion>,
   at: string,
-  run?: string,
-  _ended?: string
+  run?: string
 ): Effect.Effect<TaskRecord, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   parkInNew(root, id, (record, machine) =>
     Effect.gen(function*() {

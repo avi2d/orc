@@ -13,6 +13,7 @@ export const repeatsResume = (record: TaskRecord, questions: Parked["questions"]
 }
 
 export const repeatHold = (record: TaskRecord, run: string | undefined, questions: Parked["questions"], at: string): Hold => {
-  const reason = "run " + (run ?? record.parked?.origin?.run ?? "") + " ended without a new blocking question or answer: " + questions.map((question) => question.id).join(", ")
+  const answeredBlocking = questions.filter((question) => isBlockingQuestion(question) && question.answer !== null)
+  const reason = "run " + (run ?? record.parked?.origin?.run ?? "") + " ended without a new blocking question; it already had the answers to " + answeredBlocking.map((question) => question.id).join(", ") + ", so resuming again would repeat them."
   return nextHold(record.hold, { reason, until: null, questions: [], answer: null, at, repeat: true })
 }

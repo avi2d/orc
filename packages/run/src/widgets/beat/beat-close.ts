@@ -89,7 +89,7 @@ const endParked = (
       }
     })
     const open = Arr.appendAll(merged, live.filter((question) => !ending.questions.some((known) => known.id === question.id)))
-    const parked = yield* parkStartedTask(root, id, branch, open, yield* nowIso, run, ending.reason).pipe(Effect.catchTag("BacklogError", () => Effect.succeed(null)))
+    const parked = yield* parkStartedTask(root, id, branch, open, yield* nowIso, run).pipe(Effect.catchTag("BacklogError", () => Effect.succeed(null)))
     if (parked === null) {
       return Option.none()
     }

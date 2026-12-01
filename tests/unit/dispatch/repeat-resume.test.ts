@@ -154,8 +154,8 @@ describe("a resumed run that parks again", () => {
 
   test("a repeat hold names the question and beat instead of pasting the run output or attributing it to the owner", async () => {
     await withResumed(async (root) => {
-      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
-      expect(parked.hold?.reason).toBe("run run-2 ended without a new blocking question or answer: r2")
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
+      expect(parked.hold?.reason).toBe("run run-2 ended without a new blocking question; it already had the answers to r2, so resuming again would repeat them.")
       expect(threadEntries(parked, [], []).find((entry) => entry.kind === "hold")).toMatchObject({ who: "beat", text: parked.hold?.reason })
       expect(answerWait(parked, () => false)).toStartWith("held for the owner: ")
     })
@@ -165,30 +165,30 @@ describe("a resumed run that parks again", () => {
       const again = "2026-10-27T10:15:00.000Z"
       await run(askStartedTask(root, "orc-1", { asked: again, questions: [r2] }))
       await run(answerTask(root, "orc-1", "r2=Drop it", "2026-10-27T10:20:00.000Z"))
-      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked: again }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked: again }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(parked.hold).toBeNull()
       expect(answerWait(parked, () => false)).toBeNull()
     })
   })
   test("a new question parks it for the owner instead of holding it", async () => {
     await withResumed(async (root) => {
-      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ id: "r3", text: "Drop the old docs?", asked: "2026-10-27T10:30:00.000Z" }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ id: "r3", text: "Drop the old docs?", asked: "2026-10-27T10:30:00.000Z" }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(parked.hold).toBeNull()
       expect(answerWait(parked, () => false)).toBe("parked on orc/orc-1 for the owner's answer to r3")
     })
   })
   test("the owner's answer releases the hold instead of refusing a parked task with no open question", async () => {
     await withResumed(async (root) => {
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(answerWait(await current(root), () => false)).toBeNull()
     })
   })
-  test("an unanswered non-blocking question holds the task instead of retrying the same resume endlessly", async () => {
+  test("an unanswered non-blocking question stays out of the repeat-hold reason instead of appearing answered", async () => {
     await withResumed(async (root) => {
       const question = { id: "ask-1", text: "Pick a color?", asked: "2026-10-27T10:30:00.000Z", blocks: false }
-      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, question], "2026-10-27T10:35:00.000Z", "run-2", lint))
-      expect(parked.hold?.reason).toBe("run run-2 ended without a new blocking question or answer: r2, ask-1")
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, question], "2026-10-27T10:35:00.000Z", "run-2"))
+      expect(parked.hold?.reason).toBe("run run-2 ended without a new blocking question; it already had the answers to r2, so resuming again would repeat them.")
       expect(answerWait(parked, () => false)).toStartWith("held for the owner: ")
       expect(await run(answerTask(root, "orc-1", "try the blue one", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(answerWait(await current(root), () => false)).toBeNull()
@@ -202,7 +202,7 @@ describe("a resumed run that parks again", () => {
       await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [deciderAnswered] } }))
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(await run(answerTask(root, "orc-1", "r2=Drop it", "2026-10-27T10:40:00.000Z", { kind: "parked" }))).toMatchObject({ kind: "question", question: "r2" })
       const corrected = await current(root)
       expect(corrected.hold?.answer).toBeNull()
@@ -215,7 +215,7 @@ describe("a resumed run that parks again", () => {
   })
   test("releasing the hold leaves the queued task body unchanged and hands the release to the resume as an answer", async () => {
     await withResumed(async (root) => {
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       const file = join(root, "new", "orc-1.md")
       const queued = () => run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
       const before = await queued()
@@ -228,7 +228,7 @@ describe("a resumed run that parks again", () => {
   })
   test("a resume after the fixer's question marks the release as carried instead of handing it as new again", async () => {
     await withResumed(async (root) => {
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       const file = join(root, "new", "orc-1.md")
       const queued = () => run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
@@ -236,7 +236,7 @@ describe("a resumed run that parks again", () => {
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       const fixerAsks = { id: "ask-1", text: "Pin the linter version?", asked: "2026-10-27T10:50:00.000Z", blocks: true }
-      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, fixerAsks], "2026-10-27T10:55:00.000Z", "run-3", lint))
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, fixerAsks], "2026-10-27T10:55:00.000Z", "run-3"))
       expect(answerWait(parked, () => false)).not.toStartWith("held for the owner: ")
       await run(answerTask(root, "orc-1", "ask-1=Pin it", "2026-10-27T11:00:00.000Z"))
       expect((await queued()).answers).toEqual([
@@ -254,7 +254,7 @@ describe("a resumed run that parks again", () => {
       await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [deciderAnswered] } }))
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(await run(answerTask(root, "orc-1", "r2=Drop it", "2026-10-27T10:45:00.000Z", { kind: "parked" }))).toMatchObject({ kind: "question", question: "r2" })
       const file = join(root, "new", "orc-1.md")
@@ -267,14 +267,14 @@ describe("a resumed run that parks again", () => {
   test("a run that saw the release and was answered during it carries the release instead of handing it as new again", async () => {
     await withResumed(async (root) => {
       const pickColor = { id: "ask-1", text: "Pick a color?", asked: "2026-10-27T10:30:00.000Z", blocks: false }
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, pickColor], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, pickColor], "2026-10-27T10:35:00.000Z", "run-2"))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       const queued = async () => (await run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: join(root, "new", "orc-1.md"), ORC_TASK_CHECKOUT: join(root, "checkout"), ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))).answers
       expect(await queued()).toContainEqual({ question: "hold-release", answer: "Current guidance: fix the lint finding first", decider: "owner" })
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(answerTask(root, "orc-1", "ask-1=blue", "2026-10-27T10:50:00.000Z"))
-      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, pickColor], "2026-10-27T10:55:00.000Z", "run-3", lint))
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, pickColor], "2026-10-27T10:55:00.000Z", "run-3"))
       expect(parked.hold?.answer).not.toBeNull()
       expect(parked.parked?.at).toBe("2026-10-27T10:55:00.000Z")
       expect(await queued()).toEqual([
@@ -286,7 +286,7 @@ describe("a resumed run that parks again", () => {
   })
   test("a send-back hands its resume only the review instead of an old release as current guidance", async () => {
     await withResumed(async (root) => {
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
@@ -299,7 +299,7 @@ describe("a resumed run that parks again", () => {
   })
   test.each([false, true])("re-parking a sent-back run excludes old releases without blocking new guidance, with live asking %s", async (liveAsking) => {
     await withResumed(async (root) => {
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
@@ -311,7 +311,7 @@ describe("a resumed run that parks again", () => {
       if (liveAsking) {
         await run(askStartedTask(root, "orc-1", { asked: question.asked, questions: [question] }))
       }
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [question], "2026-10-27T12:15:00.000Z", "run-4", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [question], "2026-10-27T12:15:00.000Z", "run-4"))
       expect((await current(root)).parked?.questions.map((entry) => entry.id)).toEqual(["ask-1"])
       await run(answerTask(root, "orc-1", "ask-1=Rename it", "2026-10-27T12:20:00.000Z"))
       const file = join(root, "new", "orc-1.md")
@@ -319,7 +319,7 @@ describe("a resumed run that parks again", () => {
       expect((await queued()).answers).toEqual([{ question: "ask-1", answer: "Rename it", decider: "owner" }])
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T12:25:00.000Z", log: root + "/logs/orc-1.log" } } }))
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [question], "2026-10-27T12:30:00.000Z", "run-5", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [question], "2026-10-27T12:30:00.000Z", "run-5"))
       expect(await run(answerTask(root, "orc-1", "fix the renamed flag's check", "2026-10-27T12:35:00.000Z"))).toMatchObject({ kind: "hold" })
       expect((await queued()).answers).toEqual([
         { question: "ask-1", answer: "Rename it", decider: "owner" },
@@ -329,12 +329,12 @@ describe("a resumed run that parks again", () => {
   })
   test("a fixer that loops again after a release keeps the release instead of dropping it with the replaced loop question", async () => {
     await withResumed(async (root) => {
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2"))
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:40:00.000Z"))
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:45:00.000Z", log: root + "/logs/orc-1.log" } } }))
       const loopsAgain = { id: "looping", text: "One command failed 6 times in a row. Continue?", asked: "2026-10-27T10:50:00.000Z", blocks: true }
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [loopsAgain], "2026-10-27T10:55:00.000Z", "run-3", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [loopsAgain], "2026-10-27T10:55:00.000Z", "run-3"))
       expect((await current(root)).parked?.questions.map((question) => question.id)).toEqual(["looping"])
       await run(answerTask(root, "orc-1", "looping=continue", "2026-10-27T11:00:00.000Z"))
       const file = join(root, "new", "orc-1.md")
@@ -357,7 +357,7 @@ describe("a resumed run that parks again", () => {
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(answerTask(root, "orc-1", "ask-1=Blue", "2026-10-27T10:20:00.000Z"))
-      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, { id: "ask-1", text: "Pick a color?", asked, blocks: false }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, { id: "ask-1", text: "Pick a color?", asked, blocks: false }], "2026-10-27T10:35:00.000Z", "run-2"))
       expect(parked.hold).toBeNull()
       expect(answerWait(parked, () => false)).toBeNull()
     } finally {
@@ -376,12 +376,12 @@ describe("a resumed run that parks again", () => {
       expect(first.body).toContain("The owner answered: Which format?: JSON")
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:35:00.000Z", "run-2", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:35:00.000Z", "run-2"))
       await run(answerTask(root, "orc-1", "r2=Keep it", "2026-10-27T10:36:00.000Z"))
       expect((await queued()).body).toBe(first.body)
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:37:00.000Z", log: root + "/logs/orc-1.log" } } }))
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:45:00.000Z", "run-3", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:45:00.000Z", "run-3"))
       expect((await current(root)).hold?.reason).toContain("run-3")
       await run(answerTask(root, "orc-1", "fix the lint finding first", "2026-10-27T10:46:00.000Z"))
       const released = await queued()
@@ -389,7 +389,7 @@ describe("a resumed run that parks again", () => {
       expect(released.answers).toContainEqual({ question: "hold-release", answer: "Current guidance: fix the lint finding first", decider: "owner" })
       await run(claimTask(root, "orc-1"))
       await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:47:00.000Z", log: root + "/logs/orc-1.log" } } }))
-      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:55:00.000Z", "run-4", lint))
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked, blocks: true }], "2026-10-27T10:55:00.000Z", "run-4"))
       await run(answerTask(root, "orc-1", "try the other flag instead", "2026-10-27T10:56:00.000Z"))
       const rereleased = await queued()
       expect(rereleased.body).toBe(first.body)
