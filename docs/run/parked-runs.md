@@ -74,7 +74,8 @@ The task has no question, and the beat resumes it without an answer once both re
 A resumed run can park again with no open blocking question and no answer given since it started.
 Resuming it again would hand it the same answers, so the beat holds the task for you instead.
 The hold reason names the run and the answered blocking questions it already had, and does not repeat the questions or their options.
-The task thread shows the hold as written by the beat.
+The task thread and the Herdr App Inbox show the hold as written by the beat.
+The backlog JSON includes the hold's author in `hold.who`.
 The closing beat prints `held <task-id> on <machine>: <reason>`.
 Each later beat prints `waits <task-id>: held for the owner: <reason>`.
 Run `orc backlog answer <task-id> <words>` to release the hold, and the next beat resumes the task.
@@ -87,6 +88,15 @@ Your words reach any implementer or fixer the resume starts, and any review fixe
 If checks pass and review approves without fixes, no worker reads the release.
 To [overturn a decider's answer](attention-queue.md#overturning-a-decider-answer) on that held task, use `orc backlog answer <task-id> <question-id>=<text>`.
 The hold stays until you release it.
+
+### A resume that fails to start
+
+If the closing beat still reads the recorded origin run, Orc requeues the task once with its answers kept.
+The stale read records `resumeAttempts: 1` in `parked_origin`, which `orc backlog --json` also shows.
+A second stale read holds the task with `resume of <task-id> failed to start twice; the answers are kept`.
+Neither stale read advances `parked_at`, so a hold release stays new until a different run parks.
+Run `orc backlog answer <task-id> <words>` to release this hold and reset the failed-start count.
+A different run starts with no failed starts counted.
 
 ## A looping run
 A run whose [Pi](https://pi.dev) fails one command 6 times in a row pauses the run and asks the question `looping`, as [How orc runs Pi](how-orc-runs-pi.md) shows.

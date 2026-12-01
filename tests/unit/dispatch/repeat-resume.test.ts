@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { addTask, answerWait, claimTask, closeStartedTask, listTasks, renderTaskFile, writeTaken, type ParkedQuestion, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
-import { answerTask, askStartedTask, handAnswersToResume, parkStartedTask, sendBackClosedTask } from "../../../packages/run/src/entities/parked-runs/index"
+import { answerTask, askStartedTask, handAnswersToResume, parkForReviewerQuota, parkStartedTask, sendBackClosedTask } from "../../../packages/run/src/entities/parked-runs/index"
 import { readRequest, type QueueRequest } from "../../../packages/run/src/features/queueing-a-task/runner-request"
 import { parseRunArgs } from "../../../packages/run/src/features/running-a-task/run-args"
 import { buildResumePlan } from "../../../packages/run/src/features/running-a-task/run-resume"
@@ -104,6 +104,58 @@ const promptsOfResume = async (root: string, file: string, rereleased: QueueRequ
 }
 
 describe("a resumed run that parks again", () => {
+  test.each(["repeat", "failed-start"] as const)("a stale read after a %s hold release does not spend its fresh fix budget", async (kind) => {
+    await withResumed(async (root) => {
+      const originRun = kind === "repeat" ? "run-2" : "run-1"
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", originRun))
+      const start = async (at: string) => {
+        await run(claimTask(root, "orc-1"))
+        await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at, log: root + "/logs/orc-1.log" } } }))
+      }
+      if (kind === "failed-start") {
+        await start("2026-10-27T10:35:30.000Z")
+        await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:36:00.000Z", originRun))
+      }
+      expect((await current(root)).hold).toMatchObject({ repeat: true, answer: null })
+      const priorParkedAt = (await current(root)).parked?.at
+      await run(answerTask(root, "orc-1", "retry with guidance", "2026-10-27T10:40:00.000Z"))
+      const queued = () => run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: join(root, "new", "orc-1.md"), ORC_TASK_CHECKOUT: root, ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
+      await start("2026-10-27T10:45:00.000Z")
+      const quota = await run(parkForReviewerQuota(root, "orc-1", originRun, "No reviewer room", "2026-10-27T10:46:00.000Z"))
+      expect(quota.parked?.at).toBe(priorParkedAt)
+      expect((await queued()).answers).toContainEqual({ question: "hold-release", answer: "Current guidance: retry with guidance", decider: "owner" })
+      await start("2026-10-27T10:47:00.000Z")
+      const requeued = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:50:00.000Z", originRun))
+      expect(requeued.parked?.at).toBe(priorParkedAt)
+      expect((await queued()).answers).toContainEqual({ question: "hold-release", answer: "Current guidance: retry with guidance", decider: "owner" })
+      await start("2026-10-27T10:52:00.000Z")
+      const held = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:55:00.000Z", originRun))
+      expect(held.parked?.at).toBe(priorParkedAt)
+      expect(held.hold).toMatchObject({ repeat: true, answer: null })
+    })
+  })
+
+  test.each(["run-1", "run-2"])("a reviewer-quota park of %s does not borrow failed starts from another run", async (quotaRun) => {
+    await withResumed(async (root) => {
+      await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-1"))
+      const start = async (at: string) => {
+        await run(claimTask(root, "orc-1"))
+        await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at, log: root + "/logs/orc-1.log" } } }))
+      }
+      await start("2026-10-27T10:40:00.000Z")
+      const quota = await run(parkForReviewerQuota(root, "orc-1", quotaRun, "No reviewer room", "2026-10-27T10:45:00.000Z"))
+      expect(quota.parked?.origin?.resumeAttempts).toBe(quotaRun === "run-1" ? 1 : undefined)
+      await start("2026-10-27T10:47:00.000Z")
+      const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:50:00.000Z", quotaRun))
+      if (quotaRun === "run-1") {
+        expect(parked.hold?.reason).toBe("resume of orc-1 failed to start twice; the answers are kept")
+      } else {
+        expect(parked.hold).toBeNull()
+        expect(parked.parked?.origin?.resumeAttempts).toBe(1)
+      }
+    })
+  })
+
   test("a failed resume queues the answer once then holds instead of retrying forever", async () => {
     await withResumed(async (root) => {
       const report = await beatReading(root, {

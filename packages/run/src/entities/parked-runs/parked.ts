@@ -154,7 +154,7 @@ export const parkStartedTask = (
       const hold = stale && priorOrigin?.resumeAttempts === 1
         ? nextHold(record.hold, { reason: "resume of " + id + " failed to start twice; the answers are kept", until: null, questions: [], answer: null, at, repeat: true })
         : repeatsResume(record, questions, run) ? repeatHold(record, run, at) : record.hold
-      return { ...record, hold, parked: { branch, questions, ...(origin === undefined ? {} : { origin }), at, ...(record.parked?.sentBackAt === undefined ? {} : { sentBackAt: record.parked.sentBackAt }) } }
+      return { ...record, hold, parked: { branch, questions, ...(origin === undefined ? {} : { origin }), at: stale ? record.parked?.at : at, ...(record.parked?.sentBackAt === undefined ? {} : { sentBackAt: record.parked.sentBackAt }) } }
     })
   )
 
@@ -167,8 +167,8 @@ export const parkForReviewerQuota = (root: string, id: string, run: string, reas
         ...prior,
         branch: prior?.branch ?? taskBranch(id),
         questions: prior?.questions ?? [],
-        origin: { ...prior?.origin, machine, run, reviewerQuota: reason },
-        at
+        origin: { ...prior?.origin, machine, run, reviewerQuota: reason, resumeAttempts: prior?.origin?.run === run ? prior.origin.resumeAttempts : undefined },
+        at: prior?.origin?.run === run ? prior.at : at
       }
     })
   })

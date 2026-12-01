@@ -39,6 +39,8 @@ const asked: Guard<Asked> = (value, at) => {
 const hold: Guard<TaskHold> = (value, at) => {
   const record = fields(value, at)
   if (record.kind === "refused") return record
+  const who = oneOf(record.value, "who", at, ["beat", "user"] as const)
+  if (who.kind === "refused") return who
   const reason = string(record.value, "reason", at)
   if (reason.kind === "refused") return reason
   const until = absentOr(record.value, "until", at, (entry, where) => entry === null ? ok(null) : words(entry, where))
@@ -49,7 +51,7 @@ const hold: Guard<TaskHold> = (value, at) => {
   if (questions.kind === "refused") return questions
   const given = nullable(record.value, "answer", at, answer)
   if (given.kind === "refused") return given
-  return ok({ reason: reason.value, until: until.value, at: when.value, questions: questions.value, answer: given.value })
+  return ok({ who: who.value, reason: reason.value, until: until.value, at: when.value, questions: questions.value, answer: given.value })
 }
 
 const reviewerQuotaReason: Guard<string | null> = (value, at) => {
