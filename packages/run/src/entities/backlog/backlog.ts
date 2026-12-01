@@ -4,7 +4,7 @@ import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Claim, type Parked, type Started, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { BacklogError, backlogPaths, grabbedTaskId, grabDispatch, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, removeGrab, scratchName, takenGrab, writeAtomic } from "./backlog-write"
+import { BacklogError, backlogPaths, dispatchGrabId, grabbedTaskId, grabDispatch, grabIn, leaveDispatchForRecovery, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, removeGrab, scratchName, takenGrab, takeFile, writeAtomic } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
 export { TaskId }
@@ -52,9 +52,14 @@ const readFolder = (
 ): Effect.Effect<ReadonlyArray<TaskRecord>, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const path = backlogPaths(root).folder(folder)
-    const names = named === undefined ? yield* readNames(path) : [named]
-    const records = yield* Effect.forEach(names.filter((name) => taskFilePattern.test(name)),
-      (name) => readNamedTask(path + "/" + name, folder), { concurrency: 8 })
+    const names = named === undefined || folder === "taken" ? yield* readNames(path) : [named]
+    const reserving = folder === "taken" ? new Set(names.map(dispatchGrabId)) : null
+    const records = yield* Effect.forEach((named === undefined ? names : [named]).filter((name) => taskFilePattern.test(name)),
+      (name) => readNamedTask(path + "/" + name, folder).pipe(Effect.map((record): TaskRecord | null =>
+        record?.state.kind === "started" && reserving?.has(record.spec.id) === true
+          ? { ...record, state: { kind: "taken", claim: record.state.claim } }
+          : record
+      )), { concurrency: 8 })
     return records.filter((record) => record !== null)
   })
 
@@ -205,8 +210,8 @@ export const claimTask = (root: string, id: string): Effect.Effect<boolean, Back
   })
 
 interface Reservation {
-  readonly start: (started: Started, parked: TaskRecord["parked"]) => Effect.Effect<void, BacklogError, FileSystem.FileSystem>
-  readonly discard: Effect.Effect<void, BacklogError>
+  readonly stageStart: (started: Started) => Effect.Effect<boolean, BacklogError, FileSystem.FileSystem>
+  readonly commit: Effect.Effect<boolean, BacklogError, FileSystem.FileSystem>
   readonly release: Effect.Effect<void, BacklogError, FileSystem.FileSystem>
 }
 
@@ -240,21 +245,29 @@ export const claimUnheld = (root: string, id: string, deciderOwns: DeciderOwns):
     const canonical = paths.taskFile("taken", id)
     const writeGrab = (text: string) => writeAtomic(scratchName(folder, id), grabbed, text)
     const putOriginalBack = writeGrab(original).pipe(Effect.andThen(putBack))
+    const takeCanonical = takeFile(fs, canonical, grabbed, id)
+    const release = takeCanonical.pipe(Effect.flatMap((owned) =>
+      owned ? putOriginalBack : leaveDispatchForRecovery(fs, paths, grabbed, id)
+    ))
     return {
       kind: "claimed",
       record,
-      reserve: (claim) => writeGrab(renderTaskFile({ ...record, state: { kind: "taken", claim } })).pipe(
-        Effect.andThen(fs.link(grabbed, canonical).pipe(Effect.mapError(platformFailure("reserve " + id)))),
-        Effect.onExit((exit) => Exit.isFailure(exit) ? putOriginalBack : Effect.void),
-        Effect.map(() => ({
-          start: (started, parked) => writeTaken(root, { ...record, parked, state: { kind: "started", claim, started } }),
-          discard: removeGrab(fs, grabbed),
-          release: fs.remove(canonical).pipe(
-            Effect.mapError(platformFailure("remove " + canonical)),
-            Effect.andThen(putOriginalBack)
-          )
-        }) satisfies Reservation)
-      )
+      reserve: (claim) => Effect.gen(function*() {
+        const text = renderTaskFile({ ...record, state: { kind: "taken", claim } })
+        yield* writeGrab(text)
+        if (!(yield* publishOnce(folder, id + ".md", text))) {
+          return yield* new BacklogError({ detail: id + " already has a claim" })
+        }
+        return {
+          stageStart: (started) => takeCanonical.pipe(Effect.flatMap((owned) =>
+            owned ? writeTaken(root, { ...record, state: { kind: "started", claim, started } }).pipe(Effect.as(true)) : Effect.succeed(false)
+          )),
+          commit: readIfPresent(canonical).pipe(Effect.flatMap((text) =>
+            text === null ? Effect.succeed(false) : removeGrab(fs, grabbed).pipe(Effect.as(true))
+          )),
+          release
+        } satisfies Reservation
+      }).pipe(Effect.onExit((exit) => Exit.isFailure(exit) ? putOriginalBack : Effect.void))
     } satisfies Claimed
   })
 

@@ -9,7 +9,7 @@ import { writeInstructions } from "./runner-instructions"
 import { RunnerError } from "../../shared/process/index"
 import { resumePriorRun, runsForBranch } from "../../entities/run-history/index"
 import { formatHistoryError, markRunStopped, openDatabase, recordRun, stoppedEndReason } from "../../entities/run-history/index"
-import { QueueRequest, QueueTokenRequest, readRequest, refuse } from "./runner-request"
+import { QueueRequest, QueueTokenRequest, readStartRequest, refuse } from "./runner-request"
 
 export { refuse }
 
@@ -229,11 +229,16 @@ const enqueueHeld = (
     return "queued " + request.task + " as pueue task " + id.trim() + " in group " + orcGroup
   })
 
+interface QueueReceipt {
+  readonly kind: "queued" | "already-queued"
+  readonly line: string
+}
+
 const queueTask = (
   request: QueueRequest,
   self: Command,
   home: string
-): Effect.Effect<string, RunnerError, RunnerRequirements> =>
+): Effect.Effect<QueueReceipt, RunnerError, RunnerRequirements> =>
   Effect.gen(function*() {
     yield* checkQueueConfig(home, request)
     yield* requireFolder(request.checkout)
@@ -245,22 +250,20 @@ const queueTask = (
     const key = fileKeyOf(home, request.task, label)
     const held = yield* readHeld(home, request.task, label)
     if (held !== null && !pueueDone(held)) {
-      return request.task + " is already pueue task " + held.id + " in group " + orcGroup
+      return { kind: "already-queued", line: request.task + " is already pueue task " + held.id + " in group " + orcGroup }
     }
     const taskFile = yield* writeTaskFile(home, key, request.body)
     const run = yield* buildRun(request, self, home, key, taskFile)
     const add = (command: ReadonlyArray<string>) =>
       pueue(["add", "--group", orcGroup, "--label", label, "--working-directory", project, "--print-task-id", "--escape", "--", ...command], { ORC_HOME: home })
     const holdArgs: ReadonlyArray<string> = label === taskLabel(home, request.task) ? [request.task] : [request.task, "--label", label]
-    if ("tokenFile" in request) {
-      const id = yield* add([...run, "--token-file", request.tokenFile])
-      return "queued " + request.task + " as pueue task " + id.trim() + " in group " + orcGroup
+    if ("token" in request) {
+      return { kind: "queued", line: yield* enqueueHeld(home, request, key, self, run, add, holdArgs) }
     }
-    if (!("token" in request)) {
-      const id = yield* add(bareCommand(run, request.claudeConfigDir))
-      return "queued " + request.task + " as pueue task " + id.trim() + " in group " + orcGroup
-    }
-    return yield* enqueueHeld(home, request, key, self, run, add, holdArgs)
+    const id = yield* add("tokenFile" in request
+      ? [...run, "--token-file", request.tokenFile]
+      : bareCommand(run, request.claudeConfigDir))
+    return { kind: "queued", line: "queued " + request.task + " as pueue task " + id.trim() + " in group " + orcGroup }
   })
 
 export const queueFromText = (text: string, self: Command, home: string): Effect.Effect<string, RunnerError, RunnerRequirements> =>
@@ -269,7 +272,7 @@ export const queueFromText = (text: string, self: Command, home: string): Effect
     Effect.catchTag("PlatformError", (error) => refuse("cannot lock the run history: " + error.message)),
     Effect.flatMap(Option.match({
       onNone: () => refuse("run cleanup is in progress; queue the task after cleanup finishes"),
-      onSome: Effect.succeed
+      onSome: ({ line }) => Effect.succeed(line)
     }))
   )
 
@@ -324,12 +327,15 @@ export const startTask = (
   home: string
 ): Effect.Effect<string | null, RunnerError, RunnerRequirements> =>
   Effect.gen(function*() {
-    const request = yield* readRequest(env, stdin)
+    const { request, recordHandoff } = yield* readStartRequest(env, stdin)
     if (reach.kind === "here") {
-      return yield* queueTask(request, self, home)
+      const receipt = yield* queueTask(request, self, home)
+      if (receipt.kind === "queued") yield* recordHandoff
+      return receipt.line
     }
     const label = runLabel(home, request.task, request.kind)
     yield* handThrough(reach.command, "queue", yield* encodeQueueRequest({ ...request, label }))
+    yield* recordHandoff
     return null
   })
 

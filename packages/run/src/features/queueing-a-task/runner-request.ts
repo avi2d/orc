@@ -2,7 +2,7 @@ import { Effect, FileSystem, Option, Path, Schema } from "effect"
 import { AbsolutePath, readDispatchConfig, readFailure } from "../../shared/config/index"
 import { ModelRef, ProviderId, RoutedModels, RoutedModelsJson } from "../../shared/config/index"
 import { Rebase, TaskId, backlogPaths, missingOriginWait, parseTaskFile, readAnsweredDependencies, reportKinds, parentBranch, type DecidedNote, decisionNotes, type Parked, type TaskRecord, withDecided } from "../../entities/backlog/index"
-import { isSendBackQuestion, latestPerId } from "../../entities/parked-runs/index"
+import { isSendBackQuestion, markResumeAnswersRelayed, resumeAnswers } from "../../entities/parked-runs/index"
 import { carriedHoldReleaseId, holdReleaseId, QuestionAnswer } from "../../entities/review-gate/index"
 import { TaskInstructions, readInstructions } from "./runner-instructions"
 import { RunnerError } from "../../shared/process/index"
@@ -120,7 +120,7 @@ const releaseAnswerOf = (hold: TaskRecord["hold"], parked: Parked): ReadonlyArra
   }]
 }
 
-const takenResume = (task: string, record: TaskRecord): Effect.Effect<Record<string, unknown>, RunnerError> => {
+const takenResume = (task: string, record: TaskRecord, answers: ReturnType<typeof resumeAnswers>): Effect.Effect<Record<string, unknown>, RunnerError> => {
   if (record.parked !== null && record.parked.origin === undefined) {
     return refuse(missingOriginWait(task))
   }
@@ -130,7 +130,7 @@ const takenResume = (task: string, record: TaskRecord): Effect.Effect<Record<str
       branch: record.parked.branch,
       resumeRun: record.parked.origin?.run,
       ...(record.parked.questions.length === 0 && record.rebase !== undefined ? { rebase: record.rebase, delivery: "orc" } : {}),
-      answers: [...latestPerId(record.parked.questions.flatMap((question) => question.answer === null ? [] : [{ ...question, answer: question.answer }])).map((question) => ({ question: question.id, answer: question.answer.words, decider: question.answer.decider })), ...releaseAnswerOf(record.hold, record.parked)]
+      answers: [...answers.map((question) => ({ question: question.id, answer: question.answer.words, decider: question.answer.decider })), ...releaseAnswerOf(record.hold, record.parked)]
     })
 }
 
@@ -218,10 +218,10 @@ const finishTokenRequest = (fields: RequestFields, task: string, input: string):
   return Effect.succeed<QueueRequest>({ ...fields, ...token.value })
 }
 
-export const readRequest = (
+export const readStartRequest = (
   env: Readonly<Record<string, string | undefined>>,
   stdin: Effect.Effect<string, RunnerError>
-): Effect.Effect<QueueRequest, RunnerError, FileSystem.FileSystem | Path.Path> =>
+) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -231,16 +231,23 @@ export const readRequest = (
     const provider = yield* requiredEnv(env, "ORC_TASK_PROVIDER")
     const record = yield* readTakenRecord(fs, file)
     const body = yield* decidedBody(path, file, record)
-    const resume = yield* takenResume(task, record)
+    const answers = resumeAnswers(record)
+    const resume = yield* takenResume(task, record, answers)
     const slots = yield* readSlots(path, file, env)
     const fields = yield* readRequestFields(task, checkout, provider, env, record, body, { ...resume, ...slots })
     const tokenFile = env["ORC_TASK_TOKEN_FILE"] ?? ""
-    if (tokenFile !== "") {
-      return yield* finishFileRequest(fields, task, tokenFile)
-    }
-    const input = yield* stdin
-    if (input === "") {
-      return yield* finishBareRequest(fields, task, env)
-    }
-    return yield* finishTokenRequest(fields, task, input)
+    const request = yield* (tokenFile !== "" ? finishFileRequest(fields, task, tokenFile) : stdin.pipe(
+      Effect.flatMap((input): Effect.Effect<QueueRequest, RunnerError> =>
+        input === "" ? finishBareRequest(fields, task, env) : finishTokenRequest(fields, task, input))
+    ))
+    const recordHandoff = markResumeAnswersRelayed(backlogOfTaken(path, file), record, answers).pipe(
+      Effect.catch((error) => Effect.logWarning(error.detail))
+    )
+    return { request, recordHandoff }
   })
+
+export const readRequest = (
+  env: Readonly<Record<string, string | undefined>>,
+  stdin: Effect.Effect<string, RunnerError>
+): Effect.Effect<QueueRequest, RunnerError, FileSystem.FileSystem | Path.Path> =>
+  readStartRequest(env, stdin).pipe(Effect.map(({ request }) => request))

@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { addTask, answerWait, claimTask, listTasks, renderTaskFile, writeTaken, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
-import { answersFor, answerTask, askStartedTask, handAnswersToResume, markAnswersRelayed, parkStartedTask } from "../../../packages/run/src/entities/parked-runs/index"
-import { readRequest } from "../../../packages/run/src/features/queueing-a-task/runner-request"
+import { answersFor, answerTask, askStartedTask, markAnswersRelayed, parkStartedTask } from "../../../packages/run/src/entities/parked-runs/index"
+import { withRelayedResumeAnswers } from "../../lib/dispatch-beat"
+import { startTask } from "../../../packages/run/src/features/queueing-a-task/index"
+import { QueueRequest } from "../../../packages/run/src/features/queueing-a-task/runner-request"
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
@@ -101,7 +103,7 @@ describe("a relayed answer", () => {
       await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked: first }], "2026-10-27T10:05:00.000Z"))
       await run(answerTask(root, "orc-1", "r2=Keep it", "2026-10-27T10:06:00.000Z"))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(writeTaken(root, { ...withRelayedResumeAnswers(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:10:00.000Z", log: root + "/logs/orc-1.log" } } }))
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked: first }, { ...r2, asked: second }], "2026-10-27T10:35:00.000Z"))
       expect(parked.parked?.questions).toEqual([{ ...r2, asked: second, blocks: true, answer: null }])
       expect(await run(answerTask(root, "orc-1", "r2=Restore it", "2026-10-27T10:36:00.000Z"))).toMatchObject({ kind: "question", question: "r2", open: [] })
@@ -139,33 +141,26 @@ describe("a relayed answer", () => {
       expect(answersFor(await current(root), { asked: second, questions: [r2] })).toEqual([])
     })
   })
-  test("a resume hands every answer to the asking it answers instead of leaving it to answer a later asking", () => {
-    const record: TaskRecord = {
-      spec: { ...spec, id: "orc-1", kind: "ship", internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: null, created: "2026-10-27" },
-      hold: null,
-      parked: {
-        branch: "orc/orc-1",
-        questions: [
-          { ...r2, asked: first, blocks: true, answer: { decider: "owner" as const, words: "Keep it", at: "2026-10-27T10:05:00.000Z", relayedTo: null } },
-          { ...r3, asked: second, blocks: true, answer: { decider: "owner" as const, words: "Drop them", at: "2026-10-27T10:25:00.000Z", relayedTo: second } }
-        ]
-      },
-      state: { kind: "new" }
-    }
-    const resumed = handAnswersToResume(record)
-    expect(resumed.parked?.questions.map((question) => question.answer?.relayedTo)).toEqual([first, second])
-    expect(answersFor(resumed, { asked: "2026-10-27T11:00:00.000Z", questions: [r2, r3] })).toEqual([])
-  })
-  test("a resumed task holding two answered entries of one id sends only the latest answer instead of a duplicate the run refuses", async () => {
+  test("a resumed task marks only the answer accepted by the forwarded queue, not a failed or superseded answer", async () => {
     await withBacklog(async (root) => {
       const added = await run(addTask(root, spec))
       const kept = { ...r2, asked: first, blocks: true, answer: { decider: "owner" as const, words: "keep", at: "2026-10-27T10:05:00.000Z", relayedTo: null } }
       const repeated = { ...r2, asked: second, blocks: true, answer: { decider: "owner" as const, words: "drop", at: "2026-10-27T10:36:00.000Z", relayedTo: null } }
       await writeFile(join(root, "new", "orc-1.md"), renderTaskFile({ ...added, parked: { branch: "orc/orc-1", origin: { machine: "mac", run: "run-1" }, questions: [kept, repeated] } }))
       await run(claimTask(root, "orc-1"))
-      await run(writeTaken(root, { ...handAnswersToResume(await current(root)), state: { kind: "started", claim, started: { at: "2026-10-27T10:40:00.000Z", log: root + "/logs/orc-1.log" } } }))
-      const request = await run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: join(root, "taken", "orc-1.md"), ORC_TASK_CHECKOUT: "/checkout", ORC_TASK_PROVIDER: "keyed" }, Effect.succeed("")))
+      const file = join(root, "taken", "orc-1.md")
+      await run(writeTaken(root, { ...await current(root), state: { kind: "started", claim, started: { at: "2026-10-27T10:40:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      const env = { ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: "/checkout", ORC_TASK_PROVIDER: "keyed" }
+      const captured = join(root, "queue-request.json")
+      const forward = (exitCode: "0" | "1") => startTask(env, Effect.succeed(""), {
+        kind: "through", command: ["sh", "-c", 'cat > "$1" && exit "$2"', "queue", captured, exitCode]
+      }, ["orc"], root)
+      await run(Effect.flip(forward("1")))
+      expect((await current(root)).parked?.questions.map((question) => question.answer?.relayedTo)).toEqual([null, null])
+      await run(forward("0"))
+      const request = Schema.decodeUnknownSync(QueueRequest)(JSON.parse(await readFile(captured, "utf8")))
       expect(request.answers).toEqual([{ question: "r2", answer: "drop", decider: "owner" }])
+      expect((await current(root)).parked?.questions.map((question) => question.answer?.relayedTo)).toEqual([null, second])
     })
   })
   test("a live asking over two answered entries of one id relays only the latest answer instead of both", () => {

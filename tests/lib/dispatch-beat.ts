@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { addTask, claimTask, listTasks, writeTaken } from "../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, listTasks, type TaskRecord, writeTaken } from "../../packages/run/src/entities/backlog/index"
 import { type BeatReport, runBeat } from "../../packages/run/src/widgets/beat/beat"
 import { insertRun, openDatabase } from "../../packages/run/src/entities/run-history/index"
 import { type DispatchConfig } from "../../packages/run/src/shared/config/dispatch-config"
@@ -22,6 +22,21 @@ export const withBacklog = async (body: (root: string) => Promise<void>): Promis
     await rm(root, { recursive: true, force: true })
   }
 }
+
+export const withRelayedResumeAnswers = (record: TaskRecord): TaskRecord =>
+  record.parked === null
+    ? record
+    : {
+      ...record,
+      parked: {
+        ...record.parked,
+        questions: record.parked.questions.map((question) =>
+          question.answer === null || question.answer.relayedTo !== null
+            ? question
+            : { ...question, answer: { ...question.answer, relayedTo: question.asked } }
+        )
+      }
+    }
 
 export const spec = { title: "Fix the thing", project: "orc", kind: "ship" as const, internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: 0 as const, created: "2026-10-27T10:00:00.000Z", body: "# Fix the thing\n" }
 

@@ -87,7 +87,8 @@ describe("orc beat", () => {
   test.each([
     { scenario: "a close during a forwarded load check uses the newly free primary", during: "load", loadSpikes: false, machine: "mac" },
     { scenario: "a close during a token command uses the newly free primary", during: "token", loadSpikes: false, machine: "mac" },
-    { scenario: "a load spike during a token command keeps later tasks off the newly free primary", during: "token", loadSpikes: true, machine: "linux" }
+    { scenario: "a load spike during a token command keeps later tasks off the newly free primary", during: "token", loadSpikes: true, machine: "linux" },
+    { scenario: "a load spike during renewal keeps cached-token starts off the newly free primary", during: "renewal", loadSpikes: true, machine: "linux" }
   ] as const)("$scenario", async ({ during, loadSpikes, machine }) => {
     await withFixture({ mac: 1, linux: 4, floorPercent: 15 }, async (fixture) => {
       const start = ["sh", "-c", 'cat >/dev/null; printf "%s %s\\n" "$ORC_TASK_ID" "$ORC_TASK_MACHINE" >> "$START_LOG"']
@@ -102,6 +103,7 @@ describe("orc beat", () => {
       expect(await orcOk(fixture, ["beat"], env)).toContain("started orc-1 on mac with main")
       expect(await settledStarts(fixture, 1)).toEqual(["orc-1 mac"])
 
+      const nextAccount = during === "renewal" ? "main" : "second"
       const closePrimary = '"$1" "$2" backlog close orc-1 done >/dev/null || exit 1'
       if (during === "load") {
         const closeDuringLoad = [
@@ -123,7 +125,7 @@ describe("orc beat", () => {
           : primary
         await writeFile(dispatch, JSON.stringify({
           machines: [secondary, checkedPrimary].map((entry) => ({ ...entry, renew: ["true"] })),
-          quota: { ...quota, accounts: [...firstQuota.accounts, { name: "second", tokenCommand }] }
+          quota: { ...quota, accounts: [...(during === "renewal" ? [] : firstQuota.accounts), { name: nextAccount, tokenCommand }] }
         }))
       }
       const queued = loadSpikes ? ["orc-2", "orc-3"] : ["orc-2"]
@@ -134,7 +136,7 @@ describe("orc beat", () => {
         ? { kind: "rejected", machine: "mac", code: "load", reason: "mac's five-minute load is 3, above its limit of 2" }
         : { kind: "eligible", machine: "mac" }
       expect(report).toMatchObject({
-        actions: expect.arrayContaining(queued.map((task) => ({ kind: "started", task, machine, account: "second", log: expect.any(String) }))),
+        actions: expect.arrayContaining(queued.map((task) => ({ kind: "started", task, machine, account: nextAccount, log: expect.any(String) }))),
         placements: queued.map((task) => ({ task, machines: [{ kind: "eligible", machine: "linux" }, macPlacement] }))
       })
       expect(await settledStarts(fixture, queued.length + 1)).toEqual(["orc-1 mac", ...queued.map((id) => id + " " + machine)])

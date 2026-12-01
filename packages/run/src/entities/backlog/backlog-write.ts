@@ -1,6 +1,7 @@
 import { Data, Effect, FileSystem, Predicate } from "effect"
 import type { PlatformError } from "effect/PlatformError"
-import { type TaskFileError, type TaskFolder, taskFolders } from "./task-record"
+import { parseTaskFile, type TaskFileError, type TaskFolder, taskFolders } from "./task-record"
+import { renderTaskFile } from "./task-record-render"
 
 export class BacklogError extends Data.TaggedError("BacklogError")<{
   readonly detail: string
@@ -91,7 +92,7 @@ export const backlogPaths = (root: string): BacklogPaths => ({
 })
 
 // rename(2) moves the one task file at most once, so the grab below takes it or reports it gone.
-const takeFile = (fs: FileSystem.FileSystem, file: string, grabbed: string, id: string): Effect.Effect<boolean, BacklogError> =>
+export const takeFile = (fs: FileSystem.FileSystem, file: string, grabbed: string, id: string): Effect.Effect<boolean, BacklogError> =>
   fs.rename(file, grabbed).pipe(
     Effect.as(true),
     Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
@@ -157,10 +158,17 @@ const processStart = (pid: number): Effect.Effect<string | null, never, FileSyst
 
 type GrabKind = "rewrite" | "dispatch"
 
-const grabName = (folder: string, id: string, start: string, kind: GrabKind): string => {
+const releasedOwner = 0
+
+const grabName = (folder: string, id: string, kind: GrabKind, owner: string): string => {
   const marker = kind === "dispatch" ? "grab-dispatch-" : "grab-"
-  return folder + "/." + id + "." + marker + process.pid + "-" + start + "-" + crypto.randomUUID() + ".tmp"
+  return folder + "/." + id + "." + marker + owner + "-" + crypto.randomUUID() + ".tmp"
 }
+
+export const leaveDispatchForRecovery = (fs: FileSystem.FileSystem, paths: BacklogPaths, grabbed: string, id: string) =>
+  fs.rename(grabbed, grabName(paths.folder("taken"), id, "dispatch", String(releasedOwner))).pipe(
+    Effect.mapError(platformFailure("leave " + id + " for recovery"))
+  )
 
 const grabPattern = /^\.(.+)\.grab-(dispatch-)?(\d+)-(?:([0-9a-f]+)-)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.tmp$/
 
@@ -198,8 +206,13 @@ const grabOwner = (name: string) => {
 
 export const grabbedTaskId = (name: string): string | null => grabOwner(name)?.id ?? null
 
+export const dispatchGrabId = (name: string): string | null => {
+  const owner = grabOwner(name)
+  return owner?.kind === "dispatch" ? owner.id : null
+}
+
 const grabOwnerAlive = (owner: { readonly pid: number; readonly start: string | undefined }): Effect.Effect<boolean, never, FileSystem.FileSystem> =>
-  Effect.flatMap(ownerAlive(owner.pid), (alive) => {
+  Effect.flatMap(owner.pid === releasedOwner ? Effect.succeed(false) : ownerAlive(owner.pid), (alive) => {
     if (!alive || owner.start === undefined) {
       return Effect.succeed(alive)
     }
@@ -250,17 +263,27 @@ const ownedGrabName = Effect.fnUntraced(function*(folder: string, id: string, ki
   if (start === null) {
     return yield* new BacklogError({ detail: "cannot read the current process start time" })
   }
-  return grabName(folder, id, start, kind)
+  return grabName(folder, id, kind, process.pid + "-" + start)
 })
 
 const recoverDispatch = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, paths: BacklogPaths, grabbed: string, id: string) {
-  const recovery = yield* ownedGrabName(paths.folder("taken"), id, "dispatch")
+  const folder = paths.folder("taken")
+  const recovery = yield* ownedGrabName(folder, id, "dispatch")
   if (!(yield* takeFile(fs, grabbed, recovery, id))) return
-  const reservation = yield* fs.readFileString(recovery).pipe(Effect.mapError(platformFailure("read " + recovery)))
-  const canonical = paths.taskFile("taken", id)
-  if ((yield* readIfPresent(canonical)) === reservation) {
-    yield* fs.remove(canonical).pipe(Effect.mapError(platformFailure("remove " + canonical)))
+  const names = yield* readNames(folder)
+  if (names.some((name) => grabbedTaskId(name) === id && dispatchGrabId(name) === null)) {
+    return yield* leaveDispatchForRecovery(fs, paths, recovery, id)
   }
+  const canonical = paths.taskFile("taken", id)
+  if (names.includes(id + ".md") && !(yield* takeFile(fs, canonical, recovery, id))) {
+    return yield* leaveDispatchForRecovery(fs, paths, recovery, id)
+  }
+  const queued = paths.taskFile("new", id)
+  const text = yield* fs.readFileString(recovery).pipe(Effect.mapError(platformFailure("read " + recovery)))
+  const record = yield* parseTaskFile(queued, "new", text).pipe(
+    Effect.mapError((error) => new BacklogError({ detail: "cannot recover " + id + ": " + error.detail }))
+  )
+  yield* writeAtomic(scratchName(folder, id), recovery, renderTaskFile(record))
   yield* recoverGrab(fs, paths, "new", recovery, id)
 })
 
@@ -269,9 +292,13 @@ export const recoverGrabs = (root: string): Effect.Effect<void, BacklogError, Fi
     const fs = yield* FileSystem.FileSystem
     const paths = backlogPaths(root)
     for (const folder of taskFolders) {
-      for (const name of yield* readNames(paths.folder(folder))) {
+      const names = yield* readNames(paths.folder(folder))
+      const grabs = names.flatMap((name) => {
         const owner = grabOwner(name)
-        if (owner === null || (yield* grabOwnerAlive(owner)) || (yield* grabAlive(paths, owner.id))) continue
+        return owner === null ? [] : [{ name, owner }]
+      }).toSorted((left, right) => Number(left.owner.kind === "dispatch") - Number(right.owner.kind === "dispatch"))
+      for (const { name, owner } of grabs) {
+        if ((yield* grabOwnerAlive(owner)) || (yield* grabAlive(paths, owner.id))) continue
         const grabbed = paths.folder(folder) + "/" + name
         if (owner.kind === "dispatch") {
           yield* recoverDispatch(fs, paths, grabbed, owner.id).pipe(Effect.uninterruptible)
@@ -304,10 +331,7 @@ const grabTaskFile = (
     const grabbed = yield* ownedGrabName(paths.folder(kind === "dispatch" ? "taken" : source), id, kind)
     if (source === "taken") {
       const names = yield* readNames(paths.folder(source))
-      if (!names.includes(id + ".md") || names.some((name) => {
-        const owner = grabOwner(name)
-        return owner?.kind === "dispatch" && owner.id === id
-      })) return null
+      if (!names.includes(id + ".md") || names.some((name) => dispatchGrabId(name) === id)) return null
     }
     if (!(yield* takeFile(fs, file, grabbed, id))) return null
     return { fs, paths, file, grabbed, ...grabbedFile(fs, file, grabbed, id) }
