@@ -11,7 +11,6 @@ It also applies a worker split proposal, as [Task kinds](https://github.com/avi2
 - nono from https://nono.sh, tested on 0.80.0, to sandbox a run you start by hand with `orc run --sandbox nono`.
 - Node, tested on 24.22.1.
 - Pi, the `@earendil-works/pi-coding-agent` npm package, tested on 1.4.0, with the login, token file or Pi packages each provider in [Configuring providers](https://github.com/avi2d/orc/blob/main/docs/run/configuring-providers.md) takes.
-- no-mistakes v1.90.0 or later, tested on v1.100.2, installed as [Installing no-mistakes](https://github.com/avi2d/orc/blob/main/docs/run/installing-no-mistakes.md) says, for every run except `direct-PR` and `orc`.
 
 ## Install
 
@@ -54,7 +53,7 @@ An unknown command or subcommand that is one or two typos away from exactly one 
 | `src/bin.ts` | The orc entry point |
 | `src/features/running-a-task/run.ts` | The `orc run` agent step: checkout checks, agent files and the Pi run in the selected sandbox |
 | `src/features/chat/chat.ts` | The `orc chat` start of Pi on the orchestrator model with the chat tools |
-| `src/entities/review-gate/no-mistakes.ts` | The no-mistakes step: the gate answers, the refusals and the findings it records |
+| `src/features/running-a-task/review-loop.ts` | The review and fix rounds for Orc delivery |
 | `src/widgets/beat/beat.ts` | The beat: room, placement, take and start |
 | `src/features/queueing-a-task/runner.ts` | The runner: the start, the kill and the token renewal through pueue |
 | `src/app/dispatch-cli.ts` | The `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` commands |

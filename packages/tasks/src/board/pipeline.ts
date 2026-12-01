@@ -5,7 +5,6 @@ import {
   stalenessOf,
   type PipelineStage,
   type StageMark,
-  type TaskPipeline,
   type TaskRow,
 } from "@avi2dg/orc-schema";
 import { countdown, ellipsize, span, wrapParts, type Block, type Line, type Tone } from "@avi2dg/orc-ui";
@@ -34,12 +33,11 @@ const toneOf = (task: TaskRow, anchor: PipelineStage, now: DateTime.Utc): Tone =
   return stale === "red" ? "error" : stale === "yellow" || busy ? "warning" : "foreground";
 };
 
-export const currentOf = (task: TaskRow, pipeline: TaskPipeline, anchor: PipelineStage, now: DateTime.Utc, width: number): Block => {
+export const currentOf = (task: TaskRow, anchor: PipelineStage, now: DateTime.Utc, width: number): Block => {
   const parts = [
     anchor.name,
-    task.state === "blocked" && pipeline.validating ? "validation still running" : undefined,
     ...(anchor.detail === undefined ? [] : anchor.detail.split(" · ")),
-  ].filter((part): part is string => part !== undefined && part !== "");
+  ].filter((part) => part !== "");
   const tone = toneOf(task, anchor, now);
   return wrapParts(parts, Math.max(1, width)).map((text): Line => [span(ellipsize(text, Math.max(1, width)), tone)]);
 };

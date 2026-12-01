@@ -67,14 +67,6 @@ export const exerciseCiOnlyHostPi = async (): Promise<void> => {
     const piFile = join(fakeBin, "pi")
     const pi = await readFile(piFile, "utf8")
     await writeFile(piFile, pi.replace("echo hello > greeting.txt", probe + "\necho hello >> greeting.txt"))
-    await writeScript(join(fakeBin, "no-mistakes"), [
-      'if [ "$1" = --version ]; then echo "no-mistakes version 1.111.0"; exit; fi',
-      'case "$2" in',
-      'run) printf "%s\\n" "gate: review" "findings[1]{id,severity,file,line,action,description}:" "  R1,warning,greeting.txt,1,auto-fix,revise greeting" ;;',
-      'respond) printf "%s\\n" "pr: ' + prUrl + '" "outcome: checks-passed" ;;',
-      "*) exit 2 ;;",
-      "esac"
-    ])
     const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "none"], repo, env)
     assert.equal(result.exitCode, 0, result.stdout + result.stderr)
     assert.equal(result.stdout.includes(prUrl), true)

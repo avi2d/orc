@@ -4,15 +4,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Database } from "bun:sqlite"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, FileSystem, Path } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { Effect, FileSystem } from "effect"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { buildResumePlan } from "../../packages/run/src/features/running-a-task/run-resume"
 import { readShow } from "../../packages/run/src/features/seeing-runs/index"
 import { openDatabase } from "../../packages/run/src/entities/run-history/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
-import { subprocessNoMistakesRunner } from "../../packages/run/src/entities/review-gate/no-mistakes"
+import { historyFor as sharedHistoryFor } from "../lib/run-loop-helpers"
 import {
   countSessionSize,
   handoverFileName,
@@ -21,8 +20,7 @@ import {
   inheritedHandoverFileName,
   lastAssistantReply,
   longSessionSignal,
-  longSessionWarning,
-  askSetupFor
+  longSessionWarning
 } from "../../packages/run/src/entities/agent/index"
 import { fixture } from "../lib/fixtures"
 import { fakeOps } from "../lib/fake-ops"
@@ -231,26 +229,7 @@ const openDb = (home: string): Promise<Database> =>
   Effect.runPromise(openDatabase(home).pipe(Effect.provide(BunServices.layer)))
 
 const historyFor = (runId: string, home: string, projectDir: string, started: string, git: string) =>
-  Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const runDir = path.join(home, "runs", runId)
-    const run: HistoryRun = {
-      fs, path, spawner, git, projectDir, runId, runDir,
-      piSessionDir: path.join(runDir, "session"),
-      hostSessionsDir: path.join(runDir, "sessions"),
-      taskPath: path.join(runDir, "task.md"),
-      instructions: null,
-      agent: implementer, fixer, branch: "orc/sample", sandbox: "none", started,
-      asks: askSetupFor(runDir, path.join(runDir, "session"), 600, [], []),
-      worktreeDir: projectDir,
-      machine: null,
-      delivery: { kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv: "", git, worktreeDir: projectDir }) },
-      allow: [], answers: []
-    }
-    return run
-  }).pipe(Effect.provide(BunServices.layer))
+  sharedHistoryFor(runId, home, projectDir, started, git).pipe(Effect.map((run): HistoryRun => ({ ...run, agent: implementer, fixer, branch: "orc/sample", sandbox: "none" })))
 
 describe("a replayed long session", () => {
   test("raises the warning, writes the handover and starts the next run from the note instead of starting it cold", async () => {

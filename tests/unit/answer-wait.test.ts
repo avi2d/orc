@@ -6,7 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, Schema } from "effect"
 import { Asking, answerWaitFromEnv, waitForAnswers } from "../../packages/run/src/entities/review-gate/answer-wait"
 
-const finding = (id: string, description: string) => ({ id, severity: "error", file: "", action: "ask-user", description })
+const finding = (id: string, description: string) => ({ id, description })
 
 const inTemp = async <A>(body: (dir: string) => Promise<A>): Promise<A> => {
   const dir = await mkdtemp(join(tmpdir(), "orc-answer-wait-"))
@@ -51,23 +51,23 @@ describe("waitForAnswers", () => {
     await inTemp(async (dir) => {
       const questions = [
         finding("r2", "changes product behavior"),
-        { id: "gate-cap", description: "Continue answering gates?" },
+        { id: "question-2", description: "Keep the current setting?" },
         { id: "looping", description: "Continue Pi?", owner: "user" }
       ] satisfies Parameters<ReturnType<typeof waitForAnswers>>[0]
-      const waiting = Effect.runPromise(waitForAnswers(dir, 30, "no-mistakes")(questions).pipe(Effect.provide(BunServices.layer)))
+      const waiting = Effect.runPromise(waitForAnswers(dir, 30, "the paused run")(questions).pipe(Effect.provide(BunServices.layer)))
       const asking = await askingOnceWritten(dir)
-      expect(asking).toMatchObject({ questions: [{ id: "r2", text: "changes product behavior" }, { id: "gate-cap", text: "Continue answering gates?" }, { id: "looping", text: "Continue Pi?" }] })
+      expect(asking).toMatchObject({ questions: [{ id: "r2", text: "changes product behavior" }, { id: "question-2", text: "Keep the current setting?" }, { id: "looping", text: "Continue Pi?" }] })
       expect(asking.questions.map((question) => ({ id: question.id, owner: question.owner ?? "decider" }))).toEqual([
         { id: "r2", owner: "decider" },
-        { id: "gate-cap", owner: "decider" },
+        { id: "question-2", owner: "decider" },
         { id: "looping", owner: "user" }
       ])
-      const answers = [{ question: "other", answer: "ignored" }, { question: "r2", answer: "Keep it" }, { question: "gate-cap", answer: "Continue" }, { question: "looping", answer: "Stop" }]
+      const answers = [{ question: "other", answer: "ignored" }, { question: "r2", answer: "Keep it" }, { question: "question-2", answer: "Continue" }, { question: "looping", answer: "Stop" }]
       await writeFile(join(dir, "answers.json"), JSON.stringify({ asking: asking.asked, answers }))
       expect(await waiting).toEqual({
         asked: asking.asked,
-        answers: [{ question: "r2", answer: "Keep it" }, { question: "gate-cap", answer: "Continue" }, { question: "looping", answer: "Stop" }],
-        askedAt: [{ question: "r2", asked: asking.asked }, { question: "gate-cap", asked: asking.asked }, { question: "looping", asked: asking.asked }]
+        answers: [{ question: "r2", answer: "Keep it" }, { question: "question-2", answer: "Continue" }, { question: "looping", answer: "Stop" }],
+        askedAt: [{ question: "r2", asked: asking.asked }, { question: "question-2", asked: asking.asked }, { question: "looping", asked: asking.asked }]
       })
       expect(await readdir(dir)).toEqual([])
     })
@@ -75,7 +75,7 @@ describe("waitForAnswers", () => {
 
   test("answers relayed to another asking are not taken as answers to this one", async () => {
     await inTemp(async (dir) => {
-      const waiting = Effect.runPromise(waitForAnswers(dir, 2, "no-mistakes")([finding("r2", "changes product behavior")]).pipe(Effect.provide(BunServices.layer)))
+      const waiting = Effect.runPromise(waitForAnswers(dir, 2, "the paused run")([finding("r2", "changes product behavior")]).pipe(Effect.provide(BunServices.layer)))
       const asking = await askingOnceWritten(dir)
       await writeFile(join(dir, "answers.json"), JSON.stringify({ asking: "2026-11-02T10:00:00.000Z", answers: [{ question: "r2", answer: "Stale" }] }))
       expect(await waiting).toEqual({ asked: asking.asked, answers: [], askedAt: [{ question: "r2", asked: asking.asked }] })
@@ -87,7 +87,7 @@ describe("waitForAnswers", () => {
       const old = "2026-11-02T10:00:00.000Z"
       await writeFile(join(dir, "asking.json"), JSON.stringify({ asked: old, until: old, questions: [{ id: "r2", text: "changes product behavior" }] }))
       await writeFile(join(dir, "answers.json"), JSON.stringify({ asking: old, answers: [{ question: "r2", answer: "Stale" }] }))
-      const waiting = Effect.runPromise(waitForAnswers(dir, 30, "no-mistakes")([finding("r2", "changes product behavior")]).pipe(Effect.provide(BunServices.layer)))
+      const waiting = Effect.runPromise(waitForAnswers(dir, 30, "the paused run")([finding("r2", "changes product behavior")]).pipe(Effect.provide(BunServices.layer)))
       for (;;) {
         const text = await readFile(join(dir, "answers.json"), "utf8").catch(() => null)
         if (text !== null && !text.includes("Stale")) {
@@ -111,7 +111,7 @@ describe("waitForAnswers", () => {
   test("a wait that runs out returns no answer instead of waiting on", async () => {
     await inTemp(async (dir) => {
       const started = Date.now()
-      const answers = await Effect.runPromise(waitForAnswers(dir, 1, "no-mistakes")([finding("r2", "x")]).pipe(Effect.provide(BunServices.layer)))
+      const answers = await Effect.runPromise(waitForAnswers(dir, 1, "the paused run")([finding("r2", "x")]).pipe(Effect.provide(BunServices.layer)))
       expect(answers.answers).toEqual([])
       expect(Date.now() - started).toBeLessThan(5000)
       expect(await readdir(dir)).toEqual([])

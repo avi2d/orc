@@ -27,7 +27,7 @@ export const backlogVerbHelp: Record<BacklogVerb, HelpEntry> = {
     about: "Adds a task for a project that projects.json names, and prints its new id, such as orc-9. Give - as the task file to read the task from standard input.",
     options: [
       { flag: "--kind <" + taskKinds.join("|") + ">", meaning: "What the task ends in. Defaults to ship, or to the kind the task file names. A decision is a question for the owner that never runs and takes no --priority or --machine." },
-      { flag: "--internal", meaning: "Mark a ship task internal-only, which a no-mistakes-prod-only project ships as direct-PR." },
+      { flag: "--internal", meaning: "Mark a ship task internal-only." },
       { flag: "--machine <name>", meaning: "Run the task on this machine only." },
       { flag: "--parent <task-id>", meaning: "Add the task as a child of a new parent task." },
       { flag: "--depends-on <task-id>", meaning: "A task this one waits for. Give it once per task." },

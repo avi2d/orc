@@ -15,7 +15,6 @@ import {
   macDiskSourceLayer,
   macHostSourceLayer,
   macProcessesSourceLayer,
-  noMistakesMachinesLayer,
   orcMachinesLayer,
   pueueMachinesLayer,
   quotaSourceLayer,
@@ -98,7 +97,6 @@ const recordedSources = Layer.mergeAll(
   Layer.mergeAll(
     sessionMachinesLayer,
     pueueMachinesLayer,
-    noMistakesMachinesLayer,
     orcMachinesLayer,
     localTasksLayer,
     tasksMachinesLayer,

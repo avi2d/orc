@@ -188,7 +188,7 @@ describe("a beat with a token command", () => {
       expect(added?.slice(added.indexOf("--") + 1)).toEqual([
         ...orc, "runner", "hold", "orc-1", "--",
         "env", "ORC_RUN_MACHINE=linux", ...orc, "run", join(fixture.home, "runner", "orc-1.md"), "--branch", "orc/orc-1",
-        "--sandbox", "none", "--provider", "acme", "--token-file", join(dir, "token")
+        "--sandbox", "none", "--provider", "acme", "--delivery", "orc", "--token-file", join(dir, "token")
       ])
       expect(added?.some((word) => word.includes(placeholder))).toBe(false)
       expect(await modeOf(join(fixture.home, "runner", "tokens"))).toBe(0o700)

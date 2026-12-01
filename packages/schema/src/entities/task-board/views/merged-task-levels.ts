@@ -40,7 +40,6 @@ export const unsetTaskLevels = (machine: string, now: DateTime.Utc, zone: DateTi
     live: undefined,
     liveConfigured: false,
     pueue: undefined,
-    noMistakes: undefined,
     orc: undefined,
     sessions: undefined,
     now,

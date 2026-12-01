@@ -5,8 +5,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, FileSystem, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
-import { subprocessNoMistakesRunner, type QuestionAnswer } from "../../packages/run/src/entities/review-gate/no-mistakes"
-import type { OpenQuestion } from "../../packages/run/src/entities/review-gate/index"
+import type { OpenQuestion, QuestionAnswer } from "../../packages/run/src/entities/review-gate/index"
 import { subprocessPullRequestOpener } from "../../packages/run/src/entities/pull-request/direct-pr"
 import { hostGitShim } from "../../packages/run/src/shared/sandbox/host"
 import { readOrcConfig } from "../../packages/run/src/shared/config/index"
@@ -17,6 +16,7 @@ import type { ReviewerPick } from "../../packages/run/src/features/running-a-tas
 import type { OrcRunReport, RunDeliverer } from "../../packages/run/src/features/running-a-task/run-record"
 import { listRuns, openDatabase, openQuestionsForRun, type RunRecord } from "../../packages/run/src/entities/run-history/index"
 import { readRunMetrics } from "../../packages/run/src/features/seeing-runs/index"
+import { fixtureDelivery } from "../lib/fixture-delivery"
 import { type FakeAgent, type FakeCheck, fakeOps } from "../lib/fake-ops"
 
 export const git = (dir: string, args: ReadonlyArray<string>): string => {
@@ -144,80 +144,6 @@ const unexpectedChecks: FakeCheck = async () => {
   throw new Error("checks ran before implement completed")
 }
 
-export interface NoMistakesReply {
-  readonly stdout: string
-  readonly stderr?: string
-  readonly exitCode?: number
-}
-
-export const passedWithPr: NoMistakesReply = {
-  stdout: [
-    "run:",
-    "  id: \"01STUB\"",
-    "  branch: orc/test",
-    "  status: completed",
-    "  head: abc1234",
-    "  pr: \"https://github.com/o/r/pull/7\"",
-    "  findings: none",
-    "outcome: passed"
-  ].join("\n") + "\n"
-}
-
-export const checksPassedWhileMonitoring: NoMistakesReply = {
-  stdout: [
-    "run:",
-    "  id: \"01STUB\"",
-    "  branch: orc/test",
-    "  status: running",
-    "  head: abc1234",
-    "  pr: \"https://github.com/o/r/pull/7\"",
-    "outcome: checks-passed"
-  ].join("\n") + "\n"
-}
-
-export const recordedNothing: NoMistakesReply = {
-  stdout: [
-    "run:",
-    "  id: \"01STUB\"",
-    "  branch: orc/test",
-    "  status: running",
-    "  pr: \"https://github.com/o/r/pull/7\"",
-    "  steps[2]{step,status,findings,duration_ms}:",
-    "    review,completed,0,3928",
-    "    ci,running,0,0"
-  ].join("\n") + "\n"
-}
-
-const stubNoMistakes = async (replies: ReadonlyArray<NoMistakesReply>): Promise<{ readonly dir: string; readonly calls: string }> => {
-  const dir = await mkdtemp(join(tmpdir(), "orc-nm-stub-"))
-  const repliesDir = join(dir, "replies")
-  await mkdir(repliesDir)
-  for (const [index, reply] of replies.entries()) {
-    await writeFile(join(repliesDir, (index + 1).toString()), reply.stdout)
-    if (reply.exitCode !== undefined && reply.exitCode !== 0) {
-      await writeFile(join(repliesDir, (index + 1).toString() + ".exit"), reply.exitCode.toString())
-    }
-    if (reply.stderr !== undefined) {
-      await writeFile(join(repliesDir, (index + 1).toString() + ".err"), reply.stderr)
-    }
-  }
-  const calls = join(dir, "calls")
-  const count = join(dir, "count")
-  await writeFile(calls, "")
-  await writeFile(count, "1")
-  const script = ["#!/bin/sh", "echo \"$@\" >> \"" + calls + "\"", "pwd >> \"" + calls + "\"",
-    "git status --porcelain > /dev/null 2>&1",
-    "n=$(cat \"" + count + "\")", "echo $((n + 1)) > \"" + count + "\"",
-    "if [ ! -f \"" + repliesDir + "\"/\"$n\" ]; then echo 'unexpected no-mistakes call' >&2; exit 1; fi",
-    "cat \"" + repliesDir + "\"/\"$n\"",
-    "code=$(cat \"" + repliesDir + "\"/\"$n\".exit 2>/dev/null || echo 0)",
-    "err=\"" + repliesDir + "\"/\"$n\".err", "if [ -f \"$err\" ]; then cat \"$err\" >&2; fi",
-    "exit \"$code\""].join("\n") + "\n"
-  await writeFile(join(dir, "no-mistakes"), script)
-  await chmod(join(dir, "no-mistakes"), 0o755)
-  return { dir, calls }
-}
-
 export const ghPrLink = "https://github.com/o/r/pull/9"
 
 const stubGh = async (): Promise<{ readonly dir: string; readonly calls: string }> => {
@@ -233,8 +159,6 @@ const stubGh = async (): Promise<{ readonly dir: string; readonly calls: string 
   return { dir, calls }
 }
 
-const unexpectedNoMistakes: ReadonlyArray<NoMistakesReply> = [{ stdout: "", stderr: "unexpected no-mistakes call", exitCode: 1 }]
-
 const fixtureGit: typeof hostGitShim = (fs, path, realGit) =>
   Effect.gen(function*() {
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "orc-fixture-git-" })
@@ -245,19 +169,23 @@ const fixtureGit: typeof hostGitShim = (fs, path, realGit) =>
 
 type DelivererFor = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], hostGit: string, pathEnv: string, dir: string) => RunDeliverer
 
-const noMistakesDelivery: DelivererFor = (spawner, hostGit, pathEnv, dir) =>
-  ({ kind: "no-mistakes", runner: subprocessNoMistakesRunner({ spawner, binary: "no-mistakes", pathEnv, git: hostGit, worktreeDir: dir }) })
+const withEmptyReview = (agent: FakeAgent): FakeAgent => async (request, sessionsDir) => {
+  if (request.agent.kind !== "reviewer") return agent(request, sessionsDir)
+  const file = join(sessionsDir, request.logFile + ".jsonl")
+  await writeFile(file, JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "[]" }] } }) + "\n")
+  return { sessionFile: file, commits: [] }
+}
 
-export const runStep = (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck = unexpectedChecks, nmReplies: ReadonlyArray<NoMistakesReply> = unexpectedNoMistakes, answers: ReadonlyArray<QuestionAnswer> = []): Promise<StepOutcome & { readonly nmCalls: string }> =>
-  runStepWith(dir, home, sandbox, execCheck, nmReplies, answers, hostGitShim, noMistakesDelivery, "")
+export const runStep = (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck = unexpectedChecks): Promise<StepOutcome> =>
+  runStepWith(dir, home, withEmptyReview(sandbox), execCheck, [], hostGitShim, () => fixtureDelivery, "")
 
-export const runStepAs = (dir: string, home: string, sandbox: FakeAgent, facts: RunFacts): Promise<StepOutcome & { readonly nmCalls: string }> =>
-  runStepWith(dir, home, sandbox, unexpectedChecks, unexpectedNoMistakes, [], hostGitShim, noMistakesDelivery, "", facts)
+export const runStepAs = (dir: string, home: string, sandbox: FakeAgent, facts: RunFacts): Promise<StepOutcome> =>
+  runStepWith(dir, home, withEmptyReview(sandbox), unexpectedChecks, [], hostGitShim, () => fixtureDelivery, "", facts)
 
-export const runDirectPrStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck): Promise<StepOutcome & { readonly nmCalls: string; readonly ghCalls: string }> => {
+export const runDirectPrStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck): Promise<StepOutcome & { readonly ghCalls: string }> => {
   const gh = await stubGh()
   try {
-    const outcome = await runStepWith(dir, home, sandbox, execCheck, unexpectedNoMistakes, [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
+    const outcome = await runStepWith(dir, home, sandbox, execCheck, [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
       ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewer }), gh.dir + ":")
     return { ...outcome, ghCalls: await Bun.file(gh.calls).text() }
   } finally {
@@ -265,11 +193,11 @@ export const runDirectPrStep = async (dir: string, home: string, sandbox: FakeAg
   }
 }
 
-export const runOrcDeliveryStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewerPick: ReviewerPick = fixedReviewer(reviewer), options: Pick<RunFacts, "worktreeDir" | "implementerModel" | "fixerModel"> & { readonly resumeRun?: string; readonly runId?: string; readonly answers?: ReadonlyArray<QuestionAnswer> } = {}): Promise<StepOutcome & { readonly nmCalls: string; readonly ghCalls: string }> => {
+export const runOrcDeliveryStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewerPick: ReviewerPick = fixedReviewer(reviewer), options: Pick<RunFacts, "worktreeDir" | "implementerModel" | "fixerModel"> & { readonly resumeRun?: string; readonly runId?: string; readonly answers?: ReadonlyArray<QuestionAnswer> } = {}): Promise<StepOutcome & { readonly ghCalls: string }> => {
   const config = await Effect.runPromise(readOrcConfig(home).pipe(Effect.provide(BunServices.layer)))
   const gh = await stubGh()
   try {
-    const outcome = await runStepWith(dir, home, sandbox, execCheck, unexpectedNoMistakes, options.answers ?? [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
+    const outcome = await runStepWith(dir, home, sandbox, execCheck, options.answers ?? [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
       ({ kind: "orc", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir: options.worktreeDir ?? worktreeDir, branch: "orc/test" }), reviewer: reviewerPick, maxFixRounds: config.review.maxFixRounds }), gh.dir + ":", { ...handRunFacts, ...options }, options.resumeRun === undefined ? null : { runId: options.runId ?? "step-run-2", resumeRun: options.resumeRun })
     return { ...outcome, ghCalls: await Bun.file(gh.calls).text() }
   } finally {
@@ -277,10 +205,10 @@ export const runOrcDeliveryStep = async (dir: string, home: string, sandbox: Fak
   }
 }
 
-export const runDirectPrResume = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, answers: ReadonlyArray<QuestionAnswer>): Promise<StepOutcome & { readonly nmCalls: string; readonly ghCalls: string }> => {
+export const runDirectPrResume = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, answers: ReadonlyArray<QuestionAnswer>): Promise<StepOutcome & { readonly ghCalls: string }> => {
   const gh = await stubGh()
   try {
-    const outcome = await runStepWith(dir, home, sandbox, execCheck, unexpectedNoMistakes, answers, fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
+    const outcome = await runStepWith(dir, home, sandbox, execCheck, answers, fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
       ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewer }), gh.dir + ":", handRunFacts, { runId: "step-run-2", resumeRun: "step-run-1" })
     return { ...outcome, ghCalls: await Bun.file(gh.calls).text() }
   } finally {
@@ -288,7 +216,7 @@ export const runDirectPrResume = async (dir: string, home: string, sandbox: Fake
   }
 }
 
-const runStepWith = (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, nmReplies: ReadonlyArray<NoMistakesReply>, answers: ReadonlyArray<QuestionAnswer>, prepareGit: typeof hostGitShim, deliver: DelivererFor, extraPath: string, facts: RunFacts = handRunFacts, resume: { readonly runId: string; readonly resumeRun: string } | null = null): Promise<StepOutcome & { readonly nmCalls: string }> =>
+const runStepWith = (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, answers: ReadonlyArray<QuestionAnswer>, prepareGit: typeof hostGitShim, deliver: DelivererFor, extraPath: string, facts: RunFacts = handRunFacts, resume: { readonly runId: string; readonly resumeRun: string } | null = null): Promise<StepOutcome> =>
   Effect.runPromise(
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
@@ -298,7 +226,6 @@ const runStepWith = (dir: string, home: string, sandbox: FakeAgent, execCheck: F
       const runDir = path.join(home, "runs", runId)
       yield* fs.makeDirectory(path.join(runDir, "sessions"), { recursive: true })
       yield* fs.makeDirectory(path.join(runDir, "session"), { recursive: true })
-      const stub = yield* Effect.promise(() => stubNoMistakes(nmReplies))
       yield* fs.writeFileString(path.join(runDir, "task.md"), "Do the thing.\n")
       const hostGit = yield* prepareGit(fs, path, Bun.which("git") ?? "git")
       return yield* Effect.acquireUseRelease(
@@ -317,7 +244,7 @@ const runStepWith = (dir: string, home: string, sandbox: FakeAgent, execCheck: F
               fixer: { ...fixer, model: facts.fixerModel ?? fixer.model },
               asks: askSetupFor(runDir, path.join(runDir, "session"), 600, answers, priorOpen),
               worktreeDir: facts.worktreeDir ?? dir, machine: facts.machine,
-              delivery: deliver(spawner, hostGit, extraPath + stub.dir + ":" + (process.env.PATH ?? ""), dir),
+              delivery: deliver(spawner, hostGit, extraPath + (process.env.PATH ?? ""), dir),
               answers
             }, fakeOps({ runAgent: sandbox, execCheck }, path.join(runDir, "sessions")))
             const runs = yield* listRuns(db)
@@ -326,8 +253,7 @@ const runStepWith = (dir: string, home: string, sandbox: FakeAgent, execCheck: F
             const runSignals = db.query("SELECT signals.name AS name, signals.value AS value FROM signals JOIN steps ON signals.step_id = steps.id WHERE steps.run_id = ? ORDER BY signals.id").all(runId)
             const stepAgents = db.query("SELECT name, model, thinking FROM steps WHERE run_id = ? ORDER BY id").all(runId)
             const evidence = yield* fs.readFileString(path.join(runDir, "implement-1.md"))
-            const nmCalls = yield* fs.readFileString(stub.calls)
-            return { report, run: runs.find((run) => run.id === runId), steps, signals, runSignals, evidence, stepAgents, nmCalls }
+            return { report, run: runs.find((run) => run.id === runId), steps, signals, runSignals, evidence, stepAgents }
           }),
         (db) => Effect.sync(() => db.close())
       )

@@ -1,14 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { ConfigProvider, DateTime, Effect, Layer, Option, Schema } from "effect";
+import { ConfigProvider, DateTime, Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
 import {
   CommandRunner,
-  decodeNoMistakes,
   decodeTasksReport,
-  type NoMistakesSnapshot,
   type LiveTasks,
   liveTasksReport,
-  noMistakesMachinesLayer,
   ok,
   type Outcome,
   orcMachinesLayer,
@@ -18,7 +15,6 @@ import {
   type TaskSampleRecord,
   atInterval,
   taskLevels,
-  TasksReport,
   tasksMachinesLayer,
   remoteTaskHistoryLayer,
   remoteTaskLiveLayer,
@@ -40,14 +36,13 @@ const remotePolls = (
   tasks: TaskListing,
   samples: ReadonlyArray<TaskSampleRecord> = [],
   reading?: Outcome<LiveTasks>,
-  mistakes?: Outcome<NoMistakesSnapshot>,
+
 ): RemotePolls => ({
   machine: "south",
   tasks: stampedNow(Effect.succeed(tasks)),
   live: reading === undefined ? Effect.succeedNone : Effect.asSome(stampedNow(Effect.succeed(reading))),
   liveConfigured: reading !== undefined,
   pueue: Effect.succeedNone,
-  noMistakes: () => (mistakes === undefined ? Effect.succeedNone : Effect.asSome(stampedNow(Effect.succeed(mistakes)))),
   orc: () => Effect.succeedNone,
   samples: Effect.asSome(stampedNow(Effect.succeed(samples))),
   refreshing: Effect.succeed(false),
@@ -69,7 +64,7 @@ const liveCommandLayers = () => {
       ORC_DASH_REMOTE_TASK_LIVE: liveCommand,
     }),
   );
-  const layers = Layer.mergeAll(tasksMachinesLayer, pueueMachinesLayer, noMistakesMachinesLayer, orcMachinesLayer, remoteTaskHistoryLayer, remoteTaskLiveLayer).pipe(
+  const layers = Layer.mergeAll(tasksMachinesLayer, pueueMachinesLayer, orcMachinesLayer, remoteTaskHistoryLayer, remoteTaskLiveLayer).pipe(
     Layer.provide(
       Layer.succeed(CommandRunner, {
         run: (command) => Effect.succeed(command.argv.join(" ").includes(liveCommand) ? printed : ""),
@@ -137,7 +132,7 @@ describe("the remote machine's levels", () => {
   });
 
   test("an unset remote command leaves no remote polls", async () => {
-    const layers = Layer.mergeAll(tasksMachinesLayer, pueueMachinesLayer, noMistakesMachinesLayer, orcMachinesLayer, remoteTaskHistoryLayer, remoteTaskLiveLayer).pipe(
+    const layers = Layer.mergeAll(tasksMachinesLayer, pueueMachinesLayer, orcMachinesLayer, remoteTaskHistoryLayer, remoteTaskLiveLayer).pipe(
       Layer.provide(Layer.succeed(CommandRunner, { run: () => Effect.succeed("") })),
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
     );
@@ -196,60 +191,6 @@ describe("the remote machine's levels", () => {
     expect(polls?.machine).toBe("south");
     const answered = await Effect.runPromise(polls?.live ?? Effect.succeedNone);
     expect(Option.isSome(answered) ? answered.value.value : undefined).toEqual(ok(live()));
-  });
-
-  test("joins the other machine's pipeline runs instead of leaving its rows without one", async () => {
-    const typed = Schema.decodeUnknownSync(TasksReport)(JSON.parse(fixture("tasks/south.json")));
-    const listing = decodeTasksReport(
-      JSON.stringify({
-        ...typed,
-        tasks: typed.tasks.map((task, index) => (index === 0 ? { ...task, kind: "full review fix", branches: ["fm/orc-dash-fast-start"] } : task)),
-      }),
-    );
-    const mistakes = decodeNoMistakes(fixture("no-mistakes/run.txt"));
-    const { readings } = await readRemote(remotePolls(listing, [], undefined, mistakes));
-    const task = readings.levels.projects.flatMap((project) => project.tasks).find((row) => row.id === "tasks-kelp-tend");
-    expect(task?.pipeline?.kind).toBe("full review fix");
-    const marks = new Map(task?.pipeline?.stages.map((stage) => [stage.name, stage.mark]));
-    expect(marks.get("review")).toBe("done");
-    expect(marks.get("CI")).toBe("done");
-    expect(marks.get("merge")).toBe("next");
-    expect(task?.pipeline?.stages.find((stage) => stage.name === "review")?.detail).toContain("reviewer Sol");
-    expect(task?.pipeline?.stages.some((stage) => stage.mark === "unknown")).toBe(false);
-  });
-
-  test("a printed remote task whose no-mistakes run waits on a gate prints as waiting, not working", async () => {
-    const typed = Schema.decodeUnknownSync(TasksReport)(JSON.parse(fixture("tasks/south.json")));
-    const report = JSON.stringify({
-      ...typed,
-      tasks: typed.tasks.map((task, index) => (index === 0 ? { ...task, kind: "full review fix", branches: ["fm/orc-dash-fast-start"] } : task)),
-    });
-    const gated = fixture("no-mistakes/run.txt")
-      .replace("status: completed", "status: running")
-      .replace("review,completed,8,4501436", "review,awaiting_approval,8,4501436");
-    const config = ConfigProvider.layer(
-      ConfigProvider.fromEnvRecord({
-        ORC_DASH_MACHINE: "north",
-        ORC_DASH_REMOTE_MACHINE: "south",
-        ORC_DASH_REMOTE_TASKS: "ssh south.example.com tasks-report --json",
-      }),
-    );
-    const layers = Layer.mergeAll(tasksMachinesLayer, pueueMachinesLayer, noMistakesMachinesLayer, orcMachinesLayer, remoteTaskHistoryLayer, remoteTaskLiveLayer).pipe(
-      Layer.provide(
-        Layer.succeed(CommandRunner, {
-          run: (command) => {
-            const line = command.argv.join(" ");
-            return Effect.succeed(line.includes("no-mistakes axi status") ? gated : line.includes("tasks-report --json") ? report : "");
-          },
-        }),
-      ),
-      Layer.provide(config),
-    );
-    const polls = await Effect.runPromise(Effect.provide(finishedRemoteTaskPolls, Layer.merge(layers, config)));
-    if (polls === undefined) throw new Error("the remote machine is configured, so its polls exist");
-    const { readings } = await readRemote(polls);
-    const task = readings.levels.projects.flatMap((project) => project.tasks).find((row) => row.id === "tasks-kelp-tend");
-    expect(task?.state).toBe("waiting");
   });
 
   test("polls the other machine's live usage in the background", async () => {

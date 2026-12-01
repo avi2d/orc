@@ -36,7 +36,7 @@ With `ORC_DASH_TASKS` unset, the screen shows only saved task samples.
 
 ### Follow the stages of a task
 
-The panel shows stages for `full review fix`, `quick fix`, `local only`, `scout`, and `orc run` tasks.
+The panel shows stages for `quick fix`, `local only`, `scout`, and `orc run` tasks.
 
 The row of such a task gains a pipe column with a mark for each stage.
 

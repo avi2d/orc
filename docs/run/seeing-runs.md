@@ -68,7 +68,7 @@ An implement step beside carried steps gives their run even when its own evidenc
 To print one step's output, run `orc log <run-id> <step-id>` with the step's `id` from that JSON.
 An implement step prints `agent.log` and a fix step its `fix-<attempt>.log`, which [Pi](https://pi.dev) appends to as it works.
 A review turn writes `review-<n>.log` the same way.
-A checks or [no-mistakes](https://github.com/kunchenguid/no-mistakes) step prints the file it wrote.
+A checks step prints the file it wrote.
 A step whose output is not written yet prints nothing.
 A carried step prints the log from the evidence path it records.
 A carried step recorded without a log path prints the log from the run named by its `from`.
@@ -97,8 +97,8 @@ It prints one row per run, newest first, with four counts:
 - `FAILED STEPS` counts the run's steps that failed, such as a checks round a fix then passed.
 - `GATE STOPS` counts each review or checks round that stopped the run for findings, the same way in each delivery mode.
   It counts each failed checks round and, in an orc run, each review turn that started a fix round or failed.
-  A no-mistakes run counts each no-mistakes step it parked at once, so a review gate answered with a fix and then approved at its fix review counts one stop.
-  A no-mistakes run recorded before orc kept gate stops counts each answered gate and a final unanswered gate instead.
+  For a historical `no-mistakes` run, each step it parked at counts once.
+  Records without this count use the number of answered gates plus the final unanswered gate, if any.
 - `MINUTES` counts the minutes from the run's start to its end, and prints `-` while it runs.
 - `FIX ROUNDS` counts the run's fix steps.
 

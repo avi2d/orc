@@ -50,13 +50,13 @@ test("an empty branch says so in What changed rather than leaving the section bl
 })
 
 test("passed checks are named and the beat line stays when no local check ran", () => {
-  expect(headed()).toContain("orc opened this PR after lint passed, without no-mistakes.")
-  expect(headed({ passed: [] })).toContain("orc opened this PR without local checks or no-mistakes. The orc beat reads the GitHub checks on the PR.")
+  expect(headed()).toContain("orc opened this PR after lint passed.")
+  expect(headed({ passed: [] })).toContain("orc opened this PR without local checks. The orc beat reads the GitHub checks on the PR.")
 })
 
 test("a review with no findings says so in one line rather than leaving the body silent", () => {
   const body = headed()
-  expect(body).toContain("## How it was checked\n\norc opened this PR after lint passed, without no-mistakes.\nThe review found nothing.\n")
+  expect(body).toContain("## How it was checked\n\norc opened this PR after lint passed.\nThe review found nothing.\n")
   expect(body).not.toContain("## Open review findings")
 })
 

@@ -196,14 +196,6 @@ describe("a pueue run's stall", () => {
       expect(await beatAt(root, minutesAfterWrite(30))).toEqual([])
     })
   })
-  test("a fresh gate log stays silent instead of flagging a run in review", async () => {
-    await withBacklog(async (root) => {
-      await startTask(root, ["orc", "runner", "start"], join(root, "logs", "task-1.log"))
-      await seedRun(root)
-      await touch(join(root, "runs", "run-1", "gate.log"), minutesAfterWrite(29))
-      expect(await beatAt(root, minutesAfterWrite(30))).toEqual([])
-    })
-  })
   test("a fresh checks file stays silent instead of flagging a run in checks", async () => {
     await withBacklog(async (root) => {
       await startTask(root, ["orc", "runner", "start"], join(root, "logs", "task-1.log"))

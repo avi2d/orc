@@ -350,8 +350,7 @@ const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tra
       sessionSize: done.sessionSize,
       markerVerified: done.markerVerified,
       implementPassed: done.completed,
-      prLink: null,
-      noMistakes: null
+      prLink: null
     }
     if (!done.completed) {
       return { ...base, commits: done.commits, completed: false, checksRounds: null, fixes: [], fixAttempts: 0, endReason: done.endReason }
@@ -363,7 +362,7 @@ const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tra
     const fixes: Array<RecordedFixAttempt> = [...plan.inheritedFixes]
     const commits = [...done.commits]
     if (plan.skipChecks && run.delivery.kind !== "orc") {
-      return yield* finishAfterChecks(run, base, commits, rounds, fixes, plan.allow, plan.answers, tracked, ops.runAgent, plan.priorDir)
+      return yield* finishAfterChecks(run, base, commits, rounds, fixes, tracked, ops.runAgent, plan.priorDir)
     }
     return yield* runChecksFixLoop(run, ops, base, rounds, fixes, commits, plan, tracked)
   })

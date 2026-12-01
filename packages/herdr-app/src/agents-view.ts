@@ -69,7 +69,7 @@ const tabRow = (t: Palette, card: Card, reading: Reading<Show> | null, target: C
       .child(tab(t, `tab-${last.kind}`, last.label, primary === last.kind, (cx) => act.choose(cx, { kind: last.kind })))
   }
   const steps = reading?.kind === "ok" ? reading.value.steps : []
-  const shownSteps = card.runId === null || reading?.kind !== "ok" ? [] : stepTabs(card.standing, steps, card.kind, card.delivery)
+  const shownSteps = card.runId === null || reading?.kind !== "ok" ? [] : stepTabs(card.standing, steps, card.kind)
   const models = namedModels(steps)
   const last = lastTab(card)
   const approve: Chosen = { kind: "approve" }

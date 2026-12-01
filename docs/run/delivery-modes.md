@@ -2,15 +2,13 @@
 kind: reference
 ---
 # Delivery modes
-A project's `mode` in `projects.json` is `no-mistakes`, `direct-PR`, `orc`, or `no-mistakes-prod-only`.
-A project with no `mode` reads as `no-mistakes`.
-Orc refuses any other mode with `the project <name> names the mode <word>, which is not no-mistakes, direct-PR, orc or no-mistakes-prod-only`.
-The mode decides only how a ship task ends, and any other kind ignores it.
-A `direct-PR` or `orc` run never starts [no-mistakes](https://github.com/kunchenguid/no-mistakes) and does not need it installed.
 
-The beat turns the mode and the task's `internal` mark into the run's delivery and sets `ORC_TASK_DELIVERY` to `no-mistakes`, `direct-PR`, or `orc`.
-A `no-mistakes-prod-only` project gives `direct-PR` to a task marked `internal: true` and `no-mistakes` to the rest.
-`orc runner start` reads a missing `ORC_TASK_DELIVERY` as `no-mistakes` and queues a `direct-PR` ship run as `orc run <task-file> --delivery direct-PR`.
+Set a project's `mode` in `projects.json` to `orc` or `direct-PR`.
+The mode applies only to ship tasks.
+Orc defaults to `orc` for queued runs and runs you start by hand.
+
+Orc reads an existing `no-mistakes` mode as `orc`.
+It reads an existing `no-mistakes-prod-only` mode as `direct-PR` for tasks marked `internal: true` and `orc` for the rest.
 
 ## Orc delivery
 An `orc` run fetches `origin` and rebases its branch onto the default branch recorded by `refs/remotes/origin/HEAD` before running the project checks.
@@ -27,8 +25,6 @@ The run history records each review turn as its own `review` step, numbered by a
 If a review turn fails, a fix does not finish, or a check fails after a fix, the run stops without opening a PR.
 Otherwise, the run pushes the branch and opens or reuses a PR.
 The run does not wait for a CI verdict.
-To select this delivery for a project, set its `mode` to `orc` in `projects.json`.
-For a run or resume you start by hand, pass `--delivery orc`.
 
 ## Review the branch
 After local checks pass, orc writes the branch diff to `diff.md` in the session folder.
@@ -91,7 +87,7 @@ After the review turn, a direct-PR run runs `git push --set-upstream origin <bra
 It reuses the open PR for the branch when `gh pr list --head <branch> --state open` finds one, and otherwise runs `gh pr create`.
 The PR's title is the head commit's subject.
 Orc keeps the body as `pr-body.md` in the run folder and records the step as `pr`.
-To resume a direct-PR run, add `--delivery direct-PR` to the resume command, and a resume without it runs no-mistakes.
+To resume a direct-PR run, add `--delivery direct-PR` to the resume command, because a resume without it uses `orc`.
 
 ## The PR body
 The body keeps the same headings in the same order on every run.

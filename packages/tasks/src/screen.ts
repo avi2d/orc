@@ -6,7 +6,6 @@ import {
   type LocalTasks,
   machineNames,
   mergedTaskLevels,
-  type NoMistakesMachines,
   type OrcMachines,
   type PueueMachines,
   readQuotas,
@@ -40,7 +39,6 @@ export type TasksSources =
   | TaskProcessesSource
   | HostSources
   | PueueMachines
-  | NoMistakesMachines
   | OrcMachines
   | TaskSamplesSource
   | TasksMachines

@@ -27,7 +27,8 @@ Use `--machine <name>` to restrict the task to one machine.
 Add `--depends-on <task-id>` for each prerequisite.
 Use `--kind scout` or `--kind task` for a report instead of a PR.
 For a parent task or automatic splitting, see [Task kinds](task-kinds.md).
-Use `--internal` for a ship task that is internal-only in a `no-mistakes-prod-only` project.
+Use `--internal` to mark a ship task as internal-only.
+See [Delivery modes](delivery-modes.md) for how older projects use this mark.
 
 Orc assigns a unique `<project>-<n>` ID.
 
