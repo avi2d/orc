@@ -54,12 +54,16 @@ If the last report is at least 15 minutes old, the page marks it as not recent.
 That time does not tell Orc whether your schedule is still active.
 Tasks with the same explanation appear together.
 Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
-Choose **Dispatch** to see the machines in the order they appear in `backlog/dispatch.json`.
+
+Choose **Dispatch** to see machines in the configured order reported by `orc app settings --json`.
+Use a current Orc CLI to see configured priorities.
+The App shows "No priority" for any machine the CLI does not rank.
 The list does not predict where the beat will start a task.
 Slot counts show configured limits, not live use.
 Rows show the load limit when set.
-Orc labels a machine "Pinned or parked here" when its [`pinnedOnly` setting](run/backlog-configuration.md#machine-slots-and-load) is on.
+Orc labels a machine "Pinned or parked here" when `pinnedOnly` is on in the [dispatch configuration](run/backlog-configuration.md#dispatch-configuration).
 A run parked on that machine can resume there even if the task has no pin.
+
 Use **Refresh** after a change on disk.
 Settings does not change any file.
 

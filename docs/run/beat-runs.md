@@ -22,7 +22,7 @@ An account needs room above zero and at or above the configured floor.
 Without [dispatch rules](dispatch-rules.md), the beat chooses the account with the most room.
 With routing, the rules choose an account and models for each runnable task.
 A task restricted to a machine waits for a slot there.
-See [Machine slots and load](backlog-configuration.md#machine-slots-and-load) for how `pinnedOnly` affects new tasks and parked runs.
+See [Dispatch configuration](backlog-configuration.md#dispatch-configuration) for how `pinnedOnly` affects new tasks and parked runs.
 New tasks start in priority order, as [Set priority](backlog-tasks.md#set-priority) describes.
 
 ## Starting and closing runs
