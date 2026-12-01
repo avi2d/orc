@@ -6,8 +6,10 @@ import { longSessionSignal, type LongSessionCounts } from "../agent/index"
 import { toFileUrl } from "./run-history-read"
 import { agentReportFileName } from "../backlog/index"
 import { sandboxKinds } from "../../shared/sandbox/index"
+import type { AgentSignIn } from "../../shared/lib/index"
 
 export const reportFileName = "report.md"
+export const signInNeededFileName = "sign-in-needed.json"
 export const reviewerWaitFileName = "reviewer-wait.json"
 export const ReviewerWait = Schema.Struct({
   reason: Schema.String,
@@ -62,6 +64,7 @@ export interface OrcRunReport {
   readonly prLink: string | null
   readonly endReason: string
   readonly waitingForReviewer?: true
+  readonly signInNeeded?: AgentSignIn
 }
 
 export const measuredSignals = (report: Pick<OrcRunReport, "tokens" | "commits" | "sessionSize">): ReadonlyArray<{ readonly name: string; readonly value: string }> => [

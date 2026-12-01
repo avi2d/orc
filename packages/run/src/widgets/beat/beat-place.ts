@@ -1,7 +1,7 @@
 import { Effect, type FileSystem } from "effect"
 import type { BeatAction } from "../../entities/attention/index"
 import { deliveryFor, type RunDelivery } from "../../shared/config/index"
-import { checkoutOn, type DispatchConfig, type Machine, type Project } from "../../shared/config/index"
+import { checkoutOn, machinePriorityOrder, type DispatchConfig, type Machine, type Project } from "../../shared/config/index"
 import { answerWait, type BacklogError, closedUndone, decisionWait, type DeciderOwns, listTasks, type TaskFileError, type TaskRecord, childCount, dependencyWaits, isHeld, missingOriginWait, taskPriorities } from "../../entities/backlog/index"
 
 export interface MachineRoom {
@@ -194,10 +194,13 @@ const assessMachine = (
   return { kind: "eligible", machine, checkout, free }
 }
 
-const roomiest = (assessments: ReadonlyArray<MachineAssessment>): EligibleMachine | null => {
+const placementOrder = (left: EligibleMachine, right: EligibleMachine): number =>
+  machinePriorityOrder(left.machine, right.machine) || right.free - left.free
+
+const preferredMachine = (assessments: ReadonlyArray<MachineAssessment>): EligibleMachine | null => {
   let best: EligibleMachine | null = null
   for (const assessment of assessments) {
-    if (assessment.kind === "eligible" && assessment.free > (best?.free ?? 0)) {
+    if (assessment.kind === "eligible" && (best === null || placementOrder(assessment, best) < 0)) {
       best = assessment
     }
   }
@@ -243,7 +246,7 @@ export const placeTask = (
   }
   const assessments = config.machines.map((machine) => assessMachine(machine, project, restriction, room, overloaded))
   const machines = assessments.map(machinePlacement)
-  const best = roomiest(assessments)
+  const best = preferredMachine(assessments)
   if (best === null) {
     return { kind: "waits", reason: placementWait(project.name, restriction?.machine, machines), machines }
   }

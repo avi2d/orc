@@ -12,7 +12,7 @@ import type { HistoryRun } from "../../packages/run/src/features/running-a-task/
 import { runFull } from "../../packages/run/src/features/running-a-task/run-loop"
 import type { AgentRun, RunCheckpoints } from "../../packages/run/src/features/running-a-task/run-ops"
 import { fakeOps } from "../lib/fake-ops"
-import { fixer, historyFor, implementer, openDb, runLoopCheckpoints, seedRefusedPrior, stubGit, withHome } from "../lib/run-loop-helpers"
+import { fixer, freshPlan, historyFor, implementer, openDb, runLoopCheckpoints, seedRefusedPrior, stubGit, withHome } from "../lib/run-loop-helpers"
 
 const historyAfterPrior = async (db: Database, home: string): Promise<HistoryRun> => {
   const project = join(home, "project")
@@ -190,8 +190,6 @@ describe("a run sent back with the owner's review", () => {
     })
   }, 20_000)
 })
-
-const freshPlan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
 
 const looping = { kind: "looping", label: "bun run test" } as const
 
@@ -534,7 +532,6 @@ describe("runFull has no checkpoint-free mode", () => {
         await mkdir(project, { recursive: true })
         const git = await stubGit(home)
         const run = await Effect.runPromise(historyFor("next-x", home, project, "2026-10-19T10:00:00.000Z", git))
-        const plan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
         let agentCalls = 0
         let checkCalls = 0
         const ops = fakeOps({
@@ -547,7 +544,7 @@ describe("runFull has no checkpoint-free mode", () => {
             return { stdout: "", stderr: "", exitCode: 0 }
           }
         }, run.hostSessionsDir)
-        const exit = await Effect.runPromiseExit(Reflect.apply(runFull, null, [run, ops, plan]))
+        const exit = await Effect.runPromiseExit(Reflect.apply(runFull, null, [run, ops, freshPlan]))
         expect(Exit.isFailure(exit)).toBe(true)
         expect(agentCalls).toBe(0)
         expect(checkCalls).toBe(0)
@@ -560,7 +557,7 @@ describe("runFull has no checkpoint-free mode", () => {
           execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
         }, run.hostSessionsDir)
         const checkpoints = runLoopCheckpoints(db, run)
-        const checkpointedExit = await Effect.runPromiseExit(runFull(run, failingOps, plan, checkpoints))
+        const checkpointedExit = await Effect.runPromiseExit(runFull(run, failingOps, freshPlan, checkpoints))
         expect(Exit.isFailure(checkpointedExit)).toBe(true)
         expect(checkpointedAgentCalls).toBe(1)
         const steps = await Effect.runPromise(stepsForRun(db, "next-x"))

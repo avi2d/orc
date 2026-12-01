@@ -21,7 +21,13 @@ import {
 } from "../../packages/run/src/features/running-a-task/history-write"
 import { fixtureDelivery } from "./fixture-delivery"
 import type { HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
-import type { RunCheckpoints } from "../../packages/run/src/features/running-a-task/run-ops"
+import type { ResumePlan, RunCheckpoints } from "../../packages/run/src/features/running-a-task/run-ops"
+
+export const freshPlan: ResumePlan = {
+  implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false,
+  answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false,
+  handover: null, priorDir: null, cleanupPriorDir: null
+}
 
 export const implementer: AgentFile = {
   kind: "implementer",

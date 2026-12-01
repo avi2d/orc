@@ -1,13 +1,13 @@
 import { type Array as Arr, Effect } from "effect"
 import { type DirectPrRecord, openDirectPr, type PullRequestOpener } from "../../entities/pull-request/index"
 import { branchCommits, runGit } from "../../shared/process/index"
-import { OrcRunError } from "../../shared/lib/index"
+import { isAgentFailureReason, OrcRunError } from "../../shared/lib/index"
 import type { LongSessionCounts, PiTokenUse } from "../../entities/agent/index"
 import { prBodyFileName, type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
 import { type DiagramTurnResult, runDiagramTurn } from "./diagram-turn"
 import type { PickedReviewer, ResumePlan, ReviewEligibility, ReviewerPick, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
 import { failedReviewSentence, reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
-import type { FailedReview, ReviewOutcome, ReviewFinding } from "./review-outcome"
+import { type FailedReview, type ReviewOutcome, type ReviewFinding, reviewFailureOf } from "./review-outcome"
 import { beatReadsChecks } from "./checks"
 import { leftFindings, leftReasonLine, reviewStopReason, sameFinding, type LeftFinding, type ReviewStop } from "./left-findings"
 import type { NoReviewerRoom } from "./reviewer-map"
@@ -23,12 +23,17 @@ type OrcLoopEnd =
   }
 
 type ReviewSection =
-  | { readonly kind: "failed" }
+  | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "unfixed"; readonly findings: ReadonlyArray<ReviewFinding>; readonly failedReview?: FailedReview | undefined }
   | { readonly kind: "left"; readonly findings: ReadonlyArray<LeftFinding>; readonly failedReview?: FailedReview | undefined }
 
+const reviewSignIn = (review: ReviewOutcome): Pick<OrcRunReport, "signInNeeded"> => {
+  const signInNeeded = reviewFailureOf(review)?.signInNeeded
+  return signInNeeded === undefined ? {} : { signInNeeded }
+}
+
 const unfixedSection = (review: ReviewOutcome): ReviewSection =>
-  review.status === "failed" ? { kind: "failed" } : { kind: "unfixed", findings: review.findings, failedReview: review.failedReview }
+  review.status === "failed" ? { kind: "failed", reason: review.reason } : { kind: "unfixed", findings: review.findings, failedReview: review.failedReview }
 
 export const reviewEligibility = (
   run: Pick<HistoryRun, "agent">,
@@ -49,11 +54,11 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
       }
       const reviewed = checked + reviewSentence(orcLoop.review)
       if (!("stop" in orcLoop)) {
-        return { ...settled, completed: false, prLink: null, endReason: reviewed }
+        return { ...settled, ...reviewSignIn(orcLoop.review), completed: false, prLink: null, endReason: reviewed }
       }
       const left = leftFindings(orcLoop.review.findings, orcLoop.sentPerRound, orcLoop.stop, orcLoop.askUserFindings)
       const pr = yield* openPullRequest(run, run.delivery.opener, drawDiagram, rounds, checkpoints, { kind: "left", findings: left, failedReview: orcLoop.review.failedReview })
-      return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + "The review fix loop stopped because " + reviewStopReason(orcLoop.stop) + ". " + pr.result }
+      return { ...settled, ...reviewSignIn(orcLoop.review), completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + "The review fix loop stopped because " + reviewStopReason(orcLoop.stop) + ". " + pr.result }
     }
     const { opener, reviewers } = run.delivery
     return yield* Effect.gen(function*() {
@@ -64,7 +69,7 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
       }
       const pr = yield* openPullRequest(run, opener, drawDiagram, rounds, checkpoints, unfixedSection(review))
       const reviewed = checked + reviewSentence(review)
-      return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + pr.result }
+      return { ...settled, ...reviewSignIn(review), completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + pr.result }
     }).pipe(
       Effect.catchTag("NoReviewerRoom", (error) =>
         writeReviewWait(run, plan, error, { sentPerRound: [], askUserFindings: [] }).pipe(
@@ -86,7 +91,8 @@ const recordedTurn = (
   Effect.gen(function*() {
     const started = new Date().toISOString()
     yield* checkpoints.reviewStart(picked.reviewer, attempt, started)
-    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt)
+    const account = { agent: run.agent, account: picked.runsOnTaskAccount ? run.account : undefined }
+    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt, account)
     yield* checkpoints.reviewDone(picked.reviewer, attempt, { ...review, reusedFrom: null }, started, new Date().toISOString())
     return review
   })
@@ -142,7 +148,8 @@ const pickedRound = (
     for (const [index, picked] of laterPicked.entries()) {
       const later = yield* recordedTurn(run, checkpoints, mode, firstAttempt + index + 1, picked)
       if (later.status === "failed") {
-        return yield* mergedReview(run, round, findings, { review: index + 2, reason: later.reason })
+        const { reason, signInNeeded } = later
+        return yield* mergedReview(run, round, findings, { review: index + 2, reason, ...(signInNeeded === undefined ? {} : { signInNeeded }) })
       }
       findings.push(...later.findings.filter((finding) => !findings.some((held) => sameFinding(held, finding))))
     }
@@ -176,7 +183,7 @@ const openCountLine = (findings: ReadonlyArray<unknown>, subject: string, none: 
 
 const reviewStatusLine = (section: ReviewSection): string => {
   if (section.kind === "failed") {
-    return "The review turn failed, so this PR lists no review findings."
+    return "The review turn failed, so this PR lists no review findings." + (isAgentFailureReason(section.reason) ? " " + section.reason.replace(/\s+/g, " ").trim() : "")
   }
   if (section.failedReview === undefined) {
     return openCountLine(section.findings, "The review", "The review found nothing.")

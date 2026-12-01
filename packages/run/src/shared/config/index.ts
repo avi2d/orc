@@ -3,7 +3,7 @@ export { authorReviewer, ModelRef, ProviderId, parseOrcConfig, readOrcConfig, re
 export type { LoginProvider, TokenFileProvider, PackageProvider, Provider, HeavyConfig, OrcConfig, ReviewerMap, ReviewerName } from "./orc-config"
 export { defaultCredentialOf, ProviderRoom, type ReviewerCredential, type RoomReading } from "./provider-room"
 export { contributionId } from "./contribution"
-export { isYolo, checkoutOn, providerOf, parseDispatchConfig, parseProjects, readDispatchConfig, readProjects, readProjectInstructions } from "./dispatch-config"
+export { isYolo, checkoutOn, machinePriorityOrder, providerOf, parseDispatchConfig, parseProjects, readDispatchConfig, readProjects, readProjectInstructions } from "./dispatch-config"
 export type { Contribution } from "./contribution"
 export type { Command, Machine, Account, DispatchConfig, Project, ProjectInstructions } from "./dispatch-config"
 export { ownedBySweep, throughFor } from "./machine-reach"

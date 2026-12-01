@@ -1,3 +1,4 @@
+import type { AgentSignIn } from "../../shared/lib/index"
 import type { FailingMark } from "../agent/index"
 import type { UpdateDocument } from "../orc-update/index"
 
@@ -33,6 +34,7 @@ export type BeatAction =
     readonly reason: string
     readonly pr: string | null
     readonly report: string | null
+    readonly signInNeeded?: AgentSignIn
     readonly remoteRun?: { readonly id: string; readonly through: ReadonlyArray<string> }
   }
   | { readonly kind: "retry"; readonly task: string; readonly machine: string; readonly run: string }

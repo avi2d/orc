@@ -15,7 +15,7 @@ export type PreparedReviewer =
 
 const fixedReviewer = (reviewer: AgentFile): ReviewerPick => (runAgent, { resumedForQuota }) =>
   !resumedForQuota
-    ? Effect.succeed({ reviewer, runAgent })
+    ? Effect.succeed({ reviewer, runAgent, runsOnTaskAccount: true })
     : Effect.fail(new OrcRunError({ message: "orc: a run waiting for reviewer quota needs reviewers in config.json" }))
 
 export const fixedReviewers = (reviewer: AgentFile): ReviewTurns => Effect.succeed([fixedReviewer(reviewer)])
@@ -36,7 +36,7 @@ export const mapReviewers = (options: ReviewerMapOptions): ReviewTurns => {
       yield* Console.log(chosenReviewerLine(choice))
       const runAgent = opened.get(choice.model) ?? (yield* options.openReviewer(choice.model, opened.size + 1))
       opened.set(choice.model, runAgent)
-      return { reviewer: { ...options.reviewer, model: choice.model }, runAgent }
+      return { reviewer: { ...options.reviewer, model: choice.model }, runAgent, runsOnTaskAccount: false }
     })
   return Effect.map(options.readRoom, (roomOf) => [turn(reviewSlots[0], roomOf), turn(reviewSlots[1], roomOf)])
 }

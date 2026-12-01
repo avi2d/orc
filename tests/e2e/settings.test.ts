@@ -125,6 +125,36 @@ test("settings projects defaults and reviewer order without returning secrets or
     expect(await Bun.file(marker).exists()).toBe(false)
   }))
 
+test("settings shows configured machine priority and slot limits without live counts", () =>
+  withHome(async (root, home) => {
+    const start = ["orc", "runner", "start"]
+    await writeFile(join(home, "backlog", "dispatch.json"), JSON.stringify({
+      machines: [
+        { name: "spare-box", slots: 6, start },
+        { name: "second-box", priority: 2, slots: 2, pinnedOnly: true, start },
+        { name: "first-box", priority: 1, slots: 9, loadLimit: 4, start }
+      ],
+      quota: { provider: "demo", command: ["unused"], accounts: [{ name: "sample", kind: "none" }] }
+    }))
+
+    const settings = runSettings(root, home, ["--json"])
+    expect(settings).toMatchObject({
+      dispatch: {
+        status: "read",
+        value: {
+          machines: [
+            { name: "first-box", priority: 1, slots: 9, loadLimit: 4, pinnedOnly: { value: false, source: "default" } },
+            { name: "second-box", priority: 2, slots: 2, loadLimit: null, pinnedOnly: { value: true, source: "file" } },
+            { name: "spare-box", priority: null, slots: 6, loadLimit: null, pinnedOnly: { value: false, source: "default" } }
+          ]
+        }
+      }
+    })
+    for (const index of ["0", "1", "2"]) {
+      expect(settings).not.toHaveProperty(["dispatch", "value", "machines", index, "busy"])
+    }
+  }))
+
 test("settings validation rejects bad reviewer and checkout references without saving or echoing errors", () =>
   withHome(async (root, home) => {
     const path = join(home, "config.json")

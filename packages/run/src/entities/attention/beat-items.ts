@@ -2,6 +2,7 @@ import { Effect, FileSystem } from "effect"
 import { backlogPaths, type BacklogError } from "../backlog/index"
 import { checkRefusals, greenChecks, type PullRequestView, redChecks, redCheckEvidence } from "../pull-request/index"
 import type { AttentionItem } from "./attention-item"
+import { needsAgentSignIn } from "../../shared/lib/index"
 import type { BeatAction } from "./beat-action"
 import { choice, closeItem, itemId, openItem, openItems, readItem, withdrawItem, openOrRefreshItem } from "./attention"
 
@@ -46,13 +47,19 @@ export const openRunDeaths = (root: string, actions: ReadonlyArray<BeatAction>, 
         const fs = yield* FileSystem.FileSystem
         const log = yield* fs.readFileString(backlogPaths(root).logFile(action.task)).pipe(Effect.catchTag("PlatformError", () => Effect.succeed("")))
         const tail = log.slice(-4096).trim()
+        const signIn = (action.kind === "closed" && action.signInNeeded !== undefined) || needsAgentSignIn(action.reason)
+        const reuseNote = action.kind === "start-failed" ? ""
+          : " A rerun on " + action.machine + " reuses the run copy there, which still holds any uncommitted edits the failed step left"
         yield* openItem(root, itemId(action.task, "run-died", at), {
           kind: "run-died",
           task: action.task,
           text: "the run on " + action.machine + " died: " + action.reason + (tail === "" ? "" : "\n\n" + tail) + remoteLogPointer(action),
           ...choice(
             "the run of " + action.task + " on " + action.machine,
-            { text: "rerun", outcome: "orc backlog retry " + action.task + " returns the task to the backlog, and the next beat starts it" },
+            {
+              text: signIn ? "sign in again, then rerun" : "rerun",
+              outcome: "orc backlog retry " + action.task + " returns the task to the backlog, and the next beat starts it." + reuseNote
+            },
             { text: "close", outcome: "the task stays closed failed, and no run starts" }
           ),
           asked: at,
