@@ -23,9 +23,12 @@ test("opening each Board task kind shows Description instead of Thread", async (
     const board = new OrcBoard()
     const panel = new OrcTask()
     panel.busy = true
-    panel.reading = { kind: "ok", value: { tasks: [detail(kind, "A task\n\nNotes")], runs: [], queued: [], local: [], thread: null } }
     click(find(board.card(palette(), boardTask(kind), null), "card-garden-1"))
     panel.syncBoxes(cx)
+    panel.reading = {
+      selection: { id: "garden-1", revision: panel.shownRevision },
+      result: { kind: "ok", value: { tasks: [detail(kind, "A task\n\nNotes")], runs: [], queued: [], local: [], thread: null } }
+    }
     expect(find(panel.render(), "body-Description")).not.toBeNull()
   }
 })
@@ -38,16 +41,24 @@ test("the task keeps a chosen tab while open but resets even after a rapid close
   const board = new OrcBoard()
   const panel = new OrcTask()
   panel.busy = true
-  panel.reading = { kind: "ok", value: { tasks: [detail("ship", "A task\n\nNotes")], runs: [], queued: [], local: [], thread: null } }
   const card = () => find(board.card(palette(), boardTask("ship"), null), "card-garden-1")
+  const finishRead = () => {
+    panel.reading = {
+      selection: { id: "garden-1", revision: panel.shownRevision },
+      result: { kind: "ok", value: { tasks: [detail("ship", "A task\n\nNotes")], runs: [], queued: [], local: [], thread: null } }
+    }
+  }
   click(card())
   panel.syncBoxes(cx)
+  finishRead()
   click(find(panel.render(), "tab-Info"))
   panel.syncBoxes(cx)
   expect(find(panel.render(), "body-Info")).not.toBeNull()
   click(card())
   click(card())
   panel.syncBoxes(cx)
+  expect(find(panel.render(), "body-Info")).toBeNull()
+  finishRead()
   expect(find(panel.render(), "body-Description")).not.toBeNull()
 })
 
