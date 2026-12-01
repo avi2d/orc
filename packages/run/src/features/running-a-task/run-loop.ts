@@ -362,7 +362,7 @@ const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tra
     const fixes: Array<RecordedFixAttempt> = [...plan.inheritedFixes]
     const commits = [...done.commits]
     if (plan.skipChecks && run.delivery.kind !== "orc") {
-      return yield* finishAfterChecks(run, base, commits, rounds, fixes, tracked, ops.runAgent, plan.priorDir)
+      return yield* finishAfterChecks(run, base, commits, rounds, fixes, tracked, ops.runAgent, plan)
     }
     return yield* runChecksFixLoop(run, ops, base, rounds, fixes, commits, plan, tracked)
   })

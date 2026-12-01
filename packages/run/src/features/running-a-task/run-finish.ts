@@ -5,12 +5,13 @@ import { OrcRunError } from "../../shared/lib/index"
 import type { LongSessionCounts, PiTokenUse } from "../../entities/agent/index"
 import { prBodyFileName, type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
 import { type DiagramTurnResult, runDiagramTurn } from "./diagram-turn"
-import type { ReviewEligibility, ReviewerPick, RunCheckpoints, SandboxOps } from "./run-ops"
+import type { PickedReviewer, ResumePlan, ReviewEligibility, ReviewerPick, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
 import { reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
 import type { ReviewOutcome, ReviewFinding } from "./review-outcome"
 import { beatReadsChecks } from "./checks"
-import { leftFindings, leftReasonLine, reviewStopReason, type LeftFinding, type ReviewStop } from "./left-findings"
-import type { NoReviewerRoom } from "./reviewer-chain"
+import { leftFindings, leftReasonLine, reviewStopReason, sameFinding, type LeftFinding, type ReviewStop } from "./left-findings"
+import type { NoReviewerRoom } from "./reviewer-map"
+import { writeReviewWait } from "./review-wait"
 
 type OrcLoopEnd =
   | { readonly review: Extract<ReviewOutcome, { readonly status: "failed" }> }
@@ -19,7 +20,6 @@ type OrcLoopEnd =
     readonly sentPerRound: ReadonlyArray<ReadonlyArray<ReviewFinding>>
     readonly stop: ReviewStop
     readonly askUserFindings: ReadonlyArray<ReviewFinding>
-    readonly eligibility: ReviewEligibility
   }
 
 type ReviewSection =
@@ -30,10 +30,17 @@ type ReviewSection =
 const unfixedSection = (review: ReviewOutcome): ReviewSection =>
   review.status === "failed" ? { kind: "failed" } : { kind: "unfixed", findings: review.findings }
 
-export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: string; readonly runDir: string; readonly branch: string; readonly agentPath: string; readonly agentSource: string; readonly model: string; readonly sessionId: string | null; readonly sessionFile: string | null; readonly tokens: PiTokenUse | null; readonly sessionSize: LongSessionCounts | null; readonly markerVerified: boolean; readonly implementPassed: boolean; readonly prLink: null }, commits: Array<OrcRunCommit>, rounds: Array<ChecksRoundSummary>, fixes: Array<RecordedFixAttempt>, checkpoints: RunCheckpoints, runAgent: SandboxOps["runAgent"], priorDir: string | null, orcLoop?: OrcLoopEnd): Effect.Effect<OrcRunReport, OrcRunError> =>
+export const reviewEligibility = (run: Pick<HistoryRun, "agent">, plan: Pick<ResumePlan, "inheritedImplement" | "reviewWait">): ReviewEligibility => ({
+  writerModel: plan.inheritedImplement?.model ?? run.agent.model,
+  resumedForQuota: plan.reviewWait !== undefined
+})
+
+export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: string; readonly runDir: string; readonly branch: string; readonly agentPath: string; readonly agentSource: string; readonly model: string; readonly sessionId: string | null; readonly sessionFile: string | null; readonly tokens: PiTokenUse | null; readonly sessionSize: LongSessionCounts | null; readonly markerVerified: boolean; readonly implementPassed: boolean; readonly prLink: null }, commits: Array<OrcRunCommit>, rounds: Array<ChecksRoundSummary>, fixes: Array<RecordedFixAttempt>, checkpoints: RunCheckpoints, runAgent: SandboxOps["runAgent"], plan: ResumePlan, orcLoop?: OrcLoopEnd): Effect.Effect<OrcRunReport, OrcRunError> =>
   Effect.gen(function*() {
     const checked = "Pi made " + commits.length.toString() + (commits.length === 1 ? " commit" : " commits") + " on " + run.branch + (rounds.at(-1)?.passed === true ? ", and the checks passed. " : ". No local checks ran. ")
     const settled = { ...base, commits, checksRounds: rounds, fixes, fixAttempts: fixes.length }
+    const eligibility = reviewEligibility(run, plan)
+    const drawDiagram = drawWithPick(run, run.delivery.reviewers[0], runAgent, eligibility)
     if (run.delivery.kind === "orc") {
       if (orcLoop === undefined) {
         return yield* new OrcRunError({ message: "orc: an orc delivery run reached its PR without the review fix loop" })
@@ -42,33 +49,85 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
       if (!("stop" in orcLoop)) {
         return { ...settled, completed: false, prLink: null, endReason: reviewed }
       }
-      const pr = yield* openPullRequest(run, run.delivery.opener, drawWithPick(run, run.delivery.reviewer, runAgent, orcLoop.eligibility), rounds, checkpoints, { kind: "left", findings: leftFindings(orcLoop.review.findings, orcLoop.sentPerRound, orcLoop.stop, orcLoop.askUserFindings) })
+      const pr = yield* openPullRequest(run, run.delivery.opener, drawDiagram, rounds, checkpoints, { kind: "left", findings: leftFindings(orcLoop.review.findings, orcLoop.sentPerRound, orcLoop.stop, orcLoop.askUserFindings) })
       return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + "The review fix loop stopped because " + reviewStopReason(orcLoop.stop) + ". " + pr.result }
     }
-    const reviewStarted = new Date().toISOString()
-    yield* checkpoints.reviewStart(run.delivery.reviewer, 1, reviewStarted)
-    const review = yield* reviewAtHead(run, runAgent, run.delivery.reviewer, priorDir)
-    yield* checkpoints.reviewDone(run.delivery.reviewer, 1, review, reviewStarted, new Date().toISOString())
-    const pr = yield* openPullRequest(run, run.delivery.opener, runDiagramTurn(run, runAgent, run.delivery.reviewer), rounds, checkpoints, unfixedSection(review))
-    const reviewed = checked + reviewSentence(review)
-    return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + pr.result }
+    const { opener, reviewers } = run.delivery
+    return yield* Effect.gen(function*() {
+      const review = yield* reviewAtHead(run, plan.priorDir, reviewRound(run, reviewers, checkpoints, runAgent, eligibility, "direct-PR", 1))
+      if (review.reusedFrom !== null) {
+        const at = new Date().toISOString()
+        yield* checkpoints.reviewDone(null, 1, review, at, at)
+      }
+      const pr = yield* openPullRequest(run, opener, drawDiagram, rounds, checkpoints, unfixedSection(review))
+      const reviewed = checked + reviewSentence(review)
+      return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + pr.result }
+    }).pipe(
+      Effect.catchTag("NoReviewerRoom", (error) =>
+        writeReviewWait(run, plan, error, { sentPerRound: [], askUserFindings: [] }).pipe(
+          Effect.as({ ...settled, completed: false, prLink: null, endReason: checked + error.message, waitingForReviewer: true as const })
+        )
+      )
+    )
   })
 
-export const reviewOrc = (run: HistoryRun, pick: ReviewerPick, checkpoints: RunCheckpoints, runAgent: SandboxOps["runAgent"], attempt: number, eligibility: ReviewEligibility): Effect.Effect<ReviewOutcome, OrcRunError | NoReviewerRoom> =>
-  pick(runAgent, eligibility).pipe(
-    Effect.flatMap((picked) =>
-      Effect.gen(function*() {
-        const started = new Date().toISOString()
-        yield* checkpoints.reviewStart(picked.reviewer, attempt, started)
-        const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, "orc", attempt)
-        yield* checkpoints.reviewDone(picked.reviewer, attempt, { ...review, reusedFrom: null }, started, new Date().toISOString())
-        return review
-      })
-    ),
+type PassedReview = Extract<ReviewOutcome, { readonly status: "passed" }>
+
+const recordedTurn = (
+  run: HistoryRun,
+  checkpoints: RunCheckpoints,
+  mode: "direct-PR" | "orc",
+  attempt: number,
+  picked: PickedReviewer
+): Effect.Effect<ReviewOutcome, OrcRunError> =>
+  Effect.gen(function*() {
+    const started = new Date().toISOString()
+    yield* checkpoints.reviewStart(picked.reviewer, attempt, started)
+    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt)
+    yield* checkpoints.reviewDone(picked.reviewer, attempt, { ...review, reusedFrom: null }, started, new Date().toISOString())
+    return review
+  })
+
+const mergedReview = (run: HistoryRun, round: number, findings: ReadonlyArray<ReviewFinding>): Effect.Effect<PassedReview | Extract<ReviewOutcome, { readonly status: "failed" }>> => {
+  const file = run.path.join(run.runDir, "reviews-" + round.toString() + ".json")
+  return run.fs.writeFileString(file, JSON.stringify(findings, null, 2) + "\n").pipe(
+    Effect.as({ status: "passed" as const, findings, file }),
+    Effect.catchTag("PlatformError", (cause) => Effect.succeed({ status: "failed" as const, reason: "orc cannot write " + file + ": " + cause.message }))
+  )
+}
+
+// Every reviewer is picked before the first one runs, so a run that must wait for a reviewer spends no review on this round.
+export const reviewRound = (
+  run: HistoryRun,
+  turns: ReviewTurns,
+  checkpoints: RunCheckpoints,
+  runAgent: SandboxOps["runAgent"],
+  eligibility: ReviewEligibility,
+  mode: "direct-PR" | "orc",
+  round: number
+): Effect.Effect<ReviewOutcome, OrcRunError | NoReviewerRoom> =>
+  Effect.gen(function*() {
+    const firstAttempt = (round - 1) * turns.length + 1
+    const [firstTurn, ...laterTurns] = turns
+    const firstPicked = yield* firstTurn(runAgent, eligibility)
+    const laterPicked = yield* Effect.forEach(laterTurns, (pick) => pick(runAgent, eligibility))
+    const first = yield* recordedTurn(run, checkpoints, mode, firstAttempt, firstPicked)
+    if (first.status === "failed" || laterPicked.length === 0) {
+      return first
+    }
+    const findings = [...first.findings]
+    for (const [index, picked] of laterPicked.entries()) {
+      const later = yield* recordedTurn(run, checkpoints, mode, firstAttempt + index + 1, picked)
+      if (later.status === "failed") {
+        return later
+      }
+      findings.push(...later.findings.filter((finding) => !findings.some((held) => sameFinding(held, finding))))
+    }
+    return yield* mergedReview(run, round, findings)
+  }).pipe(
     Effect.catchTag("NoReviewerRoom", (error) => {
-      const failed: ReviewOutcome = { status: "failed", reason: error.message }
       const at = new Date().toISOString()
-      return checkpoints.reviewDone(null, attempt, { ...failed, reusedFrom: null }, at, at).pipe(Effect.andThen(Effect.fail(error)))
+      return checkpoints.reviewDone(null, (round - 1) * turns.length + 1, { status: "failed", reason: error.message, reusedFrom: null }, at, at).pipe(Effect.andThen(Effect.fail(error)))
     })
   )
 

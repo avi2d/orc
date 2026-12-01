@@ -6,7 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, FileSystem, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
-import { reviewAtHead } from "../../packages/run/src/features/running-a-task/review-turn"
+import { reviewAtHead, runReviewTurn } from "../../packages/run/src/features/running-a-task/review-turn"
 import type { SandboxOps } from "../../packages/run/src/features/running-a-task/run-ops"
 import { OrcRunError } from "../../packages/run/src/shared/lib/index"
 
@@ -63,8 +63,9 @@ const scenario = async (change: Change) => {
       const path = yield* Path.Path
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const run = { fs, path, spawner, git: "git", projectDir: project, worktreeDir: project, branch: "orc/test", runDir: first, piSessionDir: join(first, "session") }
+      const reviewIn = (at: typeof run, priorDir: string | null) => reviewAtHead(at, priorDir, runReviewTurn(at, agent, reviewer))
       const checkpoint = (dir: string) => fs.readFileString(join(dir, "review-checkpoint.json")).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
-      const original = change === "missing" ? null : yield* reviewAtHead(run, agent, reviewer, null)
+      const original = change === "missing" ? null : yield* reviewIn(run, null)
       const originalCheckpoint = yield* checkpoint(first)
       const before = turns
       if (change === "commit") {
@@ -79,13 +80,13 @@ const scenario = async (change: Change) => {
           outcome: { status: "failed", reason: "the reviewer could not start" }
         }))
       }
-      const resumed = yield* reviewAtHead({ ...run, runDir: second, piSessionDir: join(second, "session") }, agent, reviewer, first)
+      const resumed = yield* reviewIn({ ...run, runDir: second, piSessionDir: join(second, "session") }, first)
       const resumedTurns = turns - before
       const resumedCheckpoint = yield* checkpoint(second)
       const resumedSaved = yield* fs.readFileString(join(second, "review.json")).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
       const carried = change !== "unchanged" ? null : yield* Effect.gen(function*() {
         yield* fs.remove(first, { recursive: true })
-        const outcome = yield* reviewAtHead({ ...run, runDir: third, piSessionDir: join(third, "session") }, agent, reviewer, second)
+        const outcome = yield* reviewIn({ ...run, runDir: third, piSessionDir: join(third, "session") }, second)
         const saved = yield* fs.readFileString(join(third, "review.json"))
         return { outcome, saved, turns: turns - before }
       })

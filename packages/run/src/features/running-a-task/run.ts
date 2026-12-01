@@ -18,14 +18,14 @@ import { failedReport, writeEvidence, writeHandover, writeReport, type HistoryRu
 import { longSessionWarning, type LongSessionCounts } from "../../entities/agent/index"
 import { runFull } from "./run-loop"
 import { claimedMachineName } from "./run-place"
-import type { AgentStep, RunCheckpoints, SandboxOps } from "./run-ops"
+import type { AgentStep, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
 import { type ReportOutcome, type ReportRun, runReport } from "./report-run"
 import { runDirFor, type ReportKind } from "../../entities/backlog/index"
 import type { QuestionAnswer } from "../../entities/review-gate/index"
 import { isRunId, newRunId } from "../../shared/lib/index"
 import { dropEndedPiAgentDir, dropResumedPiAgentDir, reviewerAgentDirOf, runInstructions } from "./run-folders"
 import { prepareAgents } from "./run-prepare"
-import { chainReviewer, subprocessDeliverer } from "./run-deliverer"
+import { fixedReviewer, mapReviewers, subprocessDeliverer } from "./run-deliverer"
 import { defaultDelivery, type RoomReading, type RunDelivery } from "../../shared/config/index"
 import { closeTaskCopy, openTaskCopy, writeAgentGitConfig } from "../../entities/task-copy/index"
 import { ensureHeavyQueue, readHeavySettings } from "../../entities/heavy-queue/index"
@@ -226,12 +226,13 @@ const runAgentStepUnlocked = (
     const asks = askSetupFor(folders.runDir, folders.piSessionDir, answerWaitSeconds, request.answers ?? [], priorOpen)
     const ops = agentOps({ spawner, fs, path, git }, exec, folders, piPacing(idleTimeoutSeconds), asks)
     const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope>()
-    const pickChain = (chain: Parameters<typeof chainReviewer>[0]["chain"]) => chainReviewer({
-      chain,
-      readRoom: request.readReviewerRoom(home).pipe(Effect.provideContext(services)),
-      openReviewer: (entry, position) => {
+    const reviewers: ReviewTurns = reviewer.kind === "fixed" ? [fixedReviewer(reviewer.reviewer)] : mapReviewers({
+      map: reviewer.map,
+      reviewer: reviewer.reviewer,
+      readRoom: request.readReviewerRoom(home).pipe(Effect.map(reviewer.roomOf), Effect.provideContext(services)),
+      openReviewer: (model, position) => {
         const reviewerFolders = { ...folders, piAgentDir: reviewerAgentDirOf(path, folders.runDir, position) }
-        return planReviewer(entry, reviewerFolders.piAgentDir).pipe(
+        return planReviewer(model, reviewerFolders.piAgentDir).pipe(
           Effect.flatMap((reviewerPlan) => openAgentExec(reviewerPlan, reviewerFolders, copy.dir, toolchain, agentEnv)),
           Effect.map((reviewerExec) => agentOps({ spawner, fs, path, git }, reviewerExec, reviewerFolders, piPacing(idleTimeoutSeconds), asks).runAgent),
           Effect.provideContext(services)
@@ -244,7 +245,7 @@ const runAgentStepUnlocked = (
       taskPath: folders.taskPath, instructions: folders.instructionsPath, agent, fixer, branch: checkout.branch, sandbox: sandboxKind, started,
       worktreeDir: copy.dir,
       machine: opened.machine,
-      delivery: subprocessDeliverer({ spawner, git: checkout.git, pathEnv: hostPath ?? "", worktreeDir: copy.dir, branch: checkout.branch, maxFixRounds }, reviewer, pickChain),
+      delivery: subprocessDeliverer({ spawner, git: checkout.git, pathEnv: hostPath ?? "", worktreeDir: copy.dir, branch: checkout.branch, maxFixRounds }, request.delivery ?? defaultDelivery, reviewers),
       answers: request.answers ?? [],
       resumeRun: request.resumeRun,
       rebase: request.rebase,

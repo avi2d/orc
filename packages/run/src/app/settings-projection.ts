@@ -1,6 +1,6 @@
 import { Predicate } from "effect"
 import { defaultHeavyTools, resolveHeavy } from "../entities/heavy-queue/index"
-import { defaultDelivery, ownedBySweep, providerOf, throughFor, type DispatchConfig, type DispatchRouting, type OrcConfig, type Project, type Provider } from "../shared/config/index"
+import { authorReviewer, defaultDelivery, ownedBySweep, providerOf, throughFor, type DispatchConfig, type DispatchRouting, type OrcConfig, type Project, type Provider, type ReviewerName } from "../shared/config/index"
 import { taskIdPattern } from "../shared/lib/index"
 import type { BeatWaits } from "../widgets/beat/index"
 
@@ -24,6 +24,8 @@ const modelLabel = (model: string | undefined) => {
     ? { kind: "model" as const, value: model }
     : { kind: "hidden" as const }
 }
+
+const reviewerLabel = (reviewer: ReviewerName) => reviewer === authorReviewer ? { kind: "author" as const } : modelLabel(reviewer)
 
 const providerSummary = (provider: Provider) => {
   switch (provider.credential) {
@@ -63,7 +65,11 @@ const buildOrcSettings = (config: OrcConfig, source: unknown) => {
       planner: modelLabel(config.models?.planner),
       decider: modelLabel(config.models?.decider)
     },
-    reviewers: config.reviewers?.map(({ provider, model }) => ({ provider, model: modelLabel(model) })) ?? null,
+    reviewers: config.reviewers === undefined ? null : Object.entries(config.reviewers).map(([writer, plan]) => ({
+      writer: writer === "default" ? { kind: "default" as const } : modelLabel(writer),
+      otherFamily: plan.otherFamily.map(reviewerLabel),
+      sameFamily: plan.sameFamily.map(reviewerLabel)
+    })),
     review: { maxFixRounds: setting(config.review.maxFixRounds, hasSetting(source, "review", "maxFixRounds")) },
     heavy: {
       builtInCommands: defaultHeavyTools,

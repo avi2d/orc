@@ -1,53 +1,46 @@
-import { type Array as Arr, Console, Effect } from "effect"
+import { Console, Effect } from "effect"
 import type { AgentFile } from "../../entities/agent/index"
 import { subprocessPullRequestOpener } from "../../entities/pull-request/index"
-import type { DefaultCredential, ReviewerEntry, RoomReading } from "../../shared/config/index"
+import type { ProviderRoom, ReviewerMap, RoomReading, RunDelivery } from "../../shared/config/index"
 import { OrcRunError } from "../../shared/lib/index"
-import { chosenReviewerLine, pickChainEntry } from "./reviewer-chain"
-import type { ReviewerPick, SandboxOps } from "./run-ops"
+import { chosenReviewerLine, pickReviewer, reviewSlots, type ReviewSlot } from "./reviewer-map"
+import type { ReviewerPick, ReviewTurns, SandboxOps } from "./run-ops"
 import type { RunDeliverer } from "./run-record"
 
-export interface ChainReviewer extends ReviewerEntry {
-  readonly reviewer: AgentFile
-  readonly credential: DefaultCredential
-}
+type ModelRoom = (model: string) => ProviderRoom
 
 export type PreparedReviewer =
-  | { readonly kind: "direct-PR"; readonly reviewer: AgentFile }
-  | { readonly kind: "orc"; readonly reviewer: AgentFile }
-  | { readonly kind: "orc-chain"; readonly chain: Arr.NonEmptyReadonlyArray<ChainReviewer> }
+  | { readonly kind: "fixed"; readonly reviewer: AgentFile }
+  | { readonly kind: "map"; readonly reviewer: AgentFile; readonly map: ReviewerMap; readonly roomOf: (reading: RoomReading) => ModelRoom }
 
 export const fixedReviewer = (reviewer: AgentFile): ReviewerPick => (runAgent, { resumedForQuota }) =>
   !resumedForQuota
     ? Effect.succeed({ reviewer, runAgent })
-    : Effect.fail(new OrcRunError({ message: "orc: a run waiting for reviewer quota needs a reviewer chain" }))
+    : Effect.fail(new OrcRunError({ message: "orc: a run waiting for reviewer quota needs reviewers in config.json" }))
 
-export interface ReviewerChainOptions {
-  readonly chain: Arr.NonEmptyReadonlyArray<ChainReviewer>
-  readonly readRoom: Effect.Effect<RoomReading>
-  readonly openReviewer: (entry: ChainReviewer, position: number) => Effect.Effect<SandboxOps["runAgent"], OrcRunError>
+interface ReviewerMapOptions {
+  readonly map: ReviewerMap
+  readonly reviewer: AgentFile
+  readonly readRoom: Effect.Effect<ModelRoom>
+  readonly openReviewer: (model: string, position: number) => Effect.Effect<SandboxOps["runAgent"], OrcRunError>
 }
 
-export const chainReviewer = (options: ReviewerChainOptions): ReviewerPick => {
-  const opened = new Map<number, SandboxOps["runAgent"]>()
-  return (_runAgent, { implementerProviders }) =>
+// Each turn starts a new Pi session, so a reviewer opened once serves later turns without sharing a session with them.
+export const mapReviewers = (options: ReviewerMapOptions): ReviewTurns => {
+  const opened = new Map<string, SandboxOps["runAgent"]>()
+  const turn = (slot: ReviewSlot): ReviewerPick => (_runAgent, { writerModel }) =>
     Effect.gen(function*() {
       const roomOf = yield* options.readRoom
-      const pick = yield* pickChainEntry(options.chain, implementerProviders, roomOf)
-      yield* Console.log(chosenReviewerLine(pick))
-      const runAgent = opened.get(pick.position) ?? (yield* options.openReviewer(pick.entry, pick.position))
-      opened.set(pick.position, runAgent)
-      return { reviewer: pick.entry.reviewer, runAgent }
+      const choice = yield* pickReviewer(options.map, writerModel, slot, roomOf)
+      yield* Console.log(chosenReviewerLine(choice))
+      const runAgent = opened.get(choice.model) ?? (yield* options.openReviewer(choice.model, opened.size + 1))
+      opened.set(choice.model, runAgent)
+      return { reviewer: { ...options.reviewer, model: choice.model }, runAgent }
     })
+  return [turn(reviewSlots[0]), turn(reviewSlots[1])]
 }
 
-export const subprocessDeliverer = (host: Omit<Parameters<typeof subprocessPullRequestOpener>[0], "gh"> & { readonly maxFixRounds: number }, prepared: PreparedReviewer, pickChain: (chain: Arr.NonEmptyReadonlyArray<ChainReviewer>) => ReviewerPick): RunDeliverer => {
-  switch (prepared.kind) {
-    case "direct-PR":
-      return { kind: "direct-PR", opener: subprocessPullRequestOpener({ ...host, gh: "gh" }), reviewer: prepared.reviewer }
-    case "orc":
-      return { kind: "orc", opener: subprocessPullRequestOpener({ ...host, gh: "gh" }), reviewer: fixedReviewer(prepared.reviewer), maxFixRounds: host.maxFixRounds }
-    case "orc-chain":
-      return { kind: "orc", opener: subprocessPullRequestOpener({ ...host, gh: "gh" }), reviewer: pickChain(prepared.chain), maxFixRounds: host.maxFixRounds }
-  }
+export const subprocessDeliverer = (host: Omit<Parameters<typeof subprocessPullRequestOpener>[0], "gh"> & { readonly maxFixRounds: number }, delivery: RunDelivery, reviewers: ReviewTurns): RunDeliverer => {
+  const opener = subprocessPullRequestOpener({ ...host, gh: "gh" })
+  return delivery === "direct-PR" ? { kind: "direct-PR", opener, reviewers } : { kind: "orc", opener, reviewers, maxFixRounds: host.maxFixRounds }
 }

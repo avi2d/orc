@@ -5,10 +5,15 @@ import type { PiTokenUse } from "../agent/index"
 import { longSessionSignal, type LongSessionCounts } from "../agent/index"
 import { toFileUrl } from "./run-history-read"
 import { agentReportFileName } from "../backlog/index"
+import { sandboxKinds } from "../../shared/sandbox/index"
 
 export const reportFileName = "report.md"
 export const reviewerWaitFileName = "reviewer-wait.json"
-export const ReviewerWait = Schema.Struct({ implementerProviders: Schema.Array(Schema.String), reason: Schema.String })
+export const ReviewerWait = Schema.Struct({
+  reason: Schema.String,
+  // A wait written before the reviewer map names no change, so only the resumed run can check its reviewers.
+  change: Schema.optional(Schema.Struct({ writerModel: Schema.String, sandbox: Schema.Literals(sandboxKinds) }))
+})
 
 export type { OrcRunCommit } from "../../shared/process/index"
 

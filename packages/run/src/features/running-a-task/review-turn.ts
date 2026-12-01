@@ -116,12 +116,11 @@ export const runReviewTurn = (
     return withSession({ status: "failed", reason: "the reviewer gave " + maxReviewAnswers.toString() + " answers orc could not read, the last because " + problem })
   })
 
-export const reviewAtHead = (
-  run: Pick<HistoryRun, "fs" | "path" | "runDir" | "piSessionDir" | "spawner" | "git" | "projectDir" | "worktreeDir" | "branch">,
-  runAgent: SandboxOps["runAgent"],
-  reviewer: AgentFile,
-  priorDir: string | null
-): Effect.Effect<ReviewAtHeadOutcome> =>
+export const reviewAtHead = <E>(
+  run: Pick<HistoryRun, "fs" | "path" | "runDir" | "spawner" | "git" | "worktreeDir" | "branch">,
+  priorDir: string | null,
+  review: Effect.Effect<ReviewOutcome, E>
+): Effect.Effect<ReviewAtHeadOutcome, E> =>
   Effect.gen(function*() {
     const head = yield* runGit(run.spawner, run.git, ["rev-parse", "--verify", run.branch], run.worktreeDir).pipe(
       Effect.map((result) => result.exitCode === 0 ? result.stdout.trim() : ""),
@@ -133,7 +132,7 @@ export const reviewAtHead = (
     const reusedFrom = reusable !== null && priorDir !== null ? run.path.basename(priorDir) : null
     const outcome = reusable !== null
       ? yield* recordReview(run, reusable.outcome.findings, 1)
-      : yield* runReviewTurn(run, runAgent, reviewer)
+      : yield* review
     if (outcome.status === "passed" && head !== "") {
       const file = run.path.join(run.runDir, checkpointFileName)
       const { status, findings, file: reviewFile } = outcome

@@ -1,6 +1,6 @@
 export { ConfigError, AbsolutePath, readFailure, duplicateOf, readJsonFileIfPresent, writeWhole } from "./json-file"
-export { ModelRef, ProviderId, parseOrcConfig, readOrcConfig } from "./orc-config"
-export type { LoginProvider, TokenFileProvider, PackageProvider, Provider, HeavyConfig, OrcConfig, ReviewerEntry } from "./orc-config"
+export { authorReviewer, ModelRef, ProviderId, parseOrcConfig, readOrcConfig, reviewerMapJsonSchema } from "./orc-config"
+export type { LoginProvider, TokenFileProvider, PackageProvider, Provider, HeavyConfig, OrcConfig, ReviewerMap, ReviewerName } from "./orc-config"
 export { defaultCredentialOf, ProviderRoom, type DefaultCredential, type ReviewerCredential, type RoomReading } from "./provider-room"
 export { contributionId } from "./contribution"
 export { isYolo, checkoutOn, providerOf, parseDispatchConfig, parseProjects, readDispatchConfig, readProjects, readProjectInstructions } from "./dispatch-config"
