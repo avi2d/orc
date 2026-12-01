@@ -27,7 +27,7 @@ const document = {
       ]
     }
   },
-  relatedFiles: { ownerRules: home + "/orchestrator.md", personalAgentOverrides: home + "/agents", checkoutAgentOverrides: ".orc/agents" }
+  relatedFiles: { ownerRules: home + "/orchestrator.md", personalAgentOverrides: home + "/agents", checkoutAgentOverrides: ".workspace/agent-overrides" }
 }
 
 const shown = (element: object | string): string =>
@@ -62,7 +62,7 @@ test("Settings refuses a new wire version", () => {
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
 })
 
-test("Files describes every path and each icon copies its own unshortened path without visible button text", async () => {
+test("Files shows and copies every supplied path without forcing the checkout path or showing copy button text", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
   documents.set(command, document)
