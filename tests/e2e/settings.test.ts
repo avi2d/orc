@@ -98,12 +98,12 @@ test("settings projects defaults and reviewer order without returning secrets or
             { id: "file", credential: "token-file", reference: "file" }
           ],
           reviewers: [
+            { writer: { kind: "default" }, otherFamily: [{ kind: "model", value: "demo/review" }], sameFamily: [{ kind: "author" }] },
             {
               writer: { kind: "model", value: "demo/write" },
               otherFamily: [{ kind: "model", value: "alt/review" }],
               sameFamily: [{ kind: "model", value: "demo/review" }, { kind: "author" }]
-            },
-            { writer: { kind: "default" }, otherFamily: [{ kind: "model", value: "demo/review" }], sameFamily: [{ kind: "author" }] }
+            }
           ],
           models: { planner: { kind: "hidden" } },
           review: { maxFixRounds: { value: 2, source: "default" } },

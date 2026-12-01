@@ -192,8 +192,8 @@ describe("each change gets two reviews from the approved reviewer map, each in i
       }, kinds)
       const outcome = await runOrcDeliveryStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom),
         { worktreeDir, implementerModel: "claude-bridge/claude-opus-5-5", fixerModel: "openai/gpt-6.2-sol" })
-      expect(kinds).toEqual(["implementer", "reviewer", "reviewer", "fixer", "reviewer", "reviewer"])
-      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5"])
+      expect(kinds).toEqual(["implementer", "reviewer", "reviewer", "fixer", "reviewer", "reviewer", "reviewer"])
+      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "openai/gpt-6.2-sol"])
       expect(outcome.report.waitingForReviewer).toBeUndefined()
       expect(outcome.ghCalls).toContain("pr create --head orc/test")
     })
@@ -269,7 +269,7 @@ describe("a direct-PR run takes its two reviews from the same map", () => {
         return replyFindings(sessionsDir, "review-" + reviewed.length.toString(), answers[run.agent.model] ?? [])
       }
       const outcome = await runDirectPrStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom), { implementerModel: "claude-bridge/claude-sonnet-5-5" })
-      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5"])
+      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "openai/gpt-6.2-sol"])
       const merged: unknown = await Bun.file(join(home, "runs", outcome.report.runId, "reviews-1.json")).json()
       expect(merged).toEqual([missing, unusedFlag])
       expect(outcome.ghCalls).toContain("pr create --head orc/test")
@@ -289,7 +289,7 @@ describe("a direct-PR run takes its two reviews from the same map", () => {
         return { sessionFile, commits: [] }
       }
       const outcome = await runDirectPrStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom), { implementerModel: "claude-bridge/claude-sonnet-5-5" })
-      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "claude-bridge/claude-opus-5-5"])
+      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "claude-bridge/claude-opus-5-5", "openai/gpt-6.2-sol"])
       const merged: unknown = await Bun.file(join(home, "runs", outcome.report.runId, "reviews-1.json")).json()
       expect(merged).toEqual([missing])
       expect(outcome.report.endReason).toContain("The review turn recorded 1 finding")

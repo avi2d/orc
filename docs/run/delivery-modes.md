@@ -71,6 +71,7 @@ Another account on the same provider does not count, even with room.
 An unreadable quota, or no account that holds the default credential, counts as no room.
 The run log names each review, its chosen model, the model's place in the list and each model passed over, with the reason.
 
+## Reviewer sessions
 Each review runs the reviewer agent in a new Pi session, never in the writer's session, even when the model is the writer's own.
 Each reviewer model runs Pi with its own provider's credential, from its own Pi folder `reviewer-agent-<n>` in the run folder.
 Inside the [nono](https://nono.sh) sandbox, each reviewer model gets its own sandbox with its provider's Pi login.
