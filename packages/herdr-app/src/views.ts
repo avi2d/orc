@@ -31,25 +31,13 @@ export const openInbox = (cx: Context): void => {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-export interface BoardSelection {
-  readonly task: string | null
-  readonly revision: number
-}
-
-export const readBoardSelection = (): BoardSelection => {
+export const readBoardSelection = (): string | null => {
   const value = shared(selectedTaskKey)
-  if (isRecord(value)) {
-    const task = value["task"]
-    const revision = value["revision"]
-    if ((typeof task === "string" || task === null) && typeof revision === "number" && Number.isSafeInteger(revision) && revision > 0) {
-      return { task, revision }
-    }
-  }
-  return { task: typeof value === "string" ? value : null, revision: 0 }
+  return typeof value === "string" ? value : null
 }
 
 export const selectBoardTask = (task: string | null): void => {
-  setShared(selectedTaskKey, { task, revision: readBoardSelection().revision + 1 } satisfies BoardSelection)
+  setShared(selectedTaskKey, task)
 }
 
 export interface Refreshed<T> {

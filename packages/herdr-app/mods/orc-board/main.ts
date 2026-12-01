@@ -1,7 +1,7 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { run } from "herdr"
-import { type BoardSelection, openInbox, readBoardSelection, refreshWhenShown, selectBoardTask } from "../../src/views"
+import { openInbox, readBoardSelection, refreshWhenShown, selectBoardTask } from "../../src/views"
 import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, cardHeight, clampedLaneView, clickedSelection, kindLabel, laneJump, lanes, panelCommand, queueLine, tasksInLane, titleClip, wheelOffset } from "../../src/board"
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
@@ -19,9 +19,6 @@ const laneWidth = { folded: 160, open: 260 } as const
 const perLane = <T>(make: () => T): Record<Lane, T> =>
   ({ Backlog: make(), Planned: make(), "Awaiting you": make(), Running: make(), Done: make() })
 
-const sameSelection = (left: BoardSelection | null, right: BoardSelection): boolean =>
-  left !== null && left.task === right.task && left.revision === right.revision
-
 export default class OrcBoard extends View {
   reading: Reading<BoardDocuments> = { kind: "reading" }
   queue: Reading<ReadonlyArray<QueuedRun>> = { kind: "reading" }
@@ -38,24 +35,7 @@ export default class OrcBoard extends View {
   panelShown: boolean | null = null
   focusHandle: FocusHandle | null = null
 
-  private missingSelection: BoardSelection | null = null
-
-  load = async (): Promise<Reading<BoardDocuments>> => {
-    const selected = readBoardSelection()
-    const reading = await readBoard()
-    if (!sameSelection(selected, readBoardSelection())) return reading
-    const missing = selected.task !== null && reading.kind === "ok"
-      && !reading.value.backlog.tasks.some((task) => task.id === selected.task)
-    if (!missing) {
-      this.missingSelection = null
-    } else if (sameSelection(this.missingSelection, selected)) {
-      this.missingSelection = null
-      selectBoardTask(null)
-    } else {
-      this.missingSelection = selected
-    }
-    return reading
-  }
+  load = readBoard
 
   loadQueue = (): Promise<Reading<ReadonlyArray<QueuedRun>>> => readJson("orc", ["runs", "--json"], boardQueue)
 
@@ -82,7 +62,7 @@ export default class OrcBoard extends View {
   }
 
   selected(): string | null {
-    return readBoardSelection().task
+    return readBoardSelection()
   }
 
   syncPanel(): void {

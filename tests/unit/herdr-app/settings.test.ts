@@ -122,9 +122,10 @@ test("a narrow Settings window replaces the sidebar with a section menu that clo
   }
 })
 
-test("an incomplete Board read cannot close a Beat task link or count against a repeat click", async () => {
+test("two incomplete backlog reads cannot close a Beat task link or trap the task panel open", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
+  const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
   const view = new OrcSettings()
   const board = new OrcBoard()
   const backlogCommand = "orc backlog --json"
@@ -165,9 +166,12 @@ test("an incomplete Board read cannot close a Beat task link or count against a 
     ])
 
     documents.set(backlogCommand, backlog)
-    board.reading = await board.load()
-    expect(find(board.render(), "card-garden-1")).toBeNull()
-    expect(board.selected()).toBe("garden-1")
+    for (let read = 0; read < 2; read += 1) {
+      board.reading = await board.load()
+      expect(find(board.render(), "card-garden-1")).toBeNull()
+      expect(board.selected()).toBe("garden-1")
+    }
+    expect(ran.slice(actions).map(({ name }) => name)).not.toContain("layout.hide")
     documents.set(backlogCommand, withWaitTask)
     board.reading = await board.load()
     expect(find(board.render(), "card-garden-1")).not.toBeNull()
@@ -179,24 +183,16 @@ test("an incomplete Board read cannot close a Beat task link or count against a 
 
     press(view, "settings-open-garden-2")
     board.render()
-    board.reading = await board.load()
-    expect(board.selected()).toBe("garden-2")
-    const previousRequest = board.load()
-    press(view, "settings-open-garden-2")
-    board.reading = await previousRequest
-    expect(board.selected()).toBe("garden-2")
-
-    board.reading = await board.load()
-    expect(board.selected()).toBe("garden-2")
     documents.delete(backlogCommand)
     board.reading = await board.load()
     expect(board.reading.kind).toBe("failed")
     expect(board.selected()).toBe("garden-2")
 
-    documents.set(backlogCommand, backlog)
-    board.reading = await board.load()
-    expect(board.selected()).toBe("garden-2")
-    board.reading = await board.load()
+    const panel = new OrcTask()
+    panel.shownTask = board.selected()
+    panel.reading = { kind: "ok", value: { tasks: [], runs: [], queued: [], local: [], thread: null } }
+    expect(shown(panel.render())).toContain("garden-2 was not in the latest backlog read")
+    press(panel, "close")
     board.render()
     expect(board.selected()).toBeNull()
     expect(ran.at(-1)).toEqual({ name: "layout.hide", args: { id: "orc-task" } })

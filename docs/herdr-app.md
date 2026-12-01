@@ -52,6 +52,8 @@ If the last report is at least 15 minutes old, the page marks it as not recent.
 That time does not tell Orc whether your schedule is still active.
 Tasks with the same explanation appear together.
 Select a task to open it on the Board.
+If a backlog read does not list the selected task, its panel stays open so the next read can show it.
+Use **Close task** in the panel to close it at any time.
 Use **Refresh** after a change on disk.
 Settings does not change any file.
 
