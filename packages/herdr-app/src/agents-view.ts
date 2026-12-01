@@ -3,11 +3,12 @@ import { type InputState, type ScrollHandle, TextView, h_flex, v_flex } from "gp
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
 import { novaCodeWell, novaDivider } from "./nova-surfaces"
-import { type Card, type StepTab, approvalOf, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
+import { type Card, type StepTab, approvalOf, goesOn, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
 import { type Chosen, primaryOf, runPane } from "./agents-target"
 import type { RunReview } from "./run-review"
-import { reviewRound, runReviewView } from "./run-review-view"
+import type { ReviewControls } from "./review-controls"
+import { reviewHistoryView, reviewRound, runReviewView } from "./run-review-view"
 import { type ChecksSummary, logLines } from "./checks"
 import { checksView } from "./checks-view"
 import type { RunsActions } from "./runs-view"
@@ -40,13 +41,13 @@ const note = (t: Palette, id: string, shown: AlertShown): Element => v_flex().p(
 
 const route = (card: Card): string | null => card.delivery ?? card.kind
 
-const header = (t: Palette, card: Card): Element => {
+const header = (t: Palette, card: Card, reviewing: boolean): Element => {
   const where = [card.project, route(card), card.runId].filter((part) => part !== null).join(" · ")
   return v_flex().px(20).pt(14).pb(10).gap(6)
     .child(div().text_size(15).font_semibold().whitespace_normal().child(card.title))
-    .child(h_flex().gap(8).items_center().min_w_0().text_size(13)
+    .when(!reviewing, (frame) => frame.child(h_flex().gap(8).items_center().min_w_0().text_size(13)
       .child(statusDot(t, card.standing.status).tooltip(card.standing.status))
-      .child(div().min_w_0().truncate().child(card.where)))
+      .child(div().min_w_0().truncate().child(card.where))))
     .child(div().text_size(12).text_color(t.muted).truncate().child(where))
 }
 
@@ -81,14 +82,16 @@ const tabRow = (t: Palette, card: Card, reading: Reading<Show> | null, target: C
 const openOnGitHub = (t: Palette, link: string): Element =>
   button(t, "open-pr", "Open on GitHub", "secondary", 32, (cx) => cx.open_url(link))
 
-const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: MergeOutcome | null, blocked: string | null, act: AgentsActions): Element => {
+const approveBody = (t: Palette, card: Card, approval: InboxApproval, merge: MergeOutcome | null, blocked: string | null, act: AgentsActions, withLink = true): Element => {
   const merging = merge?.kind === "merging"
   const shown = approvalShown(merge, card.merge)
   return kitCard(t).p(12).gap(8)
-    .child(div().text_size(12).text_color(t.muted).child(`Approve and merge the pull request for ${approval.task}.`))
-    .child(linkedCardText(`approve-${card.key}`, approval.link))
+    .children(withLink ? [
+      div().text_size(12).text_color(t.muted).child(`Approve and merge the pull request for ${approval.task}.`),
+      linkedCardText(`approve-${card.key}`, approval.link)
+    ] : [])
     .child(h_flex().pt(4).gap(8).justify_end()
-      .child(openOnGitHub(t, approval.link))
+      .children(withLink ? [openOnGitHub(t, approval.link)] : [])
       .child(button(t, "approve-merge", shown.button, "primary", 32, merging || blocked !== null ? null : () => act.askMerge(card, approval))))
     .children(blocked === null ? [] : [div().id("merge-blocked").text_size(12).text_color(t.muted).child(blocked)])
     .children(shown.notice === null ? [] : [alert(t, "merge-notice", { tone: "error", title: "The merge stopped", body: shown.notice })])
@@ -163,6 +166,7 @@ export interface DetailShown {
   readonly turnsScroll: ScrollHandle
   readonly logScroll: ScrollHandle
   readonly checksScroll: ScrollHandle
+  readonly reviewControls: Pick<ReviewControls, "reviewScroll" | "openFindings" | "flipFinding">
   readonly flipThinking: (turn: string, cx: Context) => void
   readonly flipCall: (call: string, cx: Context) => void
   readonly flipCheck: (check: string, cx: Context) => void
@@ -230,13 +234,23 @@ const agentBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsAction
 
 const reviewActions = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
   const approval = approvalOf(card)
-  if (approval !== null) return [approveBody(t, card, approval, shown.merge, shown.mergeBlocked, act), ...sendBackBody(t, card, shown.back, false)]
-  if (card.standing.status === "Awaiting you" && card.standing.waiting.on === "answer") return [
-    kitCard(t).p(12).gap(8).items_start()
+  const review = shown.reviewHistory.kind === "ok" ? shown.reviewHistory.value : null
+  const link = approval?.link ?? card.openPr ?? review?.prLink ?? null
+  const pr = link === null ? null : prNumber(link)
+  const prStatus = pr !== null && card.where !== pr && !card.where.startsWith("Approve ") && card.where.endsWith(pr) ? card.where : null
+  const prFailed = review?.steps.some(({ kind, step }) => kind === "pr" && step.status === "failed") ?? false
+  const decision = card.standing.status === "Awaiting you" && card.standing.waiting.on === "answer"
+  return [
+    ...(prFailed ? [alert(t, "review-pr-failed", { tone: "error", title: "Could not open the pull request" })] : []),
+    ...(link === null ? [] : [h_flex().gap(8).items_center()
+      .children(prStatus === null ? [] : [div().text_color(t.muted).child(prStatus)])
+      .child(button(t, "open-pr", prStatus === null ? `Open ${pr ?? "PR"}` : "Open on GitHub", "secondary", 24, (cx) => cx.open_url(link)))]),
+    ...(approval === null ? [] : [approveBody(t, card, approval, shown.merge, shown.mergeBlocked, act, false)]),
+    ...(decision ? [kitCard(t).p(12).gap(8).items_start()
       .child(div().whitespace_normal().child(card.where))
-      .child(button(t, "open-thread", "Open in Thread", "secondary", 24, (cx) => act.choose(cx, { kind: "thread" })))
+      .child(button(t, "open-thread", "Open in Thread", "secondary", 24, (cx) => act.choose(cx, { kind: "thread" })))] : []),
+    ...sendBackBody(t, card, shown.back, false)
   ]
-  return sendBackBody(t, card, shown.back, true)
 }
 
 const reportBody = (t: Palette, card: Card, reading: Reading<string | null>, act: AgentsActions): Element => {
@@ -253,12 +267,16 @@ const reportBody = (t: Palette, card: Card, reading: Reading<string | null>, act
 
 const reviewTurnBody = (t: Palette, shown: DetailShown, id: number, act: AgentsActions): ReadonlyArray<Element> => [
   h_flex().px(20).py(10).flex_shrink_0()
-    .child(button(t, "review-back", "Back to review", "ghost", 24, (cx) => act.choose(cx, { kind: "review" }))),
-  reviewRound(t, shown.reviewHistory, id),
+    .child(button(t, "review-back", "Back to review turns", "ghost", 24, (cx) => act.choose(cx, { kind: "review-turns" }))),
+  reviewRound(t, shown.reviewHistory, id, shown.reviewControls),
   div().flex_1().min_h_0().child(turnsView(t, shown.turns, { thinking: shown.thinking, calls: shown.calls }, {
     toggleThinking: shown.flipThinking, toggleCall: shown.flipCall
   }, shown.turnsScroll, { reading: "Reading review turns", empty: "No numbered turns were recorded for this round." }, shown.turnRows))
 ]
+
+const liveReview = (card: Card, shown: DetailShown): boolean =>
+  goesOn(card.standing) && card.delivery !== "no-mistakes"
+  && !(shown.reading?.kind === "ok" && shown.reading.value.steps.some((step) => step.name === "no-mistakes"))
 
 const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
   switch (shown.target?.kind) {
@@ -267,8 +285,12 @@ const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
     case "approve":
       return [approveTab(t, card, shown, act)]
     case "review":
-      return [runReviewView(t, shown.reviewHistory, act.choose, reviewActions(t, card, shown, act),
-        approvalOf(card) !== null || card.standing.status === "Awaiting you")]
+      return [runReviewView(t, shown.reviewHistory, liveReview(card, shown), {
+        choose: act.choose, approval: reviewActions(t, card, shown, act), canOpenApproval: approvalOf(card) !== null || card.sendBack !== null,
+        scroll: shown.reviewControls.reviewScroll, openFindings: shown.reviewControls.openFindings, flipFinding: shown.reviewControls.flipFinding
+      })]
+    case "review-turns":
+      return [reviewHistoryView(t, shown.reviewHistory, liveReview(card, shown), act.choose)]
     case "review-turn":
       return reviewTurnBody(t, shown, shown.target.id, act)
     case "report":
@@ -285,7 +307,7 @@ const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
 export const detailView = (t: Palette, card: Card | null, act: AgentsActions, shown: DetailShown): Element => {
   if (card === null) return pane(t, [note(t, "no-run-selected", { tone: "neutral", title: "No run selected" })])
   return pane(t, [
-    header(t, card),
+    header(t, card, primaryOf(shown.target, runPane(card)) === "review"),
     tabRow(t, card, shown.reading, shown.target, act),
     ...(shown.changesProblem === null ? [] : [v_flex().px(20).pt(12).child(alert(t, "changes-problem", { tone: "warning", title: "No Changes column", body: shown.changesProblem }))]),
     ...tabBody(t, card, shown, act)
