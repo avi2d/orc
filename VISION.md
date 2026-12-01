@@ -12,6 +12,11 @@ It owns the loop from backlog to dashboard: a task waits, a machine with room ru
 
 - Panels, chat output and docs call the same thing by the same name, and a rename reaches every surface in the same change.
 
+## Keep Orc independent of its interfaces
+
+- Keep task, run, and decision data separate from how an interface displays them.
+- Share fixture states across interfaces so a new interface can use the same cases without taking on another interface's layout.
+
 ## The owner decides
 
 - Orc pushes the task branch, opens the proposal and records the refusal.

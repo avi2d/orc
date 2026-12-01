@@ -21,6 +21,23 @@ Set `HERDR_APP_BUNDLE` if the App is not at `/Applications/Herdr.app`.
 If herdr-core is outside the usual locations, set `HERDR_CORE_DIRS` to its folder.
 The script stops if it cannot find herdr-core or its sockets.
 
+## Open a saved Orc situation
+
+Run `bun run fixtures -- list` to see the cases and their default stages.
+Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
+Add `--stage before` to see the same run before the answer.
+Close the scratch App to discard the copy.
+
+Run `bun run fixtures -- capture thread-late --themes graphite,paper --output <directory>` to save both themes to an existing directory.
+If you omit `--output`, the command prints the paths in a new temporary directory.
+Each PNG has a JSON file with the case, stage, theme, landing view, viewport, and App and Orc versions.
+Opening and capturing need macOS with the native Herdr App and `herdr-core`.
+
+The launcher starts with a fresh home and serves only the reads listed for the case.
+It refuses writes, including answers, and never falls back to an installed `orc`.
+The seeds and expected states in `tests/fixtures/herdr-situations/` do not depend on Herdr.
+The `herdr/` subdirectory maps those cases to App views.
+
 ## Read and validate Settings data
 
 Run `orc app settings --json` to read the local Orc home.

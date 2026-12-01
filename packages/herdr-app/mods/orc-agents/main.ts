@@ -22,7 +22,7 @@ import { TurnRows } from "../../src/turns-view"
 import { StepOutput } from "../../src/step-output"
 import { thread } from "../../src/task-guard"
 import type { Thread } from "../../src/thread"
-import { type Chosen, agentStep, targetOf } from "../../src/agents-target"
+import { type Chosen, agentStep, initialThread, targetOf } from "../../src/agents-target"
 import { type RunPanel, readRunPanel, runPanelReading } from "../../src/run-panel"
 import { threadShown } from "../../src/agents-thread"
 import { activeChild, agentsOpenKey, openAsk, viewsStack } from "../../src/views"
@@ -77,7 +77,8 @@ export default class OrcAgents extends View {
   readonly timeline = new ThreadTimeline()
   answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
 
-  override init(_props: unknown, cx: AsyncContext): void {
+  override init(props: unknown, cx: AsyncContext): void {
+    Object.assign(this, initialThread(props))
     watchFieldFocus(this.find)
     watchFieldFocus(this.review)
     this.review.on("submit", (_event, submitted) => this.sendBack(submitted))

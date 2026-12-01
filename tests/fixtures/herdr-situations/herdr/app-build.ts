@@ -1,0 +1,87 @@
+import { cp } from "node:fs/promises"
+import { join } from "node:path"
+import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
+import keys from "../../../../packages/herdr-app/keys.json" with { type: "json" }
+import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
+import type { SituationId, Stage } from "../manifest"
+import type { SavedReply } from "../routes"
+import { landings, type Theme } from "./captures"
+
+export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin => ({
+  name: "read-only fixture",
+  setup(build) {
+    const host = "fixture-host"
+    build.onResolve({ filter: /^herdr$/ }, () => ({ path: "fixture-herdr", namespace: "fixture" }))
+    build.onResolve({ filter: /^fixture-host$/ }, () => ({ path: "herdr", external: true }))
+    build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
+      contents: `
+        import { setShared } from "${host}"
+        import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
+        export * from "${host}"
+        const reads = ${JSON.stringify(reads)}
+        export async function exec(command, args = [], options) {
+          const reply = savedReply(reads, command, args)
+          if (options?.on != null || options?.cwd !== undefined) return { code: 126, stdout: "", stderr: "Read-only fixture: command refused." }
+          if (reply.code === 0) setShared("fixture.read." + JSON.stringify([command, ...args]), true)
+          return reply
+        }
+        export async function readTextFile() { return null }
+        export async function writeTextFile() { throw new Error("Read-only fixture: write refused.") }
+        export async function hc() { return { code: 126, stdout: "", stderr: "Read-only fixture: core command refused." } }
+      `,
+      loader: "ts",
+      resolveDir: import.meta.dir
+    }))
+  }
+})
+
+const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme) => {
+  const landing = landings[id]
+  const children = layout.children.map((child) => {
+    if (child.id !== "orc-agents" || landing.view !== "orc-agents") return child
+    return { ...child, children: child.children?.map((pane) => pane.id === "orc-agents-runs"
+      ? { ...pane, content: { ...pane.content, props: { initialThreadRun: landing.run } } }
+      : pane) }
+  })
+  return {
+    id: "orc-fixture", type: "column",
+    children: [
+      { id: "orc-fixture-label", type: "block", size: { px: 24 }, content: { mod: "orc-fixture-label", props: { id, stage, theme, view: landing.view, ...("task" in landing ? { task: landing.task } : {}), ...("run" in landing ? { run: landing.run } : {}) } } },
+      { id: layout.id, type: layout.type, header: layout.header, children, active: landing.view }
+    ]
+  }
+}
+
+const installMarker = async (appHome: string): Promise<void> => {
+  const mod = appHome + "/mods/orc-fixture-label"
+  const result = await Bun.build({
+    entrypoints: [join(import.meta.dir, "marker.ts")],
+    outdir: mod, naming: "main.js", format: "esm", target: "browser", external: ["herdr", "gpui-kit", "gpui-base"]
+  })
+  if (!result.success) throw new Error("Could not build the fixture label.")
+  await Bun.write(mod + "/mod.json", JSON.stringify({ place: "none", title: "Read-only fixture" }))
+}
+
+export const buildFixtureApp = async (
+  home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>
+): Promise<void> => {
+  const appHome = join(home, ".config/herdr-app")
+  const bundle = join(home, "bundle")
+  await buildMods(bundle, { plugins: [fixtureAdapter(reads)], omit: new Set(["orc-drawer"]) })
+  await cp(bundle, appHome, { recursive: true })
+  const bindings = { ...keys["layout:orc"] }
+  const landing = landings[id]
+  await Promise.all([
+    installMarker(appHome),
+    Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme))),
+    Bun.write(appHome + "/keys.json", JSON.stringify({
+      "layout:orc": Object.fromEntries(Object.entries(bindings).filter(([key]) => key !== "cmd-k"))
+    })),
+    Bun.write(appHome + "/shared.json", JSON.stringify({
+      "frame.welcomed": "finished",
+      ...(landing.view === "orc-board" ? { "orc.board.selected": landing.task } : {})
+    })),
+    Bun.write(appHome + "/settings.json", JSON.stringify({ theme: theme === "paper" ? "Paper" : "Graphite" })),
+    Bun.write(appHome + "/window.json", JSON.stringify({ state: "windowed", bounds: [100, 80, 1400, 900] }))
+  ])
+}
