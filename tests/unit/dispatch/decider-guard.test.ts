@@ -72,6 +72,15 @@ const filedAt = (filed: unknown, ...path: ReadonlyArray<string>): string | undef
 
 const decide = async (root: string, ask: AskDecider) => run(decideReviewQuestions(root, await run(listTasks(root)), ask))
 
+const expectDeciderAnswers = async (question: AskedQuestion): Promise<void> => {
+  await withAskingTask(async (root) => {
+    const heard: Array<DeciderRequest> = []
+    await decide(root, replies({ [question.text]: answer }, heard))
+    expect(heard).toHaveLength(1)
+    expect(await itemFile(root, "orc-1." + question.id + ".2026-11-02T10_20_00_000Z")).toMatchObject({ owner: "decider", decision: { kind: "answered" }, state: { kind: "closed" } })
+  }, [question])
+}
+
 describe("the decider guard", () => {
   test("a question about deleting reaches the user with no decider call, even when the owner's rules say to answer it", async () => {
     const r4 = { id: "ask-4", text: "May I delete the old branch?" }
@@ -315,16 +324,7 @@ describe("worker release requests", () => {
     { id, text: "Should I update the release notes?" },
     { id, text: "Which files should the test cover?\nContext: The release.yml workflow and deploy.sh both read the version file.\nThe test already covers scripts/release.ts." }
   ])("a routine worker question reaches the decider instead of escalating an option outcome, release notes, or a filename in context: $text", async (question) => {
-    await withAskingTask(async (root) => {
-      const heard: Array<DeciderRequest> = []
-      await decide(root, replies({ [question.text]: answer }, heard))
-      expect(heard).toHaveLength(1)
-      expect(await itemFile(root, item)).toMatchObject({
-        owner: "decider",
-        decision: { kind: "answered" },
-        state: { kind: "closed" }
-      })
-    }, [question])
+    await expectDeciderAnswers(question)
   })
 
   test.each([
@@ -400,12 +400,7 @@ describe("the open questions of a queue that all waited on the owner", () => {
 
   for (const question of routine) {
     test(question.kind + " reaches the decider and closes on its answer, instead of waiting on the owner", async () => {
-      await withAskingTask(async (root) => {
-        const heard: Array<DeciderRequest> = []
-        await decide(root, replies({ [question.text]: answer }, heard))
-        expect(heard).toHaveLength(1)
-        expect(await itemFile(root, "orc-1." + question.id + ".2026-11-02T10_20_00_000Z")).toMatchObject({ owner: "decider", decision: { kind: "answered" }, state: { kind: "closed" } })
-      }, [{ id: question.id, text: question.text }])
+      await expectDeciderAnswers({ id: question.id, text: question.text })
     })
   }
 })

@@ -34,7 +34,7 @@ For a worker question, or a review question with a missing or `unknown` action, 
 For releasing, a worker question goes to you when its question, context, option texts or recommendation name releasing, publishing or deploying, or name a tag or cut of a version such as `v1.2.0`.
 The outcome of an option, the line that starts with `Leads to:`, does not count, and neither do `release notes`.
 In context, the check skips a release word directly after a dot or slash or directly before a file extension.
-For example, `release.yml` and `scripts/release.ts` in context do not count, but asking to run them does.
+For example, `release.yml` and `.github/workflows/release.yml` in context do not count, but asking to run them does.
 A review question with a missing or `unknown` action goes to you when any part of it names releasing, publishing or deploying.
 Both kinds of question go to you if they name `merge conflicts` or say a step pushes a tag, even if they only ask whether to continue.
 Going public means making something public, doing it publicly, or posting, announcing, emailing or sharing to an outside place such as a client, a channel or an issue.
