@@ -6,8 +6,8 @@ import type { LongSessionCounts, PiTokenUse } from "../../entities/agent/index"
 import { prBodyFileName, type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
 import { type DiagramTurnResult, runDiagramTurn } from "./diagram-turn"
 import type { PickedReviewer, ResumePlan, ReviewEligibility, ReviewerPick, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
-import { reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
-import type { ReviewOutcome, ReviewFinding } from "./review-outcome"
+import { failedReviewSentence, reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
+import type { FailedReview, ReviewOutcome, ReviewFinding } from "./review-outcome"
 import { beatReadsChecks } from "./checks"
 import { leftFindings, leftReasonLine, reviewStopReason, sameFinding, type LeftFinding, type ReviewStop } from "./left-findings"
 import type { NoReviewerRoom } from "./reviewer-map"
@@ -24,22 +24,27 @@ type OrcLoopEnd =
 
 type ReviewSection =
   | { readonly kind: "failed" }
-  | { readonly kind: "unfixed"; readonly findings: ReadonlyArray<ReviewFinding> }
-  | { readonly kind: "left"; readonly findings: ReadonlyArray<LeftFinding> }
+  | { readonly kind: "unfixed"; readonly findings: ReadonlyArray<ReviewFinding>; readonly failedReview?: FailedReview | undefined }
+  | { readonly kind: "left"; readonly findings: ReadonlyArray<LeftFinding>; readonly failedReview?: FailedReview | undefined }
 
 const unfixedSection = (review: ReviewOutcome): ReviewSection =>
-  review.status === "failed" ? { kind: "failed" } : { kind: "unfixed", findings: review.findings }
+  review.status === "failed" ? { kind: "failed" } : { kind: "unfixed", findings: review.findings, failedReview: review.failedReview }
 
-export const reviewEligibility = (run: Pick<HistoryRun, "agent">, plan: Pick<ResumePlan, "inheritedImplement" | "reviewWait">): ReviewEligibility => ({
-  writerModel: plan.inheritedImplement?.model ?? run.agent.model,
-  resumedForQuota: plan.reviewWait !== undefined
-})
+export const reviewEligibility = (
+  run: Pick<HistoryRun, "agent">,
+  plan: Pick<ResumePlan, "inheritedImplement" | "reviewWait">,
+  checkpoints: Pick<RunCheckpoints, "branchWriterModels">
+): Effect.Effect<ReviewEligibility, OrcRunError> =>
+  Effect.map(checkpoints.branchWriterModels, (writers) => {
+    const writerModel = plan.inheritedImplement?.model ?? run.agent.model
+    return { writerModel, otherWriters: writers.filter((writer) => writer !== writerModel), resumedForQuota: plan.reviewWait !== undefined }
+  })
 
 export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: string; readonly runDir: string; readonly branch: string; readonly agentPath: string; readonly agentSource: string; readonly model: string; readonly sessionId: string | null; readonly sessionFile: string | null; readonly tokens: PiTokenUse | null; readonly sessionSize: LongSessionCounts | null; readonly markerVerified: boolean; readonly implementPassed: boolean; readonly prLink: null }, commits: Array<OrcRunCommit>, rounds: Array<ChecksRoundSummary>, fixes: Array<RecordedFixAttempt>, checkpoints: RunCheckpoints, runAgent: SandboxOps["runAgent"], plan: ResumePlan, orcLoop?: OrcLoopEnd): Effect.Effect<OrcRunReport, OrcRunError> =>
   Effect.gen(function*() {
     const checked = "Pi made " + commits.length.toString() + (commits.length === 1 ? " commit" : " commits") + " on " + run.branch + (rounds.at(-1)?.passed === true ? ", and the checks passed. " : ". No local checks ran. ")
     const settled = { ...base, commits, checksRounds: rounds, fixes, fixAttempts: fixes.length }
-    const eligibility = reviewEligibility(run, plan)
+    const eligibility = yield* reviewEligibility(run, plan, checkpoints)
     const drawDiagram = drawWithFirstReviewer(run, run.delivery.reviewers, runAgent, eligibility)
     if (run.delivery.kind === "orc") {
       if (orcLoop === undefined) {
@@ -49,7 +54,8 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
       if (!("stop" in orcLoop)) {
         return { ...settled, completed: false, prLink: null, endReason: reviewed }
       }
-      const pr = yield* openPullRequest(run, run.delivery.opener, drawDiagram, rounds, checkpoints, { kind: "left", findings: leftFindings(orcLoop.review.findings, orcLoop.sentPerRound, orcLoop.stop, orcLoop.askUserFindings) })
+      const left = leftFindings(orcLoop.review.findings, orcLoop.sentPerRound, orcLoop.stop, orcLoop.askUserFindings)
+      const pr = yield* openPullRequest(run, run.delivery.opener, drawDiagram, rounds, checkpoints, { kind: "left", findings: left, failedReview: orcLoop.review.failedReview })
       return { ...settled, completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + "The review fix loop stopped because " + reviewStopReason(orcLoop.stop) + ". " + pr.result }
     }
     const { opener, reviewers } = run.delivery
@@ -88,10 +94,11 @@ const recordedTurn = (
     return review
   })
 
-const mergedReview = (run: HistoryRun, round: number, findings: ReadonlyArray<ReviewFinding>): Effect.Effect<PassedReview | Extract<ReviewOutcome, { readonly status: "failed" }>> => {
+const mergedReview = (run: HistoryRun, round: number, findings: ReadonlyArray<ReviewFinding>, failedReview: FailedReview | null): Effect.Effect<ReviewOutcome> => {
   const file = run.path.join(run.runDir, "reviews-" + round.toString() + ".json")
+  const passed: PassedReview = failedReview === null ? { status: "passed", findings, file } : { status: "passed", findings, file, failedReview }
   return run.fs.writeFileString(file, JSON.stringify(findings, null, 2) + "\n").pipe(
-    Effect.as({ status: "passed" as const, findings, file }),
+    Effect.as(passed),
     Effect.catchTag("PlatformError", (cause) => Effect.succeed({ status: "failed" as const, reason: "orc cannot write " + file + ": " + cause.message }))
   )
 }
@@ -138,11 +145,11 @@ const pickedRound = (
     for (const [index, picked] of laterPicked.entries()) {
       const later = yield* recordedTurn(run, checkpoints, mode, firstAttempt + index + 1, picked)
       if (later.status === "failed") {
-        return later
+        return yield* mergedReview(run, round, findings, { review: index + 2, reason: later.reason })
       }
       findings.push(...later.findings.filter((finding) => !findings.some((held) => sameFinding(held, finding))))
     }
-    return yield* mergedReview(run, round, findings)
+    return yield* mergedReview(run, round, findings, null)
   })
 
 const findingLine = (finding: ReviewFinding): string =>
@@ -165,12 +172,20 @@ const checkedSentence = (passed: ReadonlyArray<string>): string =>
     ? "orc opened this PR without local checks. " + beatReadsChecks
     : "orc opened this PR after " + passed.join(", ") + " passed."
 
-const reviewStatusLine = (section: ReviewSection): string =>
-  section.kind === "failed"
-    ? "The review turn failed, so this PR lists no review findings."
-    : section.findings.length === 0
-      ? "The review found nothing."
-      : "The review left " + section.findings.length.toString() + (section.findings.length === 1 ? " finding" : " findings") + " open, listed below."
+const openCountLine = (findings: ReadonlyArray<unknown>, subject: string, none: string): string =>
+  findings.length === 0
+    ? none
+    : subject + " left " + findings.length.toString() + (findings.length === 1 ? " finding" : " findings") + " open, listed below."
+
+const reviewStatusLine = (section: ReviewSection): string => {
+  if (section.kind === "failed") {
+    return "The review turn failed, so this PR lists no review findings."
+  }
+  if (section.failedReview === undefined) {
+    return openCountLine(section.findings, "The review", "The review found nothing.")
+  }
+  return failedReviewSentence(section.failedReview) + "\n" + openCountLine(section.findings, "The reviews before it", "The reviews before it found nothing.")
+}
 
 const openFindingLines = (section: ReviewSection): string => {
   if (section.kind === "failed" || section.findings.length === 0) {

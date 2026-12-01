@@ -8,9 +8,15 @@ export const reviewSlots = [
 ] as const
 export type ReviewSlot = typeof reviewSlots[number]
 
+export interface ChangeWriters {
+  readonly writerModel: string
+  readonly otherWriters: ReadonlyArray<string>
+}
+
 export class NoReviewerRoom extends Schema.TaggedError<NoReviewerRoom>()("NoReviewerRoom", {
   message: Schema.String,
-  writerModel: Schema.String
+  writerModel: Schema.String,
+  otherWriters: Schema.Array(Schema.String)
 }) {}
 
 interface PassedModel {
@@ -33,24 +39,40 @@ const reviewerListOf = (map: ReviewerMap, writerModel: string, slot: ReviewSlot)
 const passedText = (passed: ReadonlyArray<PassedModel>): string =>
   passed.map(({ model, reason }) => model + " (" + reason + ")").join("; ")
 
+const familyOf = (map: ReviewerMap, writer: string): ReadonlyArray<string> =>
+  [writer, ...reviewerListOf(map, writer, reviewSlots[1]).map((name) => reviewerModelOf(name, writer))]
+
+const writersOf = ({ writerModel, otherWriters }: ChangeWriters): ReadonlyArray<string> =>
+  [writerModel, ...otherWriters.filter((writer) => writer !== writerModel)]
+
+const writersText = (writers: ReadonlyArray<string>): string =>
+  writers.length < 2 ? writers.join("") : writers.slice(0, -1).join(", ") + " and " + writers.at(-1)
+
+const roomFor = (map: ReviewerMap, writers: ChangeWriters, slot: ReviewSlot, roomOf: (model: string) => ProviderRoom) => (model: string): ProviderRoom => {
+  const sharing = slot.list === "otherFamily" ? writersOf(writers).find((writer) => familyOf(map, writer).includes(model)) : undefined
+  return sharing === undefined ? roomOf(model) : { kind: "no-room", reason: "the family of " + sharing + ", which wrote commits on the change" }
+}
+
 export const pickReviewer = (
   map: ReviewerMap,
-  writerModel: string,
+  writers: ChangeWriters,
   slot: ReviewSlot,
   roomOf: (model: string) => ProviderRoom
 ): Effect.Effect<ReviewerChoice, NoReviewerRoom> => {
   const passed: Array<PassedModel> = []
-  for (const [index, name] of reviewerListOf(map, writerModel, slot).entries()) {
-    const model = reviewerModelOf(name, writerModel)
-    const room = roomOf(model)
+  const roomOfModel = roomFor(map, writers, slot, roomOf)
+  for (const [index, name] of reviewerListOf(map, writers.writerModel, slot).entries()) {
+    const model = reviewerModelOf(name, writers.writerModel)
+    const room = roomOfModel(model)
     if (room.kind === "room") {
       return Effect.succeed({ slot, model, position: index + 1, passed })
     }
     passed.push({ model, reason: room.reason })
   }
   return Effect.fail(new NoReviewerRoom({
-    writerModel,
-    message: slot.name + " of the change " + writerModel + " wrote has no model left: " + passedText(passed)
+    writerModel: writers.writerModel,
+    otherWriters: writersOf(writers).slice(1),
+    message: slot.name + " of the change " + writersText(writersOf(writers)) + " wrote has no model left: " + passedText(passed)
   }))
 }
 

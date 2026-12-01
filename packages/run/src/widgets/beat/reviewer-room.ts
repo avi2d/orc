@@ -22,19 +22,15 @@ export const readReviewerRoom = (
     return roomOf
   })
 
-// A wait that names no change predates the reviewer map, so only the resumed run can tell which reviewers it needs.
 export const checkReviewerRoom: ReviewerRoomCheck = (home, { change }) =>
   Effect.gen(function*() {
-    if (change === undefined) {
-      return { kind: "room" } satisfies ProviderRoom
-    }
     const config = yield* readOrcConfig(home)
     if (config.reviewers === undefined) {
       return { kind: "no-room", reason: "orc needs reviewers in config.json before it can resume" } satisfies ProviderRoom
     }
     const roomOf = modelRoom(config, change.sandbox, yield* readReviewerRoom(home))
     for (const slot of reviewSlots) {
-      yield* pickReviewer(config.reviewers, change.writerModel, slot, roomOf)
+      yield* pickReviewer(config.reviewers, change, slot, roomOf)
     }
     return { kind: "room" } satisfies ProviderRoom
   }).pipe(

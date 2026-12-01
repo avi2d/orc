@@ -32,7 +32,7 @@ const configureReviewers = async (fixture: Fixture) => {
 const writeWait = async (fixture: Fixture, wait: object) => {
   const runDir = join(fixture.home, "runs", "run-1")
   await mkdir(runDir, { recursive: true })
-  await writeFile(join(runDir, "reviewer-wait.json"), JSON.stringify({ ...wait, sentPerRound: [], appliedSendBackIds: [] }))
+  await writeFile(join(runDir, "reviewer-wait.json"), JSON.stringify({ ...wait, sentPerRound: [], askUserFindings: [], appliedSendBackIds: [] }))
 }
 
 test("the beat resumes the same run instead of waiting when the reviewer account recovers above the original account", async () => {
@@ -42,7 +42,7 @@ test("the beat resumes the same run instead of waiting when the reviewer account
     await writeQuota(fixture, 2)
     await refuseOnQuestions(fixture, [], "review")
     const reason = "beta-main 2% left, floor 15%"
-    await writeWait(fixture, { reason: "review 1 (other family) of the change acme/coder wrote has no model left: beta/reviewer (" + reason + ")", change: { writerModel: "acme/coder", sandbox: "none" } })
+    await writeWait(fixture, { reason: "review 1 (other family) of the change acme/coder wrote has no model left: beta/reviewer (" + reason + ")", change: { writerModel: "acme/coder", otherWriters: [], sandbox: "none" } })
 
     expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1: review 1 (other family) of the change acme/coder wrote has no model left")
     expect(await backlogTaskOne(fixture)).toMatchObject({ parked: { questions: [] } })
@@ -63,18 +63,3 @@ test("the beat resumes the same run instead of waiting when the reviewer account
   })
 }, runnerTimeout)
 
-test("the beat resumes a run whose wait predates the reviewer map, instead of waiting on reviewers the wait never named", async () => {
-  await withFixture(async (fixture) => {
-    await startOnLinux(fixture)
-    await configureReviewers(fixture)
-    await writeQuota(fixture, 2)
-    await refuseOnQuestions(fixture, [], "review")
-    const reason = "beta-main 2% left, floor 15%"
-    await writeWait(fixture, { implementerProviders: ["acme"], reason })
-
-    expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1: " + reason)
-    const resumed = await orcOk(fixture, ["beat"])
-    expect(resumed).toContain("started orc-1 on linux")
-    expect(await queuedArgs(fixture)).toContain("ORC_DISPATCH_RESUME_RUN=run-1")
-  })
-}, runnerTimeout)

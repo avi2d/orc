@@ -99,17 +99,13 @@ export const reviewerMapJsonSchema = (): JsonSchema.JsonSchema => {
   return { $schema: JsonSchema.META_SCHEMA_URI_DRAFT_2020_12, ...document.schema, $defs: document.definitions }
 }
 
-// The old chain names no review-2 list, so reading it as the map would invent a review the person never chose.
-const ReviewerChain = Schema.Array(Schema.Unknown)
-const isReviewerChain = Schema.is(ReviewerChain)
-
 const ReviewConfig = Schema.Struct({
   maxFixRounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(Schema.withDecodingDefaultKey(Effect.succeed(2)))
 })
 
 const OrcConfigFile = Schema.Struct({
   providers: Schema.Array(Provider),
-  reviewers: Schema.optional(Schema.Union([ReviewerChain, ReviewerMap])),
+  reviewers: Schema.optional(ReviewerMap),
   review: ReviewConfig.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
   heavy: Schema.optional(HeavyConfig),
   update: Schema.optional(UpdateConfig),
@@ -123,26 +119,20 @@ const OrcConfigFile = Schema.Struct({
 })
 type OrcConfigFile = typeof OrcConfigFile.Type
 
-export interface OrcConfig extends Omit<OrcConfigFile, "reviewers"> {
-  readonly reviewers?: ReviewerMap | undefined
+export interface OrcConfig extends OrcConfigFile {
   readonly file: string
 }
 
 const orcConfigFile = (orcHome: string): string => orcHome + "/config.json"
 
-const reviewerChainProblem = "reviewers is a list, which Orc no longer reads; make it a map from the model that wrote the change to its otherFamily and sameFamily lists, with a default entry, as docs/run/configuring-providers.md shows"
-
 const strict = { onExcessProperty: "error" } as const
 
-const checkedOrcConfig = (file: string, { reviewers, ...read }: OrcConfigFile): Effect.Effect<OrcConfig, ConfigError> => {
+const checkedOrcConfig = (file: string, read: OrcConfigFile): Effect.Effect<OrcConfig, ConfigError> => {
   const duplicate = duplicateOf(read.providers.map((provider) => provider.id))
   if (duplicate !== null) {
     return Effect.fail(new ConfigError({ file, detail: "the provider " + duplicate + " is named twice" }))
   }
-  if (isReviewerChain(reviewers)) {
-    return Effect.fail(new ConfigError({ file, detail: reviewerChainProblem }))
-  }
-  return Effect.succeed({ ...read, reviewers, file })
+  return Effect.succeed({ ...read, file })
 }
 
 export const parseOrcConfig = (file: string, text: string): Effect.Effect<OrcConfig, ConfigError> =>

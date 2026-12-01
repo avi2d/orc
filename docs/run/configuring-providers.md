@@ -58,7 +58,6 @@ Each key names the model that wrote the change, and the `default` entry serves e
 Each name is `<provider>/<model>` in lowercase letters, digits, dots and dashes.
 Orc refuses a map without `default`, an empty list, a name twice in one list and a key other than `otherFamily` and `sameFamily`.
 A model whose provider `providers` does not list counts as switched off, so orc skips it.
-Orc refuses a `reviewers` list in the shape before the map, since it names no review 2, and the error names the map shape.
 The JSON schema of the map ships in the package as `schemas/reviewers.schema.json`.
 
 ## Provider credentials

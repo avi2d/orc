@@ -26,7 +26,7 @@ export interface LeftFinding {
 }
 
 export const sameFinding = (one: ReviewFinding, other: ReviewFinding): boolean =>
-  one.file === other.file && "topic" in one && "topic" in other && one.topic === other.topic
+  one.file === other.file && one.topic === other.topic
 
 export const leftFindings = (remaining: ReadonlyArray<ReviewFinding>, sentPerRound: ReadonlyArray<ReadonlyArray<ReviewFinding>>, stop: ReviewStop, askUserFindings: ReadonlyArray<ReviewFinding>): ReadonlyArray<LeftFinding> =>
   [...remaining, ...askUserFindings.filter((finding) => !remaining.some((current) => sameFinding(current, finding)))].map((finding) => {

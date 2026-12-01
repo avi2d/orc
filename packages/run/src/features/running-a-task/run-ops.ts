@@ -6,7 +6,7 @@ import type { OpenQuestion, QuestionAnswer } from "../../entities/review-gate/in
 import type { DirectPrRecord } from "../../entities/pull-request/index"
 import type { ChecksRoundSummary, OrcRunCommit, RecordedFixAttempt } from "../../entities/run-history/index"
 import type { ReviewAtHeadOutcome } from "./review-outcome"
-import type { NoReviewerRoom } from "./reviewer-map"
+import type { ChangeWriters, NoReviewerRoom } from "./reviewer-map"
 import type { ReviewWaitCheckpoint } from "./review-wait-checkpoint"
 
 export interface AgentRun {
@@ -32,8 +32,7 @@ export interface PickedReviewer {
   readonly runAgent: SandboxOps["runAgent"]
 }
 
-export interface ReviewEligibility {
-  readonly writerModel: string
+export interface ReviewEligibility extends ChangeWriters {
   readonly resumedForQuota: boolean
 }
 
@@ -72,6 +71,7 @@ export interface AgentOutcome {
 }
 
 export interface RunCheckpoints {
+  readonly branchWriterModels: Effect.Effect<ReadonlyArray<string>, OrcRunError>
   readonly implementStart: (started: string) => Effect.Effect<void, OrcRunError>
   readonly implementSession: (file: string) => Effect.Effect<void, OrcRunError>
   readonly implementDone: (outcome: AgentOutcome, started: string, ended: string) => Effect.Effect<void, OrcRunError>

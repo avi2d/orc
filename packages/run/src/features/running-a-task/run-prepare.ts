@@ -9,7 +9,7 @@ import type { Checkout } from "../../entities/task-copy/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { prepareRunFolders, type RunFolders } from "./run-folders"
 import type { PreparedReviewer } from "./run-deliverer"
-import { modelRoom } from "./reviewer-map"
+import { modelRoom, pickReviewer, reviewSlots } from "./reviewer-map"
 
 const refuse = (message: string): Effect.Effect<never, OrcRunError> => Effect.fail(new OrcRunError({ message }))
 
@@ -53,9 +53,16 @@ export const prepareRoles = Effect.fnUntraced(function*(
     return { agent, fixer, reviewer: null }
   }
   const reviewerFile = yield* resolveAgentFile("reviewer", { ...location, configModel: configModel(route?.reviewer ?? fixer.model) })
-  const reviewer: PreparedReviewer = config.reviewers === undefined
-    ? { kind: "fixed", reviewer: reviewerFile }
-    : { kind: "map", reviewer: reviewerFile, map: config.reviewers, roomOf: (reading) => modelRoom(config, sandbox, reading) }
+  if (config.reviewers === undefined) {
+    return { agent, fixer, reviewer: { kind: "fixed", reviewer: reviewerFile } satisfies PreparedReviewer }
+  }
+  const startable = modelRoom(config, sandbox, () => ({ kind: "room" }))
+  for (const slot of reviewSlots) {
+    yield* pickReviewer(config.reviewers, { writerModel: agent.model, otherWriters: [] }, slot, startable).pipe(
+      Effect.mapError((error) => new OrcRunError({ message: "orc: " + error.message + ". No quota lets this run start any of them, so orc refuses the run before any work" }))
+    )
+  }
+  const reviewer: PreparedReviewer = { kind: "map", reviewer: reviewerFile, map: config.reviewers, roomOf: (reading) => modelRoom(config, sandbox, reading) }
   return { agent, fixer, reviewer }
 }, Effect.mapError((cause) => new OrcRunError({ message: cause.message })))
 

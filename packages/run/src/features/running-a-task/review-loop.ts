@@ -107,8 +107,8 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
     const reviewers = run.delivery.reviewers
     const sentPerRound = [...plan.reviewWait?.sentPerRound ?? []]
     const askUserFindings = [...plan.reviewWait?.askUserFindings ?? []]
-    const eligibility = reviewEligibility(run, plan)
-    const reviewNext = () => reviewRound(run, reviewers, checkpoints, ops.runAgent, eligibility, "orc", sentPerRound.length + 1)
+    const reviewNext = () =>
+      Effect.flatMap(reviewEligibility(run, plan, checkpoints), (eligibility) => reviewRound(run, reviewers, checkpoints, ops.runAgent, eligibility, "orc", sentPerRound.length + 1))
     return yield* Effect.gen(function*() {
       let review = yield* reviewNext()
       while (review.status === "passed") {

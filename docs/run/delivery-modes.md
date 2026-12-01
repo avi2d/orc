@@ -55,6 +55,7 @@ Before each review round, in `orc` and `direct-PR` delivery alike, orc picks bot
 1. Orc runs the quota command in `dispatch.json` once, as [Accounts on other providers](backlog-configuration.md#accounts-on-other-providers) describes.
 2. For review 1, orc walks the `otherFamily` list in order, and for review 2 the `sameFamily` list.
 3. Orc skips a model whose provider `providers` does not list, since the map counts it as switched off.
+   For review 1, orc also skips a model that wrote commits on the branch, or that sits in the `sameFamily` list of the map entry for such a model, so the implementer, each fixer and each earlier send-back writer count.
 4. For each other model, orc reads the quota account that holds the provider's default credential in `config.json`, because the review runs on that credential.
 5. Orc takes the first model whose account is at or above `floorPercent`.
 
@@ -72,15 +73,18 @@ Each review runs the reviewer agent in a new Pi session, never in the writer's s
 Each reviewer model runs Pi with its own provider's credential, from its own Pi folder `reviewer-agent-<n>` in the run folder.
 Inside the [nono](https://nono.sh) sandbox, each reviewer model gets its own sandbox with its provider's Pi login.
 The sandbox carries only a Pi login with a `nono` entry, so inside it orc skips a `token-file` or `package` provider and a login without a `nono` entry.
-Orc writes each review's findings to its own `review.json` or `review-<n>.json`, and the round's findings from both reviews to `reviews-<round>.json`, with a finding both reviews raised listed once.
+When a review's list holds no model the run's sandbox can start, orc refuses the run before any work and names that review, since no quota would free a model.
+Every finding names a `topic`, in `orc` and `direct-PR` delivery alike.
+Orc writes each review's findings to its own `review.json` or `review-<n>.json`, and the round's findings from both reviews to `reviews-<round>.json`, with a finding both reviews raised at the same file and topic listed once.
+When review 2 fails, orc keeps review 1's findings, and the end reason and the PR body say that review 2 failed.
 The fixer gets the merged findings.
 
 ## No reviewer room
 When a review has no model left, orc records `NoReviewerRoom` and does not open a PR.
 Orc picks both reviewers before review 1 runs, so a run that waits spends no review.
-The reason names the review, the writer's model and each model skipped, with its reason.
+The reason names the review, each model that wrote commits on the change and each model skipped, with its reason.
 The run history records the `review` step as failed with no model, and the `review-failure` signal holds the reason.
-Orc writes `reviewer-wait.json` in the run folder with the reason, the writer's model and the sandbox.
+Orc writes `reviewer-wait.json` in the run folder with the reason, the models that wrote the change and the sandbox.
 The beat parks the task with that reason and reads the map again on the machine where the run stopped.
 When both reviews have a model, the beat resumes the same branch.
 The resumed run keeps the implementation, runs the checks again and then runs the pending review round.
@@ -88,7 +92,6 @@ It keeps the fix rounds the parked run spent and its ask-user findings for the P
 It does not apply again a send-back that the parked run already applied.
 A new send-back runs the implementer again and starts a fresh review cycle with up to two fix rounds.
 The resumed run picks its reviewers by the model that wrote the change, even when dispatch gives it another implementer model.
-A `reviewer-wait.json` from before the map names no writer's model, so the beat resumes that run at once and the resumed run picks its reviewers.
 
 ## Open the PR
 After the review turn, a direct-PR run runs `git push --set-upstream origin <branch>` from the run's worktree.

@@ -1,6 +1,7 @@
 import { Result, Schema } from "effect"
 
 const ReviewFinding = Schema.Struct({
+  topic: Schema.NonEmptyString,
   id: Schema.String,
   file: Schema.String,
   line: Schema.NullOr(Schema.Int),
@@ -11,7 +12,6 @@ const ReviewFinding = Schema.Struct({
 
 const OrcReviewFinding = Schema.Struct({
   ...ReviewFinding.fields,
-  topic: Schema.NonEmptyString,
   severity: Schema.Literals(["error", "warning", "info"])
 })
 
@@ -31,6 +31,13 @@ export type ReviewFinding = typeof ReviewFinding.Type | typeof OrcReviewFinding.
 
 export const RecordedReview = Schema.Struct({ status: Schema.Literal("passed"), findings: Schema.Array(Schema.Union([ReviewFinding, OrcReviewFinding])), file: Schema.String })
 
-export type ReviewOutcome = (typeof RecordedReview.Type | { readonly status: "failed"; readonly reason: string }) & { readonly sessionFile?: string }
+export interface FailedReview {
+  readonly review: number
+  readonly reason: string
+}
+
+type PassedReview = typeof RecordedReview.Type & { readonly failedReview?: FailedReview }
+
+export type ReviewOutcome = (PassedReview | { readonly status: "failed"; readonly reason: string }) & { readonly sessionFile?: string }
 
 export type ReviewAtHeadOutcome = ReviewOutcome & { readonly reusedFrom: string | null }
