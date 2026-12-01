@@ -34,11 +34,8 @@ A task marked for one machine waits for a slot there and never starts on another
 
 ## The machine it picks
 
-`dispatch.json` names each machine, its slots and its start command.
 `projects.json` names each project and the path of its checkout on each machine.
-Among the machines that hold the project's checkout, the beat takes the one with the most free slots.
-A machine with a `loadLimit` takes no new task while its five-minute load is above the limit.
-A machine also takes no new task while 3 or more calls wait in its heavy queue.
+The beat uses [machine priority, slots, and load](../run/backlog-configuration.md#machine-priority-slots-and-load) to choose where the task runs.
 
 ## What else a beat does
 

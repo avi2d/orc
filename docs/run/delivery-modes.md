@@ -13,6 +13,7 @@ It reads an existing `no-mistakes-prod-only` mode as `direct-PR` for tasks marke
 ## Orc delivery
 An `orc` run fetches `origin` and rebases its branch onto the default branch recorded by `refs/remotes/origin/HEAD` before running the project checks.
 If the rebase fails, the run does not open a PR.
+Orc refuses the rebase when the run copy holds an uncommitted change to a tracked file, and the failure names the step that left it.
 After the checks pass, the run reviews the branch and fixes findings in up to two rounds by default.
 Set `review.maxFixRounds` in `$ORC_HOME/config.json` to a positive integer to change the limit.
 When the first round runs, it sends every finding to the fixer, except findings marked `ask-user`.
@@ -120,6 +121,7 @@ A reply without a `mermaid` fence leaves the heading out, and so does a diagram 
 When the task file cannot be read, the diagram is kept.
 `## How it was checked` names the local checks that passed and the review result.
 A review with no findings gives the line `The review found nothing.`, and a failed review turn gives `The review turn failed, so this PR lists no review findings.`
+A reviewer that could not sign in or hit a limit adds its step, account and cause.
 `## Open review findings` lists each open finding with its severity, id, file and line, description and action, and the run leaves the heading out when no finding is open.
 `## Findings that need a person` follows it and lists each open `ask-user` finding the same way, and the run leaves the heading out when none is open.
 

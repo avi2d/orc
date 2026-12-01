@@ -29,8 +29,8 @@ For example:
 ```json
 {
   "machines": [
-    { "name": "mac", "slots": 2, "start": ["orc", "runner", "start"] },
-    { "name": "linux-box", "slots": 4, "start": ["orc", "runner", "start", "--", "ssh", "linux-box", "orc"] }
+    { "name": "mac", "priority": 1, "slots": 2, "start": ["orc", "runner", "start"] },
+    { "name": "linux-box", "priority": 2, "slots": 4, "start": ["orc", "runner", "start", "--", "ssh", "linux-box", "orc"] }
   ],
   "quota": {
     "provider": "anthropic",
@@ -43,7 +43,15 @@ For example:
 }
 ```
 
-### Machine slots and load
+### Machine priority, slots, and load
+
+Set a machine's optional `priority` to a whole number above 0.
+To qualify, a machine needs the project's checkout and a free slot, and it must meet the pin and load rules below.
+Among eligible machines, lower priority numbers come first, and machines without a priority come last.
+If two machines have the same priority or neither has one, the beat favors the machine with more free slots.
+If free slots also tie, the beat favors the machine listed first in `dispatch.json`.
+
+Run `orc app settings --json` to see the configured machine order.
 
 Set a machine's `pinnedOnly` to `true` to reserve all its slots for tasks pinned to that machine and for parked runs that started there.
 For example, `{ "name": "mac", "slots": 1, "pinnedOnly": true, "start": ["orc", "runner", "start"] }` gives ordinary tasks no Mac slots.

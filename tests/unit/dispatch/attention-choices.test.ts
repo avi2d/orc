@@ -60,12 +60,20 @@ describe("the choices on the items the beat opens", () => {
       expect(choices(died)).toEqual({
         subject: "the run of orc-1 on mac",
         options: [
-          ["rerun", "orc backlog retry orc-1 returns the task to the backlog, and the next beat starts it"],
+          ["rerun", "orc backlog retry orc-1 returns the task to the backlog, and the next beat starts it. A rerun on mac reuses the run copy there, which still holds any uncommitted edits the failed step left"],
           ["close", "the task stays closed failed, and no run starts"]
         ],
         recommendation: "rerun"
       })
       parses(died.options?.[0]?.outcome, "backlog", ["retry", "orc-1"])
+    })
+  })
+
+  test("a task that failed to start does not claim that its rerun reuses a run copy", async () => {
+    await withRoot(async (root) => {
+      await run(openRunDeaths(root, [{ kind: "start-failed", task: "orc-1", machine: "mac", reason: "could not queue" }], "2026-11-20T12:00:00.000Z"))
+      const died = await stored(root, "orc-1.run-died.2026-11-20T12_00_00_000Z")
+      expect(died.options?.[0]?.outcome).toBe("orc backlog retry orc-1 returns the task to the backlog, and the next beat starts it.")
     })
   })
 

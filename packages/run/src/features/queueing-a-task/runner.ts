@@ -203,7 +203,8 @@ const buildRun = (
     const rebase = request.rebase === undefined ? [] : ["ORC_DISPATCH_REBASE=" + JSON.stringify(request.rebase)]
     const deciders = Object.fromEntries((request.answers ?? []).flatMap((entry) => entry.decider === undefined ? [] : [[entry.question, entry.decider] as const]))
     const attribution = Object.keys(deciders).length === 0 ? [] : ["ORC_DISPATCH_ANSWER_DECIDERS=" + JSON.stringify(deciders)]
-    const assigned = [...resume, ...routed, ...rebase, ...attribution, ...withClaimedMachine(request.machine)]
+    const account = request.account === undefined ? [] : ["ORC_DISPATCH_ACCOUNT=" + request.account]
+    const assigned = [...resume, ...routed, ...rebase, ...attribution, ...account, ...withClaimedMachine(request.machine)]
     const env = assigned.length === 0 ? [] : ["env", ...assigned]
     return [...env, ...self, "run", taskFile, "--branch", request.branch ?? taskBranch(request.task), "--sandbox", "none", "--provider", request.provider, ...models, ...kind, ...delivery, ...instructions, ...answers]
   })
