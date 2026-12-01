@@ -26,34 +26,41 @@ const deadPid = 2 ** 31 - 1
 
 const grabbedName = (id: string, pid: number): string => "." + id + ".grab-" + pid + "-" + crypto.randomUUID() + ".tmp"
 
-test.each(["grab", "restore"] as const)("reading active tasks does not lose a claim during %s", async (move) => {
+test.each(["grab", "restore", "consecutive rewrites"] as const)("reading active tasks does not lose a started claim during %s", async (move) => {
   await withRoot(async (root) => {
     const task = await run(addTask(root, spec))
     const id = task.spec.id
     const claim = { beat: "beat-one", machine: "main", account: "account", takenAt: spec.created }
     await run(claimTask(root, id))
-    await run(writeTaken(root, { ...task, state: { kind: "taken", claim } }))
+    const state = { kind: "started", claim, started: { at: spec.created, log: "/example/orc/start.log" } } as const
+    await run(writeTaken(root, { ...task, state }))
     const taken = join(root, "taken")
     const canonical = join(taken, id + ".md")
-    const grabbed = join(taken, grabbedName(id, process.pid))
-    const [from, to] = move === "grab" ? [canonical, grabbed] : [grabbed, canonical]
-    if (move === "restore") await rename(canonical, grabbed)
+    const firstGrab = join(taken, grabbedName(id, process.pid))
+    const secondGrab = join(taken, grabbedName(id, process.pid))
+    if (move !== "grab") await rename(canonical, firstGrab)
     const active = await run(Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
-      let moved = false
+      let listings = 0
       const readDirectory: typeof fs.readDirectory = (path, options) => fs.readDirectory(path, options).pipe(
         Effect.tap(() => {
-          if (path !== taken || moved) return Effect.void
-          moved = true
-          return fs.rename(from, to)
+          if (path !== taken) return Effect.void
+          listings += 1
+          if (listings === 1 && move === "grab") return fs.rename(canonical, firstGrab)
+          if (listings === 1 && move === "restore") return fs.rename(firstGrab, canonical)
+          if (listings === 2 && move === "consecutive rewrites") {
+            return fs.rename(firstGrab, canonical).pipe(Effect.andThen(fs.rename(canonical, secondGrab)))
+          }
+          return Effect.void
         })
       )
       return yield* readActiveTasks(root).pipe(
         Effect.provideService(FileSystem.FileSystem, { ...fs, readDirectory })
       )
     }))
-    expect(active).toMatchObject([{ spec: { id }, state: { kind: "taken", claim } }])
-    expect(await readdir(taken)).toEqual([basename(to)])
+    expect(active).toMatchObject([{ spec: { id }, state }])
+    const finalFile = move === "grab" ? firstGrab : move === "restore" ? canonical : secondGrab
+    expect(await readdir(taken)).toEqual([basename(finalFile)])
   })
 })
 

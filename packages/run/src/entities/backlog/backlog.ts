@@ -45,7 +45,7 @@ const readTaskText = (file: string) =>
   isRegularTaskFile(file).pipe(Effect.flatMap((regular) => regular ? readIfPresent(file) : Effect.succeed(null)))
 
 const readNamedTask = (file: string, folder: TaskFolder) =>
-  readTaskText(file).pipe(Effect.flatMap((text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text)))
+  readIfPresent(file).pipe(Effect.flatMap((text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text)))
 
 // A beat may move a listed file to the next folder before it is read, so a vanished file is skipped rather than failed.
 const readFolder = (
@@ -78,13 +78,22 @@ const readTasks = (
 const listedTaskIds = (names: ReadonlyArray<string>): ReadonlySet<string> =>
   new Set(names.map(listedTaskId).filter((id) => id !== null))
 
-const readTakenHandoff = Effect.fnUntraced(function*(file: string, folder: string, grabs: ReadonlyArray<string>) {
-  let grabbed: string | null = null
-  for (const name of grabs) {
-    grabbed = yield* readTaskText(folder + "/" + name)
-    if (grabbed !== null) break
+const readTakenHandoff = Effect.fnUntraced(function*(file: string, folder: string, id: string, listed: ReadonlyArray<string>) {
+  let grabs = listed
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let grabbed: string | null = null
+    for (const name of grabs) {
+      grabbed = yield* readTaskText(folder + "/" + name)
+      if (grabbed !== null) break
+    }
+    const current = (yield* readTaskText(file)) ?? grabbed
+    if (current !== null) return current
+
+    const relisted = (yield* readNames(folder)).filter((name) => grabbedTaskId(name) === id)
+    if (relisted.every((name) => grabs.includes(name))) return yield* readTaskText(file)
+    grabs = relisted
   }
-  return (yield* readTaskText(file)) ?? grabbed
+  return yield* new BacklogError({ detail: "cannot read the active claim for " + id + " while its file keeps moving" })
 })
 
 export const readActiveTasks = Effect.fnUntraced(function*(root: string) {
@@ -99,7 +108,7 @@ export const readActiveTasks = Effect.fnUntraced(function*(root: string) {
     ? Map.groupBy(yield* readNames(folder), grabbedTaskId)
     : null
   const records = yield* Effect.forEach(taken, ({ id, file, text }) => Effect.gen(function*() {
-    const current = text ?? (yield* readTakenHandoff(file, folder, grabs?.get(id) ?? []))
+    const current = text ?? (yield* readTakenHandoff(file, folder, id, grabs?.get(id) ?? []))
     if (current === null) return null
     for (const destination of ["new", "closed"] as const) {
       if (yield* isRegularTaskFile(paths.taskFile(destination, id))) return null

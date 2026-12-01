@@ -178,12 +178,13 @@ const considerTask = Effect.fnUntraced(function*(
 
   const route = selectTaskRoute(context.config, context.quota, task.spec)
   if (route.kind === "waits") return report(initial, waits(route.reason))
+  const readsToken = route.account.kind === "token-command" && !context.tokens.has(route.account.name)
   const credential = yield* credentialFor(context.tokens, context.config.quota, route.account)
   if (credential.kind === "waits") return report(initial, waits(credential.reason))
   const resumeWait = yield* parkedResumeWait(task, context.home, initial.machine)
   if (resumeWait !== null) return report(initial, waits(resumeWait))
 
-  const placement = yield* placeWithCurrentRoom
+  const placement = readsToken || task.parked?.origin !== undefined ? yield* placeWithCurrentRoom : initial
   if (placement.kind === "waits") return report(placement, waits(placement.reason))
 
   const claimed = yield* claimUnheld(context.root, task.spec.id, deciderOwns)
