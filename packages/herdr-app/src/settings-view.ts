@@ -76,7 +76,7 @@ const waitTable = (t: Palette, waits: readonly BeatWait[]): Element =>
   novaCardFrame(t.mode).w_full()
     .child(novaDivider(t.mode, h_flex().min_w_0().gap(12).px(8).py(8), "bottom")
       .child(novaText("Queued task", "sm", "medium").flex_1().pl(4))
-      .child(novaText("Wait reason", "sm", "medium").w(96).flex_none()))
+      .child(novaText("Wait type", "sm", "medium").w(96).flex_none()))
     .children(waits.map((wait) => waitRow(t, wait)))
 
 export const settingsBeat = (t: Palette, { waits }: SettingsDocument): Element => {

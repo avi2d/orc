@@ -1,4 +1,4 @@
-import { arrayOf, child, fields, guardJson, literal, ok, oneOf, string, type Guard, type Guarded } from "./guard"
+import { arrayOf, child, fields, guardJson, literal, nullableString, ok, oneOf, string, type Guard, type Guarded } from "./guard"
 
 const fileProblems = ["missing", "unreadable", "invalid"] as const
 const waitCategories = ["quota", "credential", "other"] as const
@@ -48,7 +48,6 @@ const wait: Guard<BeatWait> = (value, at) => {
   if (object.kind === "refused") return object
   const task = string(object.value, "task", at)
   if (task.kind === "refused") return task
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*-\d+$/.test(task.value)) return { kind: "refused", reason: "Invalid task ID" }
   const category = oneOf(object.value, "category", at, waitCategories)
   if (category.kind === "refused") return category
   return ok({ task: task.value, category: category.value })
@@ -57,12 +56,10 @@ const wait: Guard<BeatWait> = (value, at) => {
 const snapshot: Guard<BeatSnapshot> = (value, at) => {
   const object = fields(value, at)
   if (object.kind === "refused") return object
-  const stamp = object.value["at"]
-  if (stamp !== null && (typeof stamp !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(stamp) || !Number.isFinite(Date.parse(stamp)))) {
-    return { kind: "refused", reason: "Invalid snapshot time" }
-  }
+  const stamp = nullableString(object.value, "at", at)
+  if (stamp.kind === "refused") return stamp
   const waits = arrayOf(object.value, "waits", at, wait)
-  return waits.kind === "refused" ? waits : ok({ at: stamp, waits: waits.value })
+  return waits.kind === "refused" ? waits : ok({ at: stamp.value, waits: waits.value })
 }
 
 const waitFile: Guard<FileReading<BeatSnapshot>> = (value, at) => {
