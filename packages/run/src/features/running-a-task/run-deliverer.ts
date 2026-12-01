@@ -13,10 +13,12 @@ export type PreparedReviewer =
   | { readonly kind: "fixed"; readonly reviewer: AgentFile }
   | { readonly kind: "map"; readonly reviewer: AgentFile; readonly map: ReviewerMap; readonly roomOf: (reading: RoomReading) => ModelRoom }
 
-export const fixedReviewer = (reviewer: AgentFile): ReviewerPick => (runAgent, { resumedForQuota }) =>
+const fixedReviewer = (reviewer: AgentFile): ReviewerPick => (runAgent, { resumedForQuota }) =>
   !resumedForQuota
     ? Effect.succeed({ reviewer, runAgent })
     : Effect.fail(new OrcRunError({ message: "orc: a run waiting for reviewer quota needs reviewers in config.json" }))
+
+export const fixedReviewers = (reviewer: AgentFile): ReviewTurns => Effect.succeed([fixedReviewer(reviewer)])
 
 interface ReviewerMapOptions {
   readonly map: ReviewerMap
@@ -28,16 +30,15 @@ interface ReviewerMapOptions {
 // Each turn starts a new Pi session, so a reviewer opened once serves later turns without sharing a session with them.
 export const mapReviewers = (options: ReviewerMapOptions): ReviewTurns => {
   const opened = new Map<string, SandboxOps["runAgent"]>()
-  const turn = (slot: ReviewSlot): ReviewerPick => (_runAgent, { writerModel }) =>
+  const turn = (slot: ReviewSlot, roomOf: ModelRoom): ReviewerPick => (_runAgent, { writerModel }) =>
     Effect.gen(function*() {
-      const roomOf = yield* options.readRoom
       const choice = yield* pickReviewer(options.map, writerModel, slot, roomOf)
       yield* Console.log(chosenReviewerLine(choice))
       const runAgent = opened.get(choice.model) ?? (yield* options.openReviewer(choice.model, opened.size + 1))
       opened.set(choice.model, runAgent)
       return { reviewer: { ...options.reviewer, model: choice.model }, runAgent }
     })
-  return [turn(reviewSlots[0]), turn(reviewSlots[1])]
+  return Effect.map(options.readRoom, (roomOf) => [turn(reviewSlots[0], roomOf), turn(reviewSlots[1], roomOf)])
 }
 
 export const subprocessDeliverer = (host: Omit<Parameters<typeof subprocessPullRequestOpener>[0], "gh"> & { readonly maxFixRounds: number }, delivery: RunDelivery, reviewers: ReviewTurns): RunDeliverer => {

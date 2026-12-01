@@ -25,7 +25,7 @@ import type { QuestionAnswer } from "../../entities/review-gate/index"
 import { isRunId, newRunId } from "../../shared/lib/index"
 import { dropEndedPiAgentDir, dropResumedPiAgentDir, reviewerAgentDirOf, runInstructions } from "./run-folders"
 import { prepareAgents } from "./run-prepare"
-import { fixedReviewer, mapReviewers, subprocessDeliverer } from "./run-deliverer"
+import { fixedReviewers, mapReviewers, subprocessDeliverer } from "./run-deliverer"
 import { defaultDelivery, type RoomReading, type RunDelivery } from "../../shared/config/index"
 import { closeTaskCopy, openTaskCopy, writeAgentGitConfig } from "../../entities/task-copy/index"
 import { ensureHeavyQueue, readHeavySettings } from "../../entities/heavy-queue/index"
@@ -226,7 +226,7 @@ const runAgentStepUnlocked = (
     const asks = askSetupFor(folders.runDir, folders.piSessionDir, answerWaitSeconds, request.answers ?? [], priorOpen)
     const ops = agentOps({ spawner, fs, path, git }, exec, folders, piPacing(idleTimeoutSeconds), asks)
     const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope>()
-    const reviewers: ReviewTurns = reviewer.kind === "fixed" ? [fixedReviewer(reviewer.reviewer)] : mapReviewers({
+    const reviewers: ReviewTurns = reviewer.kind === "fixed" ? fixedReviewers(reviewer.reviewer) : mapReviewers({
       map: reviewer.map,
       reviewer: reviewer.reviewer,
       readRoom: request.readReviewerRoom(home).pipe(Effect.map(reviewer.roomOf), Effect.provideContext(services)),

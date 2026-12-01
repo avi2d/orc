@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { type Array as Arr, Effect } from "effect"
 import { type DirectPrRecord, openDirectPr, type PullRequestOpener } from "../../entities/pull-request/index"
 import { branchCommits, runGit } from "../../shared/process/index"
 import { OrcRunError } from "../../shared/lib/index"
@@ -40,7 +40,7 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
     const checked = "Pi made " + commits.length.toString() + (commits.length === 1 ? " commit" : " commits") + " on " + run.branch + (rounds.at(-1)?.passed === true ? ", and the checks passed. " : ". No local checks ran. ")
     const settled = { ...base, commits, checksRounds: rounds, fixes, fixAttempts: fixes.length }
     const eligibility = reviewEligibility(run, plan)
-    const drawDiagram = drawWithPick(run, run.delivery.reviewers[0], runAgent, eligibility)
+    const drawDiagram = drawWithFirstReviewer(run, run.delivery.reviewers, runAgent, eligibility)
     if (run.delivery.kind === "orc") {
       if (orcLoop === undefined) {
         return yield* new OrcRunError({ message: "orc: an orc delivery run reached its PR without the review fix loop" })
@@ -106,9 +106,28 @@ export const reviewRound = (
   mode: "direct-PR" | "orc",
   round: number
 ): Effect.Effect<ReviewOutcome, OrcRunError | NoReviewerRoom> =>
+  Effect.flatMap(turns, (picks) => {
+    const firstAttempt = (round - 1) * picks.length + 1
+    return pickedRound(run, picks, checkpoints, runAgent, eligibility, mode, round, firstAttempt).pipe(
+      Effect.catchTag("NoReviewerRoom", (error) => {
+        const at = new Date().toISOString()
+        return checkpoints.reviewDone(null, firstAttempt, { status: "failed", reason: error.message, reusedFrom: null }, at, at).pipe(Effect.andThen(Effect.fail(error)))
+      })
+    )
+  })
+
+const pickedRound = (
+  run: HistoryRun,
+  picks: Arr.NonEmptyReadonlyArray<ReviewerPick>,
+  checkpoints: RunCheckpoints,
+  runAgent: SandboxOps["runAgent"],
+  eligibility: ReviewEligibility,
+  mode: "direct-PR" | "orc",
+  round: number,
+  firstAttempt: number
+): Effect.Effect<ReviewOutcome, OrcRunError | NoReviewerRoom> =>
   Effect.gen(function*() {
-    const firstAttempt = (round - 1) * turns.length + 1
-    const [firstTurn, ...laterTurns] = turns
+    const [firstTurn, ...laterTurns] = picks
     const firstPicked = yield* firstTurn(runAgent, eligibility)
     const laterPicked = yield* Effect.forEach(laterTurns, (pick) => pick(runAgent, eligibility))
     const first = yield* recordedTurn(run, checkpoints, mode, firstAttempt, firstPicked)
@@ -124,12 +143,7 @@ export const reviewRound = (
       findings.push(...later.findings.filter((finding) => !findings.some((held) => sameFinding(held, finding))))
     }
     return yield* mergedReview(run, round, findings)
-  }).pipe(
-    Effect.catchTag("NoReviewerRoom", (error) => {
-      const at = new Date().toISOString()
-      return checkpoints.reviewDone(null, (round - 1) * turns.length + 1, { status: "failed", reason: error.message, reusedFrom: null }, at, at).pipe(Effect.andThen(Effect.fail(error)))
-    })
-  )
+  })
 
 const findingLine = (finding: ReviewFinding): string =>
   "- " + finding.severity + " `" + finding.id + "` at `" + finding.file + (finding.line === null ? "" : ":" + finding.line.toString()) + "`: " + finding.description + " Action: " + finding.action
@@ -195,8 +209,8 @@ export const prBody = (input: PrBodyInput): string => {
   return "## Why\n\n" + why + "\n\n## What changed\n\n" + changed + "\n" + diagram + "\n## How it was checked\n\n" + checkedSentence(input.passed) + "\n" + reviewStatusLine(input.review) + "\n" + openFindingLines(input.review)
 }
 
-const drawWithPick = (run: HistoryRun, pick: ReviewerPick, runAgent: SandboxOps["runAgent"], eligibility: ReviewEligibility): Effect.Effect<DiagramTurnResult> =>
-  pick(runAgent, eligibility).pipe(
+const drawWithFirstReviewer = (run: HistoryRun, turns: ReviewTurns, runAgent: SandboxOps["runAgent"], eligibility: ReviewEligibility): Effect.Effect<DiagramTurnResult> =>
+  Effect.flatMap(turns, ([first]) => first(runAgent, eligibility)).pipe(
     Effect.flatMap((picked) => runDiagramTurn(run, picked.runAgent, picked.reviewer)),
     Effect.catchTags({
       NoReviewerRoom: () => Effect.succeed({ diagram: { kind: "none" }, why: null } as const),

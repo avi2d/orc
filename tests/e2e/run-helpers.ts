@@ -11,7 +11,7 @@ import { hostGitShim } from "../../packages/run/src/shared/sandbox/host"
 import { readOrcConfig } from "../../packages/run/src/shared/config/index"
 import { askSetupFor, orcCompletionLine } from "../../packages/run/src/entities/agent/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
-import { fixedReviewer } from "../../packages/run/src/features/running-a-task/run-deliverer"
+import { fixedReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
 import type { ReviewTurns } from "../../packages/run/src/features/running-a-task/run-ops"
 import type { OrcRunReport, RunDeliverer } from "../../packages/run/src/features/running-a-task/run-record"
 import { listRuns, openDatabase, openQuestionsForRun, type RunRecord } from "../../packages/run/src/entities/run-history/index"
@@ -182,7 +182,7 @@ export const runStep = (dir: string, home: string, sandbox: FakeAgent, execCheck
 export const runStepAs = (dir: string, home: string, sandbox: FakeAgent, facts: RunFacts): Promise<StepOutcome> =>
   runStepWith(dir, home, withEmptyReview(sandbox), unexpectedChecks, [], hostGitShim, () => fixtureDelivery, "", facts)
 
-export const runDirectPrStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewers: ReviewTurns = [fixedReviewer(reviewer)], facts: Pick<RunFacts, "implementerModel"> = {}): Promise<StepOutcome & { readonly ghCalls: string }> => {
+export const runDirectPrStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewers: ReviewTurns = fixedReviewers(reviewer), facts: Pick<RunFacts, "implementerModel"> = {}): Promise<StepOutcome & { readonly ghCalls: string }> => {
   const gh = await stubGh()
   try {
     const outcome = await runStepWith(dir, home, sandbox, execCheck, [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
@@ -193,7 +193,7 @@ export const runDirectPrStep = async (dir: string, home: string, sandbox: FakeAg
   }
 }
 
-export const runOrcDeliveryStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewers: ReviewTurns = [fixedReviewer(reviewer)], options: Pick<RunFacts, "worktreeDir" | "implementerModel" | "fixerModel"> & { readonly resumeRun?: string; readonly runId?: string; readonly answers?: ReadonlyArray<QuestionAnswer> } = {}): Promise<StepOutcome & { readonly ghCalls: string }> => {
+export const runOrcDeliveryStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewers: ReviewTurns = fixedReviewers(reviewer), options: Pick<RunFacts, "worktreeDir" | "implementerModel" | "fixerModel"> & { readonly resumeRun?: string; readonly runId?: string; readonly answers?: ReadonlyArray<QuestionAnswer> } = {}): Promise<StepOutcome & { readonly ghCalls: string }> => {
   const config = await Effect.runPromise(readOrcConfig(home).pipe(Effect.provide(BunServices.layer)))
   const gh = await stubGh()
   try {
@@ -209,7 +209,7 @@ export const runDirectPrResume = async (dir: string, home: string, sandbox: Fake
   const gh = await stubGh()
   try {
     const outcome = await runStepWith(dir, home, sandbox, execCheck, answers, fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
-      ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewers: [fixedReviewer(reviewer)] }), gh.dir + ":", handRunFacts, { runId: "step-run-2", resumeRun: "step-run-1" })
+      ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewers: fixedReviewers(reviewer) }), gh.dir + ":", handRunFacts, { runId: "step-run-2", resumeRun: "step-run-1" })
     return { ...outcome, ghCalls: await Bun.file(gh.calls).text() }
   } finally {
     await rm(gh.dir, { recursive: true, force: true })

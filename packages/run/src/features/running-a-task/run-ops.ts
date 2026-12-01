@@ -39,7 +39,8 @@ export interface ReviewEligibility {
 
 export type ReviewerPick = (runAgent: SandboxOps["runAgent"], eligibility: ReviewEligibility) => Effect.Effect<PickedReviewer, NoReviewerRoom | OrcRunError>
 
-export type ReviewTurns = Arr.NonEmptyReadonlyArray<ReviewerPick>
+// A review round runs this once, so every pick in the round sees one quota reading.
+export type ReviewTurns = Effect.Effect<Arr.NonEmptyReadonlyArray<ReviewerPick>>
 
 export interface ResumePlan {
   readonly implementSessionId: string | null

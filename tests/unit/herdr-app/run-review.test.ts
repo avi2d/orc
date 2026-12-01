@@ -58,6 +58,12 @@ test("a missing final review file is not an empty review", async () => {
   expect(result.notReportedAgain).toBeNull()
 })
 
+test("a direct-PR run waiting for a reviewer shows the wait instead of a failed review", async () => {
+  const waiting = { ...step("review", 1, "failed"), model: null }
+  const result = await review([waiting], { "reviewer-wait.json": { reason: "review 1 (other family) has no model left" } }, true, "direct-PR")
+  expect(result.phase).toBe("quota")
+})
+
 test("direct-PR does not wait for a fix round or require a native topic", async () => {
   const { topic: _topic, ...direct } = issue
   const result = await review([round1], { "review.json": [{ ...direct, severity: "major" }] }, false, "direct-PR")

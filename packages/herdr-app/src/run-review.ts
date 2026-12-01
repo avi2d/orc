@@ -171,7 +171,7 @@ export const readRunReview = async (show: Show, mode: string | null, read: ReadF
   const [turns, fixes, wait] = await Promise.all([
     Promise.all(steps.map(async (step) => ({ step, findings: await readFindings(read, reviewFile(step)) }))),
     Promise.all(fixInputs.map(async ({ round, file }) => ({ round, findings: await readFindings(read, file) }))),
-    mode === "orc" && lastReview?.status === "failed" && lastReview.model === null ? readOptional(read, quotaFile) : null
+    lastReview?.status === "failed" && lastReview.model === null ? readOptional(read, quotaFile) : null
   ])
   const phase = phaseOf(show, mode, wait !== null, lastReview)
   const incomplete = turns.some(({ step, findings }, index) => step.attempt !== index + 1 || (step.status === "passed" && findings === null))

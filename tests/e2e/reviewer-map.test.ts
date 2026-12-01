@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { Effect } from "effect"
+import { Array as Arr, Effect } from "effect"
 import { mapReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
 import type { ReviewerPick, ReviewTurns } from "../../packages/run/src/features/running-a-task/run-ops"
 import { providerOfModel, type ProviderRoom, type ReviewerMap } from "../../packages/run/src/shared/config/index"
@@ -72,24 +72,33 @@ const approvedMap: ReviewerMap = {
 
 const allProvidersRoom: Readonly<Partial<Record<string, ProviderRoom>>> = { "claude-bridge": room, openai: room, "opencode-go": room, acme: room }
 
+const unopened = () => Effect.die(new Error("the fake sandbox runs every review"))
+
 // A room named by model wins over its provider's, so one model can be out of quota while its provider has room.
-const mapTurns = (map: ReviewerMap, rooms: Readonly<Partial<Record<string, ProviderRoom>>>, opened: Array<string> = []): ReviewTurns => {
-  const turn = (index: 0 | 1): ReviewerPick => (runAgent, eligibility) =>
-    mapReviewers({
-      map,
-      reviewer,
-      readRoom: Effect.sync(() => (model: string) => rooms[model] ?? rooms[providerOfModel(model)] ?? unread),
-      openReviewer: (model) => Effect.sync(() => {
-        opened.push(model)
-        return runAgent
-      })
-    })[index](runAgent, eligibility)
-  return [turn(0), turn(1)]
-}
+const mapTurns = (
+  map: ReviewerMap,
+  rooms: Readonly<Partial<Record<string, ProviderRoom>>>,
+  opened: Array<string> = [],
+  readings: Array<number> = []
+): ReviewTurns =>
+  mapReviewers({
+    map,
+    reviewer,
+    readRoom: Effect.sync(() => {
+      readings.push(readings.length + 1)
+      return (model: string) => rooms[model] ?? rooms[providerOfModel(model)] ?? unread
+    }),
+    openReviewer: (model) => Effect.sync(() => {
+      opened.push(model)
+      return unopened
+    })
+  }).pipe(Effect.map(Arr.map((pick): ReviewerPick => (runAgent, eligibility) =>
+    Effect.map(pick(runAgent, eligibility), (picked) => ({ ...picked, runAgent })))))
 
 const resumeMap: ReviewerMap = { default: { otherFamily: ["beta/reviewer", "gamma/reviewer"], sameFamily: ["author"] } }
 
-const pickWith = (rooms: Readonly<Partial<Record<string, ProviderRoom>>>): ReviewTurns => [mapTurns(resumeMap, rooms)[0]]
+const pickWith = (rooms: Readonly<Partial<Record<string, ProviderRoom>>>): ReviewTurns =>
+  Effect.map(mapTurns(resumeMap, rooms), ([first]) => [first])
 
 const passReview = async (sessionsDir: string) => {
   const sessionFile = join(sessionsDir, "review.jsonl")
@@ -199,6 +208,17 @@ describe("each change gets two reviews from the approved reviewer map, each in i
       expect(outcome.report.waitingForReviewer).toBe(true)
       expect(outcome.report.endReason).toContain("review 2 (same family)")
       expect(outcome.report.endReason).toContain("opencode-go/muse-spark-1.3-contributor (2% left, floor 10%)")
+    })
+  })
+
+  test("reads the quota once for both reviews of a round instead of once per review", async () => {
+    await withReadyBranch(async ({ dir, home, sha, kinds, worktreeDir }) => {
+      const readings: Array<number> = []
+      const rooms = { ...allProvidersRoom, "opencode-go": exhausted }
+      const outcome = await runOrcDeliveryStep(dir, home, recordingKinds(sandboxResult(sha), kinds), lintPasses, mapTurns(approvedMap, rooms, [], readings),
+        { worktreeDir, implementerModel: "opencode-go/muse-spark-1.3-contributor", fixerModel: "opencode-go/muse-spark-1.3-contributor" })
+      expect(outcome.report.waitingForReviewer).toBe(true)
+      expect(readings).toEqual([1])
     })
   })
 })
