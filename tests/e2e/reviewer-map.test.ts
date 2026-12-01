@@ -333,6 +333,21 @@ describe("an orc run that waits for a reviewer resumes the same branch", () => {
     })
   })
 
+  test("picks the resumed reviews by the branch's first implementer instead of the implementer dispatch hands the resumed run", async () => {
+    await withReadyBranch(async ({ dir, home, sha, kinds, worktreeDir }) => {
+      const parked = await runOrcDeliveryStep(dir, home, recordingKinds(sandboxResult(sha), kinds), lintPasses,
+        mapTurns(approvedMap, { ...allProvidersRoom, openai: exhausted }),
+        { worktreeDir, implementerModel: "claude-bridge/claude-opus-5-5", fixerModel: "claude-bridge/claude-opus-5-5" })
+      expect(parked.report.waitingForReviewer).toBe(true)
+
+      const reviewed: Array<string> = []
+      const resumed = await runOrcDeliveryStep(dir, home, reviewsAs(sha, reviewed), lintPasses, mapTurns(approvedMap, allProvidersRoom),
+        { worktreeDir, resumeRun: parked.report.runId, implementerModel: "openai/gpt-6.2-astra", fixerModel: "openai/gpt-6.2-astra" })
+      expect(reviewed.slice(0, 2)).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5"])
+      expect(resumed.ghCalls).toContain("pr create --head orc/test")
+    })
+  })
+
   test("reruns the checks and lets the recovered provider review instead of applying a parked send-back again", async () => {
     await withReadyBranch(async ({ dir, home, sha, kinds, worktreeDir }) => {
       const checksThenPass = async () => {

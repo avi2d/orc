@@ -93,10 +93,11 @@ The run history records the `review` step as failed with no model, and the `revi
 Orc writes `reviewer-wait.json` in the run folder with the reason, the model that implemented the change and the sandbox.
 The beat parks the task with that reason and reads the map again on the machine where the run stopped.
 When both reviews have a model, the beat resumes the same branch.
-The resumed run keeps the implementation, runs the checks again and then runs the pending review round.
+A resumed orc run keeps the implementation, runs the checks again and then runs the pending review round.
 It keeps the fix rounds the parked run spent and its ask-user findings for the PR body, so the two-round cap holds across the wait.
 It does not apply again a send-back that the parked run already applied.
 A new send-back runs the implementer again and starts a fresh review cycle with up to two fix rounds.
+A resumed direct-PR run keeps the implementation and the checks the parked run passed, then runs the pending review round.
 The resumed run picks its reviewers by the model that first implemented the branch, even when dispatch gives it another implementer model.
 
 ## Open the PR
