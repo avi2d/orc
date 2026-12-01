@@ -61,8 +61,8 @@ const answeredThroughQuestions = (questions: ReadonlyArray<HoldQuestion>): boole
 
 const holdQuestionId = (generation: number, question: string): string => "hold-" + generation + "/" + question
 
-const holdExchange = (hold: Pick<Hold, "reason" | "until" | "questions" | "answer" | "at">, generation: number): Exchange => [
-  entry(hold.at, "user", "hold", null, holdText(hold)),
+const holdExchange = (hold: Pick<Hold, "reason" | "until" | "questions" | "answer" | "at" | "repeat">, generation: number): Exchange => [
+  entry(hold.at, hold.repeat === true ? "beat" : "user", "hold", null, holdText(hold)),
   ...hold.questions.map((question) => entry(hold.at, "user", "question", holdQuestionId(generation, question.id), question.text)),
   ...hold.questions.flatMap((question) => question.answer === null ? [] : [entry(question.answer.at, whoDecided(question.answer.decider), "answer", holdQuestionId(generation, question.id), question.answer.words)]),
   ...(hold.answer === null || answeredThroughQuestions(hold.questions) ? [] : [entry(hold.answer.at, whoDecided(hold.answer.decider), "answer", null, hold.answer.words)])

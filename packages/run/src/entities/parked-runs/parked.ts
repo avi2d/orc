@@ -140,7 +140,7 @@ export const parkStartedTask = (
   asked: Arr.NonEmptyReadonlyArray<AskedQuestion>,
   at: string,
   run?: string,
-  ended?: string
+  _ended?: string
 ): Effect.Effect<TaskRecord, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   parkInNew(root, id, (record, machine) =>
     Effect.gen(function*() {
@@ -151,7 +151,7 @@ export const parkStartedTask = (
       yield* openReviewQuestions(root, id, newlyAsked(questions, known))
       const sentPr = record.parked?.origin?.pr
       const origin = run === undefined ? record.parked?.origin : { machine, run, ...(sentPr === undefined ? {} : { pr: sentPr }) }
-      const hold = repeatsResume(record, questions) ? repeatHold(record, run, ended, at) : record.hold
+      const hold = repeatsResume(record, questions, run) ? repeatHold(record, run, questions, at) : record.hold
       return { ...record, hold, parked: { branch, questions, ...(origin === undefined ? {} : { origin }), at, ...(record.parked?.sentBackAt === undefined ? {} : { sentBackAt: record.parked.sentBackAt }) } }
     })
   )

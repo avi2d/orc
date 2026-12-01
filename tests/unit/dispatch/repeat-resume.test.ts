@@ -16,6 +16,7 @@ import { fakeOps } from "../../lib/fake-ops"
 import { historyFor, openDb, runLoopCheckpoints, stubGit } from "../../lib/run-loop-helpers"
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
 import { formatBeat } from "../../../packages/run/src/widgets/beat/board"
+import { threadEntries } from "../../../packages/run/src/features/task-thread/thread"
 import { quietSources } from "../../lib/beat-sources"
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
@@ -105,8 +106,10 @@ describe("a resumed run that parks again", () => {
         quota: { provider: "keyed", command: ["sh", "-c", "printf '%s' '" + quotaReply + "'"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
       }))
       await writeFile(join(root, "projects.json"), JSON.stringify({ projects: [{ name: "orc", checkouts: { mac: root } }] }))
-      await run(runBeat(root, root, quietSources()))
+      const report = await run(runBeat(root, root, quietSources()))
       const task = await current(root)
+      expect(report.actions).toContainEqual({ kind: "started", task: "orc-1", machine: "mac", account: "main", log: root + "/logs/orc-1.log" })
+      expect(task.state.kind).toBe("started")
       expect(task.hold).toBeNull()
       expect(answerWait(task, () => false)).toBeNull()
       const file = join(root, task.state.kind === "started" ? "taken" : "new", "orc-1.md")
@@ -149,11 +152,11 @@ describe("a resumed run that parks again", () => {
     })
   })
 
-  test("parking on only the answers handed to it holds the task with the run's end reason instead of resuming it on the next beat", async () => {
+  test("a repeat hold names the question and beat instead of pasting the run output or attributing it to the owner", async () => {
     await withResumed(async (root) => {
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }], "2026-10-27T10:35:00.000Z", "run-2", lint))
-      expect(parked.hold?.reason).toContain("run-2")
-      expect(parked.hold?.reason).toContain(lint)
+      expect(parked.hold?.reason).toBe("run run-2 ended without a new blocking question or answer: r2")
+      expect(threadEntries(parked, [], []).find((entry) => entry.kind === "hold")).toMatchObject({ who: "beat", text: parked.hold?.reason })
       expect(answerWait(parked, () => false)).toStartWith("held for the owner: ")
     })
   })
@@ -185,7 +188,7 @@ describe("a resumed run that parks again", () => {
     await withResumed(async (root) => {
       const question = { id: "ask-1", text: "Pick a color?", asked: "2026-10-27T10:30:00.000Z", blocks: false }
       const parked = await run(parkStartedTask(root, "orc-1", "orc/orc-1", [{ ...r2, asked }, question], "2026-10-27T10:35:00.000Z", "run-2", lint))
-      expect(parked.hold?.reason).toBe("the resumed run run-2 ended with no new blocking question and no answer given during it (" + lint + "), so the beat stops resuming it with the same answers")
+      expect(parked.hold?.reason).toBe("run run-2 ended without a new blocking question or answer: r2, ask-1")
       expect(answerWait(parked, () => false)).toStartWith("held for the owner: ")
       expect(await run(answerTask(root, "orc-1", "try the blue one", "2026-10-27T10:40:00.000Z"))).toMatchObject({ kind: "hold" })
       expect(answerWait(await current(root), () => false)).toBeNull()
