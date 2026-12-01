@@ -56,8 +56,8 @@ Tasks with the same explanation appear together.
 Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
 
 Choose **Dispatch** to see machines in the configured order reported by `orc app settings --json`.
-Use a current Orc CLI to see configured priorities.
-The App shows "No priority" for any machine the CLI does not rank.
+The App shows "No priority" when a machine has no configured priority.
+If your Orc CLI does not report priorities, the App shows "Priority unavailable".
 The list does not predict where the beat will start a task.
 Slot counts show configured limits, not live use.
 Rows show the load limit when set.
