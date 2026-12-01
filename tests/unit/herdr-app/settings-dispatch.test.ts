@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { parseSettings } from "../../../packages/herdr-app/src/settings-data"
-import { documents, find, nodes, press, spawned } from "./gpui-fakes"
+import { documents, find, press, shown, spawned } from "./gpui-fakes"
 
 const command = "orc app settings --json"
 const home = "/scratch/orc"
@@ -22,9 +22,6 @@ const machines = [
   { name: "old-box", slots: 2, loadLimit: null, pinnedOnly: { value: false, source: "default" } }
 ]
 const dispatch = { status: "read", path: dispatchPath, value: { machines } }
-
-const shown = (element: object | string): string =>
-  typeof element === "string" ? element : (nodes.get(element)?.kids ?? []).map(shown).join(" ")
 
 test("Dispatch keeps CLI tie order and does not label an omitted priority as unranked", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")

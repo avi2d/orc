@@ -47,17 +47,28 @@ Drag over prose in a Thread, an Event card, or Inbox details, then press your pl
 
 ## Check local settings
 
-Select **Settings** and choose **Files** to see the paths and status of local Orc files, including files Orc could not find.
+Select **Settings**.
+Use **Refresh** after a change on disk.
+Settings does not change any file.
+
+### Files
+
+Choose **Files** to see the paths and status of local Orc files, including files Orc could not find.
 Each row says what Orc uses the file for.
 **Related files** lists instruction paths without checking their contents.
 **Project agent instructions** shows the path relative to the checkout as supplied by Orc.
 Select the copy icon after a path to copy the full path as supplied, without opening the file.
+
+### Beat status
+
 Choose **Beat status** to see when the scheduler last wrote its wait report and which tasks it left waiting.
 If the last report is at least 15 minutes old, the page shows **No recent report**.
 The report time does not tell you whether your schedule is still active.
 Tasks with the same explanation appear together.
 Each task shows its title and ID, or just its ID if the title is unavailable.
 Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
+
+### Dispatch
 
 Choose **Dispatch** to see machines in the configured order reported by `orc app settings --json`.
 The App shows "No priority" when a machine has no configured priority.
@@ -67,9 +78,6 @@ Slot counts show configured limits, not live use.
 Rows show the load limit when set.
 Orc labels a machine "Pinned or parked here" when `pinnedOnly` is on in the [dispatch configuration](run/backlog-configuration.md#dispatch-configuration).
 A run parked on that machine can resume there even if the task has no pin.
-
-Use **Refresh** after a change on disk.
-Settings does not change any file.
 
 ## Open the design system gallery
 
