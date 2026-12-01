@@ -36,7 +36,7 @@ const deletingVerb = new RegExp("\\b(?:" + deletingVerbs + ")\\b", "i")
 
 const namesUnlandedWork = /\b(?:unlanded|unmerged|unpushed|unfinished|uncommitted)\b/i
 
-const releaseWords = /\b(?:releas\w*\b(?!\s+notes?\b)|publish\w*|deploy\w*)|\b(?:cut|tag)\s+(?:(?:a|an|the|this|our)\s+)?(?:(?:new|next)\s+)?v?\d+\.\d+(?:\.\d+)?\b/i
+const releaseWords = /(?<![./])\b(?:releas\w*\b(?!\s+notes?\b)|publish\w*|deploy\w*)\b(?!\.\w)|\b(?:cut|tag)\s+(?:(?:a|an|the|this|our)\s+)?(?:(?:new|next)\s+)?v?\d+\.\d+(?:\.\d+)?\b/i
 
 const optionOutcomeStart = /^\s*Leads to:/
 const optionOutcomeEnd = /^\s*(?:[A-Z]\)\s|Recommended:)/

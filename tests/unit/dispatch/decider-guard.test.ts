@@ -294,27 +294,28 @@ describe("worker release requests", () => {
   const id = "ask-4"
   const item = "orc-1.ask-4.2026-11-02T10_20_00_000Z"
   const subject = "Which scope should this task take?"
+  const scopeSubject = "The checks kit refuses any workflow file it does not write, so a separate main-only start-time workflow fails `bunx checks-workflows` and `bun run lint`. What should I do?"
+  const scopeContext = "I added a test file .github/workflows/start-time.yml and ran `bunx checks-workflows` with the checks kit 0.121.1. It printed \".github/workflows/start-time.yml: no file of the set, so delete it\". The kit's workflow-set.ts ignores only pr-text.yml and, in the kit repo itself, release.yml. The kit's only custom-job option is extraTestJobs, and those run in ci.yml on pull requests, which the task forbids. The newest kit, 0.122.0, adds nothing for this. The earlier attempt orc-240 hit the same wall and was answered with \"remove the job from main.yml, keep --save and --previous in scripts/bench-start.ts\"."
+  const scopeRecommendation = "Add only the scorecard to scripts/bench-start.ts (--save FILE and --previous FILE, a missing previous file prints a notice), with no workflow"
   const scopeOptions = [
-    { text: "Keep the parser fix", outcome: "Only the parser changes." },
-    { text: "Update the docs", outcome: "Only the example changes." },
-    { text: "Wait for the dependency", outcome: "A checks release must ship first" }
+    { text: scopeRecommendation, outcome: "Lint passes and the comparison works locally. No CI job times the compiled CLI on main until the checks kit allows a custom workflow." },
+    { text: "Add the separate start-time.yml workflow and the scorecard anyway", outcome: "The task is met as written, but checks-workflows and bun run lint fail on this branch until the checks kit learns to keep a custom workflow." },
+    { text: "Stop this task until the checks kit gains an option for a custom main-only workflow", outcome: "This run ends with no change. A checks release must ship first." }
   ]
   const scopeText = [
-    subject,
-    "A) Keep the parser fix",
-    "   Leads to: Only the parser changes.",
-    "B) Update the docs",
-    "   Leads to: Only the example changes.",
-    "C) Wait for the dependency",
-    "   Leads to: A checks release must ship first",
-    "Recommended: A) Keep the parser fix"
+    scopeSubject,
+    "Context: " + scopeContext,
+    ...scopeOptions.flatMap((option, index) => [String.fromCharCode(65 + index) + ") " + option.text, "   Leads to: " + option.outcome]),
+    "Recommended: A) " + scopeRecommendation
   ].join("\n")
 
   test.each([
-    { id, text: scopeText, subject, options: scopeOptions, recommendation: "Keep the parser fix" },
+    { id, text: scopeText, subject: scopeSubject, options: scopeOptions, recommendation: scopeRecommendation },
     { id, text: scopeText },
-    { id, text: "Should I update the release notes?" }
-  ])("a routine worker question reaches the decider instead of escalating a release in an option outcome or release notes: $text", async (question) => {
+    { id, text: "Should I update the release notes?" },
+    { id, text: "Should the test cover scripts/release.ts as well?\nContext: The release.yml workflow and deploy.sh both read the version file." },
+    { id, text: "Which file should hold the check?\nA) .github/workflows/publish.yml\nB) scripts/deploy\nRecommended: B) scripts/deploy" }
+  ])("a routine worker question reaches the decider instead of escalating a release named only in an option outcome, release notes, or a file or path name: $text", async (question) => {
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
       await decide(root, replies({ [question.text]: answer }, heard))
@@ -341,6 +342,10 @@ describe("worker release requests", () => {
     { id, text: "Should I publish the orc package to npm?" },
     { id, text: "Ready to release. Shall I go ahead?" },
     { id, text: "Should I deploy to staging?" },
+    { id, text: "Should I run release.yml to publish v1.2.0?" },
+    { id, text: "Should I release v1.2.0 with scripts/release.ts?" },
+    { id, text: "Should I cut a pre-release from scripts/bench-start.ts?" },
+    { id, text: "Which file should hold the check?\nContext: scripts/release.ts then deploys the build." },
     { id, text: "Should I wait until the dependency publishes its package?" },
     { id, text: subject + "\nContext: The dependency plans to publish a package this week." },
     { id, text: "Continue?\nContext: The next step publishes v1.2.0 to npm.", subject: "Continue?" },
