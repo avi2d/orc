@@ -329,8 +329,8 @@ const showsEachOnce = (agents: Agents, items: ReadonlyArray<InboxAnswer>, entrie
   agents.told = { of: task.id, reading: { kind: "ok", value: { task: task.id, entries } } }
   agents.answers.sync(cx, items)
   const words = wordsOf(agents.render())
-  expect(words.filter((word) => word === "How many retries?")).toHaveLength(1)
-  expect(words.filter((word) => word === "Where should the bench go?")).toHaveLength(1)
+  expect(words.filter((word) => word === "<p>How many retries?</p>\n")).toHaveLength(1)
+  expect(words.filter((word) => word === "<p>Where should the bench go?</p>\n")).toHaveLength(1)
 }
 
 test.each(["question", "hold", "overdue"] as const)("a %s answer is drawn twice, as a hold entry and as its card, or hides another question", async (kind) => {
@@ -381,7 +381,7 @@ test.each(["Running", "Failed", "Done", "Queued", "Awaiting you"] as const)("the
   agents.told = { of: task.id, reading: { kind: "ok", value: { task: task.id, entries: [otherQuestion] } } }
   click(find(agents.render(), "tab-thread"))
   const rendered = agents.render()
-  expect(wordsOf(rendered)).toContain("Where should the bench go?")
+  expect(wordsOf(rendered)).toContain("<p>Where should the bench go?</p>\n")
   expect(find(rendered, "send-back")).toBeNull()
   expect(agents.answers.boxes.size).toBe(0)
 })

@@ -99,6 +99,10 @@ const styled = (link: Node, state: "hover" | "focus"): Node => {
   return result
 }
 
+const htmlLinks = (views: ReadonlyArray<Node | null>): ReadonlyArray<string> =>
+  views.flatMap(view => (view?.kids ?? [])
+    .flatMap(child => typeof child === "string" ? [...child.matchAll(/href="([^"]+)"/g)].map(match => match[1]) : []))
+
 test("keeps exact report URLs clickable without swallowing punctuation in Inbox or Thread", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
@@ -107,13 +111,13 @@ test("keeps exact report URLs clickable without swallowing punctuation in Inbox 
   const expected = [pull, pull, job, otherJob, run]
   const inbox = answers.item(t, inboxReport, () => undefined)
   const reportViews = ["question", "context"].map(part => find(inbox, `${part}-${inboxReport.key}-text-0`))
-  const links = reportViews.flatMap(view => (view?.kids ?? [])
-    .flatMap(child => typeof child === "string" ? [...child.matchAll(/href="([^"]+)"/g)].map(match => match[1]) : []))
-  expect(links).toEqual(expected)
+  expect(htmlLinks(reportViews)).toEqual(expected)
   expect(reportViews.every(view => view?.calls.some(call => call.name === "on_link_click"))).toBe(true)
 
   const thread = answers.askCard(t, inboxReport, () => undefined)
-  expect(nativeLinks(thread).map(link => argument(link, "href"))).toEqual(expected)
+  const eventViews = ["question", "context"].map(part => find(thread, `ask-${part}-${inboxReport.key}`))
+  expect(htmlLinks(eventViews)).toEqual(expected)
+  expect(eventViews.every(view => view?.calls.some(call => call.name === "on_link_click"))).toBe(true)
 })
 
 const clickThrough = (link: Node, parent: Node): void => {
@@ -186,7 +190,7 @@ const checkLinkContrast = (link: Node, surfaces: ReadonlyArray<string>): void =>
   expect(contrast(colorOf(focus, "text_color"), colorOf(focus, "bg"))).toBeGreaterThanOrEqual(4.5)
 }
 
-test("draws a card on the theme's raised surface with links readable on it, never the theme's status colours or the dark link on a light card", async () => {
+test("draws linked answer controls readable on the raised surface, never in a theme status colour or the dark link on a light card", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   const { linkedText } = await import("../../../packages/herdr-app/src/links-view")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
@@ -199,7 +203,9 @@ test("draws a card on the theme's raised surface with links readable on it, neve
       const statusColors = [t.working, t.blocked, t.done]
       const themedLink = nativeLinks(linkedText("job", job)).at(0)
       if (themedLink === undefined) throw new Error("Missing themed job link")
-      const card = answers.askCard(t, inboxReport, () => undefined)
+      const card = answers.askCard(t, { ...inboxReport, ask: { ...inboxReport.ask,
+        options: [{ letter: "A", text: job, picture: null }]
+      } }, () => undefined)
       const cardNode = nodes.get(card)
       const cardLink = nativeLinks(card).find((link) => argument(link, "href") === job)
       if (cardNode === undefined || cardLink === undefined) throw new Error("Missing report card or job link")

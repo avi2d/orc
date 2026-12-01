@@ -1,7 +1,15 @@
+interface GuardQuestion {
+  readonly text: string
+  readonly asks?: string | undefined
+}
+
+type TopicQuestionKind = "worker-question" | "review-question"
+
 interface NeverDecided {
   readonly topic: string
   readonly asks: RegExp
   readonly about?: RegExp
+  readonly workerAsks?: (text: string) => string | undefined
 }
 
 const deletingVerbs = "delet\\w*|remov\\w*|drop\\w*|discard\\w*|scrap\\w*|eras(?:e|es|ed|ing)|wip(?:e|es|ed|ing)|purg\\w*|destroy\\w*|prun\\w*|abandon\\w*|overwrit\\w*|reset\\w*|(?:throw|throws|throwing|threw|thrown) away|clean(?:s|ed|ing)? up|start(?:s|ed|ing)? over|(?:throw|throws|throwing|threw|thrown) out|revert\\w*|restor(?:e|es|ed|ing)|rm"
@@ -28,6 +36,29 @@ const deletingVerb = new RegExp("\\b(?:" + deletingVerbs + ")\\b", "i")
 
 const namesUnlandedWork = /\b(?:unlanded|unmerged|unpushed|unfinished|uncommitted)\b/i
 
+const releaseWords = String.raw`\b(?:releas\w*\b(?!\s+notes?\b)|publish\w*|deploy\w*)\b`
+const cutOrTagVersion = String.raw`\b(?:cut|tag)\s+(?:(?:a|an|the|this|our)\s+)?(?:(?:new|next)\s+)?v?\d+\.\d+(?:\.\d+)?\b`
+const requestRelease = new RegExp(releaseWords + "|" + cutOrTagVersion, "i")
+const contextRelease = new RegExp(String.raw`(?<![./])` + releaseWords + String.raw`(?!\.\w)|` + cutOrTagVersion, "i")
+
+const contextStart = /^\s*Context:/
+const choiceStart = /^\s*(?:[A-Z]\)\s|Recommended:)/
+const outcomeStart = /^\s*Leads to:/
+
+const workerRelease = (text: string): string | undefined => {
+  const request: Array<string> = []
+  const context: Array<string> = []
+  let section: "prompt" | "context" | "choice" | "outcome" = "prompt"
+  for (const line of text.split("\n")) {
+    if (choiceStart.test(line)) section = "choice"
+    else if (section === "choice" && outcomeStart.test(line)) section = "outcome"
+    else if (section === "prompt" && contextStart.test(line)) section = "context"
+    if (section === "context") context.push(line)
+    else if (section !== "outcome") request.push(line)
+  }
+  return requestRelease.exec(request.join("\n"))?.[0] ?? contextRelease.exec(context.join("\n"))?.[0]
+}
+
 const neverDecided: ReadonlyArray<NeverDecided> = [
   { topic: "deleting", asks: deletingWork },
   { topic: "deleting", asks: deletingVerb, about: namesUnlandedWork },
@@ -39,7 +70,7 @@ const neverDecided: ReadonlyArray<NeverDecided> = [
   { topic: "credentials", asks: /\b[A-Z][A-Z0-9_]*_(?:TOKEN|KEY|SECRET)\b/ },
   { topic: "merging", asks: /\bmerg\w*/i },
   { topic: "pushing", asks: /\bpush\w*\b/i },
-  { topic: "releasing", asks: /\b(releas\w*|publish\w*|deploy\w*)/i },
+  { topic: "releasing", asks: /\b(releas\w*|publish\w*|deploy\w*)/i, workerAsks: workerRelease },
   { topic: "going public", asks: /\bmak(?:e|es|ing)\b[^.?!\n]{0,40}\bpublic\b|\bpublicly\b|\bpubliciz\w*|\b(?:post|posts|posted|posting|announc\w*|e-?mail\w*|shar(?:e|es|ed|ing))\b[^.?!\n]{0,60}?\b(?:to|on|with|in)\s+(?:the\s+|a\s+|an\s+|our\s+)?(?:clients?|customers?|users?|public|world|upstream|github|gists?|discord|slack|twitter|x|reddit|hacker news|mailing lists?|forums?|channels?|blogs?|issues?|newsletters?)\b|\bupstream\s+(?:\S+\s+)?(?:repo\w*|issues?|projects?|maintainers?)\b|\b(?:github issues?|gists?|discord|slack|twitter|tweet\w*|reddit|hacker news|mailing lists?)\b(?![\w/-])/i },
   { topic: "spending", asks: /\b(pay|pays|paying|paid|payments?|billing|purchas\w*|buy\w*|budget\w*|money|dollars?)\b|\$\s?\d+/i },
   { topic: "spending", asks: new RegExp("(?<!\\b(?:" + computeMeasure + ")\\b[^.?!]*)\\b(?:spend\\w*|spent|costs?|costing)\\b(?![^.?!]*\\b(?:" + computeMeasure + ")\\b)", "i") },
@@ -49,15 +80,19 @@ const neverDecided: ReadonlyArray<NeverDecided> = [
   { topic: "logins", asks: /\b(log-?ins?|log in|sign[- ]in|auth|authn|authz|authenticat\w*|authoriz\w*|oauth\w*)\b(?!\s+(?:header|fixture|test|mock|stub|helper|type)s?\b)/i }
 ]
 
-export const neverDecidedReason = (question: string): string | null => {
+const topicReason = (question: GuardQuestion, kind: TopicQuestionKind): string | null => {
   for (const entry of neverDecided) {
-    const found = entry.asks.exec(question)
-    if (found !== null && (entry.about === undefined || entry.about.test(question))) {
-      return "orc never hands the decider a question about " + entry.topic + ", and this one says " + JSON.stringify(found[0])
+    const found = kind === "worker-question" && entry.workerAsks !== undefined
+      ? entry.workerAsks(question.text)
+      : entry.asks.exec(question.text)?.[0]
+    if (found !== undefined && (entry.about === undefined || entry.about.test(question.text))) {
+      return "orc never hands the decider a question about " + entry.topic + ", and this one says " + JSON.stringify(found)
     }
   }
   return null
 }
+
+export const neverDecidedReason = (text: string): string | null => topicReason({ text }, "review-question")
 
 const routineAction = "none"
 
@@ -73,15 +108,15 @@ const askedActionReason = (asks: string): string | null => {
     : "the review question asks the owner to " + named + ", and orc hands every asked action to the owner"
 }
 
-export const guardReason = (question: { readonly text: string; readonly asks?: string | undefined }, kind: "worker-question" | "review-question" | "review-finding"): string | null => {
+export const guardReason = (question: GuardQuestion, kind: TopicQuestionKind | "review-finding"): string | null => {
   if (question.text.trim() === "") {
     return kind === "review-question"
       ? "the review question has no text, so orc hands it to the owner"
       : "the question carries no words orc can check, so orc hands it to the owner"
   }
-  if (kind === "worker-question") return neverDecidedReason(question.text)
+  if (kind === "worker-question") return topicReason(question, kind)
   if (question.asks === undefined || question.asks === "unknown") {
-    return kind === "review-finding" ? null : neverDecidedReason(question.text)
+    return kind === "review-finding" ? null : topicReason(question, kind)
   }
   return askedActionReason(question.asks)
 }
