@@ -28,6 +28,7 @@
     "dist/support-check-policy.md",
     "dist/launch",
     "dist/launch.js",
+    "schemas/",
     "scripts/patch-knip-jiti.ts",
     "src/"
   ],

@@ -29,7 +29,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | Path | What it holds |
 | --- | --- |
 | `packages/run/src/widgets/beat/quota.ts` | The quota reading from the configured command and the pick of an account |
-| `packages/run/src/widgets/beat/reviewer-room.ts` | The one quota read before a review turn and the room it gives each reviewer chain entry |
+| `packages/run/src/widgets/beat/reviewer-room.ts` | The one quota read before a review round, and the beat's check that both reviews of a waiting run have a model |
 | `packages/run/src/widgets/beat/beat.ts` | The beat: room, placement, take and start |
 | `packages/run/src/widgets/beat/beat-close.ts` | The closing of finished runs and the running output time |
 | `packages/run/src/widgets/beat/beat-close-runner.ts` | The runner record read for a close and the relay of answers and corrections to a running task |
@@ -162,7 +162,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/history-write.ts` | The history checkpoints a run records as each step starts and ends |
 | `packages/run/src/features/running-a-task/context-mark.ts` | The 150 thousand token compaction mark orc writes into the run’s Pi folder |
 | `packages/run/src/features/running-a-task/report-run.ts` | The report run: the Pi run that writes a report file instead of opening a PR |
-| `packages/run/src/features/running-a-task/run-deliverer.ts` | The reviewer, fixer, and PR opener |
+| `packages/run/src/features/running-a-task/run-deliverer.ts` | The two review turns, each in its own reviewer session, and the PR opener |
 | `packages/run/src/features/running-a-task/run-place.ts` | The machine name a run records, read from `ORC_RUN_MACHINE` |
 | `packages/run/src/features/running-a-task/worker-question.ts` | The end reason of a run stopped on an unanswered `orc_ask` and the prompt that resumes it |
 
@@ -171,7 +171,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | Path | What it holds |
 | --- | --- |
 | `packages/run/src/features/running-a-task/review-turn.ts` | The direct-PR review turn: the branch diff, the reviewer run and its findings |
-| `packages/run/src/features/running-a-task/reviewer-chain.ts` | The reviewer pick by quota room on another provider, and `NoReviewerRoom` |
+| `packages/run/src/features/running-a-task/reviewer-map.ts` | The pick of each review's model from the reviewer map by quota room, and `NoReviewerRoom` |
 | `packages/run/src/features/running-a-task/review-wait.ts` | The `reviewer-wait.json` a run writes when no reviewer has room, and the checkpoint a resume reads |
 | `packages/run/src/features/running-a-task/diagram-turn.ts` | The Pi turn that writes a PR body's Why line and `mermaid` diagram |
 | `packages/run/src/features/running-a-task/review-path-rules.ts` | The `review.path_instructions` entries of `.no-mistakes.yaml` that match a changed file, and the review prompt section they make |
@@ -338,8 +338,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/shared/config/orc-config.ts` | The reading of `config.json`: the providers, the reviewer chain, the review fix round limit, the heavy queue tuning, the `orc update` install command and the implementer, fixer, orchestrator, planner and decider models |
-| `packages/run/src/shared/config/provider-room.ts` | The default credential of a provider and the room reading a reviewer chain entry takes |
+| `packages/run/src/shared/config/orc-config.ts` | The reading of `config.json`: the providers, the reviewer map and its JSON schema, the review fix round limit, the heavy queue tuning, the `orc update` install command and the implementer, fixer, orchestrator, planner and decider models |
+| `packages/run/src/shared/config/provider-room.ts` | The default credential of a provider and the room reading a reviewer model takes |
 | `packages/run/src/shared/config/json-file.ts` | The JSON config file reading and its `ConfigError` |
 | `packages/run/src/shared/config/model-route.ts` | The choice of the configured provider for the agent models and the check of a token file |
 | `packages/run/src/shared/config/dispatch-config.ts` | The reading of `dispatch.json` and `projects.json` |

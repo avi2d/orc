@@ -1,10 +1,10 @@
 import { Effect, type FileSystem, type Path, Result } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { backlogPaths, backlogRoot } from "../../entities/backlog/index"
-import { defaultCredentialOf, readDispatchConfig, readOrcConfig, type ProviderRoom, type RoomReading } from "../../shared/config/index"
+import { readDispatchConfig, readOrcConfig, type ProviderRoom, type RoomReading } from "../../shared/config/index"
 import { readQuota, roomOnCredential } from "./quota"
 import type { ReviewerRoomCheck } from "../../features/queueing-a-task/index"
-import { pickChainEntry } from "../../features/running-a-task/index"
+import { modelRoom, pickReviewer, reviewSlots } from "../../features/running-a-task/index"
 
 export const readReviewerRoom = (
   orcHome: string
@@ -22,20 +22,16 @@ export const readReviewerRoom = (
     return roomOf
   })
 
-export const checkReviewerRoom: ReviewerRoomCheck = (home, implementerProviders) =>
+export const checkReviewerRoom: ReviewerRoomCheck = (home, { change }) =>
   Effect.gen(function*() {
     const config = yield* readOrcConfig(home)
     if (config.reviewers === undefined) {
-      return { kind: "no-room", reason: "orc needs a reviewer chain in config.json before it can resume" } satisfies ProviderRoom
+      return { kind: "no-room", reason: "orc needs reviewers in config.json before it can resume" } satisfies ProviderRoom
     }
-    const roomOf = yield* readReviewerRoom(home)
-    const providers = new Map(config.providers.map((provider) => [provider.id, provider]))
-    yield* pickChainEntry(config.reviewers, implementerProviders, ({ provider }) => {
-      const configured = providers.get(provider)
-      return configured === undefined
-        ? { kind: "no-room", reason: "the reviewer provider is not configured" }
-        : roomOf({ provider, credential: defaultCredentialOf(configured, Bun.env, config.file) })
-    })
+    const roomOf = modelRoom(config, change.sandbox, yield* readReviewerRoom(home))
+    for (const slot of reviewSlots) {
+      yield* pickReviewer(config.reviewers, change.writerModel, slot, roomOf)
+    }
     return { kind: "room" } satisfies ProviderRoom
   }).pipe(
     Effect.catchTags({

@@ -282,15 +282,6 @@ const forwardHandover = (run: HistoryRun, priorDir: string) =>
     return { own, forwarded, handover }
   })
 
-const checkedReviewWait = (run: HistoryRun, priorDir: string) =>
-  Effect.gen(function*() {
-    const reviewWait = yield* readReviewWait(run, priorDir)
-    if (reviewWait !== null && run.delivery.kind !== "orc") {
-      return yield* refuse("orc: a run waiting for reviewer quota needs --delivery orc")
-    }
-    return reviewWait
-  })
-
 const reviewWaitOf = (
   reviewWait: ResumePlan["reviewWait"] | null,
   replaysSendBack: boolean
@@ -311,7 +302,7 @@ export const buildResumePlan = (db: Database, run: HistoryRun): Effect.Effect<Re
     }
     const progress = yield* readPriorProgress(db, run, prior)
     const priorDir = run.path.join(run.path.dirname(run.runDir), prior.id)
-    const reviewWait = yield* checkedReviewWait(run, priorDir)
+    const reviewWait = yield* readReviewWait(run, priorDir)
     const { own, forwarded, handover } = yield* forwardHandover(run, priorDir)
     const fresh = !progress.implementPassed && (own !== null || (forwarded !== null && progress.implementSessionId === null))
     const carriedImplement = fresh ? null : yield* carrySession(run, progress.implementSource, progress.implementSessionId)

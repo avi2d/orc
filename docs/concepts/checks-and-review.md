@@ -23,11 +23,12 @@ Follow the local check and GitHub CI policy in [Local checks and CI](../run/runn
 ## The review
 
 Orc asks a Pi reviewer to read the task and branch diff.
+With a `reviewers` map in the config, each change gets two reviews, each in its own reviewer session, as [Delivery modes](../run/delivery-modes.md#two-reviews) describes.
 In the default `orc` mode, it can fix findings and review the branch again.
 If the review fails or a fix leaves checks failing, Orc does not open a pull request.
 Findings marked `ask-user` go in the pull request body instead of stopping the run.
 
-In `direct-PR` mode, Orc records one review and does not fix findings.
+In `direct-PR` mode, Orc records the review, or both reviews with a `reviewers` map, and does not fix findings.
 A failed review does not block the pull request.
 In both modes, the beat reads the pull request checks after the run ends.
 

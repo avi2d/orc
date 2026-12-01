@@ -192,7 +192,7 @@ export const readRunReview = async (show: Show, mode: string | null, read: ReadF
   const quotaFile = show.taskFile.replace(/[^/]+$/, "reviewer-wait.json")
   const [recorded, wait] = await Promise.all([
     Promise.all(show.steps.map((step) => readReviewStep(step, read))),
-    mode === "orc" && lastReview?.status === "failed" && lastReview.model === null ? readOptional(read, quotaFile) : null
+    lastReview?.status === "failed" && lastReview.model === null ? readOptional(read, quotaFile) : null
   ])
   const steps = recorded.filter((item) => item !== null)
   const turns = reviewTurns(steps)

@@ -1,4 +1,4 @@
-import type { Effect } from "effect"
+import type { Array as Arr, Effect } from "effect"
 import type { AgentFile, PiRun, PiTokenUse, LongSessionCounts } from "../../entities/agent/index"
 import type { CommandResult } from "../../shared/sandbox/index"
 import type { OrcRunError } from "../../shared/lib/index"
@@ -6,7 +6,7 @@ import type { OpenQuestion, QuestionAnswer } from "../../entities/review-gate/in
 import type { DirectPrRecord } from "../../entities/pull-request/index"
 import type { ChecksRoundSummary, OrcRunCommit, RecordedFixAttempt } from "../../entities/run-history/index"
 import type { ReviewAtHeadOutcome } from "./review-outcome"
-import type { NoReviewerRoom } from "./reviewer-chain"
+import type { NoReviewerRoom } from "./reviewer-map"
 import type { ReviewWaitCheckpoint } from "./review-wait-checkpoint"
 
 export interface AgentRun {
@@ -27,17 +27,20 @@ export interface SandboxOps {
   readonly execCheck: <E>(command: string, onOutput: (text: string) => Effect.Effect<void, E>) => Effect.Effect<CommandResult, OrcRunError | E>
 }
 
-interface PickedReviewer {
+export interface PickedReviewer {
   readonly reviewer: AgentFile
   readonly runAgent: SandboxOps["runAgent"]
 }
 
 export interface ReviewEligibility {
-  readonly implementerProviders: ReviewWaitCheckpoint["implementerProviders"]
+  readonly writerModel: string
   readonly resumedForQuota: boolean
 }
 
 export type ReviewerPick = (runAgent: SandboxOps["runAgent"], eligibility: ReviewEligibility) => Effect.Effect<PickedReviewer, NoReviewerRoom | OrcRunError>
+
+// A review round runs this once, so every pick in the round sees one quota reading.
+export type ReviewTurns = Effect.Effect<Arr.NonEmptyReadonlyArray<ReviewerPick>>
 
 export interface ResumePlan {
   readonly implementSessionId: string | null
@@ -69,7 +72,7 @@ export interface AgentOutcome {
 }
 
 export interface RunCheckpoints {
-  readonly branchWriterModels: Effect.Effect<ReadonlyArray<string>, OrcRunError>
+  readonly branchImplementer: Effect.Effect<string | null, OrcRunError>
   readonly implementStart: (started: string) => Effect.Effect<void, OrcRunError>
   readonly implementSession: (file: string) => Effect.Effect<void, OrcRunError>
   readonly implementDone: (outcome: AgentOutcome, started: string, ended: string) => Effect.Effect<void, OrcRunError>
