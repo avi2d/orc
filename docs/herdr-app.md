@@ -45,7 +45,7 @@ Click an underlined link in any tab to open it in your browser.
 
 ## Check local settings and beat waits
 
-Select **Settings** and choose **Files** to see which files Orc found in its local home.
+Select **Settings** and choose **Files** to see which files Orc found in its local home, each with a title and a line on what Orc uses it for.
 Select the copy icon after a path to copy it without opening the file.
 Choose **Beat status** to see when the scheduler last wrote its wait report and which tasks it left waiting.
 If the last report is at least 15 minutes old, the page marks it as not recent.
