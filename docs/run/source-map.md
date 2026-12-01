@@ -354,7 +354,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/lib/toon.ts` | Read TOON fields and tables from command output |
 | `packages/run/src/shared/lib/table.ts` | The table formatter the runs and refusals listings share |
 | `packages/run/src/shared/lib/run-id.ts` | The new run id from the timestamp and a random part |
-| `packages/run/src/shared/lib/file-claim.ts` | The exclusive claim for a file write shared by processes, which a later process breaks once its owner has exited or an hour has passed, and the shared or exclusive run-activity lock that keeps runs and queue submissions out of a cleanup |
+| `packages/run/src/shared/lib/file-claim.ts` | The exclusive claim for a file write shared by processes, which a later process breaks once its owner has exited or an hour has passed, and the shared or exclusive run-activity lock that keeps runs and queue submissions out of a cleanup. It loads `bun:ffi` only when a lock is taken, so Pi can load it under Node, which takes no file locks |
 
 ## shared/process
 
