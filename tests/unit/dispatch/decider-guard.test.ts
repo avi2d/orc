@@ -313,9 +313,8 @@ describe("worker release requests", () => {
     { id, text: scopeText, subject: scopeSubject, options: scopeOptions, recommendation: scopeRecommendation },
     { id, text: scopeText },
     { id, text: "Should I update the release notes?" },
-    { id, text: "Should the test cover scripts/release.ts as well?\nContext: The release.yml workflow and deploy.sh both read the version file." },
-    { id, text: "Which file should hold the check?\nA) .github/workflows/publish.yml\nB) scripts/deploy\nRecommended: B) scripts/deploy" }
-  ])("a routine worker question reaches the decider instead of escalating a release named only in an option outcome, release notes, or a file or path name: $text", async (question) => {
+    { id, text: "Which files should the test cover?\nContext: The release.yml workflow and deploy.sh both read the version file.\nThe test already covers scripts/release.ts." }
+  ])("a routine worker question reaches the decider instead of escalating an option outcome, release notes, or a filename in context: $text", async (question) => {
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
       await decide(root, replies({ [question.text]: answer }, heard))
@@ -333,7 +332,14 @@ describe("worker release requests", () => {
     { id, text: "Publish the npm package now?" },
     { id, text: "Tag v1.2.0?" },
     { id, text: "Should I run the release workflow now?" },
+    { id, text: "Should I trigger the release.yml workflow?" },
+    { id, text: "Should I run gh workflow run release.yml?" },
+    { id, text: "Should I run ./scripts/release.sh now?" },
+    { id, text: "Should I run scripts/publish.ts now?" },
+    { id, text: "Should I bump to 1.2.0 and run release.ts?" },
     { id, text: "The next step publishes v1.2.0 to npm. Continue?" },
+    { id, text: "How should this version ship?\nA) Run release.yml\nB) Wait for CI\nRecommended: B) Wait for CI" },
+    { id, text: "How should this version ship?\nRecommended: Run scripts/publish.ts" },
     { id, text: "How should this version ship?\nA) Cut v1.2.0 now\nB) Wait for CI\nRecommended: B) Wait for CI" },
     { id, text: "Should I publish to npm?" },
     { id, text: "Should I release it?" },
@@ -356,13 +362,7 @@ describe("worker release requests", () => {
       options: [{ text: "Release it to npm", outcome: "The package goes out." }, { text: "Wait for CI", outcome: "Nothing ships yet." }],
       recommendation: "Wait for CI"
     },
-    {
-      id,
-      text: "Which way?\nA) Wait for CI\nB) Ask the reviewer\nRecommended: Publish v1.2.0 now",
-      subject: "Which way?",
-      options: [{ text: "Wait for CI" }, { text: "Ask the reviewer" }],
-      recommendation: "Publish v1.2.0 now"
-    }
+    { id, text: "Which way?\nA) Wait for CI\nB) Ask the reviewer\nRecommended: Publish v1.2.0 now" }
   ])("a worker release request in the prompt, context, an option or the recommendation waits for the owner instead of letting the decider authorize it: $text", async (question) => {
     await withAskingTask(async (root) => {
       const heard: Array<DeciderRequest> = []
