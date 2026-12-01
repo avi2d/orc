@@ -5,21 +5,6 @@ kind: how-to
 
 Use a scratch App to check a mod without driving your own [Herdr App](https://herdr.dev).
 
-## Read and validate Settings data
-
-Run `orc app settings --json` to read the local Orc home.
-The `orc.app.settings.v1` document reports each file as read, missing, unreadable, or invalid.
-Projects can also be blocked when the dispatch file cannot be read or validated.
-The document exposes provider and account types, model identifiers, and setting values, but not credentials, credential references, command arguments, or raw parser errors.
-A model identifier outside the display format appears as hidden, not unset.
-Waits show a category instead of the raw reason, which can include command output.
-
-To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
-Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.
-The `orc.app.settings.validation.v1` document reports valid, invalid, unreadable input, or a blocked dependency.
-Both commands exit successfully when they can report a result, including invalid input.
-Neither command executes configured commands or writes files.
-
 ## Start a scratch App
 
 1. Create an empty scratch home and its App configuration.
@@ -35,6 +20,27 @@ Use `"$SCRATCH_APP_BIN" do <command>` to drive the App or `"$SCRATCH_APP_BIN" sh
 Set `HERDR_APP_BUNDLE` if the App is not at `/Applications/Herdr.app`.
 If herdr-core is outside the usual locations, set `HERDR_CORE_DIRS` to its folder.
 The script stops if it cannot find herdr-core or its sockets.
+
+## Read and validate Settings data
+
+Run `orc app settings --json` to read the local Orc home.
+The `orc.app.settings.v1` document reports each file as read, missing, unreadable, or invalid.
+Projects can also be blocked when the dispatch file cannot be read or validated.
+The document exposes provider and account types, model identifiers, and setting values, but not credentials, credential references, command arguments, or raw parser errors.
+A model identifier outside the display format appears as hidden, not unset.
+Defaulted values use `{value, source}`, with `source` set to `file` or `default`.
+This covers review rounds, heavy limits and custom-command counts, machine pinning, quota floors, project delivery, automatic merge, and upstream counts.
+Other optional fields use null or presence summaries to distinguish unset values.
+Waits show quota or credential for recognized reasons and other for unrecognized reasons, instead of raw text that can include command output.
+
+To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
+Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.
+The `orc.app.settings.validation.v1` document reports valid, invalid, unreadable input, or a blocked dependency.
+A dispatch candidate that breaks currently valid projects is invalid and names `backlog/projects.json` in `breaks`.
+Projects that are already invalid block dispatch validation.
+File reads follow symlinks to regular files and refuse special files.
+Both commands exit successfully when they can report a result, including invalid input.
+Neither command executes configured commands or writes files.
 
 ## Recapture the Board screenshots
 

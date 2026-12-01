@@ -35,21 +35,21 @@ const runSettings = (root: string, orcHome: string, args: ReadonlyArray<string>,
 
 const validation = (file: string, status: string) => ({ schema: "orc.app.settings.validation.v1", file, status })
 
-test("settings reads the effective home without collapsing missing, unreadable, invalid and blocked files", () =>
+test("settings follows the effective home and distinguishes missing, invalid and blocked files", () =>
   withHome(async (root, home) => {
     const config = join(home, "config.json")
     const dispatch = join(home, "backlog", "dispatch.json")
     const projects = join(home, "backlog", "projects.json")
     const waits = join(home, "backlog", "waits.json")
-    await symlink(join(root, "credential-file"), config)
-    await writeFile(join(root, "credential-file"), JSON.stringify({ providers: [] }))
+    await symlink(join(root, "config-target"), config)
+    await writeFile(join(root, "config-target"), JSON.stringify({ providers: [] }))
     await writeFile(projects, '{"projects":[]}')
     await writeFile(waits, JSON.stringify({ at: sentinel, waits: false }))
 
     expect(runSettings(root, "custom", ["--json"])).toMatchObject({
       schema: "orc.app.settings.v1",
       home,
-      config: { status: "unreadable", path: config },
+      config: { status: "read", path: config, value: { providers: [] } },
       dispatch: { status: "missing", path: dispatch },
       projects: { status: "blocked", path: projects, dependency: "backlog/dispatch.json" },
       waits: { status: "invalid", path: waits }
@@ -99,20 +99,20 @@ test("settings projects defaults and reviewer order without returning secrets or
             { provider: "demo", model: { kind: "model", value: "demo/review" } }
           ],
           models: { planner: { kind: "hidden" } },
-          review: { maxFixRounds: 2 },
-          heavy: { limit: "auto", forwarded: true },
+          review: { maxFixRounds: { value: 2, source: "default" } },
+          heavy: { limit: { value: "auto", source: "default" }, customCommandCount: { value: 0, source: "default" }, forwarded: true },
           customUpdateCommand: true
         }
       },
       dispatch: {
         status: "read",
         value: {
-          machines: [{ name: "demo-node", slots: 0, pinnedOnly: false, start: "custom" }],
-          quota: { floorPercent: 0, accounts: [{ name: "sample", kind: "token-file", provider: "demo" }] }
+          machines: [{ name: "demo-node", slots: 0, pinnedOnly: { value: false, source: "default" }, start: "custom" }],
+          quota: { floorPercent: { value: 0, source: "default" }, accounts: [{ name: "sample", kind: "token-file", provider: "demo" }] }
         }
       },
-      projects: { status: "read", value: [{ name: "garden", checkoutMachines: ["demo-node"], mode: "orc", automaticMerge: false }] },
-      waits: { status: "read", value: { at: snapshotTime, waits: [{ task: "garden-1", category: "quota" }, { task: "garden-2", category: "placement" }] } }
+      projects: { status: "read", value: [{ name: "garden", checkoutMachines: ["demo-node"], mode: { value: "orc", source: "default" }, automaticMerge: { value: false, source: "default" }, upstreamCount: { value: 0, source: "default" } }] },
+      waits: { status: "read", value: { at: snapshotTime, waits: [{ task: "garden-1", category: "quota" }, { task: "garden-2", category: "other" }] } }
     })
     expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], dispatch)).toEqual(validation("backlog/dispatch.json", "valid"))
     expect(await Bun.file(marker).exists()).toBe(false)
@@ -140,9 +140,150 @@ test("settings validation rejects bad reviewer and checkout references without s
     await writeFile(join(home, "backlog", "projects.json"), JSON.stringify(projects))
     await writeFile(join(home, "backlog", "dispatch.json"), JSON.stringify(dispatch))
     expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], { ...dispatch, machines: [] })).toEqual({
-      ...validation("backlog/dispatch.json", "blocked"), dependency: "backlog/projects.json", reason: "invalid"
+      ...validation("backlog/dispatch.json", "invalid"), breaks: "backlog/projects.json"
     })
+    expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], {
+      ...dispatch, machines: [{ ...dispatch.machines[0], name: "renamed" }]
+    })).toEqual({ ...validation("backlog/dispatch.json", "invalid"), breaks: "backlog/projects.json" })
+    expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], dispatch)).toEqual(validation("backlog/dispatch.json", "valid"))
     expect(runSettings(root, home, ["validate", "backlog/projects.json"], {
       projects: [{ name: "garden", checkouts: { unknown: "/example/garden" } }]
     })).toEqual(validation("backlog/projects.json", "invalid"))
+    expect(await readFile(join(home, "backlog", "dispatch.json"), "utf8")).toBe(JSON.stringify(dispatch))
+    expect(await readFile(join(home, "backlog", "projects.json"), "utf8")).toBe(JSON.stringify(projects))
+    await writeFile(join(home, "backlog", "projects.json"), '{"projects":false}')
+    expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], dispatch)).toEqual({
+      ...validation("backlog/dispatch.json", "blocked"), dependency: "backlog/projects.json", reason: "invalid"
+    })
+  }))
+
+test("settings follows regular-file symlinks for every file and validation dependency", () =>
+  withHome(async (root, home) => {
+    const files = [
+      { name: "config.json", value: { providers: [] } },
+      {
+        name: "backlog/dispatch.json",
+        value: {
+          machines: [{ name: "sample", slots: 1, start: ["orc", "runner", "start"] }],
+          quota: { provider: "demo", command: ["unused"], accounts: [{ name: "sample", kind: "none" }] }
+        }
+      },
+      { name: "backlog/projects.json", value: { projects: [{ name: "garden", checkouts: { sample: "/example/garden" } }] } },
+      { name: "backlog/waits.json", value: { at: snapshotTime, waits: [] } }
+    ]
+    for (const [index, file] of files.entries()) {
+      const target = join(root, "target-" + index)
+      await writeFile(target, JSON.stringify(file.value))
+      await symlink(target, join(home, file.name))
+    }
+    expect(runSettings(root, home, ["--json"])).toMatchObject({
+      config: { status: "read" },
+      dispatch: { status: "read" },
+      projects: { status: "read" },
+      waits: { status: "read" }
+    })
+    for (const file of files.slice(0, 3)) {
+      expect(runSettings(root, home, ["validate", file.name], file.value)).toEqual(validation(file.name, "valid"))
+    }
+  }))
+
+test("settings refuses FIFOs and directories instead of blocking on special-file reads", () =>
+  withHome(async (root, home) => {
+    const fifo = join(home, "config.json")
+    expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0)
+    await symlink(fifo, join(home, "backlog", "waits.json"))
+    await mkdir(join(home, "backlog", "dispatch.json"))
+    await writeFile(join(home, "backlog", "projects.json"), '{"projects":[]}')
+    expect(runSettings(root, home, ["--json"])).toMatchObject({
+      config: { status: "unreadable" },
+      dispatch: { status: "unreadable" },
+      projects: { status: "blocked", dependency: "backlog/dispatch.json" },
+      waits: { status: "unreadable" }
+    })
+    expect(runSettings(root, home, ["validate", "backlog/projects.json"], { projects: [] })).toEqual({
+      ...validation("backlog/projects.json", "blocked"), dependency: "backlog/dispatch.json", reason: "unreadable"
+    })
+  }))
+
+test("settings distinguishes explicitly saved defaults from omitted defaults", () =>
+  withHome(async (root, home) => {
+    await writeFile(join(home, "config.json"), JSON.stringify({
+      providers: [], review: { maxFixRounds: 2 }, heavy: { limit: "auto", commands: [] }
+    }))
+    await writeFile(join(home, "backlog", "dispatch.json"), JSON.stringify({
+      machines: [{ name: "sample", slots: 1, pinnedOnly: false, start: ["orc", "runner", "start"] }],
+      quota: { provider: "demo", command: ["unused"], floorPercent: 0, accounts: [{ name: "sample", kind: "none" }] }
+    }))
+    await writeFile(join(home, "backlog", "projects.json"), JSON.stringify({
+      projects: [{ name: "garden", checkouts: { sample: "/example/garden" }, mode: "orc", yolo: false, upstream: [] }]
+    }))
+    expect(runSettings(root, home, ["--json"])).toMatchObject({
+      config: {
+        status: "read",
+        value: {
+          review: { maxFixRounds: { value: 2, source: "file" } },
+          heavy: { limit: { value: "auto", source: "file" }, customCommandCount: { value: 0, source: "file" } }
+        }
+      },
+      dispatch: {
+        status: "read",
+        value: {
+          machines: [{ pinnedOnly: { value: false, source: "file" } }],
+          quota: { floorPercent: { value: 0, source: "file" } }
+        }
+      },
+      projects: {
+        status: "read",
+        value: [{
+          mode: { value: "orc", source: "file" },
+          automaticMerge: { value: false, source: "file" },
+          upstreamCount: { value: 0, source: "file" }
+        }]
+      }
+    })
+    await writeFile(join(home, "config.json"), '{"providers":[],"review":{},"heavy":{}}')
+    expect(runSettings(root, home, ["--json"])).toMatchObject({
+      config: {
+        status: "read",
+        value: {
+          review: { maxFixRounds: { value: 2, source: "default" } },
+          heavy: { limit: { value: "auto", source: "default" }, customCommandCount: { value: 0, source: "default" } }
+        }
+      }
+    })
+  }))
+
+test("settings leaves resume, reviewer, hold and unknown waits neutral instead of claiming placement", () =>
+  withHome(async (root, home) => {
+    await writeFile(join(home, "backlog", "waits.json"), JSON.stringify({
+      at: snapshotTime,
+      waits: [
+        { task: "garden-1", reason: "the reviewer provider is not configured" },
+        { task: "garden-2", reason: "parked run example is unavailable on sample: " + sentinel },
+        { task: "garden-3", reason: "parked run example is still running on sample" },
+        { task: "garden-4", reason: "held for the owner: " + sentinel },
+        { task: "garden-5", reason: "parked on example for the owner's answer to Q1" },
+        { task: "garden-6", reason: sentinel },
+        { task: "garden-7", reason: "no account has room for the dispatch route" },
+        { task: "garden-8", reason: "the token for sample is unread: " + sentinel }
+      ]
+    }))
+    expect(runSettings(root, home, ["--json"])).toMatchObject({
+      waits: {
+        status: "read",
+        value: {
+          at: snapshotTime,
+          waits: [
+            { task: "garden-1", category: "other" },
+            { task: "garden-2", category: "other" },
+            { task: "garden-3", category: "other" },
+            { task: "garden-4", category: "other" },
+            { task: "garden-5", category: "other" },
+            { task: "garden-6", category: "other" },
+            { task: "garden-7", category: "quota" },
+            { task: "garden-8", category: "credential" }
+          ]
+        }
+      }
+    })
   }))

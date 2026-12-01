@@ -1,7 +1,22 @@
+import { Predicate } from "effect"
 import { defaultHeavyTools, resolveHeavy } from "../entities/heavy-queue/index"
 import { defaultDelivery, ownedBySweep, providerOf, throughFor, type DispatchConfig, type DispatchRouting, type OrcConfig, type Project, type Provider } from "../shared/config/index"
 import { taskIdPattern } from "../shared/lib/index"
 import type { BeatWaits } from "../widgets/beat/index"
+
+const setting = <T>(value: T, configured: boolean) => ({
+  value,
+  source: configured ? "file" as const : "default" as const
+})
+
+const hasSetting = (source: unknown, ...keys: ReadonlyArray<string>): boolean => {
+  let value = source
+  for (const key of keys) {
+    if (!Predicate.isRecord(value) || !Object.hasOwn(value, key)) return false
+    value = value[key]
+  }
+  return value !== undefined
+}
 
 const modelLabel = (model: string | undefined) => {
   if (model === undefined) return null
@@ -37,7 +52,7 @@ const providerSummary = (provider: Provider) => {
   }
 }
 
-export const orcSettings = (config: OrcConfig) => {
+export const orcSettings = (config: OrcConfig, source: unknown) => {
   const heavy = resolveHeavy(config.heavy)
   return {
     providers: config.providers.map(providerSummary),
@@ -49,12 +64,12 @@ export const orcSettings = (config: OrcConfig) => {
       decider: modelLabel(config.models?.decider)
     },
     reviewers: config.reviewers?.map(({ provider, model }) => ({ provider, model: modelLabel(model) })) ?? null,
-    review: config.review,
+    review: { maxFixRounds: setting(config.review.maxFixRounds, hasSetting(source, "review", "maxFixRounds")) },
     heavy: {
       builtInCommands: defaultHeavyTools,
-      customCommandCount: heavy.commands.length,
+      customCommandCount: setting(heavy.commands.length, config.heavy?.commands !== undefined),
       customGroup: config.heavy?.group !== undefined,
-      limit: heavy.limit,
+      limit: setting(heavy.limit, config.heavy?.limit !== undefined),
       forwarded: heavy.through !== null
     },
     customUpdateCommand: config.update?.command !== undefined
@@ -84,11 +99,11 @@ const routingSummary = (routing: DispatchRouting | undefined) => routing === und
   }))
 }
 
-export const dispatchSettings = ({ machines, quota, routing }: DispatchConfig) => ({
+export const dispatchSettings = ({ machines, quota, routing }: DispatchConfig, source: unknown) => ({
   machines: machines.map((machine) => ({
     name: machine.name,
     slots: machine.slots,
-    pinnedOnly: machine.pinnedOnly ?? false,
+    pinnedOnly: setting(machine.pinnedOnly ?? false, machine.pinnedOnly !== undefined),
     loadLimit: machine.loadLimit ?? null,
     loadLimitSupported: ownedBySweep(machine),
     start: !ownedBySweep(machine) ? "custom" : throughFor(machine) === null ? "local-runner" : "forwarded-runner",
@@ -96,7 +111,7 @@ export const dispatchSettings = ({ machines, quota, routing }: DispatchConfig) =
   })),
   quota: {
     provider: quota.provider,
-    floorPercent: quota.floorPercent,
+    floorPercent: setting(quota.floorPercent, hasSetting(source, "quota", "floorPercent")),
     accounts: quota.accounts.map((account) => ({
       name: account.name,
       provider: providerOf(quota, account),
@@ -118,17 +133,17 @@ export const projectSettings = (projects: ReadonlyArray<Project>) =>
   projects.map((project) => ({
     name: project.name,
     checkoutMachines: Object.keys(project.checkouts),
-    mode: project.mode ?? defaultDelivery,
+    mode: setting(project.mode ?? defaultDelivery, project.mode !== undefined),
     floor: project.floor ?? null,
-    automaticMerge: project.yolo ?? false,
+    automaticMerge: setting(project.yolo ?? false, project.yolo !== undefined),
     instructions: project.instructions !== undefined,
-    upstreamCount: project.upstream?.length ?? 0
+    upstreamCount: setting(project.upstream?.length ?? 0, project.upstream !== undefined)
   }))
 
 const waitCategory = (reason: string) => {
   if (reason === "no account has room" || reason === "no account has room for the dispatch route") return "quota"
   if (reason.startsWith("the token for ")) return "credential"
-  return "placement"
+  return "other"
 }
 
 export const waitSettings = ({ at, reasons }: BeatWaits) => ({
