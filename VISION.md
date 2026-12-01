@@ -12,6 +12,11 @@ It owns the loop from backlog to dashboard: a task waits, a machine with room ru
 
 - Panels, chat output and docs call the same thing by the same name, and a rename reaches every surface in the same change.
 
+## Independent of any UI
+
+- Orc's behaviour and data live outside any one UI, so a new UI shows and sends without changing how Orc works.
+- Fixtures describe situations as data that any UI can load.
+
 ## The owner decides
 
 - Orc pushes the task branch, opens the proposal and records the refusal.
