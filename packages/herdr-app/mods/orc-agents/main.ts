@@ -356,7 +356,7 @@ export default class OrcAgents extends View {
       choose: (spot, chosen) => this.choose(spot, chosen),
       askMerge: (_asked, approval) => { if (!refuseBlocked(this.attempts, approval)) askMerge(approval, `${thisView}.${mergeCommand}${confirmationKey(approval)}`) }
     }
-    return h_flex().id("root").size_full().bg(t.surface).text_size(13).text_color(t.foreground)
+    return h_flex().id("root").size_full().bg(t.background).text_size(13).text_color(t.foreground)
       .child(runsColumn(t, {
         list: this.list, filter: this.filter, find: this.find, menuOpen: this.menuOpen, selectedKey: card?.key ?? null,
         facts: this.facts, now: Date.now(), folded: this.folded, foldedGroups: this.foldedGroups

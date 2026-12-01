@@ -8,10 +8,17 @@ const modFiles = [
   "icons/arrow-left.svg",
   "icons/bot.svg",
   "icons/check.svg",
+  "icons/chevron-left.svg",
+  "icons/circle-alert.svg",
+  "icons/circle-check.svg",
+  "icons/circle-dashed.svg",
+  "icons/circle-x.svg",
+  "icons/clock.svg",
   "icons/copy.svg",
   "icons/down.svg",
   "icons/right.svg",
   "icons/user-round.svg",
+  "icons/x.svg",
   "main.js",
   "mod.json"
 ] as const

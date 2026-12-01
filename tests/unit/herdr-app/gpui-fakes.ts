@@ -19,6 +19,7 @@ export const node = (): object => elementFor({ calls: [], kids: [] })
 const elementFor = (made: Node): object => {
   const element: object = new Proxy({}, {
     get: (_target, name) => (...args: ReadonlyArray<unknown>) => {
+      if (name === "when") return args[0] && typeof args[1] === "function" ? args[1](element) : element
       if (name === "track_focus") return elementFor({ calls: [...made.calls, { name, args }], kids: [...made.kids] })
       const kids: ReadonlyArray<unknown> = name === "child" || name === "content" ? [args[0]] : name === "children" && Array.isArray(args[0]) ? args[0] : []
       made.kids.push(...kids.filter(isKid))
@@ -245,7 +246,7 @@ void mock.module("gpui-base", () => ({
     return element
   } },
   Popup: { new: (id: string | number, trigger: object) => elementFor({ calls: [{ name: "id", args: [id] }, { name: "trigger", args: [trigger] }], kids: [trigger] }) },
-  TextView: { markdown: node }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
+  TextView: { markdown: node, html: (id: string, html: string) => elementFor({ calls: [{ name: "id", args: [id] }], kids: [html] }) }, Avatar: { new: node }, AvatarFallback: { new: node }, AvatarImage: { new: node },
   ScrollHandle: { new: () => ({ scroll_to_item: () => undefined }) },
   InputState: { new: () => {
     allowStateCreation()

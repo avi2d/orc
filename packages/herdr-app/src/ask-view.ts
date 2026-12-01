@@ -1,5 +1,6 @@
 import { type Context, type Element, div } from "gpui-kit"
 import { Avatar, AvatarFallback, AvatarImage, v_flex } from "gpui-base"
+import { novaAttachmentFrame } from "./nova-surfaces"
 import { actionControl } from "./nova-orc"
 import { hasLinks } from "./links"
 import { linkedText } from "./links-view"
@@ -51,12 +52,12 @@ export const section = (t: Palette, label: string, content: Element): Element =>
 const optionTile = (t: Palette, id: string, option: AskOption, label: string | Element): Element => {
   const shape = optionShape(option)
   return shape.kind === "tile"
-    ? v_flex().id(id).w(180).min_w_0().max_w_full().rounded(6).border(1).border_color(t.border).bg(t.background).overflow_hidden()
+    ? novaAttachmentFrame(t.mode).id(id).w(180)
       .child(Avatar.new().w(180).h(112).overflow_hidden()
         .image(AvatarImage.new(shape.picture).size_full())
         .fallback(AvatarFallback.new().size_full().items_center().justify_center().p(6).text_size(11).text_color(t.muted).child(shape.picture)))
       .child(div().p(6).child(label))
-    : div().id(id).min_w_0().max_w_full().px(12).py(4).rounded(6).border(1).border_color(t.border).bg(t.background).child(label)
+    : novaAttachmentFrame(t.mode).id(id).px(12).py(4).child(label)
 }
 
 export const optionView = (t: Palette, id: string, option: AskOption, control: (element: Element) => Element, links?: LinkPalette): Element => {
@@ -65,7 +66,7 @@ export const optionView = (t: Palette, id: string, option: AskOption, control: (
 }
 
 export const actionButton = (t: Palette, id: string, label: string, busy: boolean, press: (cx: Context) => void): Element =>
-  actionControl(t, id, label, "secondary", busy ? null : press).flex_shrink_0().px(12).py(4).rounded(6).line_height("16px")
+  actionControl(t, id, label, "secondary", busy ? null : press).flex_shrink_0().px(12).py(4).line_height("16px")
 
 export const failureLine = (t: Palette, sent: Sent | undefined): ReadonlyArray<Element> =>
   sent?.kind === "failed" ? [div().text_color(t.blocked).child(sent.reason)] : []

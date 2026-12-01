@@ -18,9 +18,11 @@ export const novaSidebar = (mode: NovaMode, heading: string, labels: readonly st
   return v_flex().w(space(64)).h_full().p(space(2)).bg(c.sidebar).text_color(c["sidebar-foreground"])
     .child(h_flex().h(space(8)).items_center().px(space(2)).child(novaText(heading,"xs","medium").text_color(c["muted-foreground"])))
     .children(labels.map(label => {
-      const row = Button.new(`nav-${label}`).h(space(8)).w_full().justify_start().px(space(2)).rounded(nova.radius.md)
-        .hover(s => s.bg(c["sidebar-accent"])).child(novaText(label)).on_click((_e,cx) => select(label,cx))
-      return current === label ? row.bg(c["sidebar-accent"]) : row
+      const selected = current === label
+      const row = Button.new(`nav-${label}`).pressed(selected).h(space(8)).w_full().justify_start().px(space(2)).rounded(nova.radius.md)
+        .hover(style => style.bg(c["sidebar-accent"]).text_color(c["sidebar-accent-foreground"]))
+        .child(novaText(label)).on_click((_event, cx) => select(label, cx))
+      return selected ? row.bg(c["sidebar-accent"]).text_color(c["sidebar-accent-foreground"]) : row
     }))
 }
 
