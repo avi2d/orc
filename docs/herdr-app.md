@@ -37,7 +37,7 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 | Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
 | Agents | `cmd-3` | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
 | Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
-| Settings | `cmd-5` | Local Orc files, beat waits, and dispatch machine order |
+| Settings | `cmd-5` | Local Orc files, beat waits, and configured machine order |
 
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
@@ -54,8 +54,11 @@ If the last report is at least 15 minutes old, the page marks it as not recent.
 That time does not tell Orc whether your schedule is still active.
 Tasks with the same explanation appear together.
 Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
-Choose **Dispatch** to see the configured machine order and slot limits, not live slot use.
-The list shows a machine's load limit and whether it only takes pinned tasks when those settings apply.
+Choose **Dispatch** to see each machine's priority in the configured order reported by `orc app settings --json`.
+Slot counts show configured limits, not live use.
+Rows show the load limit when set.
+Orc labels a machine "Pinned or parked here" when its `pinnedOnly` setting is on.
+A run parked on that machine can resume there even if the task has no pin.
 Use **Refresh** after a change on disk.
 Settings does not change any file.
 

@@ -16,15 +16,16 @@ const document = {
 
 const machines = [
   { name: "first-box", priority: 1, slots: 1, loadLimit: 2.5, pinnedOnly: { value: true, source: "file" } },
-  { name: "second-box", priority: 2, slots: 4, loadLimit: null, pinnedOnly: { value: false, source: "default" } },
-  { name: "third-box", priority: null, slots: 0, loadLimit: null, pinnedOnly: { value: false, source: "file" } }
+  { name: "second-box", priority: 2, slots: 2, loadLimit: null, pinnedOnly: { value: false, source: "default" } },
+  { name: "third-box", priority: 2, slots: 4, loadLimit: null, pinnedOnly: { value: false, source: "default" } },
+  { name: "fourth-box", priority: null, slots: 0, loadLimit: null, pinnedOnly: { value: false, source: "file" } }
 ]
 const dispatch = { status: "read", path: dispatchPath, value: { machines } }
 
 const shown = (element: object | string): string =>
   typeof element === "string" ? element : (nodes.get(element)?.kids ?? []).map(shown).join(" ")
 
-test("Dispatch keeps the CLI's ranked order instead of sorting by slot count or showing live occupancy", async () => {
+test("Dispatch shows configured rows in CLI order without predicting live placement", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
   documents.set(command, { ...document, dispatch })
@@ -32,12 +33,16 @@ test("Dispatch keeps the CLI's ranked order instead of sorting by slot count or 
     const before = spawned.length
     press(view, "settings-refresh")
     await spawned[before]
-    expect(find(view.render(), "nav-Dispatch")).not.toBeNull()
     press(view, "nav-Dispatch")
 
-    const text = shown(view.render())
-    expect(text).toContain("first-box Priority 1 1 slot Load limit 2.5 Pinned tasks only second-box Priority 2 4 slots third-box No priority 0 slots")
-    expect(text).not.toContain("busy")
+    const pane = find(view.render(), "settings-Dispatch")
+    expect(pane?.kids.map(shown).join(" ")).toBe([
+      "Dispatch",
+      "first-box Priority 1 1 slot Load limit 2.5 Pinned or parked here",
+      "second-box Priority 2 2 slots",
+      "third-box Priority 2 4 slots",
+      "fourth-box No priority 0 slots"
+    ].join(" "))
   } finally {
     documents.delete(command)
   }
