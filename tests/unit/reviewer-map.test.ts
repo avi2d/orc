@@ -7,7 +7,7 @@ import { Effect, Exit, Result } from "effect"
 import { type Account, defaultCredentialOf, providerOfModel, type ProviderRoom, type ReviewerCredential, type ReviewerMap, reviewerMapJsonSchema } from "../../packages/run/src/shared/config/index"
 import { readOrcConfig } from "../../packages/run/src/shared/config/orc-config"
 import { prepareRoles } from "../../packages/run/src/features/running-a-task/run-prepare"
-import { type ChangeWriters, chosenReviewerLine, modelRoom, NoReviewerRoom, pickReviewer, reviewSlots } from "../../packages/run/src/features/running-a-task/reviewer-map"
+import { chosenReviewerLine, modelRoom, NoReviewerRoom, pickReviewer, reviewSlots } from "../../packages/run/src/features/running-a-task/reviewer-map"
 import { type QuotaReading, roomOnCredential } from "../../packages/run/src/widgets/beat/quota"
 
 const map: ReviewerMap = {
@@ -23,8 +23,6 @@ const map: ReviewerMap = {
 
 const noRoom: ProviderRoom = { kind: "no-room", reason: "openai-main 0% left, floor 10%" }
 
-const alone = (writerModel: string): ChangeWriters => ({ writerModel, otherWriters: [] })
-
 const roomFrom = (rooms: Readonly<Record<string, ProviderRoom>>, asked: Array<string>) => (model: string): ProviderRoom => {
   asked.push(model)
   return rooms[model] ?? { kind: "no-room", reason: "no reading" }
@@ -32,13 +30,13 @@ const roomFrom = (rooms: Readonly<Record<string, ProviderRoom>>, asked: Array<st
 
 describe("the reviewer map", () => {
   test("takes the writer's own entry for review 1 instead of the default", async () => {
-    const pick = await Effect.runPromise(pickReviewer(map, alone("anthropic/claude-opus-5-5"), reviewSlots[0], roomFrom({ "openai/gpt-5.5": { kind: "room" } }, [])))
+    const pick = await Effect.runPromise(pickReviewer(map, "anthropic/claude-opus-5-5", reviewSlots[0], roomFrom({ "openai/gpt-5.5": { kind: "room" } }, [])))
     expect(pick).toEqual({ slot: reviewSlots[0], model: "openai/gpt-5.5", position: 1, passed: [] })
   })
 
   test("skips a model with no room and takes the next, instead of stopping at the first", async () => {
     const asked: Array<string> = []
-    const pick = await Effect.runPromise(pickReviewer(map, alone("anthropic/claude-opus-5-5"), reviewSlots[0], roomFrom({ "openai/gpt-5.5": noRoom, "opencode-go/kimi-k2": { kind: "room" } }, asked)))
+    const pick = await Effect.runPromise(pickReviewer(map, "anthropic/claude-opus-5-5", reviewSlots[0], roomFrom({ "openai/gpt-5.5": noRoom, "opencode-go/kimi-k2": { kind: "room" } }, asked)))
     expect(pick.model).toBe("opencode-go/kimi-k2")
     expect(pick.position).toBe(2)
     expect(pick.passed).toEqual([{ model: "openai/gpt-5.5", reason: "openai-main 0% left, floor 10%" }])
@@ -46,57 +44,22 @@ describe("the reviewer map", () => {
   })
 
   test("reads author in review 2 as the writer's own model, instead of a model named author", async () => {
-    const pick = await Effect.runPromise(pickReviewer(map, alone("anthropic/claude-opus-5-5"), reviewSlots[1], roomFrom({ "anthropic/claude-opus-5-5": { kind: "room" } }, [])))
+    const pick = await Effect.runPromise(pickReviewer(map, "anthropic/claude-opus-5-5", reviewSlots[1], roomFrom({ "anthropic/claude-opus-5-5": { kind: "room" } }, [])))
     expect(pick.model).toBe("anthropic/claude-opus-5-5")
     expect(pick.position).toBe(2)
   })
 
   test("gives an unlisted writer the default entry, instead of no reviewer", async () => {
-    const one = await Effect.runPromise(pickReviewer(map, alone("acme/coder"), reviewSlots[0], roomFrom({ "anthropic/claude-opus-5-5": { kind: "room" } }, [])))
-    const two = await Effect.runPromise(pickReviewer(map, alone("acme/coder"), reviewSlots[1], roomFrom({ "acme/coder": { kind: "room" } }, [])))
+    const one = await Effect.runPromise(pickReviewer(map, "acme/coder", reviewSlots[0], roomFrom({ "anthropic/claude-opus-5-5": { kind: "room" } }, [])))
+    const two = await Effect.runPromise(pickReviewer(map, "acme/coder", reviewSlots[1], roomFrom({ "acme/coder": { kind: "room" } }, [])))
     expect([one.model, two.model]).toEqual(["anthropic/claude-opus-5-5", "acme/coder"])
   })
 
   test("fails with NoReviewerRoom naming the review and every skipped model, instead of picking one", async () => {
-    const error = await Effect.runPromise(Effect.flip(pickReviewer(map, alone("anthropic/claude-opus-5-5"), reviewSlots[0], roomFrom({ "openai/gpt-5.5": noRoom }, []))))
+    const error = await Effect.runPromise(Effect.flip(pickReviewer(map, "anthropic/claude-opus-5-5", reviewSlots[0], roomFrom({ "openai/gpt-5.5": noRoom }, []))))
     expect(error).toBeInstanceOf(NoReviewerRoom)
     expect(error.writerModel).toBe("anthropic/claude-opus-5-5")
-    expect(error.message).toBe("review 1 (other family) of the change anthropic/claude-opus-5-5 wrote has no model left: openai/gpt-5.5 (openai-main 0% left, floor 10%); opencode-go/kimi-k2 (no reading)")
-  })
-})
-
-describe("a change with more than one writer", () => {
-  const everyModelHasRoom = (): ProviderRoom => ({ kind: "room" })
-
-  test("skips a review-1 model that fixed the change, instead of letting a writer review its own commits", async () => {
-    const writers = { writerModel: "anthropic/claude-opus-5-5", otherWriters: ["openai/gpt-5.5"] }
-    const pick = await Effect.runPromise(pickReviewer(map, writers, reviewSlots[0], everyModelHasRoom))
-    expect(pick.model).toBe("opencode-go/kimi-k2")
-    expect(pick.passed).toEqual([{ model: "openai/gpt-5.5", reason: "the family of openai/gpt-5.5, which wrote commits on the change" }])
-  })
-
-  test("skips a review-1 model in a fixer's sameFamily list, instead of only the fixer's own model", async () => {
-    const fixerFamily: ReviewerMap = { ...map, "acme/fixer": { otherFamily: ["anthropic/claude-opus-5-5"], sameFamily: ["opencode-go/kimi-k2", "author"] } }
-    const writers = { writerModel: "anthropic/claude-opus-5-5", otherWriters: ["acme/fixer"] }
-    const error = await Effect.runPromise(Effect.flip(pickReviewer(fixerFamily, writers, reviewSlots[0], (model) => model === "openai/gpt-5.5" ? noRoom : { kind: "room" })))
-    expect(error.message).toEndWith("opencode-go/kimi-k2 (the family of acme/fixer, which wrote commits on the change)")
-  })
-
-  test("waits naming every writer when no review-1 model is outside their families, instead of picking a writer's family", async () => {
-    const writers = { writerModel: "anthropic/claude-opus-5-5", otherWriters: ["openai/gpt-5.5", "opencode-go/kimi-k2"] }
-    const error = await Effect.runPromise(Effect.flip(pickReviewer(map, writers, reviewSlots[0], everyModelHasRoom)))
-    expect(error.otherWriters).toEqual(["openai/gpt-5.5", "opencode-go/kimi-k2"])
-    expect(error.message).toBe(
-      "review 1 (other family) of the change anthropic/claude-opus-5-5, openai/gpt-5.5 and opencode-go/kimi-k2 wrote has no model left: "
-        + "openai/gpt-5.5 (the family of openai/gpt-5.5, which wrote commits on the change); "
-        + "opencode-go/kimi-k2 (the family of opencode-go/kimi-k2, which wrote commits on the change)"
-    )
-  })
-
-  test("still takes review 2 from the first writer's own family, instead of skipping it for the other writers", async () => {
-    const writers = { writerModel: "anthropic/claude-opus-5-5", otherWriters: ["anthropic/claude-sonnet-5-5"] }
-    const pick = await Effect.runPromise(pickReviewer(map, writers, reviewSlots[1], everyModelHasRoom))
-    expect(pick.model).toBe("anthropic/claude-sonnet-5-5")
+    expect(error.message).toBe("review 1 (other family) of the change anthropic/claude-opus-5-5 implemented has no model left: openai/gpt-5.5 (openai-main 0% left, floor 10%); opencode-go/kimi-k2 (no reading)")
   })
 })
 
@@ -144,13 +107,13 @@ describe("preparing a run whose reviewer map no sandbox model can serve", () => 
     Effect.runPromise(Effect.result(prepareRoles(
       { projectDir: "/unused/project", orcHome: "/unused/home", agentsDir: undefined },
       { file: "config.json", providers, reviewers },
-      "orc", sandbox, unpinned, undefined
+      "orc", sandbox, unpinned, undefined, null
     ).pipe(Effect.provide(BunServices.layer))))
 
   test("refuses before any work and names review 2 when its only model cannot start in nono, instead of waiting for quota", async () => {
     const result = await prepared("nono")
     expect(Result.isFailure(result) ? result.failure.message : "prepared").toBe(
-      "orc: review 2 (same family) of the change anthropic/claude-opus-5-5 wrote has no model left: anthropic/claude-opus-5-5 (the nono sandbox needs a nono entry, and anthropic has none). "
+      "orc: review 2 (same family) of the change anthropic/claude-opus-5-5 implemented has no model left: anthropic/claude-opus-5-5 (the nono sandbox needs a nono entry, and anthropic has none). "
         + "No quota lets this run start any of them, so orc refuses the run before any work"
     )
   })
@@ -186,7 +149,7 @@ describe("room on the reviewer's default credential", () => {
       const credential = credentials[providerOfModel(model)]
       return credential === undefined ? noRoom : roomOnCredential(reading({ "claude-a": 3, "claude-b": 80 }), quota, credential)
     }
-    const pick = await Effect.runPromise(pickReviewer(defaultOnly, alone("opencode-go/kimi-k2"), reviewSlots[0], roomOf))
+    const pick = await Effect.runPromise(pickReviewer(defaultOnly, "opencode-go/kimi-k2", reviewSlots[0], roomOf))
     expect(pick.model).toBe("openai/gpt-5.5")
     expect(pick.passed).toEqual([{ model: "anthropic/claude-opus-5-5", reason: "claude-a 3% left, floor 10%" }])
   })

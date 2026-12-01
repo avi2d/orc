@@ -26,7 +26,7 @@ export const writeReviewWait = (
   const file = run.path.join(run.runDir, reviewerWaitFileName)
   const checkpoint: ReviewWaitCheckpoint = {
     reason: error.message,
-    change: { writerModel: error.writerModel, otherWriters: error.otherWriters, sandbox: run.sandbox },
+    change: { writerModel: error.writerModel, sandbox: run.sandbox },
     appliedSendBackIds: appliedSendBackIds(plan),
     ...carried
   }

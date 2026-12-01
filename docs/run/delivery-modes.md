@@ -49,13 +49,13 @@ A checkpoint write failure does not block the PR, but the next resume reviews ag
 ## Two reviews
 The optional `reviewers` map in `config.json` gives each change two reviews, as [Configuring providers](configuring-providers.md#reviewers) shows.
 Without it, the review turn runs the reviewer agent once on its usual model.
-With it, orc reads the map entry for the model that wrote the change, or `default` when the map does not name that model.
+With it, orc reads the map entry for the model that first implemented the branch, or `default` when the map does not name that model.
+A fixer or a later send-back implementer does not change the entry, so review 1 always comes from a family other than the implementer's.
 Before each review round, in `orc` and `direct-PR` delivery alike, orc picks both reviewers:
 
 1. Orc runs the quota command in `dispatch.json` once, as [Accounts on other providers](backlog-configuration.md#accounts-on-other-providers) describes.
 2. For review 1, orc walks the `otherFamily` list in order, and for review 2 the `sameFamily` list.
 3. Orc skips a model whose provider `providers` does not list, since the map counts it as switched off.
-   For review 1, orc also skips a model that wrote commits on the branch, or that sits in the `sameFamily` list of the map entry for such a model, so the implementer, each fixer and each earlier send-back writer count.
 4. For each other model, orc reads the quota account that holds the provider's default credential in `config.json`, because the review runs on that credential.
 5. Orc takes the first model whose account is at or above `floorPercent`.
 
@@ -82,16 +82,16 @@ The fixer gets the merged findings.
 ## No reviewer room
 When a review has no model left, orc records `NoReviewerRoom` and does not open a PR.
 Orc picks both reviewers before review 1 runs, so a run that waits spends no review.
-The reason names the review, each model that wrote commits on the change and each model skipped, with its reason.
+The reason names the review, the model that implemented the change and each model skipped, with its reason.
 The run history records the `review` step as failed with no model, and the `review-failure` signal holds the reason.
-Orc writes `reviewer-wait.json` in the run folder with the reason, the models that wrote the change and the sandbox.
+Orc writes `reviewer-wait.json` in the run folder with the reason, the model that implemented the change and the sandbox.
 The beat parks the task with that reason and reads the map again on the machine where the run stopped.
 When both reviews have a model, the beat resumes the same branch.
 The resumed run keeps the implementation, runs the checks again and then runs the pending review round.
 It keeps the fix rounds the parked run spent and its ask-user findings for the PR body, so the two-round cap holds across the wait.
 It does not apply again a send-back that the parked run already applied.
 A new send-back runs the implementer again and starts a fresh review cycle with up to two fix rounds.
-The resumed run picks its reviewers by the model that wrote the change, even when dispatch gives it another implementer model.
+The resumed run picks its reviewers by the model that first implemented the branch, even when dispatch gives it another implementer model.
 
 ## Open the PR
 After the review turn, a direct-PR run runs `git push --set-upstream origin <branch>` from the run's worktree.

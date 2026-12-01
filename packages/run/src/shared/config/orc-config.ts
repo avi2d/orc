@@ -74,7 +74,7 @@ export const authorReviewer = "author"
 
 const ReviewerName = Schema.Union([
   ReviewerModelId,
-  Schema.Literal(authorReviewer).annotate({ description: "the model that wrote the change, in a new reviewer session" })
+  Schema.Literal(authorReviewer).annotate({ description: "the model that implemented the change, in a new reviewer session" })
 ]).annotate({ identifier: "reviewer" })
 export type ReviewerName = typeof ReviewerName.Type
 
@@ -90,7 +90,7 @@ const ReviewPlan = Schema.Struct({
 
 export const ReviewerMap = Schema.StructWithRest(Schema.Struct({ default: ReviewPlan }), [Schema.Record(ReviewerModelId, ReviewPlan)]).annotate({
   title: "Orc reviewers",
-  description: "Key: the model that wrote the change. Each change gets two reviews, each in its own reviewer session."
+  description: "Key: the model that implemented the change. Each change gets two reviews, each in its own reviewer session."
 })
 export type ReviewerMap = typeof ReviewerMap.Type
 

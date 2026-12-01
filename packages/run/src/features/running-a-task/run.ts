@@ -10,7 +10,7 @@ import { defaultToolchainResolver, type ToolchainResolver, withInstallFolders, w
 import { type Checkout, openCheckout, parseRefuseMarkers } from "../../entities/task-copy/index"
 import { formatRefresh, refreshCheckout } from "../../entities/task-copy/index"
 import { OrcRunError, withRunActivity } from "../../shared/lib/index"
-import { historyFailure, markRunStopped, openDatabase, openQuestionsForRun, orcHomeDir, stoppedEndReason, updateStep } from "../../entities/run-history/index"
+import { firstImplementerForBranch, historyFailure, markRunStopped, openDatabase, openQuestionsForRun, orcHomeDir, stoppedEndReason, updateStep } from "../../entities/run-history/index"
 import { stepsForRun } from "../../entities/run-history/index"
 import { buildResumePlan, resolveSandboxKind, resolveTaskFile } from "./run-resume"
 import { deliveryCheckpoints, finishRun, recordChecksDone, recordChecksStart, recordFixDone, recordFixStart, recordHandoverEvidence, recordImplementDone, recordOpenAsks, recordOpenQuestion, recordImplementStart, recordResumePublish, recordStepSession } from "./history-write"
@@ -160,11 +160,19 @@ const openRun = (
     return { fs, path, spawner, home, runId, git, checkout, runDir, effectiveTaskFile, instructionsFile, sandboxKind, machine }
   })
 
-const prepareRunAgents = (opened: OpenedRun, request: OrcRunRequest, delivery?: RunDelivery) =>
-  prepareAgents(
-    opened.fs, opened.path, opened.spawner, opened.checkout, opened.home, opened.runDir, opened.effectiveTaskFile, opened.instructionsFile, request.agentsDir, opened.sandboxKind, delivery,
-    { tokenFile: request.tokenFile, provider: request.provider, implementerModel: request.implementerModel, fixerModel: request.fixerModel, implementerThinking: request.implementerThinking, fixerThinking: request.fixerThinking }
+const branchImplementerOf = (opened: OpenedRun) =>
+  Effect.acquireUseRelease(
+    openDatabase(opened.home).pipe(Effect.mapError((cause) => historyFailure("open", cause))),
+    (db) => firstImplementerForBranch(db, opened.checkout.projectDir, opened.checkout.branch).pipe(Effect.mapError((cause) => historyFailure("read the branch implementer in", cause))),
+    (db) => Effect.sync(() => db.close())
   )
+
+const prepareRunAgents = (opened: OpenedRun, request: OrcRunRequest, delivery?: RunDelivery) =>
+  Effect.flatMap(delivery === undefined ? Effect.succeed(null) : branchImplementerOf(opened), (branchImplementer) => prepareAgents(
+    opened.fs, opened.path, opened.spawner, opened.checkout, opened.home, opened.runDir, opened.effectiveTaskFile, opened.instructionsFile, request.agentsDir, opened.sandboxKind, delivery,
+    { tokenFile: request.tokenFile, provider: request.provider, implementerModel: request.implementerModel, fixerModel: request.fixerModel, implementerThinking: request.implementerThinking, fixerThinking: request.fixerThinking },
+    branchImplementer
+  ))
 
 const piPacing = (idleTimeoutSeconds: number): PiPacing => ({ tickMillis: 60_000, idleMillis: idleTimeoutSeconds * 1000 })
 

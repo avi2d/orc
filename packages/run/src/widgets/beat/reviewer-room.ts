@@ -30,7 +30,7 @@ export const checkReviewerRoom: ReviewerRoomCheck = (home, { change }) =>
     }
     const roomOf = modelRoom(config, change.sandbox, yield* readReviewerRoom(home))
     for (const slot of reviewSlots) {
-      yield* pickReviewer(config.reviewers, change, slot, roomOf)
+      yield* pickReviewer(config.reviewers, change.writerModel, slot, roomOf)
     }
     return { kind: "room" } satisfies ProviderRoom
   }).pipe(

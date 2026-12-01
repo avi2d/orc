@@ -32,13 +32,10 @@ const unfixedSection = (review: ReviewOutcome): ReviewSection =>
 
 export const reviewEligibility = (
   run: Pick<HistoryRun, "agent">,
-  plan: Pick<ResumePlan, "inheritedImplement" | "reviewWait">,
-  checkpoints: Pick<RunCheckpoints, "branchWriterModels">
+  plan: Pick<ResumePlan, "reviewWait">,
+  checkpoints: Pick<RunCheckpoints, "branchImplementer">
 ): Effect.Effect<ReviewEligibility, OrcRunError> =>
-  Effect.map(checkpoints.branchWriterModels, (writers) => {
-    const writerModel = plan.inheritedImplement?.model ?? run.agent.model
-    return { writerModel, otherWriters: writers.filter((writer) => writer !== writerModel), resumedForQuota: plan.reviewWait !== undefined }
-  })
+  Effect.map(checkpoints.branchImplementer, (implementer) => ({ writerModel: implementer ?? run.agent.model, resumedForQuota: plan.reviewWait !== undefined }))
 
 export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: string; readonly runDir: string; readonly branch: string; readonly agentPath: string; readonly agentSource: string; readonly model: string; readonly sessionId: string | null; readonly sessionFile: string | null; readonly tokens: PiTokenUse | null; readonly sessionSize: LongSessionCounts | null; readonly markerVerified: boolean; readonly implementPassed: boolean; readonly prLink: null }, commits: Array<OrcRunCommit>, rounds: Array<ChecksRoundSummary>, fixes: Array<RecordedFixAttempt>, checkpoints: RunCheckpoints, runAgent: SandboxOps["runAgent"], plan: ResumePlan, orcLoop?: OrcLoopEnd): Effect.Effect<OrcRunReport, OrcRunError> =>
   Effect.gen(function*() {

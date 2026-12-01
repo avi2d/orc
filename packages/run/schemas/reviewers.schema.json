@@ -27,7 +27,7 @@
     "$ref": "#/$defs/plan"
   },
   "title": "Orc reviewers",
-  "description": "Key: the model that wrote the change. Each change gets two reviews, each in its own reviewer session.",
+  "description": "Key: the model that implemented the change. Each change gets two reviews, each in its own reviewer session.",
   "$defs": {
     "modelId": {
       "type": "string",
@@ -44,7 +44,7 @@
           "enum": [
             "author"
           ],
-          "description": "the model that wrote the change, in a new reviewer session"
+          "description": "the model that implemented the change, in a new reviewer session"
         }
       ]
     },

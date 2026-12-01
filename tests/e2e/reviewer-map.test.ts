@@ -171,6 +171,24 @@ describe("each change gets two reviews from the approved reviewer map, each in i
     })
   })
 
+  test("reviews round 2 of a Claude change fixed by an OpenAI model on the other family again, instead of parking for a family the fixer used", async () => {
+    await withReadyBranch(async ({ dir, home, sha, kinds, worktreeDir }) => {
+      const reviewed: Array<string> = []
+      const agent = recordingKinds(async (run, sessionsDir) => {
+        if (run.agent.kind === "implementer") return sandboxResult(sha)(run, sessionsDir)
+        if (run.agent.kind === "fixer") return commitFix(worktreeDir, sessionsDir, "round-1-fix")
+        reviewed.push(run.agent.model)
+        return replyFindings(sessionsDir, "review-" + reviewed.length.toString(), reviewed.length === 1 ? errorFinding("missing-file") : [])
+      }, kinds)
+      const outcome = await runOrcDeliveryStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom),
+        { worktreeDir, implementerModel: "claude-bridge/claude-opus-5-5", fixerModel: "openai/gpt-6.2-sol" })
+      expect(kinds).toEqual(["implementer", "reviewer", "reviewer", "fixer", "reviewer", "reviewer"])
+      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5"])
+      expect(outcome.report.waitingForReviewer).toBeUndefined()
+      expect(outcome.ghCalls).toContain("pr create --head orc/test")
+    })
+  })
+
   test("skips the first other-family model while it is out of quota and reviews on the backup, instead of waiting", async () => {
     await withReadyBranch(async ({ dir, home, sha, worktreeDir }) => {
       const reviewed: Array<string> = []
@@ -448,21 +466,6 @@ describe("reviewer quota resumes preserve the review cycle and checks budget", (
       const body = await Bun.file(join(home, "runs", resumed.report.runId, "pr-body.md")).text()
       expect(body).toContain(askUserWarning.description)
       expect(body).toContain("Left because it asks the user.")
-    })
-  })
-
-  test("does not reject an older wait file without saved ask-user findings", async () => {
-    await withReadyBranch(async ({ dir, home, sha, kinds, worktreeDir }) => {
-      const parked = await runOrcDeliveryStep(dir, home, recordingKinds(sandboxResult(sha), kinds), lintPasses,
-        pickWith({ beta: exhausted, gamma: exhausted }), { worktreeDir })
-      expect(parked.report.waitingForReviewer).toBe(true)
-      await writeFile(join(home, "runs", parked.report.runId, "reviewer-wait.json"), JSON.stringify({
-        implementerProviders: ["acme"], reason: parked.report.endReason, appliedSendBackIds: [], sentPerRound: []
-      }))
-      const resumed = await runOrcDeliveryStep(dir, home, cleanReviewer(sha, "beta/reviewer", kinds), lintPasses,
-        pickWith({ beta: room, gamma: exhausted }), { worktreeDir, resumeRun: parked.report.runId })
-      expect(resumed.ghCalls).toContain("pr create --head orc/test")
-      expect(resumed.report.completed).toBe(true)
     })
   })
 

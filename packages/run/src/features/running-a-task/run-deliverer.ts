@@ -30,9 +30,9 @@ interface ReviewerMapOptions {
 // Each turn starts a new Pi session, so a reviewer opened once serves later turns without sharing a session with them.
 export const mapReviewers = (options: ReviewerMapOptions): ReviewTurns => {
   const opened = new Map<string, SandboxOps["runAgent"]>()
-  const turn = (slot: ReviewSlot, roomOf: ModelRoom): ReviewerPick => (_runAgent, writers) =>
+  const turn = (slot: ReviewSlot, roomOf: ModelRoom): ReviewerPick => (_runAgent, { writerModel }) =>
     Effect.gen(function*() {
-      const choice = yield* pickReviewer(options.map, writers, slot, roomOf)
+      const choice = yield* pickReviewer(options.map, writerModel, slot, roomOf)
       yield* Console.log(chosenReviewerLine(choice))
       const runAgent = opened.get(choice.model) ?? (yield* options.openReviewer(choice.model, opened.size + 1))
       opened.set(choice.model, runAgent)

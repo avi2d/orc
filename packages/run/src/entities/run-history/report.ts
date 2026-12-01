@@ -11,7 +11,7 @@ export const reportFileName = "report.md"
 export const reviewerWaitFileName = "reviewer-wait.json"
 export const ReviewerWait = Schema.Struct({
   reason: Schema.String,
-  change: Schema.Struct({ writerModel: Schema.String, otherWriters: Schema.Array(Schema.String), sandbox: Schema.Literals(sandboxKinds) })
+  change: Schema.Struct({ writerModel: Schema.String, sandbox: Schema.Literals(sandboxKinds) })
 })
 
 export type { OrcRunCommit } from "../../shared/process/index"

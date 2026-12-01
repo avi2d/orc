@@ -34,7 +34,7 @@ This example names opencode-go through a [Pi](https://pi.dev) login, anthropic t
 
 ## Reviewers
 The optional `reviewers` map gives each change two reviews, as [Two reviews](delivery-modes.md#two-reviews) describes.
-Each key names the model that wrote the change, and the `default` entry serves every writer the map does not name:
+Each key names the model that implemented the change, and the `default` entry serves every implementer the map does not name:
 
 ```json
 {
@@ -53,7 +53,7 @@ Each key names the model that wrote the change, and the `default` entry serves e
 
 - `otherFamily` lists the models for review 1, from a family other than the writer's.
 - `sameFamily` lists the models for review 2, from the writer's own family.
-- `author` names the model that wrote the change, which reviews in a new session of its own.
+- `author` names the model that implemented the change, which reviews in a new session of its own.
 
 Each name is `<provider>/<model>` in lowercase letters, digits, dots and dashes.
 Orc refuses a map without `default`, an empty list, a name twice in one list and a key other than `otherFamily` and `sameFamily`.

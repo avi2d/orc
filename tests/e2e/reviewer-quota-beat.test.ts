@@ -42,9 +42,9 @@ test("the beat resumes the same run instead of waiting when the reviewer account
     await writeQuota(fixture, 2)
     await refuseOnQuestions(fixture, [], "review")
     const reason = "beta-main 2% left, floor 15%"
-    await writeWait(fixture, { reason: "review 1 (other family) of the change acme/coder wrote has no model left: beta/reviewer (" + reason + ")", change: { writerModel: "acme/coder", otherWriters: [], sandbox: "none" } })
+    await writeWait(fixture, { reason: "review 1 (other family) of the change acme/coder implemented has no model left: beta/reviewer (" + reason + ")", change: { writerModel: "acme/coder", sandbox: "none" } })
 
-    expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1: review 1 (other family) of the change acme/coder wrote has no model left")
+    expect(await orcOk(fixture, ["beat"])).toContain("parked orc-1 on orc/orc-1: review 1 (other family) of the change acme/coder implemented has no model left")
     expect(await backlogTaskOne(fixture)).toMatchObject({ parked: { questions: [] } })
     const waiting = await orcOk(fixture, ["beat"])
     expect(waiting).toContain("waits orc-1:")

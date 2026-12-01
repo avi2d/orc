@@ -38,7 +38,8 @@ export const prepareRoles = Effect.fnUntraced(function*(
   delivery: RunDelivery | undefined,
   sandbox: SandboxKind,
   pins: Pick<ModelPins, "implementerModel" | "fixerModel" | "implementerThinking" | "fixerThinking">,
-  route: RoutedModels | undefined
+  route: RoutedModels | undefined,
+  branchImplementer: string | null
 ) {
   const configured = configuredModels(config, {
     implementer: pins.implementerModel ?? route?.implementer,
@@ -58,7 +59,7 @@ export const prepareRoles = Effect.fnUntraced(function*(
   }
   const startable = modelRoom(config, sandbox, () => ({ kind: "room" }))
   for (const slot of reviewSlots) {
-    yield* pickReviewer(config.reviewers, { writerModel: agent.model, otherWriters: [] }, slot, startable).pipe(
+    yield* pickReviewer(config.reviewers, branchImplementer ?? agent.model, slot, startable).pipe(
       Effect.mapError((error) => new OrcRunError({ message: "orc: " + error.message + ". No quota lets this run start any of them, so orc refuses the run before any work" }))
     )
   }
@@ -78,7 +79,8 @@ export const prepareAgents = (
   agentsDir: string | undefined,
   sandboxKind: SandboxKind,
   delivery: RunDelivery | undefined,
-  pins: ModelPins
+  pins: ModelPins,
+  branchImplementer: string | null
 ): Effect.Effect<PreparedAgents, OrcRunError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
     const config = yield* readOrcConfig(home).pipe(
@@ -89,7 +91,7 @@ export const prepareAgents = (
     const route = routeText === undefined ? undefined : yield* Schema.decodeEffect(RoutedModelsJson)(routeText, { onExcessProperty: "error" }).pipe(
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read dispatched models: " + cause.message }))
     )
-    const { agent, fixer, reviewer } = yield* prepareRoles({ projectDir: checkout.projectDir, orcHome: home, agentsDir }, config, delivery, sandboxKind, pins, route)
+    const { agent, fixer, reviewer } = yield* prepareRoles({ projectDir: checkout.projectDir, orcHome: home, agentsDir }, config, delivery, sandboxKind, pins, route, branchImplementer)
     const piBinary = Bun.which("pi")
     const nodeBinary = Bun.which("node")
     const models = reviewer?.kind === "fixed" ? { agent: agent.model, fixer: fixer.model, reviewer: reviewer.reviewer.model } : { agent: agent.model, fixer: fixer.model }

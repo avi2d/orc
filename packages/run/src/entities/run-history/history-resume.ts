@@ -72,19 +72,19 @@ export const runsForBranch = (
     Effect.map((rows) => rows.map(runRecordOf))
   )
 
-export const writerModelsForBranch = (db: Database, project: string, branch: string): Effect.Effect<ReadonlyArray<string>, Schema.SchemaError | SqliteFailure> =>
+export const firstImplementerForBranch = (db: Database, project: string, branch: string): Effect.Effect<string | null, Schema.SchemaError | SqliteFailure> =>
   sqlite(() =>
     db.query(`
-      SELECT DISTINCT steps.model AS model
+      SELECT steps.model AS model
       FROM runs
       JOIN steps ON steps.run_id = runs.id
       WHERE runs.project = ? AND runs.branch = ?
-        AND steps.name IN ('implement', 'fix') AND steps.model IS NOT NULL
-      ORDER BY model
-    `).all(project, branch)
+        AND steps.name = 'implement' AND steps.model IS NOT NULL
+      ORDER BY runs.started ASC, runs.id ASC, steps.id ASC
+      LIMIT 1
+    `).get(project, branch)
   ).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ model: Schema.String })))),
-    Effect.map((rows) => rows.map(({ model }) => model))
+    Effect.flatMap((row) => row === null || row === undefined ? Effect.succeed(null) : Schema.decodeUnknownEffect(Schema.Struct({ model: Schema.String }))(row).pipe(Effect.map(({ model }) => model)))
   )
 
 export const stepsForRun = (
