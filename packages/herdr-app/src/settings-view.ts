@@ -104,12 +104,8 @@ const groupedWaits = (waits: readonly BeatWait[]): WaitGroup[] => {
 const waitGroup = (t: Palette, { summary, next, waits }: WaitGroup): Element => {
   const header = v_flex().min_w_0().gap(4).px(12).py(8).child(novaText(summary, "sm", "medium"))
   if (next !== null) header.child(novaText(next, "sm").text_color(t.muted))
-  return novaCardFrame(t.mode).w_full()
-    .child(novaDivider(t.mode, header, "bottom"))
-    .children(waits.map((wait, index) => {
-      const row = waitRow(t, wait)
-      return index === waits.length - 1 ? row : novaDivider(t.mode, row, "bottom")
-    }))
+  return novaCardFrame(t.mode).w_full().child(header)
+    .children(waits.map((wait) => novaDivider(t.mode, v_flex().child(waitRow(t, wait)), "top")))
 }
 
 const minute = 60_000

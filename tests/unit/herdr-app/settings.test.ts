@@ -159,6 +159,24 @@ test("Beat status does not repeat a shared reason or imply that an old report pr
   }
 })
 
+test("Beat group dividers do not give the first task button a visible resting border", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  documents.set(command, document)
+  try {
+    await refresh(view)
+    press(view, "nav-Beat status")
+    const page = view.render()
+    for (const task of ["garden-1", "garden-2", "garden-3"]) {
+      const button = find(page, `settings-open-${task}`)
+      expect(button?.calls.filter(({ name }) => name.startsWith("border_")))
+        .toEqual([{ name: "border_color", args: ["#00000000"] }])
+    }
+  } finally {
+    documents.delete(command)
+  }
+})
+
 test("a failed Settings read does not echo stderr or present missing data as an empty snapshot", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
