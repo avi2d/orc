@@ -62,12 +62,13 @@ A passed **PR** step shows the pull request link.
 
 ### Follow a review
 
-**Review** shows the current round and its reviewer.
-After the review ends, it shows what the last round found and which findings still need your decision.
-Orc does not pause the run for those findings.
-If a fix round finished, **Not reported after a fix** counts findings sent to the fixer that a later review did not report again.
-The count does not prove the fixes worked.
-Select **View round** to see that round's findings and numbered Pi turns.
+While the run is active, **Review** shows its checks, review rounds, fixes, and pull request step in the order they ran.
+Each step shows its status and recorded time, and each model appears with its icon.
+Only the active step spins.
+After the run ends, **Review** puts owner decisions first, then findings still open.
+**Not reported after a fix** lists findings sent to the fixer that a later review did not report again.
+The list does not prove the fixes worked.
+Select **Finding details** to read the rest of a finding, or **Open review turns** to open the step history and read a round's Pi turns.
 
 ### Answer a run's question
 
@@ -87,11 +88,12 @@ When a run waits for an answer, **Open in Thread** takes you to the question.
 
 ### Approve a run's PR
 
-In the Agents tab, select **Review**, then **Approve and merge**.
+In the Agents tab, select **Review**, then **Approve and merge** at the end of the summary.
+If an owner decision shows **Open Approve**, select it to go to the controls without answering the question or merging the PR.
 If the PR is listed without a local run, use its **Approve** tab instead.
 On the Inbox page, select **merge** on the PR's **Awaiting you** card and confirm the dialog.
 Select **hold** on that Inbox card to leave the PR open and clear the request.
-Select the PR address to open it in your browser.
+Select the pull request link to open it in your browser.
 To send the task back instead, write what to change in the box under **What to change before this PR merges** and select **Send back**.
 
 Confirm the dialog to squash the PR into its base branch.

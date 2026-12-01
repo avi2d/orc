@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { backlog, guardJson, runs } from "../../../packages/herdr-app/src/guard"
-import { show } from "../../../packages/herdr-app/src/guard-show"
+import { type ShownStep, show } from "../../../packages/herdr-app/src/guard-show"
 
 test("refuses a backlog task with no title instead of counting it", () => {
   const text = JSON.stringify({ schema: "orc.backlog.v1", tasks: [{ id: "task-1" }] })
@@ -47,10 +47,15 @@ test("refuses a step from an orc that prints no model instead of showing a card 
   expect(guardJson(text, show)).toEqual({ kind: "refused", reason: "steps[0].model is missing" })
 })
 
-test("reads a step's model, thinking level and session file rather than dropping them", () => {
-  const text = JSON.stringify({ schema: "orc.show.v1", run: shownRun, steps: [{ id: 1, name: "implement", attempt: 1, status: "passed", model: "claude-opus-5-5", thinking: "high", piSessionFile: "/home/sam/.orc/runs/r1/sessions/s.jsonl", from: null }] })
+test("a recorded step does not lose its timestamps, model, thinking level or session file", () => {
+  const recorded = {
+    id: 1, name: "implement", attempt: 1, status: "passed",
+    started: "2026-11-30T10:00:00Z", ended: "2026-11-30T10:00:49Z",
+    model: "claude-opus-5-5", thinking: "high", piSessionFile: "/work/runs/r1/sessions/s.jsonl", from: null
+  } satisfies ShownStep
+  const text = JSON.stringify({ schema: "orc.show.v1", run: shownRun, steps: [recorded] })
   const guarded = guardJson(text, show)
-  expect(guarded.kind === "ok" ? guarded.value.steps : guarded).toEqual([{ id: 1, name: "implement", attempt: 1, status: "passed", model: "claude-opus-5-5", thinking: "high", piSessionFile: "/home/sam/.orc/runs/r1/sessions/s.jsonl", from: null }])
+  expect(guarded.kind === "ok" ? guarded.value.steps : guarded).toEqual([recorded])
 })
 
 test("reads a project's checkout paths rather than dropping them", () => {

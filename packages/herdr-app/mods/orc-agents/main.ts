@@ -1,5 +1,6 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { InputState, h_flex } from "gpui-base"
+import { ReviewControls } from "../../src/review-controls"
 import { watchFieldFocus } from "../../src/nova-orc"
 import { layout, run, setShared, shared } from "herdr"
 import { type Card, type CardStatus, type Filter, approvalOf, cardAttention, filterCards, goesOn, openedFilter, recordedStatus, unfoldedCards } from "../../src/agents"
@@ -57,6 +58,7 @@ export default class OrcAgents extends View {
   output = new StepOutput()
   openThinking = new Set<string>()
   openCalls = new Set<string>()
+  readonly reviewControls = new ReviewControls()
   flippedChecks = new Set<string>()
   facts = new Map<string, RunFacts | null>()
   labelling = false
@@ -302,6 +304,7 @@ export default class OrcAgents extends View {
     this.shownKey = this.selectedKey
     if (before === null || this.selectedKey !== before) {
       this.chosen = null
+      this.reviewControls.clear()
       this.changesProblem = null
       this.told = null
       this.shareChanges(null)
@@ -320,11 +323,7 @@ export default class OrcAgents extends View {
   }
 
   flip<A>(open: Set<A>, id: A, cx: Context): void {
-    if (open.has(id)) {
-      open.delete(id)
-    } else {
-      open.add(id)
-    }
+    if (!open.delete(id)) open.add(id)
     cx.notify()
   }
 
@@ -391,6 +390,7 @@ export default class OrcAgents extends View {
       turnsScroll: this.output.turnsScroll,
       logScroll: this.output.logScroll,
       checksScroll: this.output.checksScroll,
+      reviewControls: this.reviewControls,
       flipThinking: (turn, cx) => this.flip(this.openThinking, turn, cx),
       flipCall: (call, cx) => this.flip(this.openCalls, call, cx),
       flipCheck: (check, cx) => this.flip(this.flippedChecks, check, cx)

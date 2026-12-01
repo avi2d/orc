@@ -5,7 +5,7 @@ export type RunPane = "ship" | "report" | "legacy"
 type Primary = "thread" | "agent" | "review" | "report" | "approve"
 
 export type Chosen =
-  | { readonly kind: Primary }
+  | { readonly kind: Primary | "review-turns" }
   | { readonly kind: "step" | "review-turn"; readonly id: number }
 
 export const runPane = ({ kind, runId, delivery }: Pick<Card, "kind" | "runId" | "delivery">): RunPane =>
@@ -25,7 +25,7 @@ export const agentStep = (target: Chosen | null, steps: ReadonlyArray<ShownStep>
 }
 
 export const primaryOf = (target: Chosen | null, pane: RunPane): Primary | null => {
-  if (target?.kind === "review-turn") return "review"
+  if (target?.kind === "review-turn" || target?.kind === "review-turns") return "review"
   if (target?.kind === "step") return pane === "legacy" ? null : "agent"
   return target?.kind ?? null
 }
@@ -36,7 +36,8 @@ const valid = (card: Card, pane: RunPane, chosen: Chosen, steps: ReadonlyArray<S
     case "agent": return pane !== "legacy"
     case "approve": return pane === "legacy" && lastTab(card) !== null
     case "report": return pane === "report"
-    case "review": return pane === "ship"
+    case "review":
+    case "review-turns": return pane === "ship"
     case "review-turn": return pane === "ship" && steps.some((step) => step.id === chosen.id && step.name === "review")
     case "step": return steps.some((step) => step.id === chosen.id && (pane === "legacy" || step.name !== "review"))
   }
