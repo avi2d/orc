@@ -30,7 +30,7 @@ const beatStarts = async (fixture: Fixture, start: ReadonlyArray<string>, kind: 
 
 const pueueAddFor = (home: string, checkout: string, flags: ReadonlyArray<string> = ["--delivery", "orc"]): ReadonlyArray<string> => [
   "--group", "orc", "--label", home + " orc-1", "--working-directory", checkout, "--print-task-id", "--escape", "--",
-  "env", "ORC_RUN_MACHINE=linux", process.execPath, binPath, "run", join(home, "runner", "orc-1.md"), "--branch", "orc/orc-1",
+  "env", "ORC_DISPATCH_ACCOUNT=main", "ORC_RUN_MACHINE=linux", process.execPath, binPath, "run", join(home, "runner", "orc-1.md"), "--branch", "orc/orc-1",
   "--sandbox", "none", "--provider", "acme", ...flags, "--token-file", mainToken
 ]
 

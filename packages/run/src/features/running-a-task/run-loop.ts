@@ -170,7 +170,7 @@ const implement = (
     const seen = new Set(session.commits.map((commit) => commit.sha))
     const commits = [...session.commits, ...prior.filter((commit) => !seen.has(commit.sha))]
     const splitReason = splitProposalReason(session.jsonl)
-    const stopped = session.failure ?? agentExitFailure(run, first.agent, "implement step", result.end, session.jsonl) ?? splitReason
+    const stopped = session.failure ?? splitReason ?? agentExitFailure(run, first.agent, "implement step", result.end, session.jsonl)
     const completed = stopped === null && verified && commits.length > 0
     const endReason = stopped ?? (!verified
       ? "Pi's final reply did not stop cleanly with " + orcCompletionLine + " on its own line."
