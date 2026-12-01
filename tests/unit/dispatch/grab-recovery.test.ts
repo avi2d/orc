@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:f
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, FileSystem } from "effect"
+import { Deferred, Effect, Exit, Fiber, FileSystem } from "effect"
 import { addTask, claimTask, listTasks, readActiveTasks, renderTaskFile, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { newGrab } from "../../../packages/run/src/entities/backlog/backlog-write"
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
@@ -39,12 +39,31 @@ const takeTask = async (root: string) => {
   return taken
 }
 
-test("reading active tasks skips a non-regular entry without dropping a valid claim", async () => {
+test.each(["canonical", "grabbed"] as const)("reading a %s claim reports a directory at its path instead of treating it as a free slot", async (name) => {
   await withRoot(async (root) => {
     const task = await takeTask(root)
-    await mkdir(join(root, "taken", "orc-2.md"))
+    const id = task.spec.id
+    const taken = join(root, "taken")
+    const canonical = join(taken, id + ".md")
+    const broken = name === "canonical" ? canonical : join(taken, grabbedName(id, process.pid))
+    await rm(canonical)
+    await mkdir(broken)
 
-    expect(await run(readActiveTasks(root))).toEqual([task])
+    const error = await run(Effect.flip(readActiveTasks(root)))
+    expect(error._tag).toBe("BacklogError")
+    expect(error.detail).toStartWith("cannot read " + broken + ":")
+  })
+})
+
+test("a reused active reader reports a rewritten assignment instead of the cached machine", async () => {
+  await withRoot(async (root) => {
+    const task = await takeTask(root)
+    const read = readActiveTasks(root)
+    expect(await run(read)).toEqual([task])
+
+    const moved = { ...task, state: { ...task.state, claim: { ...claim, machine: "next" } } }
+    await run(writeTaken(root, moved))
+    expect(await run(read)).toEqual([moved])
   })
 })
 
@@ -56,13 +75,14 @@ test("reading active tasks counts a recoverable grab until the task is requeued 
     const grab = grabbedName(id, deadPid)
     await rename(join(taken, id + ".md"), join(taken, grab))
     const original = await readFile(join(taken, grab), "utf8")
+    const read = readActiveTasks(root)
 
-    expect(await run(readActiveTasks(root))).toEqual([task])
+    expect(await run(read)).toEqual([task])
     expect(await readdir(taken)).toEqual([grab])
 
     const queued = { ...task, state: { kind: "new" } } as const
     await writeFile(join(root, "new", id + ".md"), renderTaskFile(queued))
-    expect(await run(readActiveTasks(root))).toEqual([])
+    expect(await run(read)).toEqual([])
     expect(await readdir(taken)).toEqual([grab])
     expect(await readFile(join(taken, grab), "utf8")).toBe(original)
   })
@@ -125,6 +145,16 @@ test.each(["grab", "restore", "consecutive rewrites"] as const)("reading active 
   })
 })
 
+const writeBeatConfig = async (root: string, slots: number): Promise<void> => {
+  await writeFile(join(root, "dispatch.json"), JSON.stringify({
+    machines: [{ name: claim.machine, priority: 1, slots, start: ["true"] }],
+    quota: { ...config.quota, command: ["printf", "%s", quotaReply] }
+  }))
+  await writeFile(join(root, "projects.json"), JSON.stringify({
+    projects: [{ name: spec.project, checkouts: { [claim.machine]: "/checkout" } }]
+  }))
+}
+
 test("the beat requeues its new claim instead of stranding it when the room check cannot read a moving claim", async () => {
   await withRoot(async (root) => {
     const active = await takeTask(root)
@@ -135,13 +165,7 @@ test("the beat requeues its new claim instead of stranding it when the room chec
     const taken = join(root, "taken")
     const activeFile = join(taken, active.spec.id + ".md")
     const queuedFile = join(taken, queued.spec.id + ".md")
-    await writeFile(join(root, "dispatch.json"), JSON.stringify({
-      machines: [{ name: claim.machine, priority: 1, slots: 2, start: ["true"] }],
-      quota: { ...config.quota, command: ["printf", "%s", quotaReply] }
-    }))
-    await writeFile(join(root, "projects.json"), JSON.stringify({
-      projects: [{ name: spec.project, checkouts: { [claim.machine]: "/checkout" } }]
-    }))
+    await writeBeatConfig(root, 2)
 
     let activePath = activeFile
     const failed = await run(Effect.gen(function*() {
@@ -166,6 +190,39 @@ test("the beat requeues its new claim instead of stranding it when the room chec
     expect(failed).toMatchObject({ _tag: "BacklogError", detail: "cannot read the active claim for orc-1 while its file keeps moving" })
     await rename(activePath, activeFile)
     expect(await backlogStates(root)).toEqual(["orc-1:started", "orc-2:new"])
+  })
+})
+
+test("interrupting the beat inside the room check requeues its claim instead of stranding it", async () => {
+  await withRoot(async (root) => {
+    const task = await run(addTask(root, spec))
+    await writeBeatConfig(root, 1)
+
+    const interrupted = await run(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const reachedGuard = yield* Deferred.make<void>()
+      const taken = join(root, "taken")
+      const file = task.spec.id + ".md"
+      const readDirectory: typeof fs.readDirectory = (path, options) => fs.readDirectory(path, options).pipe(
+        Effect.tap((names) => path === taken && names.includes(file)
+          ? Deferred.succeed(reachedGuard, undefined).pipe(Effect.andThen(Effect.never))
+          : Effect.void)
+      )
+      const beat = yield* runBeat(root, root, quietSources()).pipe(
+        Effect.provideService(FileSystem.FileSystem, { ...fs, readDirectory }),
+        Effect.forkChild
+      )
+      const reached = yield* Effect.raceFirst(
+        Deferred.await(reachedGuard).pipe(Effect.as(true)),
+        Fiber.await(beat).pipe(Effect.as(false))
+      )
+      if (!reached) return false
+      yield* Fiber.interrupt(beat)
+      return Exit.hasInterrupts(yield* Fiber.await(beat))
+    }))
+
+    expect(interrupted).toBe(true)
+    expect(await backlogStates(root)).toEqual([task.spec.id + ":new"])
   })
 })
 

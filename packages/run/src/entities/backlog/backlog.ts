@@ -41,9 +41,6 @@ const isRegularTaskFile = Effect.fnUntraced(function*(file: string) {
   )
 })
 
-const readTaskText = (file: string) =>
-  isRegularTaskFile(file).pipe(Effect.flatMap((regular) => regular ? readIfPresent(file) : Effect.succeed(null)))
-
 const readNamedTask = (file: string, folder: TaskFolder) =>
   readIfPresent(file).pipe(Effect.flatMap((text) => text === null ? Effect.succeed(null) : parseTaskFile(file, folder, text)))
 
@@ -83,40 +80,47 @@ const readTakenHandoff = Effect.fnUntraced(function*(file: string, folder: strin
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let grabbed: string | null = null
     for (const name of grabs) {
-      grabbed = yield* readTaskText(folder + "/" + name)
+      grabbed = yield* readIfPresent(folder + "/" + name)
       if (grabbed !== null) break
     }
-    const current = (yield* readTaskText(file)) ?? grabbed
+    const current = (yield* readIfPresent(file)) ?? grabbed
     if (current !== null) return current
 
     const relisted = (yield* readNames(folder)).filter((name) => grabbedTaskId(name) === id)
-    if (relisted.every((name) => grabs.includes(name))) return yield* readTaskText(file)
+    if (relisted.every((name) => grabs.includes(name))) return yield* readIfPresent(file)
     grabs = relisted
   }
   return yield* new BacklogError({ detail: "cannot read the active claim for " + id + " while its file keeps moving" })
 })
 
-export const readActiveTasks = Effect.fnUntraced(function*(root: string) {
-  const paths = backlogPaths(root)
-  const folder = paths.folder("taken")
-  const ids = [...listedTaskIds(yield* readNames(folder))].filter(isTaskId)
-  const taken = yield* Effect.forEach(ids, (id) => {
-    const file = paths.taskFile("taken", id)
-    return readTaskText(file).pipe(Effect.map((text) => ({ id, file, text })))
-  }, { concurrency: 8 })
-  const grabs = taken.some(({ text }) => text === null)
-    ? Map.groupBy(yield* readNames(folder), grabbedTaskId)
-    : null
-  const records = yield* Effect.forEach(taken, ({ id, file, text }) => Effect.gen(function*() {
-    const current = text ?? (yield* readTakenHandoff(file, folder, id, grabs?.get(id) ?? []))
-    if (current === null) return null
-    for (const destination of ["new", "closed"] as const) {
-      if (yield* isRegularTaskFile(paths.taskFile(destination, id))) return null
-    }
-    return yield* parseTaskFile(file, "taken", current)
-  }), { concurrency: 8 })
-  return records.filter((task) => task !== null)
-})
+export const readActiveTasks = (root: string) => {
+  const decoded = new Map<string, { readonly text: string; readonly record: TaskRecord }>()
+  return Effect.gen(function*() {
+    const paths = backlogPaths(root)
+    const folder = paths.folder("taken")
+    const ids = [...listedTaskIds(yield* readNames(folder))].filter(isTaskId)
+    const taken = yield* Effect.forEach(ids, (id) => {
+      const file = paths.taskFile("taken", id)
+      return readIfPresent(file).pipe(Effect.map((text) => ({ id, file, text })))
+    }, { concurrency: 8 })
+    const grabs = taken.some(({ text }) => text === null)
+      ? Map.groupBy(yield* readNames(folder), grabbedTaskId)
+      : null
+    const records = yield* Effect.forEach(taken, ({ id, file, text }) => Effect.gen(function*() {
+      const current = text ?? (yield* readTakenHandoff(file, folder, id, grabs?.get(id) ?? []))
+      if (current === null) return null
+      for (const destination of ["new", "closed"] as const) {
+        if (yield* isRegularTaskFile(paths.taskFile(destination, id))) return null
+      }
+      const cached = decoded.get(file)
+      if (cached?.text === current) return cached.record
+      const record = yield* parseTaskFile(file, "taken", current)
+      decoded.set(file, { text: current, record })
+      return record
+    }), { concurrency: 8 })
+    return records.filter((task) => task !== null)
+  })
+}
 
 export const listTasks = (root: string): ReturnType<typeof readTasks> => readTasks(root)
 
@@ -200,6 +204,15 @@ export const claimTask = (root: string, id: string): Effect.Effect<boolean, Back
     )
   })
 
+const moveClaimToQueue = (root: string, id: string): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
+  Effect.gen(function*() {
+    const fs = yield* FileSystem.FileSystem
+    const paths = backlogPaths(root)
+    yield* fs.rename(paths.taskFile("taken", id), paths.taskFile("new", id)).pipe(
+      Effect.mapError(platformFailure("give back " + id))
+    )
+  })
+
 type Claimed =
   | { readonly kind: "claimed"; readonly record: TaskRecord }
   | { readonly kind: "lost" }
@@ -208,28 +221,22 @@ type Claimed =
 // A hold can land after a beat listed the task, so the file the claim took is read again and a held or parked one goes back to new.
 export const claimUnheld = (root: string, id: string, deciderOwns: DeciderOwns): Effect.Effect<Claimed, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    const record = (yield* claimTask(root, id)) ? yield* readTaken(root, id) : null
-    if (record === null) {
-      return { kind: "lost" } satisfies Claimed
-    }
+    if (!(yield* claimTask(root, id))) return { kind: "lost" } satisfies Claimed
+    const record = yield* readTaken(root, id).pipe(Effect.onError(() => moveClaimToQueue(root, id)))
+    if (record === null) return { kind: "lost" } satisfies Claimed
     const reason = answerWait(record, deciderOwns)
     if (reason === null) {
       return { kind: "claimed", record } satisfies Claimed
     }
-    yield* releaseTask(root, record)
+    yield* moveClaimToQueue(root, id)
     return { kind: "held", reason } satisfies Claimed
   })
 
 // The beat gives back only a task it took and has not started, so no other command holds its taken file.
 export const releaseTask = (root: string, record: TaskRecord): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const paths = backlogPaths(root)
-    const unclaimed: TaskRecord = { ...record, state: { kind: "new" } }
-    yield* writeTaken(root, unclaimed)
-    yield* fs.rename(paths.taskFile("taken", record.spec.id), paths.taskFile("new", record.spec.id)).pipe(
-      Effect.mapError(platformFailure("give back " + record.spec.id))
-    )
+    yield* writeTaken(root, { ...record, state: { kind: "new" } })
+    yield* moveClaimToQueue(root, record.spec.id)
   })
 
 // Only the beat that took a task writes its taken file, and only until it is started or closed.

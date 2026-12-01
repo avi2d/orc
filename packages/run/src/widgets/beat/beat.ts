@@ -1,10 +1,10 @@
-import { DateTime, Duration, Effect, FileSystem, Option, type Path, Stream } from "effect"
+import { DateTime, Duration, Effect, Exit, FileSystem, Option, type Path, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, readActiveTasks, releaseTask, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
-import { type Account, type ConfigError, type DispatchConfig, deliveryFor, isYolo, type Machine, type Project, readDispatchConfig, readProjects, type RoutedModels } from "../../shared/config/index"
+import { type ConfigError, type DispatchConfig, deliveryFor, isYolo, type Machine, type Project, readDispatchConfig, readProjects } from "../../shared/config/index"
 import { machineOverfull, type MachinePlacement, type MachineRoom, type Placed, placeTask, readRoom, startable, taskWait } from "./beat-place"
 import { type QuotaReading, readQuota } from "./quota"
-import { selectTaskRoute } from "./beat-route"
+import { selectTaskRoute, type TaskRoute } from "./beat-route"
 import { encodeRenewal, encodeToken } from "../../entities/token/index"
 import { checkToken, type Credential, credentialFor, type TokenCache } from "./beat-token"
 import { closeFinished } from "./beat-close"
@@ -82,25 +82,35 @@ const handOn = (
     Effect.catch((error) => Effect.succeed<StartResult>({ kind: "failed", reason: "the start command did not run: " + error.message }))
   )
 
-const startTask = (
-  root: string,
-  task: TaskRecord,
-  claim: Claim,
+const claimAndStartTask = (
+  { root, beat, readClaims }: Pick<BeatContext, "root" | "beat" | "readClaims">,
+  id: TaskRecord["spec"]["id"],
+  deciderOwns: DeciderOwns,
   place: Placed,
   credential: Credential,
-  models: { readonly legacy: Account["models"]; readonly routed?: RoutedModels }
+  route: Extract<TaskRoute, { readonly kind: "selected" }>
 ): Effect.Effect<BeatAction, BacklogError | TaskFileError, BeatRequirements> =>
-  Effect.gen(function*() {
+  Effect.uninterruptibleMask((restore) => Effect.gen(function*() {
+    const claimed = yield* claimUnheld(root, id, deciderOwns)
+    if (claimed.kind === "lost") return { kind: "lost", task: id } satisfies BeatAction
+    if (claimed.kind === "held") return waitForTask(id, claimed.reason)
+
+    const task = claimed.record
     const machine = place.machine
-    const taken: TaskRecord = { ...task, state: { kind: "taken", claim } }
-    yield* writeTaken(root, taken)
-    const overfull = yield* machineOverfull(root, machine).pipe(Effect.tapError(() => releaseTask(root, taken)))
-    if (overfull) {
-      yield* releaseTask(root, taken)
+    const claim: Claim = { beat, machine: machine.name, account: route.account.name, takenAt: yield* nowIso }
+    const log = backlogPaths(root).logFile(id)
+    const hasRoom = yield* Effect.gen(function*() {
+      yield* writeTaken(root, { ...task, state: { kind: "taken", claim } })
+      if (machineOverfull(machine, yield* restore(readClaims))) return false
+      yield* writeTaken(root, { ...handAnswersToResume(task), state: { kind: "started", claim, started: { at: yield* nowIso, log } } })
+      return true
+    }).pipe(Effect.onExit((exit) =>
+      Exit.isSuccess(exit) && exit.value ? Effect.void : releaseTask(root, task)
+    ))
+    if (!hasRoom) {
       return { kind: "given-back", task: task.spec.id, machine: machine.name } satisfies BeatAction
     }
-    const log = backlogPaths(root).logFile(task.spec.id)
-    yield* writeTaken(root, { ...handAnswersToResume(task), state: { kind: "started", claim, started: { at: yield* nowIso, log } } })
+    const models = route.routed === undefined ? route.account.models : undefined
     const env = {
       ORC_TASK_LOG: log,
       ORC_TASK_ID: task.spec.id,
@@ -113,9 +123,9 @@ const startTask = (
       ORC_RUN_MACHINE: machine.name,
       ORC_TASK_PROVIDER: credential.provider,
       ORC_TASK_ACCOUNT: claim.account,
-      ORC_TASK_IMPLEMENTER_MODEL: models.legacy?.implementer ?? "",
-      ORC_TASK_FIXER_MODEL: models.legacy?.fixer ?? "",
-      ORC_TASK_ROUTED_MODELS: models.routed === undefined ? "" : JSON.stringify(models.routed),
+      ORC_TASK_IMPLEMENTER_MODEL: models?.implementer ?? "",
+      ORC_TASK_FIXER_MODEL: models?.fixer ?? "",
+      ORC_TASK_ROUTED_MODELS: route.routed === undefined ? "" : JSON.stringify(route.routed),
       ORC_TASK_TOKEN_FILE: credential.kind === "file" ? credential.tokenFile : "",
       ORC_TASK_CLAUDE_CONFIG_DIR: credential.kind === "claude-config" ? credential.configDirs[machine.name] ?? "" : ""
     }
@@ -137,7 +147,7 @@ const startTask = (
       yield* withdrawTaskItems(root, [task.spec.id], at)
     }
     return { kind: "start-failed", task: task.spec.id, machine: machine.name, reason: result.reason } satisfies BeatAction
-  })
+  }))
 
 interface BeatContext {
   readonly root: string
@@ -150,6 +160,7 @@ interface BeatContext {
   readonly quota: QuotaReading
   readonly overloaded: ReadonlyMap<string, string>
   readonly tokens: TokenCache
+  readonly readClaims: ReturnType<typeof readActiveTasks>
 }
 
 const waitForTask = (task: string, reason: string): BeatAction => ({ kind: "waits", task, reason })
@@ -171,7 +182,7 @@ const considerTask = Effect.fnUntraced(function*(
   const report = (placement: ReturnType<typeof placeTask>, action: BeatAction): TaskConsideration =>
     ({ action, placement: { task: task.spec.id, machines: placement.machines } })
   const waits = (reason: string) => waitForTask(task.spec.id, reason)
-  const placeWithCurrentRoom = readActiveTasks(context.root).pipe(
+  const placeWithCurrentRoom = context.readClaims.pipe(
     Effect.map((tasks) => placeTask(task, context.config, context.projects, readRoom(context.config.machines, tasks), context.overloaded))
   )
   const initial = yield* placeWithCurrentRoom
@@ -188,13 +199,7 @@ const considerTask = Effect.fnUntraced(function*(
   const placement = readsToken || task.parked?.origin !== undefined ? yield* placeWithCurrentRoom : initial
   if (placement.kind === "waits") return report(placement, waits(placement.reason))
 
-  const claimed = yield* claimUnheld(context.root, task.spec.id, deciderOwns)
-  if (claimed.kind !== "claimed") {
-    return report(placement, claimed.kind === "lost" ? { kind: "lost", task: task.spec.id } : waits(claimed.reason))
-  }
-  const claim: Claim = { beat: context.beat, machine: placement.machine.name, account: route.account.name, takenAt: yield* nowIso }
-  const models = route.routed === undefined ? { legacy: route.account.models } : { legacy: undefined, routed: route.routed }
-  return report(placement, yield* startTask(context.root, claimed.record, claim, placement, credential, models))
+  return report(placement, yield* claimAndStartTask(context, task.spec.id, deciderOwns, placement, credential, route))
 })
 
 const settledProgress = (
@@ -319,7 +324,8 @@ export const runBeat = (
       merged,
       quota,
       overloaded: new Map(),
-      tokens: new Map()
+      tokens: new Map(),
+      readClaims: readActiveTasks(root)
     }
     const started = tasks.filter((task) => task.state.kind === "started")
     const { progress, stalls } = yield* checkStalledRuns(context, started)
