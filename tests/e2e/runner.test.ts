@@ -106,7 +106,7 @@ describe("orc runner start", () => {
       const label = fixture.home + " orc-1"
       expect(added).toEqual([
         "--group", "orc", "--label", label, "--working-directory", fixture.checkout, "--print-task-id", "--escape", "--",
-        "env", "ORC_RUN_MACHINE=linux", process.execPath, binPath, "run", join(far, "runner", "label-" + encodeURIComponent(label) + ".md"), "--branch", "orc/orc-1",
+        "env", "ORC_DISPATCH_ACCOUNT=main", "ORC_RUN_MACHINE=linux", process.execPath, binPath, "run", join(far, "runner", "label-" + encodeURIComponent(label) + ".md"), "--branch", "orc/orc-1",
         "--sandbox", "none", "--provider", "acme", "--delivery", "orc", "--token-file", mainToken
       ])
       expect(await queuedEnv(fixture)).toBe(far)
