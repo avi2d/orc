@@ -88,6 +88,33 @@ const promptsOfResume = async (root: string, file: string, rereleased: QueueRequ
 }
 
 describe("a resumed run that parks again", () => {
+  test("a failed resume queues the recorded answer again instead of holding on the old run", async () => {
+    await withResumed(async (root) => {
+      const resultFile = join(root, "runner-result.json")
+      await writeFile(resultFile, JSON.stringify({
+        schema: "orc.runner.v1",
+        result: {
+          task: "orc-1", status: "failed", pueueTask: 1,
+          started: "2026-10-27T10:02:00.000Z", ended: "2026-10-27T10:04:30.000Z", reason: "worker timed out",
+          run: { id: "run-1", status: "failed", prLink: null, endReason: "worker timed out", openQuestions: [{ ...r2, asked }] }
+        }
+      }))
+      const quotaReply = JSON.stringify({ schema: "orc.quota.v1", accounts: [{ name: "main", remainingPercent: 80 }] })
+      await writeFile(join(root, "dispatch.json"), JSON.stringify({
+        machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start", "--", "sh", "-c", 'cat "$1"', "runner-result", resultFile] }],
+        quota: { provider: "keyed", command: ["sh", "-c", "printf '%s' '" + quotaReply + "'"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
+      }))
+      await writeFile(join(root, "projects.json"), JSON.stringify({ projects: [{ name: "orc", checkouts: { mac: root } }] }))
+      await run(runBeat(root, root, quietSources()))
+      const task = await current(root)
+      expect(task.hold).toBeNull()
+      expect(answerWait(task, () => false)).toBeNull()
+      const file = join(root, task.state.kind === "started" ? "taken" : "new", "orc-1.md")
+      const request = await run(readRequest({ ORC_TASK_ID: "orc-1", ORC_TASK_FILE: file, ORC_TASK_CHECKOUT: root, ORC_TASK_PROVIDER: "test-provider" }, Effect.succeed("")))
+      expect(request.answers).toContainEqual({ question: "r2", answer: "Keep it", decider: "owner" })
+    })
+  })
+
   test.each([false, true])("the closing beat reports the current wait instead of answered questions, with new question %s", async (newQuestion) => {
     await withResumed(async (root) => {
       const questions = [{ ...r2, asked }, ...(newQuestion ? [{ id: "r3", text: "Drop the old docs?", asked: "2026-10-27T10:30:00.000Z" }] : [])]
