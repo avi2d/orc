@@ -12,7 +12,7 @@ const setting = <T>(value: T, configured: boolean) => ({
 const hasSetting = (source: unknown, ...keys: ReadonlyArray<string>): boolean => {
   let value = source
   for (const key of keys) {
-    if (!Predicate.isRecord(value) || !Object.hasOwn(value, key)) return false
+    if (!Predicate.hasProperty(value, key) || !Object.hasOwn(value, key)) return false
     value = value[key]
   }
   return value !== undefined
@@ -52,7 +52,7 @@ const providerSummary = (provider: Provider) => {
   }
 }
 
-export const orcSettings = (config: OrcConfig, source: unknown) => {
+const buildOrcSettings = (config: OrcConfig, source: unknown) => {
   const heavy = resolveHeavy(config.heavy)
   return {
     providers: config.providers.map(providerSummary),
@@ -99,7 +99,7 @@ const routingSummary = (routing: DispatchRouting | undefined) => routing === und
   }))
 }
 
-export const dispatchSettings = ({ machines, quota, routing }: DispatchConfig, source: unknown) => ({
+const buildDispatchSettings = ({ machines, quota, routing }: DispatchConfig, source: unknown) => ({
   machines: machines.map((machine) => ({
     name: machine.name,
     slots: machine.slots,
@@ -129,7 +129,7 @@ export const dispatchSettings = ({ machines, quota, routing }: DispatchConfig, s
   routing: routingSummary(routing)
 })
 
-export const projectSettings = (projects: ReadonlyArray<Project>) =>
+const buildProjectSettings = (projects: ReadonlyArray<Project>) =>
   projects.map((project) => ({
     name: project.name,
     checkoutMachines: Object.keys(project.checkouts),
@@ -146,8 +146,13 @@ const waitCategory = (reason: string) => {
   return "other"
 }
 
-export const waitSettings = ({ at, reasons }: BeatWaits) => ({
+const buildWaitSettings = ({ at, reasons }: BeatWaits) => ({
   at: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(at) && Number.isFinite(Date.parse(at)) ? at : null,
   waits: Array.from(reasons).flatMap(([task, reason]) =>
     taskIdPattern.test(task) ? [{ task, category: waitCategory(reason) }] : [])
 })
+
+export const orcSettings = buildOrcSettings
+export const dispatchSettings = buildDispatchSettings
+export const projectSettings = buildProjectSettings
+export const waitSettings = buildWaitSettings

@@ -1,5 +1,6 @@
-import { Console, Effect, FileSystem, Option, Path, Schema } from "effect"
-import { parseDispatchConfig, parseOrcConfig, parseProjects } from "../shared/config/index"
+import { Console, Effect, FileSystem, Option, Path, Result, Schema } from "effect"
+import { BacklogError } from "../entities/backlog/index"
+import { parseDispatchConfig, parseOrcConfig, parseProjects, type ConfigError } from "../shared/config/index"
 import { parseBeatWaits } from "../widgets/beat/index"
 import { dispatchSettings, orcSettings, projectSettings, waitSettings } from "./settings-projection"
 
@@ -37,13 +38,19 @@ const readText = (file: string): Effect.Effect<ReadText, never, FileSystem.FileS
     Effect.catchTag("PlatformError", () => Effect.succeed({ status: "unreadable" } as const))
   )
 
-const readSettingsFile = <A, E, R>(path: string, parse: (text: string) => Effect.Effect<A, E, R>): Effect.Effect<SettingsReading<A>, never, FileSystem.FileSystem | R> =>
+type ParseError = ConfigError | BacklogError | Schema.SchemaError
+
+const readSettingsFile = <A, R>(path: string, parse: (text: string) => Effect.Effect<A, ParseError, R>): Effect.Effect<SettingsReading<A>, never, FileSystem.FileSystem | R> =>
   Effect.gen(function*() {
     const input = yield* readText(path)
     if (input.status !== "read") return { status: input.status, path } as const
     return yield* parse(input.text).pipe(
       Effect.map((value) => ({ status: "read", path, value }) as const),
-      Effect.catch(() => Effect.succeed({ status: "invalid", path } as const))
+      Effect.catchTags({
+        ConfigError: () => Effect.succeed({ status: "invalid", path } as const),
+        BacklogError: () => Effect.succeed({ status: "invalid", path } as const),
+        SchemaError: () => Effect.succeed({ status: "invalid", path } as const)
+      })
     )
   })
 
@@ -101,8 +108,28 @@ type Validation =
   | { readonly status: "unreadable" }
   | { readonly status: "blocked"; readonly dependency: EditableFile; readonly reason: FileProblem }
 
-const verdict = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<Validation, never, R> =>
-  effect.pipe(Effect.as({ status: "valid" } as const), Effect.catch(() => Effect.succeed({ status: "invalid" } as const)))
+const verdict = <A, R>(effect: Effect.Effect<A, ConfigError, R>): Effect.Effect<Validation, never, R> =>
+  effect.pipe(Effect.as({ status: "valid" } as const), Effect.catchTag("ConfigError", () => Effect.succeed({ status: "invalid" } as const)))
+
+const validateDispatch = (home: string, candidate: string): Effect.Effect<Validation, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function*() {
+    const dispatch = yield* Effect.option(parseDispatchConfig(home + "/backlog/dispatch.json", candidate))
+    if (Option.isNone(dispatch)) return { status: "invalid" }
+    const projectsPath = home + "/backlog/projects.json"
+    const projects = yield* readText(projectsPath)
+    if (projects.status === "missing") return { status: "valid" }
+    if (projects.status !== "read") return { status: "blocked", dependency: "backlog/projects.json", reason: projects.status }
+    const current = yield* parsedDispatch(home)
+    if (current.status === "read") {
+      const baseline = yield* Effect.option(parseProjects(projectsPath, projects.text, current.value.machines))
+      if (Option.isNone(baseline)) return { status: "blocked", dependency: "backlog/projects.json", reason: "invalid" }
+    }
+    const proposed = yield* Effect.option(parseProjects(projectsPath, projects.text, dispatch.value.machines))
+    if (Option.isSome(proposed)) return { status: "valid" }
+    return current.status === "read"
+      ? { status: "invalid", breaks: "backlog/projects.json" }
+      : { status: "blocked", dependency: "backlog/dispatch.json", reason: current.status }
+  })
 
 const validateSettings = (home: string, file: EditableFile, candidate: string): Effect.Effect<Validation, never, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
@@ -112,22 +139,7 @@ const validateSettings = (home: string, file: EditableFile, candidate: string): 
         return yield* verdict(parseOrcConfig(path, candidate))
       }
       case "backlog/dispatch.json": {
-        const dispatch = yield* Effect.option(parseDispatchConfig(path, candidate))
-        if (Option.isNone(dispatch)) return { status: "invalid" }
-        const projectsPath = home + "/backlog/projects.json"
-        const projects = yield* readText(projectsPath)
-        if (projects.status === "missing") return { status: "valid" }
-        if (projects.status !== "read") return { status: "blocked", dependency: "backlog/projects.json", reason: projects.status }
-        const current = yield* parsedDispatch(home)
-        if (current.status === "read") {
-          const baseline = yield* Effect.option(parseProjects(projectsPath, projects.text, current.value.machines))
-          if (Option.isNone(baseline)) return { status: "blocked", dependency: "backlog/projects.json", reason: "invalid" }
-        }
-        const proposed = yield* Effect.option(parseProjects(projectsPath, projects.text, dispatch.value.machines))
-        if (Option.isSome(proposed)) return { status: "valid" }
-        return current.status === "read"
-          ? { status: "invalid", breaks: "backlog/projects.json" }
-          : { status: "blocked", dependency: "backlog/dispatch.json", reason: current.status }
+        return yield* validateDispatch(home, candidate)
       }
       case "backlog/projects.json": {
         const dispatch = yield* parsedDispatch(home)
@@ -137,7 +149,7 @@ const validateSettings = (home: string, file: EditableFile, candidate: string): 
     }
   })
 
-export const runSettingsCli = <E, R>(args: SettingsArgs, orcHome: string, stdin: Effect.Effect<string, E, R>) =>
+export const runSettingsCli = <R>(args: SettingsArgs, orcHome: string, stdin: Effect.Effect<string, unknown, R>): Effect.Effect<void, never, R | FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
     const path = yield* Path.Path
     const home = path.resolve(orcHome)
@@ -146,9 +158,9 @@ export const runSettingsCli = <E, R>(args: SettingsArgs, orcHome: string, stdin:
       return
     }
     const file = args.file
-    const validation = yield* stdin.pipe(
-      Effect.flatMap((text) => validateSettings(home, file, text)),
-      Effect.catch(() => Effect.succeed({ status: "unreadable" } as const))
-    )
+    const input = yield* Effect.result(stdin)
+    const validation: Validation = Result.isFailure(input)
+      ? { status: "unreadable" }
+      : yield* validateSettings(home, file, input.success)
     yield* Console.log(JSON.stringify({ schema: validationSchema, file, ...validation }))
   })

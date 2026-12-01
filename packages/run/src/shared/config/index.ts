@@ -9,5 +9,5 @@ export type { Command, Machine, Account, DispatchConfig, Project, ProjectInstruc
 export { ownedBySweep, throughFor } from "./machine-reach"
 export { tokenFileVar, tokenFileApiKey, providerEnvOf, providerOfModel, routeOfAgents, configuredModels, tokenFileSource, requireTokenFile } from "./model-route"
 export { defaultDelivery, runDeliveries, isRunDelivery, deliveryFor } from "./delivery"
-export type { DeliveryMode, RunDelivery } from "./delivery"
+export type { RunDelivery } from "./delivery"
 export { resolveDispatch, roomAtFloor, type DispatchRouting, RoutedModels, RoutedModelsJson } from "./dispatch-routing"
