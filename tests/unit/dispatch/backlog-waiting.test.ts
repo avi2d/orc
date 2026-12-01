@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
@@ -13,18 +12,7 @@ import { backlogJson, type BacklogView } from "../../../packages/run/src/widgets
 import { taskPrState } from "../../../packages/run/src/entities/events/index"
 import type { DispatchConfig, Project } from "../../../packages/run/src/shared/config/dispatch-config"
 import { quietSources } from "../../lib/beat-sources"
-
-const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
-
-const withBacklog = async (body: (root: string) => Promise<void>): Promise<void> => {
-  const root = await mkdtemp(join(tmpdir(), "orc-waiting-"))
-  try {
-    await body(root)
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
-}
+import { run, withBacklog } from "../../lib/dispatch-beat"
 
 const spec = { title: "Fix the thing", project: "orc", kind: "ship" as const, internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: 0 as const, created: "2026-10-27T10:00:00.000Z", body: "# Fix the thing\n" }
 

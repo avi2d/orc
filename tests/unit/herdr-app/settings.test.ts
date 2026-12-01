@@ -139,22 +139,34 @@ test("a narrow Settings window replaces the sidebar with a section menu that clo
   }
 })
 
-test("two incomplete backlog reads cannot close a Beat task link or trap the task panel open", async () => {
+const backlogCommand = "orc backlog --json"
+const attentionCommand = "orc attention --json"
+const selection = "orc.board.selected"
+const backlog = { schema: "orc.backlog.v1", projects: [{ name: "garden" }], tasks: [openTask("garden-9")] }
+const withWaitTask = { ...backlog, tasks: [...backlog.tasks, openTask("garden-1")] }
+
+const beatBoardFixture = async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
-  const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
   const view = new OrcSettings()
   const board = new OrcBoard()
-  const backlogCommand = "orc backlog --json"
-  const attentionCommand = "orc attention --json"
-  const selection = "orc.board.selected"
   const priorSelection = sharedValues.get(selection)
-  const backlog = { schema: "orc.backlog.v1", projects: [{ name: "garden" }], tasks: [openTask("garden-9")] }
-  const withWaitTask = { ...backlog, tasks: [...backlog.tasks, openTask("garden-1")] }
   sharedValues.set(selection, "garden-9")
   documents.set(command, document)
   documents.set(backlogCommand, backlog)
   documents.set(attentionCommand, { schema: "orc.attention.v1", items: [] })
+  const restore = () => {
+    documents.delete(command)
+    documents.delete(backlogCommand)
+    documents.delete(attentionCommand)
+    if (priorSelection === undefined) sharedValues.delete(selection)
+    else sharedValues.set(selection, priorSelection)
+  }
+  return { view, board, restore }
+}
+
+test("two incomplete backlog reads cannot close a Beat task link", async () => {
+  const { view, board, restore } = await beatBoardFixture()
   try {
     board.reading = await board.load()
     expect(find(board.render(), "card-garden-9")).not.toBeNull()
@@ -197,7 +209,17 @@ test("two incomplete backlog reads cannot close a Beat task link or trap the tas
     click(find(board.render(), "card-garden-1"))
     board.render()
     expect(ran.at(-1)).toEqual({ name: "layout.hide", args: { id: "orc-task" } })
+  } finally {
+    restore()
+  }
+})
 
+test("a failed Board read cannot clear a Beat task link or prevent explicit Close", async () => {
+  const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
+  const { view, board, restore } = await beatBoardFixture()
+  try {
+    await refresh(view)
+    press(view, "nav-Beat status")
     press(view, "settings-open-garden-2")
     board.render()
     documents.delete(backlogCommand)
@@ -214,11 +236,7 @@ test("two incomplete backlog reads cannot close a Beat task link or trap the tas
     expect(board.selected()).toBeNull()
     expect(ran.at(-1)).toEqual({ name: "layout.hide", args: { id: "orc-task" } })
   } finally {
-    documents.delete(command)
-    documents.delete(backlogCommand)
-    documents.delete(attentionCommand)
-    if (priorSelection === undefined) sharedValues.delete(selection)
-    else sharedValues.set(selection, priorSelection)
+    restore()
   }
 })
 
@@ -227,7 +245,6 @@ test("a Beat task link cannot omit Close or show the old task before the pane sy
   const { default: OrcTask } = await import("../../../packages/herdr-app/mods/orc-task/main")
   const view = new OrcSettings()
   const panel = new OrcTask()
-  const selection = "orc.board.selected"
   const priorSelection = sharedValues.get(selection)
   const emptyRuns = { schema: "orc.runs.v1", runs: [] }
   const fixtures = [
