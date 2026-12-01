@@ -26,6 +26,16 @@ const withReadyBranch = (use: (ready: { readonly dir: string; readonly home: str
     )
   )
 
+const withDirectBranch = (use: (ready: { readonly dir: string; readonly home: string; readonly sha: string }) => Promise<void>): Promise<void> =>
+  withRepo((dir) =>
+    withHome((home) =>
+      withOrigin(dir, async () => {
+        const sha = await readyToCheck(dir, home)
+        await use({ dir, home, sha })
+      })
+    )
+  )
+
 const lintPasses = async () => ({ stdout: "lint ok", stderr: "", exitCode: 0 })
 const room = { kind: "room" } as const
 const exhausted = { kind: "no-room", reason: "2% left, floor 10%" } as const
@@ -247,71 +257,56 @@ describe("a direct-PR run takes its two reviews from the same map", () => {
   const renamedMissing = { ...missing, id: "absent-file", severity: "major" }
 
   test("merges the two reviews' findings once each instead of listing a shared finding twice", async () => {
-    await withRepo(async (dir) => {
-      await withHome(async (home) => {
-        await withOrigin(dir, async () => {
-          const sha = await readyToCheck(dir, home)
-          const reviewed: Array<string> = []
-          const answers: Readonly<Record<string, ReadonlyArray<unknown>>> = {
-            "openai/gpt-6.2-sol": [missing],
-            "claude-bridge/claude-opus-5-5": [renamedMissing, unusedFlag]
-          }
-          const agent: FakeAgent = async (run, sessionsDir) => {
-            if (run.agent.kind !== "reviewer") return sandboxResult(sha)(run, sessionsDir)
-            reviewed.push(run.agent.model)
-            return replyFindings(sessionsDir, "review-" + reviewed.length.toString(), answers[run.agent.model] ?? [])
-          }
-          const outcome = await runDirectPrStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom), { implementerModel: "claude-bridge/claude-sonnet-5-5" })
-          expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5"])
-          const merged: unknown = await Bun.file(join(home, "runs", outcome.report.runId, "reviews-1.json")).json()
-          expect(merged).toEqual([missing, unusedFlag])
-          expect(outcome.ghCalls).toContain("pr create --head orc/test")
-        })
-      })
+    await withDirectBranch(async ({ dir, home, sha }) => {
+      const reviewed: Array<string> = []
+      const answers: Readonly<Record<string, ReadonlyArray<unknown>>> = {
+        "openai/gpt-6.2-sol": [missing],
+        "claude-bridge/claude-opus-5-5": [renamedMissing, unusedFlag]
+      }
+      const agent: FakeAgent = async (run, sessionsDir) => {
+        if (run.agent.kind !== "reviewer") return sandboxResult(sha)(run, sessionsDir)
+        reviewed.push(run.agent.model)
+        return replyFindings(sessionsDir, "review-" + reviewed.length.toString(), answers[run.agent.model] ?? [])
+      }
+      const outcome = await runDirectPrStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom), { implementerModel: "claude-bridge/claude-sonnet-5-5" })
+      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5"])
+      const merged: unknown = await Bun.file(join(home, "runs", outcome.report.runId, "reviews-1.json")).json()
+      expect(merged).toEqual([missing, unusedFlag])
+      expect(outcome.ghCalls).toContain("pr create --head orc/test")
     })
   })
 
   test("opens the PR with review 1's findings and names the failed review 2, instead of dropping review 1", async () => {
-    await withRepo(async (dir) => {
-      await withHome(async (home) => {
-        await withOrigin(dir, async () => {
-          const sha = await readyToCheck(dir, home)
-          const reviewed: Array<string> = []
-          const agent: FakeAgent = async (run, sessionsDir) => {
-            if (run.agent.kind !== "reviewer") return sandboxResult(sha)(run, sessionsDir)
-            reviewed.push(run.agent.model)
-            const name = "review-" + reviewed.length.toString()
-            if (run.agent.model === "openai/gpt-6.2-sol") return replyFindings(sessionsDir, name, [missing])
-            const sessionFile = join(sessionsDir, name + ".jsonl")
-            await writeFile(sessionFile, sessionEnding({ ...cleanFinish, content: [{ type: "text", text: "No findings JSON here." }] }))
-            return { sessionFile, commits: [] }
-          }
-          const outcome = await runDirectPrStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom), { implementerModel: "claude-bridge/claude-sonnet-5-5" })
-          expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "claude-bridge/claude-opus-5-5"])
-          const merged: unknown = await Bun.file(join(home, "runs", outcome.report.runId, "reviews-1.json")).json()
-          expect(merged).toEqual([missing])
-          expect(outcome.report.endReason).toContain("The review turn recorded 1 finding")
-          expect(outcome.report.endReason).toContain("Review 2 failed, so only the findings of the reviews before it count")
-          expect(outcome.ghCalls).toContain("pr create --head orc/test")
-        })
-      })
+    await withDirectBranch(async ({ dir, home, sha }) => {
+      const reviewed: Array<string> = []
+      const agent: FakeAgent = async (run, sessionsDir) => {
+        if (run.agent.kind !== "reviewer") return sandboxResult(sha)(run, sessionsDir)
+        reviewed.push(run.agent.model)
+        const name = "review-" + reviewed.length.toString()
+        if (run.agent.model === "openai/gpt-6.2-sol") return replyFindings(sessionsDir, name, [missing])
+        const sessionFile = join(sessionsDir, name + ".jsonl")
+        await writeFile(sessionFile, sessionEnding({ ...cleanFinish, content: [{ type: "text", text: "No findings JSON here." }] }))
+        return { sessionFile, commits: [] }
+      }
+      const outcome = await runDirectPrStep(dir, home, agent, lintPasses, mapTurns(approvedMap, allProvidersRoom), { implementerModel: "claude-bridge/claude-sonnet-5-5" })
+      expect(reviewed).toEqual(["openai/gpt-6.2-sol", "claude-bridge/claude-opus-5-5", "claude-bridge/claude-opus-5-5"])
+      const merged: unknown = await Bun.file(join(home, "runs", outcome.report.runId, "reviews-1.json")).json()
+      expect(merged).toEqual([missing])
+      expect(outcome.report.endReason).toContain("The review turn recorded 1 finding")
+      expect(outcome.report.endReason).toContain("Review 2 failed, so only the findings of the reviews before it count")
+      expect(outcome.ghCalls).toContain("pr create --head orc/test")
     })
   })
 
   test("waits instead of opening a PR when review 1 has no model left", async () => {
-    await withRepo(async (dir) => {
-      await withHome(async (home) => {
-        await withOrigin(dir, async () => {
-          const sha = await readyToCheck(dir, home)
-          const kinds: Array<string> = []
-          const rooms = { ...allProvidersRoom, openai: exhausted }
-          const outcome = await runDirectPrStep(dir, home, recordingKinds(sandboxResult(sha), kinds), lintPasses, mapTurns(approvedMap, rooms), { implementerModel: "claude-bridge/claude-haiku-5-5" })
-          expect(kinds).toEqual(["implementer"])
-          expect(outcome.report.waitingForReviewer).toBe(true)
-          expect(outcome.report.endReason).toContain("openai/gpt-6.2-sol (2% left, floor 10%); openai/gpt-6.2-astra (2% left, floor 10%)")
-          expect(outcome.ghCalls).not.toContain("pr create")
-        })
-      })
+    await withDirectBranch(async ({ dir, home, sha }) => {
+      const kinds: Array<string> = []
+      const rooms = { ...allProvidersRoom, openai: exhausted }
+      const outcome = await runDirectPrStep(dir, home, recordingKinds(sandboxResult(sha), kinds), lintPasses, mapTurns(approvedMap, rooms), { implementerModel: "claude-bridge/claude-haiku-5-5" })
+      expect(kinds).toEqual(["implementer"])
+      expect(outcome.report.waitingForReviewer).toBe(true)
+      expect(outcome.report.endReason).toContain("openai/gpt-6.2-sol (2% left, floor 10%); openai/gpt-6.2-astra (2% left, floor 10%)")
+      expect(outcome.ghCalls).not.toContain("pr create")
     })
   })
 })

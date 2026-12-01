@@ -33,7 +33,8 @@ In `orc` delivery, orc also reads the `path_instructions` list under `review` in
 Each entry holds a `path` glob and its `instructions`.
 Orc adds each entry whose glob matches a changed file to the review prompt, and the reviewer names that glob in each finding the entry raises.
 An entry missing either string fails the review turn.
-Orc decodes the findings JSON array from the reviewer's last reply and writes it to the run folder as `review.json`, then `review-2.json`, `review-3.json` and so on in later turns.
+Orc decodes the findings JSON array from the reviewer's last reply.
+It writes the array to the run folder as `review.json`, then `review-2.json`, `review-3.json` and so on in later turns.
 An unreadable reply gets one rerun on the same session, and a second one fails the review turn.
 The run's end reason names the finding count or the review failure.
 The run history records the turn as the `review` step with its times and the reviewer's model.
@@ -56,7 +57,8 @@ Before each review round, in `orc` and `direct-PR` delivery alike, orc picks bot
 1. Orc runs the quota command in `dispatch.json` once, as [Accounts on other providers](backlog-configuration.md#accounts-on-other-providers) describes.
 2. For review 1, orc walks the `otherFamily` list in order, and for review 2 the `sameFamily` list.
 3. Orc skips a model whose provider `providers` does not list, since the map counts it as switched off.
-4. For each other model, orc reads the quota account that holds the provider's default credential in `config.json`, because the review runs on that credential.
+4. For each other model, orc reads the quota account that holds the provider's default credential in `config.json`.
+   The review runs on that credential.
 5. Orc takes the first model whose account is at or above `floorPercent`.
 
 The account that holds the default credential is one of these:
@@ -73,9 +75,12 @@ Each review runs the reviewer agent in a new Pi session, never in the writer's s
 Each reviewer model runs Pi with its own provider's credential, from its own Pi folder `reviewer-agent-<n>` in the run folder.
 Inside the [nono](https://nono.sh) sandbox, each reviewer model gets its own sandbox with its provider's Pi login.
 The sandbox carries only a Pi login with a `nono` entry, so inside it orc skips a `token-file` or `package` provider and a login without a `nono` entry.
-When a review's list holds no model the run's sandbox can start, orc refuses the run before any work and names that review, since no quota would free a model.
+When a review's list holds no model the run's sandbox can start, orc refuses the run before any work and names that review.
+No quota would free a model.
 Every finding names a `topic`, in `orc` and `direct-PR` delivery alike.
-Orc writes each review's findings to its own `review.json` or `review-<n>.json`, and the round's findings from both reviews to `reviews-<round>.json`, with a finding both reviews raised at the same file and topic listed once.
+Orc writes each review's findings to its own `review.json` or `review-<n>.json`.
+It writes the round's findings from both reviews to `reviews-<round>.json`.
+A finding both reviews raised at the same file and topic is listed once.
 When review 2 fails, orc keeps review 1's findings, and the end reason and the PR body say that review 2 failed.
 The fixer gets the merged findings.
 
