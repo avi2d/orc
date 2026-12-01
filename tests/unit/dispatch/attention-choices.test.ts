@@ -69,6 +69,14 @@ describe("the choices on the items the beat opens", () => {
     })
   })
 
+  test("a task that failed to start does not claim that its rerun reuses a run copy", async () => {
+    await withRoot(async (root) => {
+      await run(openRunDeaths(root, [{ kind: "start-failed", task: "orc-1", machine: "mac", reason: "could not queue" }], "2026-11-20T12:00:00.000Z"))
+      const died = await stored(root, "orc-1.run-died.2026-11-20T12_00_00_000Z")
+      expect(died.options?.[0]?.outcome).toBe("orc backlog retry orc-1 returns the task to the backlog, and the next beat starts it.")
+    })
+  })
+
   test("a check-red item names its PR and offers send back or close, recommending send back", async () => {
     await withRoot(async (root) => {
       await run(routePullRequest(root, "orc-1", pr, checked("FAILURE"), "2026-11-20T12:00:00.000Z"))
