@@ -105,12 +105,11 @@ const routingSummary = (routing: DispatchRouting | undefined) => routing === und
   }))
 }
 
-const buildDispatchSettings = ({ machines, quota, routing }: DispatchConfig, source: unknown, busy: ReadonlyMap<string, number> | null) => ({
+const buildDispatchSettings = ({ machines, quota, routing }: DispatchConfig, source: unknown) => ({
   machines: machines.toSorted(machinePriorityOrder).map((machine) => ({
     name: machine.name,
     priority: machine.priority ?? null,
     slots: machine.slots,
-    busy: busy?.get(machine.name) ?? null,
     pinnedOnly: setting(machine.pinnedOnly ?? false, machine.pinnedOnly !== undefined),
     loadLimit: machine.loadLimit ?? null,
     loadLimitSupported: ownedBySweep(machine),

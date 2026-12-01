@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, FileSystem } from "effect"
-import { addTask, claimTask, listTasks, readActiveTasks, writeTaken } from "../../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, listTasks, readActiveTasks, renderTaskFile, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { newGrab } from "../../../packages/run/src/entities/backlog/backlog-write"
+import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
+import { quietSources } from "../../lib/beat-sources"
+import { backlogStates, config, quotaReply } from "../../lib/dispatch-beat"
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
@@ -26,12 +29,70 @@ const deadPid = 2 ** 31 - 1
 
 const grabbedName = (id: string, pid: number): string => "." + id + ".grab-" + pid + "-" + crypto.randomUUID() + ".tmp"
 
+const claim = { beat: "beat-one", machine: "main", account: "main", takenAt: spec.created }
+
+const takeTask = async (root: string) => {
+  const task = await run(addTask(root, spec))
+  await run(claimTask(root, task.spec.id))
+  const taken = { ...task, state: { kind: "taken", claim } } as const
+  await run(writeTaken(root, taken))
+  return taken
+}
+
+test("reading active tasks skips a non-regular entry without dropping a valid claim", async () => {
+  await withRoot(async (root) => {
+    const task = await takeTask(root)
+    await mkdir(join(root, "taken", "orc-2.md"))
+
+    expect(await run(readActiveTasks(root))).toEqual([task])
+  })
+})
+
+test("reading active tasks counts a recoverable grab until the task is requeued without restoring the grab", async () => {
+  await withRoot(async (root) => {
+    const task = await takeTask(root)
+    const id = task.spec.id
+    const taken = join(root, "taken")
+    const grab = grabbedName(id, deadPid)
+    await rename(join(taken, id + ".md"), join(taken, grab))
+    const original = await readFile(join(taken, grab), "utf8")
+
+    expect(await run(readActiveTasks(root))).toEqual([task])
+    expect(await readdir(taken)).toEqual([grab])
+
+    const queued = { ...task, state: { kind: "new" } } as const
+    await writeFile(join(root, "new", id + ".md"), renderTaskFile(queued))
+    expect(await run(readActiveTasks(root))).toEqual([])
+    expect(await readdir(taken)).toEqual([grab])
+    expect(await readFile(join(taken, grab), "utf8")).toBe(original)
+  })
+})
+
+test("reading active tasks does not let a retry's old closed grab hide the current claim", async () => {
+  await withRoot(async (root) => {
+    const task = await takeTask(root)
+    const closed = join(root, "closed")
+    const grab = grabbedName(task.spec.id, deadPid)
+    await writeFile(join(closed, grab), renderTaskFile({
+      ...task,
+      state: {
+        kind: "closed",
+        claim: { ...claim, beat: "beat-previous", takenAt: "2026-10-27T09:00:00.000Z" },
+        closing: { outcome: "start-failed", reason: "the start command did not run" },
+        closedAt: "2026-10-27T09:01:00.000Z",
+        postedAt: null
+      }
+    }))
+
+    expect(await run(readActiveTasks(root))).toEqual([task])
+    expect(await readdir(closed)).toEqual([grab])
+  })
+})
+
 test.each(["grab", "restore", "consecutive rewrites"] as const)("reading active tasks does not lose a started claim during %s", async (move) => {
   await withRoot(async (root) => {
-    const task = await run(addTask(root, spec))
+    const task = await takeTask(root)
     const id = task.spec.id
-    const claim = { beat: "beat-one", machine: "main", account: "account", takenAt: spec.created }
-    await run(claimTask(root, id))
     const state = { kind: "started", claim, started: { at: spec.created, log: "/example/orc/start.log" } } as const
     await run(writeTaken(root, { ...task, state }))
     const taken = join(root, "taken")
@@ -61,6 +122,50 @@ test.each(["grab", "restore", "consecutive rewrites"] as const)("reading active 
     expect(active).toMatchObject([{ spec: { id }, state }])
     const finalFile = move === "grab" ? firstGrab : move === "restore" ? canonical : secondGrab
     expect(await readdir(taken)).toEqual([basename(finalFile)])
+  })
+})
+
+test("the beat requeues its new claim instead of stranding it when the room check cannot read a moving claim", async () => {
+  await withRoot(async (root) => {
+    const active = await takeTask(root)
+    const log = join(root, "logs", "orc-1.log")
+    await writeFile(log, "runner is active")
+    await run(writeTaken(root, { ...active, state: { kind: "started", claim, started: { at: new Date().toISOString(), log } } }))
+    const queued = await run(addTask(root, { ...spec, title: "Next task" }))
+    const taken = join(root, "taken")
+    const activeFile = join(taken, active.spec.id + ".md")
+    const queuedFile = join(taken, queued.spec.id + ".md")
+    await writeFile(join(root, "dispatch.json"), JSON.stringify({
+      machines: [{ name: claim.machine, priority: 1, slots: 2, start: ["true"] }],
+      quota: { ...config.quota, command: ["printf", "%s", quotaReply] }
+    }))
+    await writeFile(join(root, "projects.json"), JSON.stringify({
+      projects: [{ name: spec.project, checkouts: { [claim.machine]: "/checkout" } }]
+    }))
+
+    let activePath = activeFile
+    const failed = await run(Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      let claimWritten = false
+      const rename: typeof fs.rename = (from, to) => fs.rename(from, to).pipe(Effect.tap(() => Effect.sync(() => {
+        if (to === queuedFile && from.startsWith(taken + "/")) claimWritten = true
+      })))
+      const readDirectory: typeof fs.readDirectory = (path, options) => fs.readDirectory(path, options).pipe(
+        Effect.tap(() => Effect.gen(function*() {
+          if (!claimWritten || path !== taken) return
+          if (activePath !== activeFile) yield* fs.rename(activePath, activeFile)
+          activePath = join(taken, grabbedName(active.spec.id, process.pid))
+          yield* fs.rename(activeFile, activePath)
+        }))
+      )
+      return yield* Effect.flip(runBeat(root, root, quietSources())).pipe(
+        Effect.provideService(FileSystem.FileSystem, { ...fs, rename, readDirectory })
+      )
+    }))
+
+    expect(failed).toMatchObject({ _tag: "BacklogError", detail: "cannot read the active claim for orc-1 while its file keeps moving" })
+    await rename(activePath, activeFile)
+    expect(await backlogStates(root)).toEqual(["orc-1:started", "orc-2:new"])
   })
 })
 

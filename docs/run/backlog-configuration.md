@@ -53,7 +53,7 @@ If machines have the same priority, Orc picks the one with the most free slots.
 If free slots also tie, Orc picks the machine listed first in `dispatch.json`.
 Without any priorities, Orc uses the same free-slot and file-order rules for all machines.
 
-Run `orc app settings --json` to see the priorities and busy slots in priority order.
+Run `orc app settings --json` to see machines in priority order with their configured priorities and slot limits.
 
 Set a machine's `pinnedOnly` to `true` to reserve all its slots for tasks pinned to that machine and for parked runs that started there.
 For example, `{ "name": "mac", "slots": 1, "pinnedOnly": true, "start": ["orc", "runner", "start"] }` gives ordinary tasks no Mac slots.

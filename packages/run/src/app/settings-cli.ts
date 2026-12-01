@@ -1,7 +1,7 @@
 import { Console, Effect, FileSystem, Option, Path, Result, Schema } from "effect"
-import { BacklogError, readActiveTasks } from "../entities/backlog/index"
+import type { BacklogError } from "../entities/backlog/index"
 import { parseDispatchConfig, parseOrcConfig, parseProjects, type ConfigError } from "../shared/config/index"
-import { parseBeatWaits, readRoom } from "../widgets/beat/index"
+import { parseBeatWaits } from "../widgets/beat/index"
 import { dispatchSettings, orcSettings, projectSettings, waitSettings } from "./settings-projection"
 
 const editableFiles = ["config.json", "backlog/dispatch.json", "backlog/projects.json"] as const
@@ -78,11 +78,7 @@ const readSettings = (home: string) =>
     const dispatch = yield* readSettingsFile(dispatchPath, (text) => Effect.gen(function*() {
       const value = yield* parseDispatchConfig(dispatchPath, text)
       const source = yield* decodeSource(text)
-      const busy = yield* readActiveTasks(home + "/backlog").pipe(
-        Effect.map((tasks) => new Map(readRoom(value.machines, tasks).map((entry) => [entry.machine, entry.busy]))),
-        Effect.catchTags({ BacklogError: () => Effect.succeed(null), TaskFileError: () => Effect.succeed(null) })
-      )
-      return { machines: value.machines, settings: dispatchSettings(value, source, busy) }
+      return { machines: value.machines, settings: dispatchSettings(value, source) }
     }))
     const projects = dispatch.status === "read"
       ? yield* readSettingsFile(projectsPath, (text) => parseProjects(projectsPath, text, dispatch.value.machines).pipe(Effect.map(projectSettings)))

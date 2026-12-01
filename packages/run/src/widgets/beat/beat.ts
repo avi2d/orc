@@ -94,7 +94,8 @@ const startTask = (
     const machine = place.machine
     const taken: TaskRecord = { ...task, state: { kind: "taken", claim } }
     yield* writeTaken(root, taken)
-    if (yield* machineOverfull(root, machine)) {
+    const overfull = yield* machineOverfull(root, machine).pipe(Effect.tapError(() => releaseTask(root, taken)))
+    if (overfull) {
       yield* releaseTask(root, taken)
       return { kind: "given-back", task: task.spec.id, machine: machine.name } satisfies BeatAction
     }
