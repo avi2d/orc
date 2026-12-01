@@ -37,6 +37,12 @@ In context, the check skips a release word directly after a dot or slash or dire
 For example, `release.yml` and `.github/workflows/release.yml` in context do not count, but asking to run them does.
 A review question with a missing or `unknown` action goes to you when any part of it names releasing, publishing or deploying.
 Both kinds of question go to you if they name `merge conflicts` or say a step pushes a tag, even if they only ask whether to continue.
+Any question or finding with no words goes to you, regardless of its action.
+The topic check uses the patterns in `packages/run/src/features/decider/decider-guard.ts`.
+Rules and policy do not widen either check.
+
+### Going public and deleting work
+
 Going public means making something public, doing it publicly, or posting, announcing, emailing or sharing to an outside place such as a client, a channel or an issue.
 An upstream repository, issue or project, or a service such as a gist, Discord, Slack or Reddit, counts on its own.
 The word public or share alone, as in `public API`, does not count.
@@ -46,9 +52,6 @@ The noun counts within three words after the verb without a joining word such as
 Own work needs a helper verb before the past form, as in `will be discarded` or `will be scrapped`.
 A hard reset, `git reset --hard`, `git branch -D`, `git stash drop` or `clear`, `git clean -f`, `git checkout -- .` and `git restore .` also count.
 The name `test runs` never counts as deleting work.
-Any question or finding with no words goes to you, regardless of its action.
-The topic check uses the patterns in `packages/run/src/features/decider/decider-guard.ts`.
-Rules and policy do not widen either check.
 
 ### Reply to a question
 
