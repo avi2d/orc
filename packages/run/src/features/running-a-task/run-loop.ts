@@ -15,7 +15,7 @@ import { finishChecked, runRecordedChecks } from "./review-loop"
 import { readFailure } from "../../shared/config/index"
 import { countSessionSize, handoverImplementPrompt } from "../../entities/agent/index"
 import { type AgentOutcome, type AgentRun, type AgentRunResult, type AgentStep, type ResumePlan, type RunCheckpoints, type SandboxOps, agentStepLabel } from "./run-ops"
-import { agentError, agentExitFailure, readAgentSession } from "./agent-failure"
+import { agentExitFailure, readAgentSession } from "./agent-failure"
 import { recordOpenAsks } from "./history-write"
 import { type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
 
@@ -83,9 +83,7 @@ const runSettled = (
     const made: Array<{ readonly sha: string }> = []
     let next = first
     for (;;) {
-      const result = yield* runAgent(next).pipe(
-        Effect.mapError((error) => new OrcRunError({ message: agentError(run, next.agent, agentStepLabel(step), error.message) }))
-      )
+      const result = yield* runAgent(next)
       made.push(...result.commits)
       if (result.end.kind === "asked") {
         yield* recordOpenAsks(questionAsked, run.asks, step, [result.end.question])

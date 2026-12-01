@@ -309,7 +309,7 @@ export const runPi = (
     const pollAsks = asks.tick.pipe(Effect.delay(askPollMillis), Effect.forever)
     const watchers = [yield* Effect.forkScoped(report), yield* Effect.forkScoped(stopWhenIdle(idle)), yield* Effect.forkScoped(pollAsks)]
     const exited = handle.exitCode.pipe(Effect.map((code): number => code), Effect.catchTag("PlatformError", () => Effect.succeed(128)))
-    let stderrProblem: ProviderProblem | null = null
+    const stderrProblems: Array<ProviderProblem> = []
     const [, , exitCode] = yield* Effect.all([
       handle.stdout.pipe(
         Stream.decodeText(),
@@ -322,7 +322,8 @@ export const runPi = (
         Stream.splitLines,
         Stream.mapError((cause) => new OrcRunError({ message: "orc: cannot read pi's errors: " + String(cause) })),
         Stream.runForEach((line) => Effect.suspend(() => {
-          stderrProblem = providerProblem(line) ?? stderrProblem
+          const problem = providerProblem(line)
+          if (problem !== null) stderrProblems.push(problem)
           return line.trim() === "" ? Effect.void : log("pi: " + line)
         }))
       ),
@@ -332,5 +333,6 @@ export const runPi = (
     const session = progress.session
     const found = session === null ? null : yield* findSessionFile(fs, path, request.sessionDir, session.id, session.file)
     const end = piEndOf(exitCode, progress, watch, asks.timedOut())
-    return { sessionId: session?.id ?? null, sessionFile: found, end: end.kind === "exited" && end.exitCode !== 0 && stderrProblem !== null ? { ...end, providerProblem: stderrProblem } : end }
+    const stderrProblem = stderrProblems.at(-1)
+    return { sessionId: session?.id ?? null, sessionFile: found, end: end.kind === "exited" && end.exitCode !== 0 && stderrProblem !== undefined ? { ...end, providerProblem: stderrProblem } : end }
   })).pipe(Effect.ensuring(clearFailing(fs, request.failingFile)))

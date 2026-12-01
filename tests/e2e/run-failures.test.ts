@@ -132,9 +132,9 @@ describe("an Orc ship run that cannot continue", () => {
     })
   })
 
-  test.each(["unstaged", "staged", "untracked"])("a rebase-only run refuses %s changes and names the previous fix instead of calling Git rebase", async (change) => {
+  test.each(["unstaged", "staged"])("a rebase-only run refuses %s changes and names the previous fix instead of calling Git rebase", async (change) => {
     await withRun(async ({ run, sha, rebases }) => {
-      const file = change === "untracked" ? "unfinished.txt" : "seed.txt"
+      const file = "seed.txt"
       await writeFile(join(run.worktreeDir, file), "unfinished edit\n")
       if (change === "staged") git(run.worktreeDir, ["add", file])
       const rebase = { head: sha, pr: "https://github.com/example/orc/pull/7" }
@@ -148,6 +148,23 @@ describe("an Orc ship run that cannot continue", () => {
         .toBe("The fix step 2 left uncommitted changes in the run copy. Orc did not rebase orc/test. Commit or set aside the changes before rerunning.")
       expect(await rebases()).toEqual([])
       expect(await readFile(join(run.worktreeDir, file), "utf8")).toBe("unfinished edit\n")
+    })
+  })
+
+  test("a rebase-only run rebases past an untracked file instead of refusing it as an uncommitted change", async () => {
+    await withRun(async ({ run, sha, rebases }) => {
+      git(run.worktreeDir, ["push", "-q", "origin", branch])
+      await writeFile(join(run.worktreeDir, "notes.txt"), "scratch\n")
+      const rebase = { head: sha, pr: "https://github.com/example/orc/pull/7" }
+      const plan: ResumePlan = { ...freshPlan, priorWriter: { name: "fix", attempt: 2 } }
+      const ops = fakeOps({
+        runAgent: async () => { throw new Error("an agent ran during a rebase-only run") },
+        execCheck: unexpectedCheck
+      }, run.hostSessionsDir)
+      const result = await Effect.runPromise(runFull({ ...run, rebase }, ops, plan, checkpoints(() => {})))
+      expect(result.completed).toBe(true)
+      expect(await rebases()).toHaveLength(1)
+      expect(await readFile(join(run.worktreeDir, "notes.txt"), "utf8")).toBe("scratch\n")
     })
   })
 })

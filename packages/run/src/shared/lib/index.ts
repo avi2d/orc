@@ -1,7 +1,7 @@
 export { formatTable } from "./table"
 export { scalar, table } from "./toon"
 export { ciOnlyTestsEnv, workerCiInstructions, OrcRunError } from "./run-session"
-export { agentFailureReason, isAgentFailureReason, needsAgentSignIn, providerProblem, type ProviderProblem } from "./agent-failure"
+export { agentFailureReason, type AgentFailureCause, isAgentFailureReason, needsAgentSignIn, providerProblem, type ProviderProblem } from "./agent-failure"
 export { isRunId, newRunId } from "./run-id"
 export { reportKinds, runKinds, taskIdPattern, TaskId, type RunKind } from "./task-identity"
 export { isRunning, withFileClaim, withRunActivity } from "./file-claim"

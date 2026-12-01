@@ -120,6 +120,7 @@ A reply without a `mermaid` fence leaves the heading out, and so does a diagram 
 When the task file cannot be read, the diagram is kept.
 `## How it was checked` names the local checks that passed and the review result.
 A review with no findings gives the line `The review found nothing.`, and a failed review turn gives `The review turn failed, so this PR lists no review findings.`
+When the reviewer agent could not sign in, its login expired or it hit a usage limit, the line also names the step, the account and the cause.
 `## Open review findings` lists each open finding with its severity, id, file and line, description and action, and the run leaves the heading out when no finding is open.
 `## Findings that need a person` follows it and lists each open `ask-user` finding the same way, and the run leaves the heading out when none is open.
 

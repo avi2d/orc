@@ -60,7 +60,7 @@ describe("the choices on the items the beat opens", () => {
       expect(choices(died)).toEqual({
         subject: "the run of orc-1 on mac",
         options: [
-          ["rerun", "orc backlog retry orc-1 returns the task to the backlog, and the next beat starts it"],
+          ["rerun", "orc backlog retry orc-1 returns the task to the backlog, and the next beat starts it. A rerun on mac reuses the run copy there, which still holds any uncommitted edits the failed step left"],
           ["close", "the task stays closed failed, and no run starts"]
         ],
         recommendation: "rerun"

@@ -6,7 +6,7 @@ import type { AgentFile } from "../../entities/agent/index"
 import type { SandboxKind } from "../../shared/sandbox/index"
 import { orcCompletionLine } from "../../entities/agent/index"
 import { type AskSetup, failingFileName, idleSpan, type PiPacing, runPi } from "../../entities/agent/index"
-import { agentError, agentExitFailure, readAgentSession } from "./agent-failure"
+import { agentExitFailure, readAgentSession } from "./agent-failure"
 import { askedNote } from "./worker-question"
 import { dropPiAgentDir } from "./run-folders"
 import { askOnLoop, loopContinuePrompt, loopingNote } from "./loop-pause"
@@ -108,9 +108,6 @@ const runReportPi = (run: ReportRun): Effect.Effect<ReportPiEnd, OrcRunError, Fi
   })
 
 const outcomeOf = (run: ReportRun, report: { readonly path: string; readonly text: string } | null, piEnd: ReportPiEnd): ReportOutcome => {
-  if (piEnd.kind === "agent-failed") {
-    return { kind: "unreported", runId: run.runId, reason: piEnd.reason }
-  }
   if (piEnd.kind === "stop") {
     return { kind: "stopped", runId: run.runId, reason: report === null ? piEnd.reason : piEnd.reason + " and left a partial report at " + report.path }
   }
@@ -122,6 +119,9 @@ const outcomeOf = (run: ReportRun, report: { readonly path: string; readonly tex
   }
   if (report !== null) {
     return { kind: "reported", runId: run.runId, report: report.path }
+  }
+  if (piEnd.kind === "agent-failed") {
+    return { kind: "unreported", runId: run.runId, reason: piEnd.reason + "\nThe agent wrote no report at " + reportPathOf(run.runDir) + "." }
   }
   const pi = piEnd.kind === "exited" ? "pi exited 0" : piEnd.reason
   return { kind: "unreported", runId: run.runId, reason: pi + " and wrote no report at " + reportPathOf(run.runDir) }
@@ -137,9 +137,7 @@ export const runReport = (
       kind: run.kind, delivery: null, task: taskOfBranch(run.branch), machine: run.machine, worktree: run.projectDir
     }).pipe(Effect.mapError((cause) => historyFailure("record the run in", cause)))
     yield* recordStep(db, { runId: run.runId, name: "implement", attempt: 1, status: "running", started: run.started, agentFile: run.agent.path, piSessionFile: null, model: run.agent.model, thinking: run.agent.thinking }).pipe(Effect.asVoid, Effect.mapError((cause) => historyFailure("record the step in", cause)))
-    const piEnd = yield* runReportPi(run).pipe(
-      Effect.catchTag("OrcRunError", (error) => Effect.succeed({ kind: "agent-failed", reason: agentError(run, run.agent, "implement step", error.message) } as const))
-    )
+    const piEnd = yield* runReportPi(run).pipe(Effect.catchTag("OrcRunError", (error) => Effect.succeed({ kind: "ended", reason: error.message } as const)))
     const written = yield* writtenReport(run.runDir)
     const fs = yield* FileSystem.FileSystem
     const report = written === null ? null : { path: written, text: yield* fs.readFileString(written).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(""))) }

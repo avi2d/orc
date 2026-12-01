@@ -56,7 +56,8 @@ export const openRunDeaths = (root: string, actions: ReadonlyArray<BeatAction>, 
             "the run of " + action.task + " on " + action.machine,
             {
               text: signIn ? "sign in again, then rerun" : "rerun",
-              outcome: "orc backlog retry " + action.task + " returns the task to the backlog, and the next beat starts it"
+              outcome: "orc backlog retry " + action.task + " returns the task to the backlog, and the next beat starts it."
+                + " A rerun on " + action.machine + " reuses the run copy there, which still holds any uncommitted edits the failed step left"
             },
             { text: "close", outcome: "the task stays closed failed, and no run starts" }
           ),

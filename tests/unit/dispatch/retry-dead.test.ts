@@ -37,6 +37,18 @@ describe("a failed run", () => {
     })
   })
 
+  test("an agent quota failure keeps its one automatic retry instead of closing the task", async () => {
+    await withBacklog(async (root) => {
+      await startTaskOne(root, ["orc", "runner", "start"], null)
+      await failedRun(root, "run-1", 'Agent failed in fix step 1 with the claude-bridge account "work". The provider rejected the request because of a usage or rate limit.')
+      const task = (await run(listTasks(root))).at(0)
+      if (task === undefined) throw new Error("missing task")
+      const progress = await Effect.runPromise(closeFinished({ root, home: root, config: sweepConfig }, task).pipe(Effect.provide(Layer.merge(BunServices.layer, pueueDone(root, { Failed: 1 })))))
+      expect(progress).toMatchObject({ kind: "ended", action: { kind: "retry", run: "run-1" } })
+      expect((await run(listTasks(root))).at(0)?.state.kind).toBe("new")
+    })
+  })
+
   test("an owner close winning the retry race returns untracked instead of failing", async () => {
     await withBacklog(async (root) => {
       await startTaskOne(root, ["orc", "runner", "start"], null)

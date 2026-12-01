@@ -30,6 +30,7 @@ export interface SandboxOps {
 export interface PickedReviewer {
   readonly reviewer: AgentFile
   readonly runAgent: SandboxOps["runAgent"]
+  readonly runsOnTaskAccount: boolean
 }
 
 export interface ReviewEligibility {

@@ -4,7 +4,7 @@ import { runGit } from "../../shared/process/index"
 import type { HistoryRun } from "./run-record"
 import { OrcRunError } from "../../shared/lib/index"
 import type { AgentRun, AgentRunResult, SandboxOps } from "./run-ops"
-import { agentError, agentExitFailure, readAgentSession } from "./agent-failure"
+import { agentProviderFailure, readAgentSession, type RunAccount } from "./agent-failure"
 import { pathRulesSection, projectPathRules } from "./review-path-rules"
 import { decodeOrcReviewFindings, type FailedReview, RecordedReview, ReviewFindings, type ReviewFinding, type ReviewOutcome, type ReviewAtHeadOutcome } from "./review-outcome"
 
@@ -84,7 +84,7 @@ export const runReviewTurn = (
   reviewer: AgentFile,
   mode: "direct-PR" | "orc" = "direct-PR",
   attempt = 1,
-  writer: Pick<HistoryRun, "account" | "agent"> = { agent: reviewer }
+  account: RunAccount = { agent: reviewer }
 ): Effect.Effect<ReviewOutcome> =>
   Effect.gen(function*() {
     const diffed = yield* readDiff(run).pipe(Effect.result)
@@ -107,11 +107,11 @@ export const runReviewTurn = (
     for (let answer = 1; answer <= maxReviewAnswers; answer += 1) {
       const result: Result.Result<AgentRunResult, OrcRunError> = yield* runAgent({ agent: { ...reviewer, tools: readOnlyTools }, prompt, logFile: "review-" + answer.toString() + ".log", resumeSession, withoutAsks: true, onSession }).pipe(Effect.result)
       if (Result.isFailure(result)) {
-        return withSession({ status: "failed", reason: agentError(writer, reviewer, step, result.failure.message) })
+        return withSession({ status: "failed", reason: result.failure.message })
       }
       sessionFile = result.success.sessionFile ?? sessionFile
       const jsonl = yield* readAgentSession(run, result.success.sessionFile)
-      const failure = agentExitFailure(writer, reviewer, step, result.success.end, jsonl)
+      const failure = agentProviderFailure(account, reviewer, step, result.success.end, jsonl)
       if (failure !== null) return withSession({ status: "failed", reason: failure })
       const findings = readFindings(jsonl === null ? null : finalReplyText(jsonl), mode)
       if (Result.isSuccess(findings)) {
@@ -149,7 +149,7 @@ export const reviewAtHead = <E>(
     return { ...outcome, reusedFrom }
   })
 
-const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim().replace(/\.$/, "")
 
 export const failedReviewSentence = (failed: FailedReview): string =>
   "Review " + failed.review.toString() + " failed, so only the findings of the reviews before it count: " + oneLine(failed.reason) + "."

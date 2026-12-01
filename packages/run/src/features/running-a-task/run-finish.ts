@@ -23,12 +23,12 @@ type OrcLoopEnd =
   }
 
 type ReviewSection =
-  | { readonly kind: "failed" }
+  | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "unfixed"; readonly findings: ReadonlyArray<ReviewFinding>; readonly failedReview?: FailedReview | undefined }
   | { readonly kind: "left"; readonly findings: ReadonlyArray<LeftFinding>; readonly failedReview?: FailedReview | undefined }
 
 const unfixedSection = (review: ReviewOutcome): ReviewSection =>
-  review.status === "failed" ? { kind: "failed" } : { kind: "unfixed", findings: review.findings, failedReview: review.failedReview }
+  review.status === "failed" ? { kind: "failed", reason: review.reason } : { kind: "unfixed", findings: review.findings, failedReview: review.failedReview }
 
 export const reviewEligibility = (
   run: Pick<HistoryRun, "agent">,
@@ -86,11 +86,9 @@ const recordedTurn = (
   Effect.gen(function*() {
     const started = new Date().toISOString()
     yield* checkpoints.reviewStart(picked.reviewer, attempt, started)
-    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt, run)
+    const account = { agent: run.agent, account: picked.runsOnTaskAccount ? run.account : undefined }
+    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt, account)
     yield* checkpoints.reviewDone(picked.reviewer, attempt, { ...review, reusedFrom: null }, started, new Date().toISOString())
-    if (review.status === "failed" && isAgentFailureReason(review.reason)) {
-      return yield* new OrcRunError({ message: review.reason })
-    }
     return review
   })
 
@@ -179,7 +177,7 @@ const openCountLine = (findings: ReadonlyArray<unknown>, subject: string, none: 
 
 const reviewStatusLine = (section: ReviewSection): string => {
   if (section.kind === "failed") {
-    return "The review turn failed, so this PR lists no review findings."
+    return "The review turn failed, so this PR lists no review findings." + (isAgentFailureReason(section.reason) ? " " + section.reason.replace(/\s+/g, " ").trim() : "")
   }
   if (section.failedReview === undefined) {
     return openCountLine(section.findings, "The review", "The review found nothing.")
