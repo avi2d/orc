@@ -133,6 +133,37 @@ const lastReport = (t: Palette, at: string | null): Element => {
     .child(novaBadge(t.mode, age >= recentReportWindow ? "No recent report" : "Recent report", "outline"))
 }
 
+type MachineList = Extract<SettingsDocument["dispatch"], { status: "read" }>["value"]
+type DispatchMachine = MachineList[number]
+
+const machineRow = (t: Palette, { name, priority, slots, loadLimit, pinnedOnly }: DispatchMachine): Element => {
+  const details = h_flex().gap(8).items_center().flex_wrap()
+    .child(novaText(slots === 1 ? "1 slot" : `${slots} slots`, "sm").text_color(t.muted))
+  if (loadLimit !== null) details.child(novaBadge(t.mode, `Load limit ${loadLimit}`, "outline"))
+  if (pinnedOnly) details.child(novaBadge(t.mode, "Pinned tasks only", "outline"))
+  return v_flex().min_w_0().gap(6).px(12).py(8)
+    .child(h_flex().gap(8).items_center().flex_wrap()
+      .child(novaText(name, "sm", "medium").min_w_0().max_w_full().truncate().tooltip(name))
+      .child(novaBadge(t.mode, priority === null ? "No priority" : `Priority ${priority}`, "outline")))
+    .child(details)
+}
+
+export const settingsDispatch = (t: Palette, { dispatch }: SettingsDocument): Element => {
+  switch (dispatch.status) {
+    case "missing": return novaEmpty(t.mode, "No dispatch rules", "Add task dispatch rules, then refresh Settings.")
+    case "unreadable": return novaAlert(t.mode, "Could not read the dispatch rules", "Check access to Task dispatch rules under Files, then refresh.")
+    case "invalid": return novaAlert(t.mode, "Task dispatch rules are invalid", "Check Task dispatch rules under Files, then refresh.")
+    case "read": return dispatch.value.length === 0
+      ? novaEmpty(t.mode, "No machines configured", "Add a machine to the task dispatch rules, then refresh Settings.")
+      : v_flex().gap(12)
+        .child(novaText("Lower priority numbers come first. If a machine is full or cannot run a task, Orc uses the next eligible machine.").text_color(t.muted))
+        .child(novaCardFrame(t.mode).w_full().children(dispatch.value.map((machine, index) => {
+          const row = machineRow(t, machine)
+          return index === 0 ? row : novaDivider(t.mode, row, "top")
+        })))
+  }
+}
+
 export const settingsBeat = (t: Palette, { waits }: SettingsDocument): Element => {
   switch (waits.status) {
     case "missing": return novaEmpty(t.mode, "No wait report recorded", "Check that your schedule runs orc beat. The scheduler writes a wait report when it runs.")
