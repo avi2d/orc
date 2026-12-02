@@ -16,7 +16,7 @@ import { fixture } from "../../lib/fixtures";
 import { copyFixtureHome, recordedNow } from "../../lib/session-fixture";
 import { escape, stripSgr } from "../../e2e/lib/print-color";
 import { orcQuotaText, recordedOrcQuota } from "../../lib/orc-quota";
-import { recordedQuota, recordedQuotaSource } from "../../lib/quota-read";
+import { recordedSubquoSource } from "../../lib/quota-read";
 
 let home = "";
 
@@ -40,7 +40,7 @@ const printed = (color: boolean): Promise<string> =>
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
-          Layer.mergeAll(recordedQuotaSource(() => recordedQuota), orcQuotaSourceLayer, herdrSourceLayer, linuxHarnessProcessSourceLayer, sessionMachinesLayer).pipe(
+          Layer.mergeAll(recordedSubquoSource(recordedNow), orcQuotaSourceLayer, herdrSourceLayer, linuxHarnessProcessSourceLayer, sessionMachinesLayer).pipe(
             Layer.provide(
               Layer.succeed(CommandRunner, {
                 run: (command) => {

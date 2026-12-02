@@ -201,6 +201,7 @@ export const quotaSourceLayerWithMappings = <E, R>(
           return {
             provider: account.provider,
             accountKey: ownKey(account.provider, mapping.accountKey),
+            accountKeys: [mapping.accountKey],
             kind: "unreachable" as const,
             reason: subquoFailure(account.id, account.observation, now),
           };
@@ -216,6 +217,7 @@ export const quotaSourceLayerWithMappings = <E, R>(
             providers: [...entries, ...missingMappings.map((mapping) => ({
               provider: mapping.provider,
               accountKey: ownKey(mapping.provider, mapping.accountKey),
+              accountKeys: [mapping.accountKey],
               kind: "unreachable" as const,
               reason: `subquo has no ${mapping.provider} account ${mapping.subquoId}`,
             }))],

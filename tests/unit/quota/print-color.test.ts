@@ -8,7 +8,7 @@ import { printQuotaFrame } from "@avi2dg/orc-quota";
 import { harvestLogSourceLive } from "@avi2dg/orc-session-quota";
 import { escape, stripSgr } from "../../e2e/lib/print-color";
 import { recordedOrcQuotaLayer } from "../../lib/orc-quota";
-import { recordedQuota, recordedQuotaSource } from "../../lib/quota-read";
+import { recordedSubquoSource } from "../../lib/quota-read";
 
 let home = "";
 
@@ -20,16 +20,18 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+const printedAt = DateTime.makeUnsafe("2026-10-13T20:18:16Z");
+
 const printed = (color: boolean): Promise<string> =>
   Effect.runPromise(
     Effect.gen(function* () {
-      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-13T20:18:16Z")));
+      yield* TestClock.setTime(DateTime.toEpochMillis(printedAt));
       yield* printQuotaFrame(84, Number.POSITIVE_INFINITY, color);
       return (yield* TestConsole.logLines).map(String).join("\n");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
-          recordedQuotaSource(() => recordedQuota),
+          recordedSubquoSource(printedAt),
           harvestLogSourceLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ HOME: home })))),
           recordedOrcQuotaLayer(),
           TestConsole.layer,

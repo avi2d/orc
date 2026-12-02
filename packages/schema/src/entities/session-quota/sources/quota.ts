@@ -38,7 +38,7 @@ const windowFields = {
   pace: Schema.optionalKey(Pace),
 };
 
-// quota-axi omits percentRemaining only on a window that is a share of a parent, so a window with neither is a format change.
+// A report omits percentRemaining only on a window that is a share of a parent, so a window with neither is a format change.
 export const QuotaWindow = Schema.Union([
   Schema.Struct({ ...windowFields, percentRemaining: Schema.Finite }),
   Schema.Struct({ ...windowFields, shareOf: Schema.String }),
@@ -91,7 +91,11 @@ export type QuotaWindow = typeof QuotaWindow.Type & { readonly subquoReadAt?: Da
 export type QuotaAvailability = typeof QuotaAvailability.Type;
 export type QuotaProvider = Omit<typeof ShownProvider.Type, "windows"> & { readonly windows: ReadonlyArray<QuotaWindow> };
 
-export type FailedQuotaEntry = { readonly provider: typeof ShownProviderId.Type; readonly accountKey: string | undefined } & Failed;
+export type FailedQuotaEntry = {
+  readonly provider: typeof ShownProviderId.Type;
+  readonly accountKey: string | undefined;
+  readonly accountKeys?: ReadonlyArray<string>;
+} & Failed;
 
 export type QuotaProviderEntry = QuotaProvider | FailedQuotaEntry;
 

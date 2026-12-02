@@ -52,13 +52,12 @@ const paceWords = {
   unknown: [span("pace unknown", "muted")],
 } satisfies Record<NonNullable<QuotaWindow["pace"]>["status"], Line>;
 
-// quota-axi's runway rests on its own reading, so a harvested window speaks with its own pace, or quota-axi's words for nothing left.
+// A runway rests on the reading that projected it, so a harvested window speaks with its own pace, or the words for nothing left.
 const harvestedVerdict = (window: SourcedWindow): Line => {
   if ("percentRemaining" in window && window.percentRemaining === 0) return runwayVerdict({ status: "exhausted_now" });
   return window.pace === undefined ? [] : paceWords[window.pace.status];
 };
 
-// A window that bounds a scope speaks with that scope's runway, the wording quota-axi prints under its headline.
 const liveVerdict = (window: SourcedWindow, exhaustion: ReadonlyArray<QuotaAvailability>): Line => {
   if (window.source.kind === "harvested") return harvestedVerdict(window);
   const runway =
@@ -254,7 +253,7 @@ const groupTexts = (group: SourceGroup, room: number): ReadonlyArray<string> => 
 };
 
 const sourceLines = (windows: ReadonlyArray<SourcedWindow>, width: number, now: DateTime.Utc): Block => {
-  if (windows.every((window) => window.source.kind === "subquo")) return [];
+  if (windows.every((window) => window.source.kind !== "harvested")) return [];
   const room = width - sourceIndent.length;
   const texts: Array<string> = [];
   for (const group of sourceGroups(windows, now)) {

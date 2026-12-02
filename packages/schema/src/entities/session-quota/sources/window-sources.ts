@@ -40,7 +40,7 @@ type Pace = NonNullable<QuotaWindow["pace"]>;
 
 export type WindowShape = Pick<QuotaWindow, "id" | "label" | "kind">;
 
-// quota-axi's published deadband: a reserve within a point of zero reads on pace.
+// A reserve within a point of zero reads on pace.
 const onPaceDeadband = 1;
 
 export const linearPace = (cycleSeconds: number, percentRemaining: number, resetsAt: number, now: number): Pace => {

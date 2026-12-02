@@ -1,6 +1,6 @@
 import type { DateTime } from "effect";
 import { type Failed, failureOf, type Reading } from "../../../shared/lib";
-import { keysOf } from "../sources/account-join";
+import { keysOf, nativeKeys } from "../sources/account-join";
 import type { OrcQuota, OrcQuotaAccount, OrcQuotaUnreadCause } from "../sources/orc-quota";
 import type { QuotaAvailability, QuotaProvider, QuotaProviderId } from "../sources/quota";
 import { type AccountRead, type QuotaRead, sourcedEntries } from "../sources/quota-read";
@@ -48,7 +48,7 @@ const liveBody = (entry: SourcedProvider): QuotaBlockBody => ({
 });
 
 const namedKey = ({ provider, accountKey }: SourcedEntry): string | undefined =>
-  accountKey === "default" || accountKey === provider ? undefined : accountKey;
+  accountKey === "default" || (nativeKeys[provider] === undefined && accountKey === provider) ? undefined : accountKey;
 
 const dispatchAccountName = (entry: SourcedEntry, orcQuota: Reading<OrcQuota>, entries: ReadonlyArray<SourcedEntry>, configured: ReadonlyArray<AccountRead>): string | undefined => {
   if (entry.provider !== "claude" || orcQuota.kind !== "ok" || orcQuota.value.kind !== "read") return undefined;

@@ -17,7 +17,6 @@ A Claude block uses an Orc account name when exactly one account from `orc quota
 If no key matches, the sole Claude row uses the sole Orc account name unless a configured Claude account owns that name.
 A provider absent from the snapshot gets no block.
 When no provider is set up, the panel shows `no provider is set up in subquo`.
-An exhaustion projection made early in a window reads muted and marked `early` instead of as a warning.
 Press `q` or Control C to quit.
 
 The panel reads available Codex and [Claude Code](https://claude.com/product/claude-code) quota from local logs and asks subquo for missing readings.
@@ -34,7 +33,7 @@ By default, the panel uses each subquo account ID as its account key.
 When a provider has one unmapped account, that account takes the key its harness logs under: `default` for Claude and `codex-home` for Codex.
 Readings from Claude Code and Codex logs then join that account, and its block is titled with the provider alone.
 If a `subquoAccounts` entry gives that key to another account, the unmapped account keeps its subquo account ID.
-A block whose account key is the provider's name is titled with the provider alone too.
+An OpenCode Go block whose account key is `opencode-go` is titled with the provider alone too.
 To use a different key, add an entry to `subquoAccounts` in the dashboard config:
 
 ```json

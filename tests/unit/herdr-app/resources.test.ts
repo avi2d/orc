@@ -219,6 +219,22 @@ describe("the subscriptions table over a subquo reading", () => {
     expect(rowsOver(["claude"])).toEqual([["claude", [["week", 30]]]])
   })
 
+  test("keeps a failed Claude login mapped to the default key its own row, not merged into the other login's windows", () => {
+    const mainStaleWorkFresh = JSON.stringify({
+      version: "subquo.v1",
+      writtenAt: "2026-11-27T09:34:09.533Z",
+      accounts: [
+        { id: "main", provider: "claude", observation: { status: "stale", observedAt: "2026-11-27T09:00:00.000Z", source: "provider", code: "auth_required", windows: [{ id: "weekly", scope: "all", percentLeft: 70, resetsAt: "2026-12-01T04:00:00.337Z" }] } },
+        { id: "work", provider: "claude", observation: { status: "fresh", observedAt: "2026-11-27T09:34:08.853Z", validUntil: "2026-11-27T09:36:08.853Z", source: "provider", windows: [{ id: "weekly", scope: "all", percentLeft: 60, resetsAt: "2026-12-01T04:00:00.337Z" }] } }
+      ]
+    })
+    const view = viewOf(subquoReading(mainStaleWorkFresh, readAt, ["claude"], [{ provider: "claude", accountKey: "default", subquoId: "main" }]))
+    expect(subscriptionOverview(subscriptionReport(view.accounts, view.now), []).accounts).toEqual([
+      { title: "claude", quota: { status: "unreachable", detail: "subquo reads main stale: auth_required" } },
+      { title: "claude work", quota: { status: "ok" } }
+    ])
+  })
+
   test("labels the week of a Codex account only subquo reads as week, not as weekly", () => {
     expect(rowsOver(["codex"])).toEqual([["codex", [["week", 70]]]])
   })

@@ -72,6 +72,28 @@ const subquoLayer = (snapshotJson: string, mappings: ReadonlyArray<SubquoMapping
     Layer.provide(Layer.succeed(CommandRunner, { run: () => Effect.succeed(snapshotJson) })),
   );
 
+const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
+
+const shiftedBy = (value: unknown, millis: number): unknown => {
+  if (typeof value === "string") return isoInstant.test(value) ? new Date(Date.parse(value) + millis).toISOString() : value;
+  if (Array.isArray(value)) return value.map((item: unknown) => shiftedBy(item, millis));
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shiftedBy(item, millis)]));
+  return value;
+};
+
+// The recorded subquo snapshot with every instant moved by one offset, so it was written at the given instant and its readings are still fresh.
+export const subquoSnapshotAt = (writtenAt: DateTime.Utc): string => {
+  const recorded: unknown = JSON.parse(fixture("subquo/fresh-read.json"));
+  if (typeof recorded !== "object" || recorded === null || !("writtenAt" in recorded) || typeof recorded.writtenAt !== "string") {
+    throw new Error("the fixture holds no subquo snapshot");
+  }
+  return JSON.stringify(shiftedBy(recorded, DateTime.toEpochMillis(writtenAt) - Date.parse(recorded.writtenAt)));
+};
+
+// The subquo source with no mappings, answering `subquo read --json` with the recorded snapshot written at the given instant.
+export const recordedSubquoSource = (writtenAt: DateTime.Utc): Layer.Layer<QuotaSource> =>
+  subquoLayer(subquoSnapshotAt(writtenAt), []);
+
 const logLayer = (logs: ReadonlyArray<LogFile>, captured: Captured) =>
   Layer.succeed(HarvestLogSource, { read: () => Effect.succeed({ home: "/home/tester", roots: homeLogRoots("/home/tester"), files: logs, captured }) });
 

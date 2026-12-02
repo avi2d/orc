@@ -31,7 +31,7 @@ import { escape, stripSgr } from "../../e2e/lib/print-color";
 import { queueAnswers } from "../../lib/queues-fixture";
 import { fixtureHomeEnvironment } from "../../lib/session-fixture";
 import { orcQuotaText, recordedOrcQuota } from "../../lib/orc-quota";
-import { recordedQuota, recordedQuotaSource } from "../../lib/quota-read";
+import { recordedSubquoSource } from "../../lib/quota-read";
 
 const tasksCommand = "tasks-report --json";
 
@@ -81,7 +81,7 @@ const recordedRun = (command: Command): Effect.Effect<string> => {
 };
 
 const recordedSources = Layer.mergeAll(
-  recordedQuotaSource(() => recordedQuota),
+  recordedSubquoSource(DateTime.makeUnsafe(screenNowIso)),
   orcQuotaSourceLayer,
   macHostSourceLayer,
   macProcessesSourceLayer,

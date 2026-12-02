@@ -24,7 +24,7 @@ const minuteSeconds = 60;
 
 const hourSeconds = 3600;
 
-// quota-axi's own window identity for a Codex window of a given length, so a reading lands on the window quota-axi reports.
+// The quota source's window id for a Codex window of a given length, so a reading lands on the window the source reports.
 const codexWindowId = (windowMinutes: number): string => {
   const seconds = windowMinutes * minuteSeconds;
   if (seconds === 18_000) return "five_hour";

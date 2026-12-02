@@ -17,7 +17,7 @@ import {
 } from "@avi2dg/orc-schema";
 import { fixture } from "../../lib/fixtures";
 import { noOrcAccounts } from "../../lib/orc-quota";
-import { quotaReadOf, recordedQuotaRead } from "../../lib/quota-read";
+import { quotaReadOf, recordedQuotaRead, subquoReading } from "../../lib/quota-read";
 import {
   claudeLogFile as claudeLog,
   claudeLogPath as claudePath,
@@ -206,6 +206,38 @@ describe("quotaBlocks with harvested readings", () => {
     ]);
     const week = windowsOf(blocks, "claude")[1];
     expect(week.source.kind === "harvested" ? week.source.join : undefined).toEqual({ kind: "only-account" });
+  });
+});
+
+const subquoNow = DateTime.makeUnsafe("2026-11-27T09:35:00Z");
+
+// A Codex week reading for the window the recorded subquo snapshot read at 09:34:08.854, resetting 2026-11-29T20:18:33.
+const codexWeekAt = (observedAt: string): HarvestedReading => ({
+  provider: "codex",
+  harness: "codex",
+  via: "log",
+  credentialKey: "codex-home",
+  windowId: "weekly",
+  cycleSeconds: 604_800,
+  percentRemaining: 25,
+  resetsAt: at("2026-11-29T20:18:33Z"),
+  observedAt: at(observedAt),
+  file: rolloutPath,
+});
+
+const subquoCodex = (readings: ReadonlyArray<HarvestedReading>) =>
+  windowsOf(
+    quotaBlocks(quotaReadOf(subquoReading(fixture("subquo/fresh-read.json"), subquoNow, ["codex"]), readings), noOrcAccounts(subquoNow), subquoNow),
+    "codex",
+  ).map(summary);
+
+describe("quotaBlocks with a harvested reading over a subquo reading", () => {
+  test("takes a Codex rollout reading newer than subquo's read, not subquo's older window", () => {
+    expect(subquoCodex([codexWeekAt("2026-11-27T09:34:30Z")])).toEqual([{ id: "weekly", left: 25, source: "harvested" }]);
+  });
+
+  test("keeps subquo's window over a rollout reading older than subquo's read, not the older reading", () => {
+    expect(subquoCodex([codexWeekAt("2026-11-27T09:30:00Z")])).toEqual([{ id: "weekly", left: 30, source: "subquo" }]);
   });
 });
 

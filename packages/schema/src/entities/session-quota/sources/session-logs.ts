@@ -121,7 +121,7 @@ export const sessionLogSourceAt = (
     return { read };
   });
 
-// quota-axi reads Codex's native login from CODEX_HOME and Claude's from CLAUDE_CONFIG_DIR, so every log read takes the logs those same homes keep.
+// Codex's native login lives under CODEX_HOME and Claude's under CLAUDE_CONFIG_DIR, so every log read takes the logs those same homes keep.
 const selectedRoots = Config.all({
   home: Config.String("HOME"),
   codexHome: selector("CODEX_HOME"),
