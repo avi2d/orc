@@ -28,6 +28,7 @@ Opening and capturing both need a running lab session.
 [Provision the lab session](#provision-the-lab-session) first.
 On macOS, install the native Herdr App and `herdr-core` to open or capture a fixture.
 On x86-64 Linux or WSL2, install the [scratch App dependencies](#test-the-scratch-app-on-linux-or-wsl2) to capture a fixture.
+Linux cannot open a fixture, only capture it.
 
 Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
 Add `--stage before` to see the same run before the answer.
