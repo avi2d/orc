@@ -3,20 +3,8 @@ import { layout, run, setShared, shared } from "herdr"
 
 export const viewsStack = "orc-views"
 const selectedTaskKey = "orc.board.selected"
+const selectionRevisionKey = "orc.board.selectionRevision"
 export const agentsOpenKey = "orc.agents.open"
-
-export const taskSelection = (): { id: string | null; revision: number } => {
-  const value = shared(selectedTaskKey)
-  if (isRecord(value) && (typeof value["id"] === "string" || value["id"] === null) && typeof value["revision"] === "number") {
-    return { id: value["id"], revision: value["revision"] }
-  }
-  return { id: typeof value === "string" ? value : null, revision: 0 }
-}
-
-export const selectTask = (id: string | null): void => {
-  const current = taskSelection()
-  if (current.id !== id) setShared(selectedTaskKey, { id, revision: current.revision + 1 })
-}
 
 export interface OpenAsk {
   readonly run: string
@@ -25,6 +13,8 @@ export interface OpenAsk {
 
 export const openAsk = (value: unknown): OpenAsk | null =>
   isRecord(value) && typeof value["run"] === "string" && typeof value["at"] === "number" ? { run: value["run"], at: value["at"] } : null
+
+export const settingsView = { id: "orc-settings", label: "Settings", key: "5", icon: "settings" } as const
 
 export const views = [
   { id: "orc-board", label: "Board", key: "1" },
@@ -42,6 +32,22 @@ export const openInbox = (cx: Context): void => {
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
+
+export const taskSelection = (): { id: string | null; revision: number } => {
+  const value = shared(selectedTaskKey)
+  if (isRecord(value) && (typeof value["id"] === "string" || value["id"] === null) && typeof value["revision"] === "number") {
+    return { id: value["id"], revision: value["revision"] }
+  }
+  const revision = shared(selectionRevisionKey)
+  return { id: typeof value === "string" ? value : null, revision: typeof revision === "number" ? revision : 0 }
+}
+
+export const selectBoardTask = (task: string | null): void => {
+  const current = taskSelection()
+  if (current.id === task) return
+  setShared(selectionRevisionKey, current.revision + 1)
+  setShared(selectedTaskKey, task)
+}
 
 export interface Refreshed<T> {
   lastRead: number

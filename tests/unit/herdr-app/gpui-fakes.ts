@@ -49,6 +49,26 @@ const paths = (element: object | string, parents: ReadonlyArray<Node> = []): Rea
   return [path, ...made.kids.flatMap((kid) => paths(kid, path))]
 }
 
+export const parentOf = (root: object, child: Node): Node | undefined =>
+  paths(root).find((path) => path.at(-1) === child)?.at(-2)
+
+const borderWidths = {
+  top: ["border", "border_y", "border_t"],
+  right: ["border", "border_x", "border_r"],
+  bottom: ["border", "border_y", "border_b"],
+  left: ["border", "border_x", "border_l"]
+}
+
+export const visibleBorderEdges = (element: Node): ReadonlyArray<string> => {
+  const color = element.calls.findLast(({ name }) => name === "border_color")?.args[0]
+  if (typeof color !== "string" || /^#[0-9a-f]{6}00$/i.test(color)) return []
+  return Object.entries(borderWidths).flatMap(([edge, setters]) => {
+    const width = element.calls.findLast(({ name }) => setters.includes(name))?.args[0]
+    const length = typeof width === "string" ? Number.parseFloat(width) : width
+    return typeof length === "number" && length > 0 ? [edge] : []
+  })
+}
+
 let rendering = false
 
 export const renderFrame = <T>(draw: () => T): T => {
@@ -105,6 +125,7 @@ export const executed: Array<string> = []
 export const spawned: Array<Promise<unknown>> = []
 export const ran: Array<{ readonly name: string; readonly args: unknown }> = []
 export const stopped: Array<true> = []
+export const clipboardWrites: Array<string> = []
 
 let focused: FocusHandle | null = null
 const focusHandle = (): FocusHandle => {
@@ -146,7 +167,8 @@ export const cx: Context = Object.assign(IdleEntity, {
     return idleTask()
   },
   bind_keys: unused, propagate: unused, phase: unused, theme: unused, open_url: unused,
-  read_from_clipboard: unused, write_to_clipboard: unused, focus_handle: focusHandle, sleep: () => Promise.resolve(),
+  read_from_clipboard: unused, write_to_clipboard: (text: string) => { clipboardWrites.push(text) },
+  focus_handle: focusHandle, sleep: () => Promise.resolve(),
   timer: { after: unused, every: unused }
 }) satisfies Context
 
@@ -249,8 +271,9 @@ export const pressRow = (element: object, listId: string, key: string): void => 
 }
 
 const image = (path: string): object => elementFor({ calls: [{ name: "image", args: [path] }], kids: [] })
+const svg = (path: string): object => elementFor({ calls: [{ name: "svg", args: [path] }], kids: [] })
 
-void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image, svg: node }))
+void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image, svg }))
 void mock.module("gpui-base", () => ({
   h_flex: node, v_flex: node, h_resizable: node, resizable_panel: node,
   Textarea: { new: node }, TextareaState: { new: () => { allowStateCreation(); return { set_value: () => undefined, release: () => undefined } } }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },

@@ -1,4 +1,5 @@
 import { Predicate } from "effect"
+import { isTaskPriority } from "../entities/backlog/index"
 import { defaultHeavyTools, resolveHeavy } from "../entities/heavy-queue/index"
 import { authorReviewer, defaultDelivery, machinePriorityOrder, ownedBySweep, providerOf, throughFor, type DispatchConfig, type DispatchRouting, type OrcConfig, type Project, type Provider, type ReviewerName } from "../shared/config/index"
 import { taskIdPattern } from "../shared/lib/index"
@@ -153,10 +154,35 @@ const waitCategory = (reason: string) => {
   return "other"
 }
 
+const priorityFloor = /^P([0-9]) is under the floor P([0-9]) of the project [A-Za-z0-9][A-Za-z0-9._-]*$/
+type WaitExplanation = { readonly summary: string; readonly next: string | null }
+
+const explainWait = (reason: string, category: ReturnType<typeof waitCategory>): WaitExplanation | null => {
+  const floor = priorityFloor.exec(reason)
+  if (floor !== null) {
+    const priority = Number(floor[1])
+    const minimum = Number(floor[2])
+    if (isTaskPriority(priority) && isTaskPriority(minimum) && priority > minimum) {
+      return {
+        summary: `Priority P${priority} is below this project’s minimum, P${minimum}.`,
+        next: `Raise the task’s priority to P${minimum} or lower the project’s minimum.`
+      }
+    }
+  }
+  switch (category) {
+    case "quota": return { summary: "The scheduler could not select an account.", next: "Check the scheduler log or the task dispatch rules." }
+    case "credential": return { summary: "An account credential was unavailable.", next: "Check the dispatch account’s credentials." }
+    case "other": return null
+  }
+}
+
 const buildWaitSettings = ({ at, reasons }: BeatWaits) => ({
   at: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(at) && Number.isFinite(Date.parse(at)) ? at : null,
-  waits: Array.from(reasons).flatMap(([task, reason]) =>
-    taskIdPattern.test(task) ? [{ task, category: waitCategory(reason) }] : [])
+  waits: Array.from(reasons).flatMap(([task, reason]) => {
+    if (!taskIdPattern.test(task)) return []
+    const category = waitCategory(reason)
+    return [{ task, category, explanation: explainWait(reason, category) }]
+  })
 })
 
 export const orcSettings = buildOrcSettings

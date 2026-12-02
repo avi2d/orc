@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Schema } from "effect"
 import { BacklogError, type DeciderOwns, readIfPresent, scratchName, type TaskRecord, writeAtomic } from "../../entities/backlog/index"
 import type { BeatAction } from "../../entities/attention/index"
 import { taskWait } from "./beat-place"
@@ -28,10 +28,11 @@ export const readBeatWaits = (root: string): Effect.Effect<BeatWaits | null, Bac
     return yield* parseBeatWaits(file, text)
   })
 
-export const writeBeatWaits = (root: string, at: string, waits: ReadonlyArray<BeatWait>): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
+export const writeBeatWaits = (root: string, waits: ReadonlyArray<BeatWait>): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const file = beatWaitsFile(root)
     const scratch = scratchName(root, "waits")
+    const at = DateTime.formatIso(yield* DateTime.now)
     const text = yield* Schema.encodeEffect(BeatWaitsFile)({ at, waits }).pipe(
       Effect.mapError((error) => new BacklogError({ detail: "cannot write " + file + ": " + error.message }))
     )

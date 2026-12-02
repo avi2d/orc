@@ -27,8 +27,12 @@ Click inside a lane before using the arrow keys, Page Up, Page Down, Home, or En
 ![Task panel showing a held example task with one answered and one open question](images/herdr-task-held.png)
 
 Select a card to open its task panel.
-Select it again, press Escape, or select ✕ to close the panel.
-The panel keeps its state when you switch tabs.
+Select the card again, press Escape with the Board focused, or use the **Close task** icon to close the panel.
+Each newly opened task starts on **Description**.
+Switching between the task panel's tabs does not reset the panel.
+While the panel loads that task, it shows **Reading the task** instead of details or errors from your previous selection.
+If a backlog read omits the selected task, the panel stays open.
+The **Close task** icon is available while details are loading, missing, or unreadable.
 
 | Tab | What it shows |
 | --- | --- |
@@ -40,6 +44,9 @@ Select an answer option and select **Submit**, or open **Write a different answe
 The panel shows an error if the answer command fails.
 A run event question has no answer box.
 A hold without questions on a task that waits on other tasks has no answer box and reads **Waits on** and their IDs.
+
+### Open a run or manage a PR
+
 Select **Open run** to open the newest of this task's runs that this machine recorded, in Agents.
 The list comes from `orc runs --json --local`.
 While a task is queued, its queue position replaces that button.
