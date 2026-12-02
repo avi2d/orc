@@ -28,7 +28,7 @@ const checkTimeout = async (setting: "flag" | "environment", value: string, expe
 }
 
 for (const value of ["0", "1801", "-1", "1.5", "999999999999999999999999"]) {
-  for (const setting of ["flag", "environment"]) {
+  for (const setting of ["flag", "environment"] as const) {
     test(`rejects ${setting} timeout ${value} instead of bypassing the command limit`, async () => {
       await checkTimeout(setting, value, timeoutError)
     })
