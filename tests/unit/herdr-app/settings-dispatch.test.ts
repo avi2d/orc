@@ -35,7 +35,7 @@ test("Dispatch keeps CLI tie order instead of re-sorting machines that share a p
     const pane = find(view.render(), "settings-Dispatch")
     expect(pane?.kids.map(shown).join(" ")).toBe([
       "Dispatch",
-      "first-box Priority 1 1 slot Load limit 2.5 Pinned or parked here",
+      "first-box Priority 1 1 slot Load limit 2.5 Pinned or parked tasks only",
       "zebra-box Priority 2 2 slots",
       "apple-box Priority 2 4 slots",
       "fourth-box No priority 0 slots"

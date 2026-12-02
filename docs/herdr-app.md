@@ -76,12 +76,11 @@ Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-ta
 
 Choose **Dispatch** to see machines in the configured order reported by `orc app settings --json`.
 Dispatch needs an Orc CLI that reports machine priorities.
-With an older CLI, Settings asks you to update Orc.
 Each row shows a badge such as "Priority 1", or "No priority" when the machine has no configured priority.
 The list does not predict where the beat will start a task.
 Slot counts show configured limits, not live use.
 Rows show the load limit when set.
-Orc labels a machine "Pinned or parked here" when `pinnedOnly` is on in the [dispatch configuration](run/backlog-configuration.md#dispatch-configuration).
+Orc labels a machine "Pinned or parked tasks only" when `pinnedOnly` is on in the [dispatch configuration](run/backlog-configuration.md#dispatch-configuration).
 A run parked on that machine can resume there even if the task has no pin.
 
 ## Open the design system gallery

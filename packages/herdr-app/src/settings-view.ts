@@ -140,7 +140,7 @@ const machineRow = (t: Palette, { name, priority, slots, loadLimit, pinnedOnly }
   const details = h_flex().gap(8).items_center().flex_wrap()
     .child(novaText(slots === 1 ? "1 slot" : `${slots} slots`, "sm").text_color(t.muted))
   if (loadLimit !== null) details.child(novaBadge(t.mode, `Load limit ${loadLimit}`, "outline"))
-  if (pinnedOnly) details.child(novaBadge(t.mode, "Pinned or parked here", "outline"))
+  if (pinnedOnly) details.child(novaBadge(t.mode, "Pinned or parked tasks only", "outline"))
   const priorityLabel = priority === null ? "No priority" : `Priority ${priority}`
   return v_flex().min_w_0().gap(6).px(12).py(8)
     .child(h_flex().gap(8).items_center().flex_wrap()
