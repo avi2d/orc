@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
-import { addTask, listTasks } from "../../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, closeStartedTask, listTasks, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { newGrab } from "../../../packages/run/src/entities/backlog/backlog-write"
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
@@ -51,6 +51,37 @@ describe("a grab left by a killed process", () => {
       expect(tasks.map((task) => task.spec.title)).toEqual(["Fix the other thing"])
       expect(await readdir(join(root, "new"))).toEqual(["orc-1.md"])
       expect(await readFile(file, "utf8")).toBe(rewritten)
+    })
+  })
+
+  test.each([
+    ["does not lose the started task when the closer dies before publishing", false],
+    ["does not resurrect the started task when both the closer and poster die after publication", true]
+  ] as const)("%s", async (_name, published) => {
+    await withRoot(async (root) => {
+      const added = await run(addTask(root, spec))
+      const id = added.spec.id
+      const taken = join(root, "taken", id + ".md")
+      const closed = join(root, "closed", id + ".md")
+      const claim = { beat: "beat-1", machine: "mac", account: "main", takenAt: spec.created }
+      await run(claimTask(root, id))
+      await run(writeTaken(root, { ...added, state: { kind: "started", claim, started: { at: spec.created, log: join(root, "logs", id + ".log") } } }))
+      const started = await readFile(taken, "utf8")
+      const retired = join(root, "closed", grabbedName(id, deadPid).replace(/\.tmp$/, ".from-taken.tmp"))
+      if (published) {
+        await run(closeStartedTask(root, id, "done", "finished", { pr: null, report: null }, spec.created))
+        await rename(closed, join(root, "closed", grabbedName(id, deadPid)))
+        await writeFile(retired, started)
+      } else {
+        await rename(taken, retired)
+      }
+
+      expect((await run(listTasks(root))).map((task) => task.state.kind)).toEqual([published ? "closed" : "started"])
+      expect(await readdir(join(root, "taken"))).toEqual(published ? [] : [id + ".md"])
+      expect(await readdir(join(root, "closed"))).toEqual(published ? [id + ".md"] : [])
+      if (!published) {
+        expect(await readFile(taken, "utf8")).toBe(started)
+      }
     })
   })
 
