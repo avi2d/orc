@@ -78,8 +78,8 @@ export default class OrcTask extends View {
 
   override init(_props: unknown, cx: AsyncContext): void {
     const parsed = fields(props(), "props")
-    const task = parsed.kind === "ok" ? parsed.value["initialThreadTask"] : null
-    if (typeof task === "string") this.initialThreadTask = task
+    const initial = parsed.kind === "ok" ? parsed.value["initialThreadTask"] : null
+    if (typeof initial === "string") this.initialThreadTask = initial
     refreshWhenShown("orc-board", 10_000, cx, this)
     cx.timer.every(150, (tick) => this.syncBoxes(tick))
     cx.spawn((task) => listenFor("merge", () => this.merge(task)))

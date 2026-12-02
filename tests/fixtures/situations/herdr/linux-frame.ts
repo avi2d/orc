@@ -1,6 +1,7 @@
-import { copyFile, readFile, rename, writeFile } from "node:fs/promises"
+import { copyFile, readFile } from "node:fs/promises"
 import { userInfo } from "node:os"
 import { dirname, join } from "node:path"
+import { runFrame } from "./frame-result"
 import { stopChild } from "./fixture-core"
 
 const launcher = join(import.meta.dir, "../../../../packages/herdr-app/scripts/with-scratch-app-linux.sh")
@@ -56,17 +57,4 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
 const [home, session, theme] = process.argv.slice(2)
 if (!home || !session || (theme !== "graphite" && theme !== "paper")) throw new Error("The Linux fixture runner needs its lab and fixture paths.")
 
-const cancellation = new AbortController()
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-  process.once(signal, () => cancellation.abort(new Error("Fixture launch interrupted.")))
-}
-
-try {
-  if (process.env["HERDR_SESSION"] !== session) throw new Error("The fixture runner is not inside its Herdr lab session.")
-  await writeFile(join(home, "native-started"), "")
-  await render(home, theme, cancellation.signal)
-  await writeFile(join(home, "native-result.tmp"), "ok\n")
-} catch (error) {
-  await writeFile(join(home, "native-result.tmp"), error instanceof Error ? error.message : String(error))
-}
-await rename(join(home, "native-result.tmp"), join(home, "native-result"))
+await runFrame(home, session, (signal) => render(home, theme, signal))

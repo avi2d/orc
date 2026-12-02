@@ -57,8 +57,11 @@ const displayAnswers = (cards: readonly ThreadCard[]): readonly ThreadCard[] => 
 
 export class ThreadTimeline {
   private readonly toggled = new Set<string>()
+  private readonly options: { readonly expandAnswers: boolean }
 
-  constructor(private readonly options: { readonly expandAnswers: boolean } = { expandAnswers: false }) {}
+  constructor(options: { readonly expandAnswers: boolean } = { expandAnswers: false }) {
+    this.options = options
+  }
 
   private disclosure(t: Palette, id: string, title: string, body: () => Element, initiallyOpen = false): Element {
     return trace(t, id, title, initiallyOpen !== this.toggled.has(id), cx => {
