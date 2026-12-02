@@ -20,6 +20,15 @@ if [ ! -d "$fixture/backlog" ]; then
   exit 1
 fi
 mkdir -p "$(dirname "$output")"
+scripts=$(cd "$(dirname "$0")" && pwd)
+if [ "$(uname -s)" = Linux ]; then
+  captures=$(mktemp -d)
+  launcher_args=(--output "$captures/output" --fixture "$fixture" --theme graphite)
+  if [ -n "$selected" ]; then launcher_args+=(--selected-task "$selected"); fi
+  "$scripts/with-scratch-app-linux.sh" "${launcher_args[@]}" -- /bin/bash /lab/capture-view.sh "$view" /lab/out/capture.png
+  cp -- "$captures/output/capture.png" "$output"
+  exit 0
+fi
 if [ "$HOME" = "$(eval echo "~$(id -un)")" ]; then
   echo "HOME is the login home; run with a scratch HOME" >&2
   exit 1
@@ -33,7 +42,6 @@ jq --arg task "$selected" 'if $task == "" then del(."orc.board.selected") else .
 ORC_HOME=$(mktemp -d "$HOME/orc-home.XXXXXX")
 cp -RL "$fixture/." "$ORC_HOME"
 export ORC_HOME
-scripts=$(cd "$(dirname "$0")" && pwd)
 ORC_CAPTURE_REAL=$(command -v orc) || { echo "orc is not on PATH" >&2; exit 1; }
 export ORC_CAPTURE_REAL
 export PATH=$scripts/capture-orc:$PATH
