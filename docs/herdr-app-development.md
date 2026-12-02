@@ -21,7 +21,7 @@ Set `HERDR_APP_BUNDLE` if the App is not at `/Applications/Herdr.app`.
 If herdr-core is outside the usual locations, set `HERDR_CORE_DIRS` to its folder.
 The script stops if it cannot find herdr-core or its sockets.
 
-## Read and validate Settings data
+## Read Settings data
 
 Run `orc app settings --json` to read the local Orc home.
 The `orc.app.settings.v1` document reports each file as read, missing, unreadable, or invalid.
@@ -39,6 +39,8 @@ Recognized waits get an explanation for a project priority floor, an account sel
 The account selection explanation does not say whether the accounts ran out of quota.
 Orc does not return the raw wait reason because it can include command output.
 Orc keeps the `category` field for older clients, but the App uses the explanation instead.
+
+## Validate a Settings candidate
 
 To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
 Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.
