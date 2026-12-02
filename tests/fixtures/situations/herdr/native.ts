@@ -1,8 +1,7 @@
-import { access, realpath, symlink } from "node:fs/promises"
+import { access, realpath } from "node:fs/promises"
 import { basename, delimiter, dirname, join } from "node:path"
-import { fixtureEnv } from "../home"
+import { runInLab, type FixtureLab } from "./lab"
 
-const scratchApp = join(import.meta.dir, "../../../../packages/herdr-app/scripts/with-scratch-app.sh")
 const frame = join(import.meta.dir, "native-frame.ts")
 
 const need = (name: string): string => {
@@ -13,8 +12,8 @@ const need = (name: string): string => {
 
 interface NativeTools {
   readonly bundle: string
-  readonly coreDir: string
-  readonly jq: string
+  readonly core: string
+  readonly version: string
 }
 
 export const nativeTools = async (): Promise<NativeTools> => {
@@ -28,7 +27,9 @@ export const nativeTools = async (): Promise<NativeTools> => {
   if (basename(core) !== "herdr-core") throw new Error("The fixture needs herdr-core, not the Herdr CLI.")
   await access(join(bundle, "Contents/MacOS/Herdr"))
   await access(core)
-  return { bundle, coreDir: dirname(core), jq: need("jq") }
+  const version = Bun.spawnSync(["/usr/bin/plutil", "-extract", "CFBundleShortVersionString", "raw", "-o", "-", join(bundle, "Contents/Info.plist")])
+  if (version.exitCode !== 0) throw new Error("Cannot read the Herdr App version.")
+  return { bundle, core, version: version.stdout.toString().trim() }
 }
 
 const macSocketPathLimit = 103
@@ -36,31 +37,7 @@ const macSocketPathLimit = 103
 export const fitsNativeSockets = (home: string): boolean =>
   Buffer.byteLength(join(home, ".config/herdr-app/herdr-app.sock")) <= macSocketPathLimit
 
-export const openNative = async (
-  home: string, tools: NativeTools, capture: boolean
-): Promise<void> => {
-  const socket = join(home, "core.sock")
-  await symlink(tools.jq, join(home, "bin/jq"))
-  const child = Bun.spawn(["/bin/bash", scratchApp, process.execPath, "--no-env-file", frame, ...(capture ? ["capture"] : [])], {
-    cwd: home,
-    env: {
-      ...fixtureEnv(home),
-      PATH: [join(home, "bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter),
-      HC_SESSION: "fm-lab-" + basename(home),
-      HC_SOCKET: socket,
-      HERDR_APP_BUNDLE: tools.bundle,
-      HERDR_CORE_DIRS: tools.coreDir
-    },
-    stdin: "inherit", stdout: "inherit", stderr: "inherit"
-  })
-  const interrupt = () => { child.kill("SIGINT") }
-  const terminate = () => { child.kill("SIGTERM") }
-  process.on("SIGINT", interrupt)
-  process.on("SIGTERM", terminate)
-  try {
-    if (await child.exited !== 0) throw new Error("The scratch Herdr App did not finish successfully.")
-  } finally {
-    process.off("SIGINT", interrupt)
-    process.off("SIGTERM", terminate)
-  }
-}
+export const openNative = (home: string, tools: NativeTools, lab: FixtureLab, capture: boolean): Promise<void> =>
+  runInLab(lab, home, [
+    process.execPath, "--no-env-file", frame, home, tools.bundle, tools.core, tools.version, lab.session, capture ? "capture" : "open"
+  ], capture)

@@ -24,16 +24,23 @@ The script stops if it cannot find herdr-core or its sockets.
 ## Open a saved Orc situation
 
 Run `bun run fixtures -- list` to see the cases and their default stages.
+Opening and capturing need macOS, the native Herdr App, `herdr-core`, and a running lab session.
+Provision a non-default session with the Herdr lab helper before opening a fixture.
+Export `HERDR_LAB_HELPER` with the helper's absolute path and `HERDR_LAB_SESSION` with the session name.
+If you set `FM_HERDR_LAB_STATE_DIR` for provisioning, export the same value for the launcher.
+
 Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
 Add `--stage before` to see the same run before the answer.
-Close the scratch App to discard the copy.
+Quit the fixture App to discard the copy.
+Use the lab helper to tear down the session when you finish.
 
 Run `bun run fixtures -- capture thread-late --themes graphite,paper --output <directory>` to save both themes to an existing directory.
 If you omit `--output`, the command prints the paths in a new temporary directory.
 Each PNG has a JSON file with the case, stage, theme, landing view, viewport, and App and Orc versions.
-Opening and capturing need macOS with the native Herdr App and `herdr-core`.
 
-The launcher makes a fresh home under `TMPDIR`, or under `/tmp` when the `TMPDIR` path is too long for the App socket.
+The launcher creates the fixture profile under `TMPDIR`, or under `/tmp` if the App socket path would be too long.
+It starts the App and its private `herdr-core` from a pane in the named lab session.
+The App keeps the login `HOME` for macOS Keychain, with separate Orc, App, and XDG directories.
 The launcher serves only the reads listed for the case.
 It refuses writes, including answers, and never falls back to an installed `orc`.
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
