@@ -1,7 +1,7 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { h_flex } from "gpui-base"
 import { layout, run } from "herdr"
-import { button, iconButton, tab } from "../../src/nova-orc"
+import { iconButton, tab } from "../../src/nova-orc"
 import { palette } from "../../src/nova-theme"
 import { activeChild, settingsView, views, viewsStack } from "../../src/views"
 
@@ -44,10 +44,6 @@ export default class OrcTabs extends View {
     this.followSelection(active, cx)
     const tabs = h_flex().id("workspace-tabs").flex_1().min_w_0().gap(4).items_center().overflow_x_scroll()
       .children(views.map(view => this.viewControl(t, view, active)))
-      .child(div().flex_1())
-      .child(button(t, "open-orc-design-system", "Design system", "ghost", 24, () => {
-        run("layout.switch", { name: "orc-design-system" })
-      }))
     return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
       .child(tabs)
       .child(iconButton(t, "open-orc-chat", "bot", "Open Orc chat", () => run("orc-drawer.toggle")))

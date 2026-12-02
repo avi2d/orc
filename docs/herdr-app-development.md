@@ -66,7 +66,7 @@ Every other command runs the installed orc.
 
 ## Check the design system gallery
 
-Open the Orc layout in your test App and select **Design system** in the top bar, or run `"$SCRATCH_APP_BIN" do layout.switch --name orc-design-system`.
+Open **Settings** in the Orc layout and select **Design system**, or run `"$SCRATCH_APP_BIN" do layout.switch --name orc-design-system`.
 The gallery fills the App as its own `orc-design-system` layout.
 It reads host theme values and uses sample data for all actions.
 To return, select **Back to Orc**, press Escape, or run `"$SCRATCH_APP_BIN" do layout.switch --name orc`.

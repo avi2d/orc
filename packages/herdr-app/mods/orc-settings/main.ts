@@ -1,6 +1,6 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
-import { exec, settings } from "herdr"
+import { exec, run, settings } from "herdr"
 import { button, selectPopup, selectTrigger } from "../../src/nova-orc"
 import { novaSidebar } from "../../src/nova-panes"
 import { novaSelectMenu } from "../../src/nova-select"
@@ -91,10 +91,14 @@ export default class OrcSettings extends View {
     const t = palette()
     const toolbar = novaDivider(t.mode, h_flex().px(16).py(8).gap(8).items_center().justify_between().flex_none(), "bottom")
       .child(novaText("Settings", "base", "semibold"))
-      .child(button(t, "settings-refresh", this.data.busy ? "Refreshing…" : "Refresh", "secondary", 24, this.data.busy ? null : (cx) => {
-        reloadNow(cx, this.data)
-        cx.notify()
-      }))
+      .child(h_flex().gap(8).items_center()
+        .child(button(t, "open-orc-design-system", "Design system", "ghost", 24, () => {
+          run("layout.switch", { name: "orc-design-system" })
+        }))
+        .child(button(t, "settings-refresh", this.data.busy ? "Refreshing…" : "Refresh", "secondary", 24, this.data.busy ? null : (cx) => {
+          reloadNow(cx, this.data)
+          cx.notify()
+        })))
     const pane = v_flex().id(`settings-${this.section}`).flex_1().min_w_0().min_h_0().overflow_y_scrollbar().p(16)
       .child(v_flex().w_full().max_w(760).gap(12)
         .child(novaText(this.section, "base", "semibold"))
