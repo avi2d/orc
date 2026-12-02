@@ -1,7 +1,7 @@
 import { svg, type Color, type Element } from "gpui-kit"
 
 export type NovaIcon = "bot" | "check" | "chevron-left" | "circle-alert" | "circle-check"
-  | "circle-dashed" | "circle-x" | "clock" | "copy" | "down" | "right" | "user-round" | "x"
+  | "circle-dashed" | "circle-x" | "clock" | "copy" | "down" | "right" | "settings" | "user-round" | "x"
 
 export const novaIcon = (name: NovaIcon, size: number, colour: Color): Element =>
   svg(`mods/orc-design-system/icons/${name}.svg`).size(size).flex_none().text_color(colour)

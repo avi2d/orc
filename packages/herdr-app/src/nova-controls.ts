@@ -64,14 +64,14 @@ export const novaRadio = (mode: NovaMode, id: string, label: string, selected: b
   novaRadioMark(mode, selected, Button.new(id).accessibility_label(label).pressed(selected))
     .on_click((_event, cx) => choose(cx))
 
-export const novaTab = (mode: NovaMode, id: string, label: string, selected: boolean, choose: Action | null): Element => {
+export const novaTab = (mode: NovaMode, id: string, label: string, selected: boolean, choose: Action | null, content: string | Element = label): Element => {
   const c = novaColors[mode]
   const inactiveInk: Color = mode === "light" ? `${c.foreground}99` : c["muted-foreground"]
   const trigger = Button.new(id).role("tab").accessibility_label(selected ? `${label}, selected` : label)
     .pressed(selected).h(25).px(space(1.5)).rounded(nova.radius.md).border(nova.border)
     .border_color(selected && mode === "dark" ? c.input : "#00000000")
     .text_color(selected ? c.foreground : inactiveInk).font_family(nova.font.sans).text_size(nova.size.sm)
-    .font_weight(nova.weight.medium).child(label)
+    .font_weight(nova.weight.medium).child(content)
   const shown = selected ? trigger.bg(mode === "dark" ? "#ffffff0b" : c.background).shadow_sm() : trigger
   if (choose === null) return shown.disabled(true).opacity(0.5)
   return shown.cursor_pointer().hover(style => style.bg(c.accent).text_color(c.foreground))

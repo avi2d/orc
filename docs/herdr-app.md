@@ -3,7 +3,9 @@ kind: how-to
 ---
 # Show orc in the Herdr App
 
-The `orc` layout adds Board, Resources, Agents, Inbox, and Settings tabs to the [Herdr App](https://herdr.dev), with chat available on each tab.
+The `orc` layout adds Board, Resources, Agents, and Inbox tabs to the [Herdr App](https://herdr.dev).
+The gear button opens Settings.
+Chat is available in each view.
 Run `orc app install` after each orc upgrade to update the mods.
 The command builds mods from a checkout, so a separate `bun run build` is not needed.
 
@@ -31,7 +33,7 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 
 ## Read the tabs
 
-| Tab | Key | What it shows |
+| View | Key | What it shows |
 | --- | --- | --- |
 | Board | `cmd-1` | The backlog tasks in five lanes, and the task panel for the selected card |
 | Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
@@ -47,7 +49,9 @@ Drag over prose in a Thread, an Event card, or Inbox details, then press your pl
 
 ## Check local settings and beat waits
 
-Select **Settings** and choose **Files** to see the paths and status of local Orc files, including files Orc could not find.
+Select the **Settings** gear at the left of the tab bar, or press `cmd-5`.
+Choose **Files** in the Settings sidebar to see the paths and status of local Orc files, including files Orc could not find.
+In a narrow window, use the **Settings section** menu instead.
 Each row says what Orc uses the file for.
 **Related files** lists instruction paths without checking their contents.
 **Project agent instructions** shows the path relative to the checkout as supplied by Orc.

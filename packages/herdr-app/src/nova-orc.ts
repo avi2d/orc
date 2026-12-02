@@ -126,9 +126,14 @@ export const radio = (t: Palette, checked: boolean): Element => {
   return checked ? mark : mark.border_color(controlBoundary(t))
 }
 
-export const tab = (t: Palette, id: string, label: string, on: boolean, press: Press | null): Element => {
-  const control = novaTab(t.mode, id, label, on, press).h(28).px(12).flex_none().justify_start()
-  return on ? control.border_color(controlBoundary(t)) : control
+type TabLabel = string | { readonly label: string; readonly icon: NovaIcon }
+
+export const tab = (t: Palette, id: string, label: TabLabel, on: boolean, press: Press | null): Element => {
+  const name = typeof label === "string" ? label : label.label
+  const content = typeof label === "string" ? label : novaIcon(label.icon, space(4), t.foreground)
+  const control = novaTab(t.mode, id, name, on, press, content).h(28).flex_none()
+  const shown = on ? control.border_color(controlBoundary(t)) : control
+  return typeof label === "string" ? shown.px(12).justify_start() : shown.w(28).px(0).justify_center()
 }
 
 type AlertTone = "neutral" | "info" | "warning" | "error" | "success"
