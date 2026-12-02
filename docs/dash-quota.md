@@ -13,6 +13,7 @@ The panel reads `subquo read --json` on the machine it runs on and paints again 
 Install subquo on the dashboard's PATH and configure its accounts.
 The panel runs subquo from that PATH, not the copy installed with Orc's [npm](https://www.npmjs.com) package.
 Each account gets its own block, titled with its provider and its account key.
+Two [Claude](https://claude.com) accounts share the Claude brand clay, and [Codex](https://github.com/openai/codex) and [OpenCode Go](https://opencode.ai) keep their own colours.
 A Claude block uses an Orc account name when exactly one account from `orc quota --json` matches the account key for that row.
 If no key matches, the sole Claude row uses the sole Orc account name unless a configured Claude account owns that name.
 A provider absent from the snapshot gets no block.
