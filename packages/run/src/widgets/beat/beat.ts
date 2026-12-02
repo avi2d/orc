@@ -1,7 +1,8 @@
 import { DateTime, Duration, Effect, FileSystem, Option, type Path, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, releaseTask, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
-import { type Account, type ConfigError, type DispatchConfig, deliveryFor, isYolo, type Machine, machinePriorityOrder, type Project, readDispatchConfig, readProjects, type RoutedModels } from "../../shared/config/index"
+import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
+import { type Account, type ConfigError, type DispatchConfig, deliveryFor, isYolo, type Machine, type Project, readDispatchConfig, readProjects, type RoutedModels } from "../../shared/config/index"
+import { guardClaim } from "./beat-guard"
 import { type MachinePlacement, type MachineRoom, type Placed, placeTask, readRoom, startable, taskWait } from "./beat-place"
 import { type QuotaReading, readQuota } from "./quota"
 import { selectTaskRoute } from "./beat-route"
@@ -147,43 +148,6 @@ interface BeatContext {
 }
 
 const waitForTask = (task: string, reason: string): BeatAction => ({ kind: "waits", task, reason })
-
-type ClaimGuard =
-  | { readonly kind: "ready"; readonly place: Placed; readonly claim: Claim }
-  | Extract<BeatAction, { readonly kind: "given-back" }>
-
-const guardClaim = Effect.fnUntraced(function*(
-  context: Pick<BeatContext, "root" | "config" | "projects" | "overloaded" | "live">,
-  task: TaskRecord,
-  initial: Placed,
-  identity: Omit<Claim, "machine">
-): Effect.fn.Return<ClaimGuard, BacklogError | TaskFileError, FileSystem.FileSystem> {
-  let place = initial
-  for (;;) {
-    const machine = place.machine.name
-    const claim: Claim = { ...identity, machine }
-    const taken = { ...task, state: { kind: "taken", claim } } satisfies TaskRecord
-    // Counting before writing the claim would let two beats take the last slot.
-    yield* writeTaken(context.root, taken)
-    const room = readRoom(context.config.machines, yield* listTasks(context.root))
-    const higher = context.config.machines.filter((candidate) => machinePriorityOrder(candidate, place.machine) < 0)
-    const replacement = placeTask(task, { machines: higher }, context.projects, room, context.overloaded)
-    if (replacement.kind === "place") {
-      place = replacement
-      continue
-    }
-    for (const slot of context.live) {
-      slot.busy = room.find((entry) => entry.machine === slot.machine)?.busy ?? slot.busy
-    }
-    const slot = context.live.find((entry) => entry.machine === machine)
-    if (slot !== undefined && slot.busy > slot.slots) {
-      yield* releaseTask(context.root, taken)
-      slot.busy -= 1
-      return { kind: "given-back", task: task.spec.id, machine }
-    }
-    return { kind: "ready", place, claim }
-  }
-})
 
 const dispatchPlacedTask = Effect.fnUntraced(function*(
   context: BeatContext,

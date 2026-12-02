@@ -312,7 +312,7 @@ const publishFromGrab = (
       yield* fs.remove(retired).pipe(Effect.mapError(platformFailure("remove " + retired)))
       return published
     })
-    return yield* publish.pipe(Effect.ensuring(fs.remove(scratch, { force: true }).pipe(Effect.ignore)))
+    return yield* publish.pipe(Effect.ensuring(fs.remove(scratch, { force: true }).pipe(Effect.result)))
   })
 
 // The caller runs from the grab to its putBack or remove uninterruptibly: an interrupted grab hides the task from listTasks while this process lives.
