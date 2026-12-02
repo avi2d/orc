@@ -5,7 +5,7 @@ kind: how-to
 
 Use a scratch App to check a mod without driving your own [Herdr App](https://herdr.dev).
 
-## Start a scratch App
+## Start a scratch App on macOS
 
 1. Create an empty scratch home and its App configuration.
    Run `mkdir -p /tmp/scratch-home/.config/herdr-app && echo '{}' > /tmp/scratch-home/.config/herdr-app/keys.json`.
@@ -20,6 +20,41 @@ Use `"$SCRATCH_APP_BIN" do <command>` to drive the App or `"$SCRATCH_APP_BIN" sh
 Set `HERDR_APP_BUNDLE` if the App is not at `/Applications/Herdr.app`.
 If herdr-core is outside the usual locations, set `HERDR_CORE_DIRS` to its folder.
 The script stops if it cannot find herdr-core or its sockets.
+
+## Capture the scratch App on Linux or WSL2
+
+Use an x86-64 Linux checkout with Bun and the Orc dependencies installed.
+Install Bubblewrap, Xvfb, `xdpyinfo`, Mesa's lavapipe Vulkan driver, `curl`, `jq`, and Python 3.
+Bubblewrap needs permission to create user, network, IPC, and PID namespaces.
+On Windows, run the launcher from WSL2, not PowerShell.
+
+From the checkout root, run:
+
+```sh
+packages/herdr-app/scripts/with-scratch-app-linux.sh --output /tmp/orc-captures
+```
+
+Choose a new output directory with an existing parent.
+By default, the launcher saves Board, Agents, Inbox, and Settings in Graphite and Paper.
+Each run downloads and checks the pinned Herdr App and core archives, then installs Orc from the checkout into a fresh home.
+The App runs offline on a private Xvfb display.
+The launcher exits with an error if the before and after Herdr session and socket inventories differ.
+
+To capture the Alerts section in Paper at 960 × 840, run:
+
+```sh
+packages/herdr-app/scripts/with-scratch-app-linux.sh \
+  --output /tmp/orc-alerts --tab settings --section alerts --theme paper --size 960x840
+```
+
+Use `--tab board`, `--tab resources`, `--tab agents`, or `--tab inbox` to capture a single tab.
+Use `--fixture tests/fixtures/herdr-checks` to read another fixture and `--selected-task garden-6` to open a Board task.
+The launcher copies fixture data and leaves the source untouched.
+
+To capture prebuilt fixture mods, pass their App configuration directory with `--app-overlay`.
+The launcher copies `layouts/`, `mods/`, `keys.json`, and `shared.json` from that directory after installing Orc.
+Use the launcher's flags to choose the theme, view, and size.
+This option does not run a saved situation by name.
 
 ## Read and validate Settings data
 
