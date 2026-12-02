@@ -93,19 +93,19 @@ test("keeps a withdrawn question in history without offering a reply", () => {
 })
 
 test("answers a hold question by its id without the hold generation instead of the thread id", () => {
-  const held: TaskDetail = { ...started, state: { status: "new" }, hold: { reason: "pick", until: null, at: null, questions: [{ id: "question-1", text: "Which?", asked: null, answer: null }], answer: null } }
+  const held: TaskDetail = { ...started, state: { status: "new" }, hold: { who: "user", reason: "pick", until: null, at: null, questions: [{ id: "question-1", text: "Which?", asked: null, answer: null }], answer: null } }
   const cards = threadCards({ task: "orc-16", entries: [line("hold", "user", null, "pick"), line("question", "user", "hold-2/question-1", "Which?")] }, held)
   expect(cards.map((card) => card.reply)).toEqual([null, { kind: "question", id: "question-1" }])
 })
 
 test("gives the current hold without questions one box instead of none", () => {
-  const held: TaskDetail = { ...started, state: { status: "new" }, hold: { reason: "waits", until: null, at: null, questions: [], answer: null } }
+  const held: TaskDetail = { ...started, state: { status: "new" }, hold: { who: "user", reason: "waits", until: null, at: null, questions: [], answer: null } }
   expect(threadCards({ task: "orc-16", entries: [line("hold", "user", null, "waits", null)] }, held).map((card) => card.reply)).toEqual([{ kind: "hold" }])
 })
 
 test("gives the bare hold reply to the hold with the task's timestamp instead of the last hold in the CLI output", () => {
   const at = "2026-11-13T11:00:00.000Z"
-  const held: TaskDetail = { ...started, state: { status: "new" }, hold: { reason: "waits", until: null, at, questions: [], answer: null } }
+  const held: TaskDetail = { ...started, state: { status: "new" }, hold: { who: "user", reason: "waits", until: null, at, questions: [], answer: null } }
   const current = line("hold", "user", null, "waits", at)
   const historical = line("hold", "user", null, "waited for review", null)
   const pastAnswer = line("answer", "user", null, "Review is done", "2026-11-13T11:05:00.000Z")
@@ -116,7 +116,7 @@ test("gives the bare hold reply to the hold with the task's timestamp instead of
 })
 
 test("names the awaited child of a bare hold instead of giving it an answer box an answer would not start", () => {
-  const held: TaskDetail = { ...started, id: "orc-74", kind: "parent", state: { status: "new" }, hold: { reason: "held until its parked child orc-78 is closed", until: null, at: null, questions: [], answer: null } }
+  const held: TaskDetail = { ...started, id: "orc-74", kind: "parent", state: { status: "new" }, hold: { who: "user", reason: "held until its parked child orc-78 is closed", until: null, at: null, questions: [], answer: null } }
   const [card] = threadCards({ task: "orc-74", entries: [line("hold", "user", null, "held until its parked child orc-78 is closed", null)] }, held, ["orc-78"])
   expect([card.reply, card.waitsOn]).toEqual([null, ["orc-78"]])
 })

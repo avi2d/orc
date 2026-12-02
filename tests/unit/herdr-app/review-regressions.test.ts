@@ -344,7 +344,7 @@ test.each(["question", "hold", "overdue"] as const)("a %s answer is drawn twice,
       : { kind: "answer", target: kind === "question" ? { kind: "question", id: "question-1" } : { kind: "hold" } }
   }
   const heldTask: TaskDetail = {
-    ...task, hold: { at, reason: "How many retries?", until: kind === "overdue" ? "2026-11-24" : null, answer: null,
+    ...task, hold: { who: "user", at, reason: "How many retries?", until: kind === "overdue" ? "2026-11-24" : null, answer: null,
       questions: kind === "question" ? [{ id: "question-1", text: "How many retries?", asked: at, answer: null }] : [] }
   }
   const entry: ThreadLine = {

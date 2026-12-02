@@ -363,7 +363,7 @@ test("a hold kept until a parked child closes shows what it waits on across the 
   const { readAgents } = await import("../../../packages/herdr-app/src/agents-read")
   const { readInbox } = await import("../../../packages/herdr-app/src/inbox-read")
   const reason = "Done by a firstmate worker in https://github.com/avi2d/orc/pull/317; held until its parked child orc-78 is closed, then dropped"
-  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
+  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { who: "user", reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
   const child = {
     ...openTask("orc-78"), project: "orc", parent: "orc-74",
     parked: { branch: "orc/orc-78", questions: [{ id: "R4", text: "Should approval badges also derive from the PR item?", asked: "2026-11-25T09:00:00Z", answer: null }] }
@@ -388,7 +388,7 @@ test("a hold on a parent whose ship child closed with its PR still open names th
   const { taskDetails } = await import("../../../packages/herdr-app/src/task-guard")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const reason = "held until its child orc-78 merges"
-  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
+  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { who: "user", reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
   const child = {
     ...openTask("orc-78"), project: "orc", parent: "orc-74", prState: "open", status: "closed", claim: null, started: null, outcome: "done",
     pr: "https://github.com/avi2d/orc/pull/317", report: null, closedAt: "2026-11-25T11:00:00Z"
@@ -405,7 +405,10 @@ test("a hold on a parent whose ship child closed with its PR still open names th
   if (detail === undefined) throw new Error("Missing orc-74")
   const hold = { at: "2026-11-25T10:00:00Z", who: "user" as const, kind: "hold" as const, id: null, text: reason }
   const panel = new OrcTask()
-  panel.reading = { kind: "ok", value: { tasks: parsed.value, runs: [], queued: [], local: [], thread: { kind: "ok", value: { task: held.id, entries: [hold] } } } }
+  panel.reading = {
+    selection: { id: held.id, revision: panel.shownRevision },
+    result: { kind: "ok", value: { tasks: parsed.value, runs: [], queued: [], local: [], thread: { kind: "ok", value: { task: held.id, entries: [hold] } } } }
+  }
   expect(panel.makeBoxes(detail)).toBe(false)
   panel.tab = "Thread"
   const thread = panel.tabBody(palette(), detail, [])
@@ -490,7 +493,10 @@ test("the task panel Thread groups your answers separately from agent answers an
   }), thread)
   if (told.kind !== "ok") throw new Error(told.reason)
   const panel = new OrcTask()
-  panel.reading = { kind: "ok", value: { tasks: tasks.value, runs: [], queued: [], local: [], thread: told } }
+  panel.reading = {
+    selection: { id: "garden-12", revision: panel.shownRevision },
+    result: { kind: "ok", value: { tasks: tasks.value, runs: [], queued: [], local: [], thread: told } }
+  }
   panel.tab = "Thread"
   click(find(panel.tabBody(palette(), tasks.value[0], []), "garden-12-decided"))
   const body = panel.tabBody(palette(), tasks.value[0], [])

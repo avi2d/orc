@@ -1,7 +1,7 @@
 import { Effect, type FileSystem } from "effect"
 import { decisionText, reviewQuestionId, taskItems, type Decision, type OpenItem } from "../../entities/attention/index"
 import { parkedReplacement } from "../../entities/parked-runs/index"
-import { decisionAnswer, findTask, isDeciderAnswer, readNotes, type BacklogError, type Hold, type HoldQuestion, type ParkedQuestion, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
+import { decisionAnswer, findTask, holdWho, isDeciderAnswer, readNotes, type BacklogError, type Hold, type HoldQuestion, type ParkedQuestion, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
 import { type Decider, deciderHeadings, deciderLabel, formatTable, notRecordedBasis, oneLine } from "../../shared/lib/index"
 
 const THREAD_JSON_SCHEMA = "orc.thread.v1" as const
@@ -61,8 +61,8 @@ const answeredThroughQuestions = (questions: ReadonlyArray<HoldQuestion>): boole
 
 const holdQuestionId = (generation: number, question: string): string => "hold-" + generation + "/" + question
 
-const holdExchange = (hold: Pick<Hold, "reason" | "until" | "questions" | "answer" | "at">, generation: number): Exchange => [
-  entry(hold.at, "user", "hold", null, holdText(hold)),
+const holdExchange = (hold: Pick<Hold, "reason" | "until" | "questions" | "answer" | "at"> & { readonly repeat?: boolean | undefined }, generation: number): Exchange => [
+  entry(hold.at, holdWho(hold), "hold", null, holdText(hold)),
   ...hold.questions.map((question) => entry(hold.at, "user", "question", holdQuestionId(generation, question.id), question.text)),
   ...hold.questions.flatMap((question) => question.answer === null ? [] : [entry(question.answer.at, whoDecided(question.answer.decider), "answer", holdQuestionId(generation, question.id), question.answer.words)]),
   ...(hold.answer === null || answeredThroughQuestions(hold.questions) ? [] : [entry(hold.answer.at, whoDecided(hold.answer.decider), "answer", null, hold.answer.words)])

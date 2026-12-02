@@ -125,7 +125,7 @@ export const holdsOnTasks = (backlog: ReadonlyArray<TaskDetail>): ReadonlyMap<st
 const holdCards = (task: TaskDetail, overdue: boolean, onTasks: boolean): ReadonlyArray<InboxAnswer> => {
   const hold = task.hold
   if (task.state.status === "closed" || hold === null || hold.answer !== null || onTasks) return []
-  const base = { task: task.id, title: task.title, who: "user", asked: hold.at, recommendation: null } as const
+  const base = { task: task.id, title: task.title, who: hold.who, asked: hold.at, recommendation: null } as const
   if (hold.questions.length > 0) return hold.questions.filter((question) => question.answer === null).map((question) => ({
     ...base, key: `${task.id}/hold/${hold.at}/${question.id}`, kind: "hold", ask: askText(question.text),
     action: { kind: "answer", target: { kind: "question", id: question.id } }

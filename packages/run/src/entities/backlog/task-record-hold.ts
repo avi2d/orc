@@ -16,6 +16,8 @@ const AnsweredHold = Schema.Struct({
 
 export type AnsweredHold = typeof AnsweredHold.Type
 
+export const holdWho = (hold: Pick<AnsweredHold, "repeat">): "beat" | "user" => hold.repeat === true ? "beat" : "user"
+
 const StoredHoldAnswer = Schema.Struct({ ...AnswerWords.fields, decider: Schema.optionalKey(Decider) })
 type StoredHoldAnswer = typeof StoredHoldAnswer.Type
 export const StoredAnsweredHold = Schema.Struct({
