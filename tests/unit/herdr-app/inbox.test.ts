@@ -55,7 +55,7 @@ test("an unasked-question card sends nothing from the app instead of an orc atte
   expect(inboxArgv(card, "two fields")).toBeNull()
 })
 
-const bareHold = { reason: "kept until its child closes", until: null, at: "2026-11-25T10:00:00.000Z", questions: [], answer: null }
+const bareHold = { who: "user" as const, reason: "kept until its child closes", until: null, at: "2026-11-25T10:00:00.000Z", questions: [], answer: null }
 const parent: TaskDetail = { ...task, id: "garden-20", kind: "parent", prState: null, state: { status: "new" }, hold: bareHold }
 const openChild: TaskDetail = { ...task, id: "garden-21", parent: parent.id, prState: null, state: { status: "new" } }
 
