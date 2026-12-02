@@ -70,7 +70,7 @@ const queueOf = (runs: ReadonlyArray<unknown>) => {
 
 test("a queued task with no run says where it waits and how many are ahead instead of nothing", () => {
   const queued = queueOf([queuedEntry("orc-54", "winbox", 1), queuedEntry("orc-60", null, 4), startedRun])
-  expect(queueLine(queued, "orc-54")).toBe("Queued on winbox, 1 ahead")
+  expect(queueLine(queued, "orc-54")).toEqual({ prefix: "Queued on", machine: "winbox", suffix: ", 1 ahead" })
   expect(queueLine(queued, "orc-60")).toBe("Queued on this machine, 4 ahead")
 })
 
@@ -79,7 +79,7 @@ test("a started run's task shows no queued line instead of one that outlives the
 })
 
 test("a queued entry from an older orc with no count ahead still says where it waits instead of refusing the runs", () => {
-  expect(queueLine(queueOf([queuedEntry("orc-61", "winbox")]), "orc-61")).toBe("Queued on winbox")
+  expect(queueLine(queueOf([queuedEntry("orc-61", "winbox")]), "orc-61")).toEqual({ prefix: "Queued on", machine: "winbox", suffix: "" })
 })
 
 test("a Board with no selection keeps the task panel closed instead of showing it", () => {

@@ -2,6 +2,7 @@ import { type AsyncContext, type Context, type Element, View, div } from "gpui-k
 import { InputState, h_flex, v_flex } from "gpui-base"
 import { openOverlay, run, setShared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
+import { placedText } from "../../src/machine-label"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
 import { messageMarkdown } from "../../src/message-view"
 import { field, iconButton, tab, watchFieldFocus } from "../../src/nova-orc"
@@ -179,14 +180,14 @@ export default class OrcTask extends View {
       .child(this.tabBody(t, task, runs))
   }
 
-  header(t: Palette, task: TaskDetail, open: string | null, waiting: string | null): Element {
+  header(t: Palette, task: TaskDetail, open: string | null, waiting: ReturnType<typeof queueLine>): Element {
     const facts = v_flex().flex_1().min_w_0().gap(4)
       .child(h_flex().gap(8).child(div().font_semibold().child(task.id)).child(div().text_color(t.dim).child(kindLabel(task.kind))))
       .child(div().font_semibold().child(messageMarkdown(t, `task-title-${task.id}`, task.title)))
     const actions = open !== null ? [actionButton(t, "open-run", "Open run", false, () => {
       setShared(agentsOpenKey, { run: open, at: Date.now() })
       run("layout.select", { stack: viewsStack, child: "orc-agents" })
-    })] : waiting !== null ? [div().flex_shrink_0().py(4).text_color(t.muted).child(waiting)] : []
+    })] : waiting !== null ? [div().flex_shrink_0().py(4).text_color(t.muted).child(placedText(waiting, t.muted))] : []
     return novaDivider(t.mode, h_flex().px(16).py(12).gap(12).items_start(), "bottom").child(facts).children(actions).child(closeTask(t))
   }
 
@@ -218,7 +219,7 @@ export default class OrcTask extends View {
         return body.gap(6).children(infoRows(task, runs).map((row) => {
           const line = h_flex().gap(12).items_start()
             .child(div().w(96).flex_shrink_0().text_color(t.dim).child(row.label))
-            .child(div().flex_1().min_w_0().child(row.label === "Waits for reviewer"
+            .child(div().flex_1().min_w_0().child(typeof row.value !== "string" ? placedText(row.value, t.muted) : row.label === "Waits for reviewer"
               ? messageMarkdown(t, "reviewer-wait", row.value)
               : linkedText(`info-${row.label}`, row.value)))
           return row.label === "PR" && mergeablePr(task) !== null ? line.child(this.mergeButton(t, task.id)) : line

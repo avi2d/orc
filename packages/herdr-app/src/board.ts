@@ -1,3 +1,5 @@
+import type { MachineText } from "./machine-text"
+
 export type Lane = "Backlog" | "Planned" | "Awaiting you" | "Running" | "Done"
 export const lanes: ReadonlyArray<Lane> = ["Backlog", "Planned", "Awaiting you", "Running", "Done"]
 
@@ -35,11 +37,11 @@ export interface QueuedRun {
   readonly ahead: number | null
 }
 
-export const queueLine = (queued: ReadonlyArray<QueuedRun>, task: string): string | null => {
+export const queueLine = (queued: ReadonlyArray<QueuedRun>, task: string): MachineText | string | null => {
   const entry = queued.find((candidate) => candidate.task === task)
   if (entry === undefined) return null
-  const place = `Queued on ${entry.machine ?? "this machine"}`
-  return entry.ahead === null ? place : `${place}, ${entry.ahead} ahead`
+  const suffix = entry.ahead === null ? "" : `, ${entry.ahead} ahead`
+  return entry.machine === null ? `Queued on this machine${suffix}` : { prefix: "Queued on", machine: entry.machine, suffix }
 }
 
 export const tasksInLane = (tasks: ReadonlyArray<BoardTask>, lane: Lane, project: string | null, awaiting: ReadonlySet<string>): ReadonlyArray<BoardTask> =>
@@ -49,7 +51,7 @@ export const tasksInLane = (tasks: ReadonlyArray<BoardTask>, lane: Lane, project
 export const cardBox: { readonly heightPx: number; readonly queuedHeightPx: number; readonly gapPx: number; readonly padPx: number } =
   { heightPx: 84, queuedHeightPx: 106, gapPx: 6, padPx: 8 }
 
-export const cardHeight = (waiting: string | null): number => waiting === null ? cardBox.heightPx : cardBox.queuedHeightPx
+export const cardHeight = (waiting: ReturnType<typeof queueLine>): number => waiting === null ? cardBox.heightPx : cardBox.queuedHeightPx
 
 export interface LaneView {
   readonly offsetPx: number
