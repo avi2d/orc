@@ -220,7 +220,7 @@ const footer = (view: SessionQuotaView, width: number): Block => {
       : wrapParts(["off subscription", ...unmetered], width).map((text) => [span(ellipsize(text, width), "muted")])),
     ...(view.unjoinedCalls === 0
       ? []
-      : wrapParts([callCount(view.unjoinedCalls), "on no account quota-axi reports"], width, " ").map((text) => [
+      : wrapParts([callCount(view.unjoinedCalls), "on no account subquo reports"], width, " ").map((text) => [
           span(ellipsize(text, width), "muted"),
         ])),
   ];

@@ -6,8 +6,8 @@ import { dashboardSources, recordedAnswer, tasksCommand, withLivePanel } from ".
 import { withTestClock } from "../../lib/test-clock";
 
 const hangingQuotaSources = dashboardSources({
-  run: (command) =>
-    command.argv[0] === "quota-axi" ? Effect.never : Effect.sync(() => recordedAnswer(command)),
+  run: (command) => Effect.sync(() => recordedAnswer(command)),
+  quota: Effect.never,
 });
 
 const hangingCommands = ["herdr agent list", "sh -c for d in /proc", 'sh -c set -e; printf "pagesize', "systemctl --user list-timers"];

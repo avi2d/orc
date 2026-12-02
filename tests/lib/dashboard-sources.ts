@@ -31,7 +31,6 @@ import {
   orcMachinesLayer,
   orcQuotaSourceLayer,
   pueueMachinesLayer,
-  quotaSourceLayer,
   remoteTaskHistoryLayer,
   remoteTaskLiveLayer,
   resourceMachinesLayer,
@@ -55,6 +54,7 @@ import { createLiveTestRenderer } from "./live-screen";
 import { fixtureActionsRepo, queueAnswers } from "./queues-fixture";
 import { fixtureHomeEnvironment } from "./session-fixture";
 import { orcQuotaText, recordedOrcQuota } from "./orc-quota";
+import { recordedQuota, recordedQuotaSource } from "./quota-read";
 
 export const tasksCommand = "tasks-report --json";
 
@@ -83,15 +83,14 @@ const recordedAnswers: ReadonlyArray<readonly [string, string]> = [
   ...queueAnswers,
 ];
 
-export const recordedAnswer = (command: Command): string => {
-  if (command.argv[0] === "quota-axi") return fixture("quota-axi/full.json");
-  return recordedAnswers.find(([asked]) => command.argv.join(" ").startsWith(asked))?.[1] ?? "";
-};
+export const recordedAnswer = (command: Command): string =>
+  recordedAnswers.find(([asked]) => command.argv.join(" ").startsWith(asked))?.[1] ?? "";
 
 const alertFixtures = join(import.meta.dir, "..", "fixtures", "alerts");
 
 export interface DashboardSourcesOptions {
   readonly run: (command: Command) => Effect.Effect<string, CommandUnreachable>;
+  readonly quota?: Effect.Effect<string>;
   readonly env?: Record<string, string>;
   readonly saved?: Layer.Layer<SavedReadings, Config.ConfigError>;
   readonly samples?: TaskSamples;
@@ -106,6 +105,7 @@ const noSamples: TaskSamples = { read: () => Effect.succeed([]), append: () => E
 // The program reads its own configuration too, such as the machine's name the tasks levels go by, so it sees the same variables.
 export const dashboardSources = ({
   run,
+  quota = recordedQuota,
   env = {},
   saved = noSavedReadings,
   samples = noSamples,
@@ -114,10 +114,11 @@ export const dashboardSources = ({
   repos = runnerReposLayer,
   fileSystem = BunFileSystem.layer,
 }: DashboardSourcesOptions): Layer.Layer<ModuleSources, Config.ConfigError | ConfigRefused> =>
-  moduleFeeds.pipe(Layer.provideMerge(recordedSources(run, env, saved, samples, config, conversation, repos, fileSystem)));
+  moduleFeeds.pipe(Layer.provideMerge(recordedSources(run, quota, env, saved, samples, config, conversation, repos, fileSystem)));
 
 const recordedSources = (
   run: DashboardSourcesOptions["run"],
+  quota: Effect.Effect<string>,
   env: Record<string, string>,
   saved: Layer.Layer<SavedReadings, Config.ConfigError>,
   samples: TaskSamples,
@@ -127,7 +128,7 @@ const recordedSources = (
   fileSystem: Layer.Layer<FileSystem.FileSystem>,
 ) =>
   Layer.mergeAll(
-    quotaSourceLayer,
+    recordedQuotaSource(() => quota),
     orcQuotaSourceLayer,
     attentionSourceLayer,
     macHostSourceLayer,

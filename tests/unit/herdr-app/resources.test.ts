@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { DateTime, Schema } from "effect"
-import { composedSessionQuota, composedSessionQuotaReport, decodeQuota, overlaySubquo, type QuotaReport, SessionQuotaReport, sessionQuotaReport, sessionQuotaViewOf, SessionsCodec, subscriptionOverview, subscriptionReport, type SnapshotFields, SnapshotReport, sessionQuotaView } from "@avi2dg/orc-schema"
+import { composedSessionQuota, composedSessionQuotaReport, decodeQuota, type QuotaProviderId, type QuotaReport, type Reading, SessionQuotaReport, type SubquoMapping, sessionQuotaReport, sessionQuotaViewOf, SessionsCodec, subscriptionOverview, subscriptionReport, type SnapshotFields, SnapshotReport, sessionQuotaView } from "@avi2dg/orc-schema"
 import { fixture as fixtureText } from "../../lib/fixtures"
 import { noOrcAccounts } from "../../lib/orc-quota"
 import { ledgerOf } from "../../lib/quota-view-fixture"
-import { quotaAxiJsonFor, quotaAxiRead } from "../../lib/quota-read"
+import { quotaReadOf, reportFor, subquoReading } from "../../lib/quota-read"
 import { type Guard, guardJson } from "../../../packages/herdr-app/src/guard"
 import { type AccountRows, type QuotaWindow, type Subscriptions, type WindowRow, countdown, machineRows, machinesSnapshot, unreadLines, pastPace, runsOutAt, subscriptionRows, subscriptionsSnapshot } from "../../../packages/herdr-app/src/resources"
 
@@ -151,13 +151,13 @@ describe("the subscriptions table", () => {
 })
 
 describe("the subscriptions table over a subquo reading", () => {
-  const subquoRead: unknown = JSON.parse(fixtureText("subquo/fresh-read.json"))
+  const subquoRead = fixtureText("subquo/fresh-read.json")
   const readAt = DateTime.makeUnsafe("2026-11-27T09:35:00.000Z")
-  const claudeMain = { provider: "claude", accountKey: "default", subquoId: "main" } as const
+  const opencodeGo = { provider: "opencode-go", accountKey: "default", subquoId: "opencode-go" } as const
 
-  const viewOver = (quotaAxi: QuotaReport, mappings: Parameters<typeof overlaySubquo>[2] = [claudeMain]) =>
+  const viewOf = (quota: Reading<QuotaReport>) =>
     sessionQuotaView({
-      quota: quotaAxiRead({ kind: "ok", capturedAt: readAt, value: overlaySubquo(quotaAxi, subquoRead, mappings, readAt) }),
+      quota: quotaReadOf(quota),
       orcQuota: noOrcAccounts(readAt),
       panes: undefined,
       processes: undefined,
@@ -176,21 +176,15 @@ describe("the subscriptions table over a subquo reading", () => {
     return subscriptionRows(subscriptionsOf(text), DateTime.toEpochMillis(readAt))
   }
 
-  const rowsOver = (quotaAxi: QuotaReport) => rowsFrom(viewOver(quotaAxi)).map((group) =>
-    [group.account, group.kind === "unread" ? group.reason : group.windows.map((row) => [row.label, row.usedPercent] as const)])
+  const viewOver = (providers: ReadonlyArray<QuotaProviderId>, mappings: ReadonlyArray<SubquoMapping> = []) =>
+    viewOf(subquoReading(subquoRead, readAt, providers, mappings))
 
-  const claudeWeekOnly = (): QuotaReport => {
-    const decoded = decodeQuota(quotaAxiJsonFor(["--provider", "claude"], fixtureText("quota-axi/full.json")))
-    if (decoded.kind !== "ok") throw new Error(decoded.issue)
-    const providers = decoded.value.providers.map((entry) =>
-      "kind" in entry ? entry : { ...entry, windows: entry.windows.filter((window) => window.id !== "five_hour") })
-    return { ...decoded.value, providers }
-  }
+  const rowsOver = (providers: ReadonlyArray<QuotaProviderId>, mappings: ReadonlyArray<SubquoMapping> = []) =>
+    rowsFrom(viewOver(providers, mappings)).map((group) =>
+      [group.account, group.kind === "unread" ? group.reason : group.windows.map((row) => [row.label, row.usedPercent] as const)])
 
   test("keeps a subquo window with no cycle instead of dropping it from the table", () => {
-    const view = viewOver({ generatedAt: readAt, providers: [], notSetUp: ["opencode-go"] }, [
-      { provider: "opencode-go", accountKey: "default", subquoId: "opencode-go" }
-    ])
+    const view = viewOver(["opencode-go"], [opencodeGo])
     const expected = [
       { label: "rolling", usedPercent: 0, resets: "3h 21m", notch: null, red: false, runsOut: null },
       { label: "week", usedPercent: 9, resets: "2d 14h" },
@@ -217,37 +211,46 @@ describe("the subscriptions table over a subquo reading", () => {
     assertRows(composedSessionQuota(view, "mac", [{ name: "remote", reading: { kind: "ok", value: remote.value } }]))
   })
 
-  test("shows the week subquo read for a mapped Claude account, not an account with windows read as holding none", () => {
-    expect(rowsOver(claudeWeekOnly())).toEqual([["claude", [["week", 30]]]])
+  test("shows the week of a Claude account mapped to the default key under plain claude, not an account with windows read as holding none", () => {
+    expect(rowsOver(["claude"], [{ provider: "claude", accountKey: "default", subquoId: "main" }])).toEqual([["claude", [["week", 30]]]])
   })
 
-  test("shows the week of a Claude account only subquo reads, not an account with windows read as holding none", () => {
-    expect(rowsOver({ generatedAt: readAt, providers: [], notSetUp: ["claude"] })).toEqual([["claude", [["week", 30]]]])
+  test("titles the sole unmapped Claude login plain claude, as a log read of it is, not by its subquo ID", () => {
+    expect(rowsOver(["claude"])).toEqual([["claude", [["week", 30]]]])
   })
 
-  test("labels the week of a Codex account only subquo reads as quota-axi does, not as weekly", () => {
-    const view = viewOver({ generatedAt: readAt, providers: [], notSetUp: ["codex"] }, [
-      { provider: "codex", accountKey: "default", subquoId: "codex" }
+  test("keeps a failed Claude login mapped to the default key its own row, not merged into the other login's windows", () => {
+    const mainStaleWorkFresh = JSON.stringify({
+      version: "subquo.v1",
+      writtenAt: "2026-11-27T09:34:09.533Z",
+      accounts: [
+        { id: "main", provider: "claude", observation: { status: "stale", observedAt: "2026-11-27T09:00:00.000Z", source: "provider", code: "auth_required", windows: [{ id: "weekly", scope: "all", percentLeft: 70, resetsAt: "2026-12-01T04:00:00.337Z" }] } },
+        { id: "work", provider: "claude", observation: { status: "fresh", observedAt: "2026-11-27T09:34:08.853Z", validUntil: "2026-11-27T09:36:08.853Z", source: "provider", windows: [{ id: "weekly", scope: "all", percentLeft: 60, resetsAt: "2026-12-01T04:00:00.337Z" }] } }
+      ]
+    })
+    const view = viewOf(subquoReading(mainStaleWorkFresh, readAt, ["claude"], [{ provider: "claude", accountKey: "default", subquoId: "main" }]))
+    expect(subscriptionOverview(subscriptionReport(view.accounts, view.now), []).accounts).toEqual([
+      { title: "claude", quota: { status: "unreachable", detail: "subquo reads main stale: auth_required" } },
+      { title: "claude work", quota: { status: "ok" } }
     ])
-    expect(rowsFrom(view).map((group) => [group.account, windowsOf(group).map((row) => [row.label, row.usedPercent])])).toEqual([
-      ["codex", [["week", 70]]]
-    ])
+  })
+
+  test("labels the week of a Codex account only subquo reads as week, not as weekly", () => {
+    expect(rowsOver(["codex"])).toEqual([["codex", [["week", 70]]]])
   })
 
   test("dates a window two machines share from the machine that knows its cycle, not from the first machine's reading with no start", () => {
-    const local = viewOver({ generatedAt: readAt, providers: [], notSetUp: ["opencode-go"] }, [
-      { provider: "opencode-go", accountKey: "default", subquoId: "opencode-go" }
-    ])
-    const decoded = decodeQuota(quotaAxiJsonFor(["--provider", "opencode-go"], fixtureText("quota-axi/full.json")))
+    const local = viewOver(["opencode-go"], [opencodeGo])
+    const decoded = decodeQuota(reportFor(["opencode-go"], fixtureText("quota-axi/full.json")))
     if (decoded.kind !== "ok") throw new Error(decoded.issue)
     const sameReset = DateTime.makeUnsafe("2026-12-08T10:59:08.000Z")
-    const remote = viewOver({
+    const remote = viewOf({ kind: "ok", capturedAt: readAt, value: {
       ...decoded.value,
       providers: decoded.value.providers.map((entry) => "kind" in entry ? entry : {
         ...entry,
         windows: entry.windows.filter((window) => window.id === "monthly").map((window) => ({ ...window, resetsAt: sameReset }))
       })
-    }, [])
+    } })
     const composed = composedSessionQuota(local, "mac", [{ name: "remote", reading: { kind: "ok", value: remote } }])
     const compact = subscriptionOverview(subscriptionReport(local.accounts, local.now), [
       { name: "remote", reading: { kind: "ok", value: subscriptionReport(remote.accounts, remote.now) } }

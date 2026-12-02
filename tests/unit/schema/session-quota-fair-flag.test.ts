@@ -12,7 +12,7 @@ import {
 import { composedSessionQuota, sessionQuotaReport, sessionQuotaViewOf } from "@avi2dg/orc-schema";
 import { noOrcAccounts } from "../../lib/orc-quota";
 import { valueOf } from "../../lib/outcomes";
-import { quotaAxiRead } from "../../lib/quota-read";
+import { quotaReadOf } from "../../lib/quota-read";
 import { call, ended, fifthIn, hour, ledgerOf, six, viewOf, windowOf } from "../../lib/quota-view-fixture";
 
 const multipleOfFair = (window: WindowView, id: string): number =>
@@ -214,7 +214,7 @@ describe("a burst on a healthy month shows its multiple without a flag", () => {
     const quota = decodeQuota(monthReport(runway));
     const now = DateTime.makeUnsafe(monthNow);
     return sessionQuotaView({
-      quota: quotaAxiRead({ ...quota, capturedAt: now }),
+      quota: quotaReadOf({ ...quota, capturedAt: now }),
       orcQuota: noOrcAccounts(now),
       panes: undefined,
       processes: undefined,
@@ -297,7 +297,7 @@ describe("a harvested window judges exhaustion by its live sessions' total rate,
     const quota = decodeQuota(codexReport());
     const now = DateTime.makeUnsafe(weekNow);
     const view = sessionQuotaView({
-      quota: quotaAxiRead({ ...quota, capturedAt: now }, [
+      quota: quotaReadOf({ ...quota, capturedAt: now }, [
         {
           provider: "codex",
           harness: "codex",
@@ -374,7 +374,7 @@ describe("an exhausted harvested window reads as exhausting before its reset, ne
     const quota = decodeQuota(codexReport());
     const now = DateTime.makeUnsafe(weekNow);
     const view = sessionQuotaView({
-      quota: quotaAxiRead({ ...quota, capturedAt: now }, [
+      quota: quotaReadOf({ ...quota, capturedAt: now }, [
         {
           provider: "codex",
           harness: "codex",

@@ -20,7 +20,7 @@ import {
 import { fixture } from "./fixtures";
 import { valueOf } from "./outcomes";
 import { orcQuotaReading, orcQuotaText, recordedOrcQuota } from "./orc-quota";
-import { quotaAxiRead } from "./quota-read";
+import { quotaReadOf } from "./quota-read";
 
 export const dashboardNow = DateTime.makeUnsafe("2026-10-13T20:18:16Z");
 
@@ -28,7 +28,7 @@ export const quotaBlocksOf = (quotaText: string, orcQuota: string = orcQuotaText
   const quota = decodeQuota(quotaText);
   if (quota.kind !== "ok") throw new Error("the fixtures do not decode");
   return quotaBlocks(
-    quotaAxiRead({ ...quota, capturedAt: dashboardNow }),
+    quotaReadOf({ ...quota, capturedAt: dashboardNow }),
     orcQuotaReading(orcQuota, dashboardNow),
     dashboardNow,
   );

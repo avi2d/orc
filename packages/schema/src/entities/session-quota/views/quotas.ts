@@ -1,6 +1,6 @@
 import type { DateTime } from "effect";
 import { type Failed, failureOf, type Reading } from "../../../shared/lib";
-import { keysOf } from "../sources/account-join";
+import { keysOf, nativeKeys } from "../sources/account-join";
 import type { OrcQuota, OrcQuotaAccount, OrcQuotaUnreadCause } from "../sources/orc-quota";
 import type { QuotaAvailability, QuotaProvider, QuotaProviderId } from "../sources/quota";
 import { type AccountRead, type QuotaRead, sourcedEntries } from "../sources/quota-read";
@@ -29,7 +29,6 @@ export type QuotaBlockBody =
     }
   | { readonly kind: "unusable"; readonly reason: string }
   | { readonly kind: "accounts-unread"; readonly cause: OrcQuotaUnreadCause; readonly reason: string }
-  | { readonly kind: "absent" }
   | { readonly kind: "unread" }
   | Failed;
 
@@ -48,7 +47,8 @@ const liveBody = (entry: SourcedProvider): QuotaBlockBody => ({
   exhaustion: entry.quotaSemantics?.effectiveAvailability ?? [],
 });
 
-const namedKey = (key: string | undefined): string | undefined => key === "default" ? undefined : key;
+const namedKey = ({ provider, accountKey }: SourcedEntry): string | undefined =>
+  accountKey === "default" || (nativeKeys[provider] === undefined && accountKey === provider) ? undefined : accountKey;
 
 const dispatchAccountName = (entry: SourcedEntry, orcQuota: Reading<OrcQuota>, entries: ReadonlyArray<SourcedEntry>, configured: ReadonlyArray<AccountRead>): string | undefined => {
   if (entry.provider !== "claude" || orcQuota.kind !== "ok" || orcQuota.value.kind !== "read") return undefined;
@@ -62,7 +62,7 @@ const dispatchAccountName = (entry: SourcedEntry, orcQuota: Reading<OrcQuota>, e
 };
 
 export const accountTitle = (entry: SourcedEntry, orcQuota: Reading<OrcQuota>, entries: ReadonlyArray<SourcedEntry>, configured: ReadonlyArray<AccountRead>): string => {
-  const name = dispatchAccountName(entry, orcQuota, entries, configured) ?? namedKey(entry.accountKey);
+  const name = dispatchAccountName(entry, orcQuota, entries, configured) ?? namedKey(entry);
   return name === undefined ? entry.provider : `${entry.provider} ${name}`;
 };
 
@@ -105,19 +105,15 @@ const orcQuotaBlocks = (orcQuota: Reading<OrcQuota>): ReadonlyArray<QuotaBlock> 
 
 interface LiveContext {
   readonly entries: ReadonlyArray<SourcedEntry>;
-  readonly notSetUp: ReadonlyArray<QuotaProviderId>;
   readonly title: (entry: SourcedEntry) => string;
 }
 
-const liveBlocks = (provider: QuotaProviderId, base: string, context: LiveContext): ReadonlyArray<QuotaBlock> => {
-  const entries = context.entries.filter((candidate) => candidate.provider === provider);
-  if (entries.length === 0) return context.notSetUp.includes(provider) ? [] : [{ provider, title: base, body: { kind: "absent" } }];
-  return entries.map((entry) => ({
+const liveBlocks = (provider: QuotaProviderId, context: LiveContext): ReadonlyArray<QuotaBlock> =>
+  context.entries.filter((candidate) => candidate.provider === provider).map((entry) => ({
     provider,
     title: context.title(entry),
     body: "kind" in entry ? failureOf(entry) : liveBody(entry),
   }));
-};
 
 const accountBlock = (account: AccountRead): QuotaBlock => ({
   provider: "claude",
@@ -133,14 +129,13 @@ export const quotaBlocks = (
   const entries = sourcedEntries(read, now);
   const context: LiveContext = {
     entries,
-    notSetUp: read.quotaAxi.kind === "ok" ? read.quotaAxi.value.notSetUp : [],
     title: (entry) => accountTitle(entry, orcQuota, entries, read.accounts),
   };
   return [
-    ...liveBlocks("claude", "claude", context),
+    ...liveBlocks("claude", context),
     ...read.accounts.map(accountBlock),
     ...orcQuotaBlocks(orcQuota),
-    ...liveBlocks("codex", "codex", context),
-    ...liveBlocks("opencode-go", "opencode-go", context),
+    ...liveBlocks("codex", context),
+    ...liveBlocks("opencode-go", context),
   ];
 };

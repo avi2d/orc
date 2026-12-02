@@ -8,7 +8,7 @@ import { orcQuotaText } from "../../lib/orc-quota";
 import { recordedNow } from "../../lib/session-fixture";
 
 test("names the matching Claude account in both frames, not the next dispatch pick", async () => {
-  const quotaAxi = fixture("quota-axi/full.json")
+  const report = fixture("quota-axi/full.json")
     .replace(/"accountKeys": \[\s*"default"\s*\]/u, '"accountKeys": ["default", "second"]');
   const asked: Array<string> = [];
   const sources = dashboardSources({
@@ -18,8 +18,9 @@ test("names the matching Claude account in both frames, not the next dispatch pi
         asked.push(argv);
         return Effect.succeed(orcQuotaText("main-second"));
       }
-      return Effect.succeed(command.argv[0] === "quota-axi" ? quotaAxi : recordedAnswer(command));
+      return Effect.succeed(recordedAnswer(command));
     },
+    quota: Effect.succeed(report),
   });
   const frameOf = <E>(print: Effect.Effect<void, E>): Promise<string> =>
     Effect.runPromise(

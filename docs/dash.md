@@ -13,7 +13,7 @@ A panel reports a missing tool without stopping the rest of the screen.
 
 | Optional tool | Used for |
 | --- | --- |
-| `quota-axi` 0.1.56 | Quota windows not in harness logs |
+| `subquo` | Quota windows not in harness logs |
 | `nvidia-smi` | NVIDIA GPU usage |
 | [`herdr`](https://herdr.dev) 0.9.5 | Agent sessions named by pane |
 | `pueue` 4.0.4 | Queued and running jobs |
@@ -105,7 +105,7 @@ See [Develop orc-dash](dash-development.md) for checks and source paths.
 
 ### The panel shows an unreachable line for every provider
 
-The quota tool could not start `quota-axi`.
+The quota tool could not start `subquo`.
 Install it and check that it runs on the panel machine's `PATH`.
 
 ### The quota panel's accounts block shows an error

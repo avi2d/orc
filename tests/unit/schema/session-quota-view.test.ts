@@ -16,7 +16,7 @@ import {
 import { fixture } from "../../lib/fixtures";
 import { noOrcAccounts } from "../../lib/orc-quota";
 import { valueOf } from "../../lib/outcomes";
-import { quotaAxiRead, recordedQuotaRead } from "../../lib/quota-read";
+import { quotaReadOf, recordedQuotaRead, subquoQuotaRead } from "../../lib/quota-read";
 import { call, ended, fifthIn, hour, ledgerOf, reset, type Scenario, six, viewOf, windowOf } from "../../lib/quota-view-fixture";
 
 
@@ -231,7 +231,7 @@ describe("sessionQuotaView where this machine logged nothing", () => {
 const schema6 = () => {
   const quota = decodeQuota(fixture("quota-axi/schema-6.json"));
   const now = DateTime.makeUnsafe("2026-10-16T19:28:55.289Z");
-  return { quota: quotaAxiRead({ ...quota, capturedAt: now }), orcQuota: noOrcAccounts(now), now, timeZone: DateTime.zoneMakeNamedUnsafe("UTC") };
+  return { quota: quotaReadOf({ ...quota, capturedAt: now }), orcQuota: noOrcAccounts(now), now, timeZone: DateTime.zoneMakeNamedUnsafe("UTC") };
 };
 
 describe("sessionQuotaView account joins, against the recorded schema-6 replay", () => {
@@ -360,7 +360,7 @@ describe("sessionQuotaView account joins, against the recorded schema-6 replay",
 
   test("names a row quota-axi coalesced with the native login by codex-home, as the rollout names it", () => {
     const { quota: read, orcQuota, now, timeZone } = schema6();
-    const quota = read.quotaAxi;
+    const quota = read.subquo;
     if (quota.kind !== "ok") throw new Error("the schema-6 fixture does not decode");
     const providers = quota.value.providers.map((entry) =>
       "kind" in entry || entry.accountKey !== "codex-home"
@@ -368,7 +368,7 @@ describe("sessionQuotaView account joins, against the recorded schema-6 replay",
         : { ...entry, accountKey: "openai-codex-work", accountKeys: ["openai-codex-work", "codex-home"] },
     );
     const coalesced = sessionQuotaView({
-      quota: quotaAxiRead({ ...quota, value: { ...quota.value, providers } }),
+      quota: quotaReadOf({ ...quota, value: { ...quota.value, providers } }),
       orcQuota,
       panes: undefined,
       processes: undefined,
@@ -398,27 +398,75 @@ describe("sessionQuotaView account joins, against the recorded schema-6 replay",
   });
 });
 
-describe("sessionQuotaView on a Claude login quota-axi could not read", () => {
-  const view = () => {
-    const now = DateTime.makeUnsafe("2026-11-27T19:40:46.171Z");
-    const quota = decodeQuota(fixture("quota-axi/claude-credential-expired.json"));
-    return sessionQuotaView({
-      quota: quotaAxiRead({ ...quota, capturedAt: now }),
+const loggedBy = (session: (typeof six)[number], calls: ReadonlyArray<CountedCall>) => ({
+  panes: undefined,
+  processes: undefined,
+  ledger: ledgerOf(calls),
+  sessions: [session],
+  sessionOfFile: new Map([[session.files[0] ?? "", session.id]]),
+  unmatched: [],
+});
+
+describe("sessionQuotaView on one Codex login read from its rollout and then from subquo", () => {
+  const now = DateTime.makeUnsafe("2026-11-27T09:35:00.000Z");
+  const [a] = six;
+  const calls: ReadonlyArray<CountedCall> = [
+    { ...call(a, Date.parse("2026-11-27T09:00:00Z"), 20), harness: "codex", route: "codex", quota: "codex", credentialKey: "codex-home" },
+  ];
+  const rollout: LogFile = {
+    path: "/home/tester/.codex/sessions/2026/11/27/rollout-2026-11-27T09-00-00-a.jsonl",
+    harness: "codex",
+    modifiedAt: 0,
+    records: [
+      {
+        kind: "codex-limits",
+        at: Date.parse("2026-11-27T09:30:00Z"),
+        windows: [
+          { usedPercent: 10, windowMinutes: 300, resetsAt: Date.parse("2026-11-27T12:00:00Z") },
+          { usedPercent: 70, windowMinutes: 10_080, resetsAt: Date.parse("2026-11-29T20:18:33Z") },
+        ],
+      },
+    ],
+  };
+  const codexOver = (logs: ReadonlyArray<LogFile>) => {
+    const quota = subquoQuotaRead(fixture("subquo/fresh-read.json"), now, logs);
+    const view = sessionQuotaView({
+      quota,
       orcQuota: noOrcAccounts(now),
+      ...loggedBy(a, calls),
       now,
       timeZone: DateTime.zoneMakeNamedUnsafe("UTC"),
-      panes: undefined,
-      processes: undefined,
-      ledger: ledgerOf([]),
-      sessions: [],
-      sessionOfFile: new Map(),
-      unmatched: [],
     });
+    return { quota, accounts: sessionQuotaReport(view).accounts.filter((account) => account.provider === "codex") };
   };
+  const flagOn = (account: { readonly accountKey: string | null; readonly credentialKey?: string | null | undefined; readonly title: string }): SessionQuotaFlag => ({
+    session: a.id,
+    label: a.id,
+    account: { provider: "codex", accountKey: account.accountKey, credentialKey: account.credentialKey ?? null, title: account.title },
+    window: "weekly",
+    windowLabel: "week",
+    pricedPointsPerHour: 2,
+    fairPointsPerHour: 1,
+    pricedShare: 0.5,
+    rawShare: 0.5,
+  });
 
-  test("carries quota-axi's reason as the account's failure, not a read account holding no window", () => {
-    expect(view().accounts.map((account) => [account.provider, account.body])).toEqual([
-      ["claude", { kind: "unreachable", reason: "quota-axi reads claude as unavailable: Claude credential expired" }],
-    ]);
+  test("reads the login from the rollout first and from subquo once the rollout is gone", () => {
+    const logged = codexOver([rollout]).quota;
+    const read = codexOver([]).quota;
+    expect(logged.logAccounts.map((account) => account.provider)).toEqual(["codex"]);
+    expect(read.logAccounts).toEqual([]);
+    expect(read.subquo.kind === "ok" ? read.subquo.value.providers.map((entry) => entry.provider) : []).toContain("codex");
+  });
+
+  test("keeps the unmapped login under codex-home and raises no alert edge, not a second login keyed by subquo's ID", () => {
+    const logged = codexOver([rollout]).accounts;
+    const read = codexOver([]).accounts;
+    expect(logged.map((account) => [account.title, account.accountKey, account.credentialKey])).toEqual([["codex", null, "codex-home"]]);
+    expect(read.map((account) => [account.title, account.accountKey, account.credentialKey])).toEqual([["codex", null, "codex-home"]]);
+    const before = logged.at(0);
+    const after = read.at(0);
+    if (before === undefined || after === undefined) throw new Error("no codex account was read");
+    expect(sessionQuotaAlerts([flagOn(before)], [flagOn(after)], now)).toEqual([]);
   });
 });

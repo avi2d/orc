@@ -1,8 +1,9 @@
 import { DateTime, Duration, Effect, FileSystem, Option, type Path, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, releaseTask, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
+import { backlogPaths, type BacklogError, claimUnheld, ensureBacklog, listTasks, taskPr, publishClosed, writeTaken, type Claim, type DeciderOwns, type TaskFileError, type TaskRecord, runLabel } from "../../entities/backlog/index"
 import { type Account, type ConfigError, type DispatchConfig, deliveryFor, isYolo, type Machine, type Project, readDispatchConfig, readProjects, type RoutedModels } from "../../shared/config/index"
-import { machineOverfull, type MachinePlacement, type MachineRoom, type Placed, placeTask, readRoom, startable, taskWait } from "./beat-place"
+import { guardClaim } from "./beat-guard"
+import { type MachinePlacement, type MachineRoom, type Placed, placeTask, readRoom, startable, taskWait } from "./beat-place"
 import { type QuotaReading, readQuota } from "./quota"
 import { selectTaskRoute } from "./beat-route"
 import { encodeRenewal, encodeToken } from "../../entities/token/index"
@@ -89,15 +90,9 @@ const startTask = (
   place: Placed,
   credential: Credential,
   models: { readonly legacy: Account["models"]; readonly routed?: RoutedModels }
-): Effect.Effect<BeatAction, BacklogError | TaskFileError, BeatRequirements> =>
+): Effect.Effect<BeatAction, BacklogError, BeatRequirements> =>
   Effect.gen(function*() {
     const machine = place.machine
-    const taken: TaskRecord = { ...task, state: { kind: "taken", claim } }
-    yield* writeTaken(root, taken)
-    if (yield* machineOverfull(root, machine)) {
-      yield* releaseTask(root, taken)
-      return { kind: "given-back", task: task.spec.id, machine: machine.name } satisfies BeatAction
-    }
     const log = backlogPaths(root).logFile(task.spec.id)
     yield* writeTaken(root, { ...handAnswersToResume(task), state: { kind: "started", claim, started: { at: yield* nowIso, log } } })
     const env = {
@@ -177,19 +172,15 @@ const dispatchPlacedTask = Effect.fnUntraced(function*(
   if (claimed.kind !== "claimed") {
     return claimed.kind === "lost" ? { kind: "lost", task: task.spec.id } satisfies BeatAction : waits(claimed.reason)
   }
-  const slot = context.live.find((entry) => entry.machine === placement.machine.name)
-  if (slot !== undefined) {
-    slot.busy += 1
+  const guarded = yield* guardClaim(context, claimed.record, placement, { beat: context.beat, account: route.account.name, takenAt: yield* nowIso })
+  if (guarded.kind === "given-back") {
+    return guarded
   }
-  const claim: Claim = { beat: context.beat, machine: placement.machine.name, account: route.account.name, takenAt: yield* nowIso }
   const models = route.routed === undefined ? { legacy: route.account.models } : { legacy: undefined, routed: route.routed }
-  const action = yield* startTask(context.root, claimed.record, claim, placement, credential, models)
-  if (slot !== undefined) {
-    if (action.kind === "given-back") {
-      slot.busy = slot.slots
-    } else if (action.kind !== "started") {
-      slot.busy -= 1
-    }
+  const action = yield* startTask(context.root, claimed.record, guarded.claim, guarded.place, credential, models)
+  const slot = context.live.find((entry) => entry.machine === guarded.claim.machine)
+  if (slot !== undefined && action.kind !== "started") {
+    slot.busy -= 1
   }
   return action
 })

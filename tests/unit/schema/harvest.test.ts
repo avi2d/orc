@@ -17,7 +17,7 @@ import {
 } from "@avi2dg/orc-schema";
 import { fixture } from "../../lib/fixtures";
 import { noOrcAccounts } from "../../lib/orc-quota";
-import { quotaAxiRead, recordedQuotaRead } from "../../lib/quota-read";
+import { quotaReadOf, recordedQuotaRead, subquoReading } from "../../lib/quota-read";
 import {
   claudeLogFile as claudeLog,
   claudeLogPath as claudePath,
@@ -154,7 +154,7 @@ const summary = (window: SourcedWindow) => ({
 // quota-axi was asked about every provider here, as it is whenever no log reading covers one.
 describe("quotaBlocks with harvested readings", () => {
   test("keeps quota-axi's window, and says so, when its read is newer than every harvested reading", () => {
-    const blocks = quotaBlocks(quotaAxiRead(fullReport(), harvest()), noOrcAccounts(recordedNow), recordedNow);
+    const blocks = quotaBlocks(quotaReadOf(fullReport(), harvest()), noOrcAccounts(recordedNow), recordedNow);
     expect(windowsOf(blocks, "codex").map(summary)).toEqual([
       { id: "five_hour", left: 100, source: "quota-axi" },
       { id: "weekly", left: 82, source: "quota-axi" },
@@ -171,7 +171,7 @@ describe("quotaBlocks with harvested readings", () => {
   });
 
   test("takes the newer Codex rollout reading, joined by the rollout's own credential key", () => {
-    const blocks = quotaBlocks(quotaAxiRead(fullReport(readEarlier(fixture("quota-axi/full.json"))), harvest()), noOrcAccounts(recordedNow), recordedNow);
+    const blocks = quotaBlocks(quotaReadOf(fullReport(readEarlier(fixture("quota-axi/full.json"))), harvest()), noOrcAccounts(recordedNow), recordedNow);
     expect(windowsOf(blocks, "codex").map(summary)).toEqual([
       { id: "five_hour", left: 81.5, source: "harvested" },
       { id: "weekly", left: 75, source: "harvested" },
@@ -187,7 +187,7 @@ describe("quotaBlocks with harvested readings", () => {
   });
 
   test("paces a harvested window against its own reading the way quota-axi paces one, not with quota-axi's pace from its older reading", () => {
-    const blocks = quotaBlocks(quotaAxiRead(fullReport(readEarlier(fixture("quota-axi/full.json"))), harvest()), noOrcAccounts(recordedNow), recordedNow);
+    const blocks = quotaBlocks(quotaReadOf(fullReport(readEarlier(fixture("quota-axi/full.json"))), harvest()), noOrcAccounts(recordedNow), recordedNow);
     const [fiveHour, week] = windowsOf(blocks, "codex");
     expect(fiveHour.pace?.status).toBe("behind");
     expect(fiveHour.pace?.timeRemainingPercent).toBeCloseTo(70.5778, 4);
@@ -198,7 +198,7 @@ describe("quotaBlocks with harvested readings", () => {
   });
 
   test("takes a newer Claude rejection for its week as an assumption, and ignores one whose window has since reset", () => {
-    const blocks = quotaBlocks(quotaAxiRead(fullReport(readEarlier(fixture("quota-axi/full.json"))), harvest()), noOrcAccounts(recordedNow), recordedNow);
+    const blocks = quotaBlocks(quotaReadOf(fullReport(readEarlier(fixture("quota-axi/full.json"))), harvest()), noOrcAccounts(recordedNow), recordedNow);
     expect(windowsOf(blocks, "claude").map(summary)).toEqual([
       { id: "five_hour", left: 98, source: "quota-axi" },
       { id: "seven_day", left: 0, source: "harvested" },
@@ -206,6 +206,38 @@ describe("quotaBlocks with harvested readings", () => {
     ]);
     const week = windowsOf(blocks, "claude")[1];
     expect(week.source.kind === "harvested" ? week.source.join : undefined).toEqual({ kind: "only-account" });
+  });
+});
+
+const subquoNow = DateTime.makeUnsafe("2026-11-27T09:35:00Z");
+
+// A Codex week reading for the window the recorded subquo snapshot read at 09:34:08.854, resetting 2026-11-29T20:18:33.
+const codexWeekAt = (observedAt: string): HarvestedReading => ({
+  provider: "codex",
+  harness: "codex",
+  via: "log",
+  credentialKey: "codex-home",
+  windowId: "weekly",
+  cycleSeconds: 604_800,
+  percentRemaining: 25,
+  resetsAt: at("2026-11-29T20:18:33Z"),
+  observedAt: at(observedAt),
+  file: rolloutPath,
+});
+
+const subquoCodex = (readings: ReadonlyArray<HarvestedReading>) =>
+  windowsOf(
+    quotaBlocks(quotaReadOf(subquoReading(fixture("subquo/fresh-read.json"), subquoNow, ["codex"]), readings), noOrcAccounts(subquoNow), subquoNow),
+    "codex",
+  ).map(summary);
+
+describe("quotaBlocks with a harvested reading over a subquo reading", () => {
+  test("takes a Codex rollout reading newer than subquo's read, not subquo's older window", () => {
+    expect(subquoCodex([codexWeekAt("2026-11-27T09:34:30Z")])).toEqual([{ id: "weekly", left: 25, source: "harvested" }]);
+  });
+
+  test("keeps subquo's window over a rollout reading older than subquo's read, not the older reading", () => {
+    expect(subquoCodex([codexWeekAt("2026-11-27T09:30:00Z")])).toEqual([{ id: "weekly", left: 30, source: "subquo" }]);
   });
 });
 
@@ -225,7 +257,7 @@ const codexHomeReading: HarvestedReading = {
 };
 
 const sixBlocks = (text: string) =>
-  quotaBlocks(quotaAxiRead({ ...decodeQuota(text), capturedAt: sixNow }, [codexHomeReading]), noOrcAccounts(sixNow), sixNow);
+  quotaBlocks(quotaReadOf({ ...decodeQuota(text), capturedAt: sixNow }, [codexHomeReading]), noOrcAccounts(sixNow), sixNow);
 
 describe("the account a harvested reading joins, against the recorded replays, never the other Codex account or an only or default account", () => {
   test("lands a rollout reading on the codex-home account and leaves the Pi Codex key's account alone", () => {
@@ -243,7 +275,7 @@ describe("the account a harvested reading joins, against the recorded replays, n
   // The recording's only Codex account renamed to a Pi key, so an assumed only-account join would take the reading.
   test("joins no account, not even the only one, when no account holds the rollout's credential key", () => {
     const piKeyed = readEarlier(fixture("quota-axi/full.json")).replace('"codex-home"', '"openai-codex"');
-    const blocks = quotaBlocks(quotaAxiRead(fullReport(piKeyed), harvest()), noOrcAccounts(recordedNow), recordedNow);
+    const blocks = quotaBlocks(quotaReadOf(fullReport(piKeyed), harvest()), noOrcAccounts(recordedNow), recordedNow);
     expect(windowsOf(blocks, "codex").map(summary)).toEqual([
       { id: "five_hour", left: 100, source: "quota-axi" },
       { id: "weekly", left: 82, source: "quota-axi" },
@@ -266,7 +298,7 @@ const codexFiveHour = (percentRemaining: number): HarvestedReading => ({
 });
 
 const earlierBlocks = (readings: ReadonlyArray<HarvestedReading>) =>
-  quotaBlocks(quotaAxiRead(fullReport(readEarlier(fixture("quota-axi/full.json"))), readings), noOrcAccounts(recordedNow), recordedNow);
+  quotaBlocks(quotaReadOf(fullReport(readEarlier(fixture("quota-axi/full.json"))), readings), noOrcAccounts(recordedNow), recordedNow);
 
 const unpaced = (window: QuotaWindow): QuotaWindow => {
   const { pace, ...rest } = window;
@@ -314,7 +346,7 @@ describe("the edges of a harvested window", () => {
       ),
     );
     const [fiveHour] = windowsOf(
-      quotaBlocks(quotaAxiRead({ ...report, capturedAt: recordedNow }, [codexFiveHour(71)]), noOrcAccounts(recordedNow), recordedNow),
+      quotaBlocks(quotaReadOf({ ...report, capturedAt: recordedNow }, [codexFiveHour(71)]), noOrcAccounts(recordedNow), recordedNow),
       "codex",
     );
     expect(summary(fiveHour)).toEqual({ id: "five_hour", left: 71, source: "harvested" });
@@ -352,7 +384,7 @@ const twoClaudeLogins = (defaultKey: string) =>
 const sourceOf = (window: SourcedWindow) => (window.source.kind === "harvested" ? window.source.join.kind : "quota-axi");
 
 const claudeSources = (report: Outcome<QuotaReport>) =>
-  quotaBlocks(quotaAxiRead({ ...report, capturedAt: sixNow }, [claudeWeekAt("2026-10-16T19:29:00Z")]), noOrcAccounts(sixNow), sixNow)
+  quotaBlocks(quotaReadOf({ ...report, capturedAt: sixNow }, [claudeWeekAt("2026-10-16T19:29:00Z")]), noOrcAccounts(sixNow), sixNow)
     .filter((block) => block.body.kind === "live" && block.title.startsWith("claude"))
     .map((block) => [block.title, block.body.kind === "live" ? block.body.windows.map(sourceOf) : []]);
 
@@ -372,7 +404,7 @@ describe("a Claude reading with more than one login, never the first login liste
   });
 });
 
-const askedOf = (read: QuotaRead) => (read.quotaAxi.kind === "ok" ? read.quotaAxi.value.providers.map((entry) => entry.provider) : []);
+const askedOf = (read: QuotaRead) => (read.subquo.kind === "ok" ? read.subquo.value.providers.map((entry) => entry.provider) : []);
 
 // The fixture's 12:00 five-hour rejection moved to 20:05, against the window resetting 23:00, beside the 20:00 week rejection.
 const bothClaudeWindowsRejected = (): LogFile => ({

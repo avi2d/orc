@@ -8,6 +8,7 @@ import { TestClock } from "effect/testing";
 import { savedReadingsLayer } from "@avi2dg/orc-schema";
 import { dashboardSources, recordedAnswer, tasksCommand, withLivePanel } from "../../lib/dashboard-sources";
 import { boxText } from "../../lib/host-fixture";
+import { recordedQuota } from "../../lib/quota-read";
 
 const remoteResourcesCommand = "ssh south.example.com orc-dash-resources --json";
 
@@ -27,6 +28,7 @@ describe("the live dashboard's cadences", () => {
     "reads the machines every 10 seconds and the quota with them, and repaints on the 2 second tick once every box has answered",
     () => withClock(async (clock) => {
       const asked: Array<{ command: string; at: number }> = [];
+      let quotaReads = 0;
       let passes = 0;
       const sources = dashboardSources({
         env: { ORC_DASH_MACHINE: "north", ORC_DASH_REMOTE_MACHINE: "south", ORC_DASH_REMOTE_RESOURCES: remoteResourcesCommand },
@@ -35,6 +37,9 @@ describe("the live dashboard's cadences", () => {
             asked.push({ command: command.argv.join(" "), at: clock.currentTimeMillisUnsafe() });
             return recordedAnswer(command);
           }),
+        quota: Effect.sync(() => {
+          quotaReads += 1;
+        }).pipe(Effect.andThen(recordedQuota)),
         samples: {
           read: () =>
             Effect.sync(() => {
@@ -50,7 +55,6 @@ describe("the live dashboard's cadences", () => {
         await waitFor(() => asked.filter((entry) => entry.command.includes(remoteResourcesCommand)).length >= 2);
       }, clock);
       const machineReads = asked.filter((entry) => entry.command.includes(remoteResourcesCommand));
-      const quotaReads = asked.filter((entry) => entry.command.startsWith("quota-axi")).length;
       expect(machineReads.length).toBeGreaterThanOrEqual(2);
       expect((machineReads[1]?.at ?? 0) - (machineReads[0]?.at ?? 0)).toBeGreaterThanOrEqual(10_000);
       expect([quotaReads <= 2, passes <= 10]).toEqual([true, true]);
