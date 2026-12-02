@@ -18,12 +18,11 @@ const machines = [
   { name: "first-box", priority: 1, slots: 1, loadLimit: 2.5, pinnedOnly: { value: true, source: "file" } },
   { name: "zebra-box", priority: 2, slots: 2, loadLimit: null, pinnedOnly: { value: false, source: "default" } },
   { name: "apple-box", priority: 2, slots: 4, loadLimit: null, pinnedOnly: { value: false, source: "default" } },
-  { name: "fourth-box", priority: null, slots: 0, loadLimit: null, pinnedOnly: { value: false, source: "file" } },
-  { name: "old-box", slots: 2, loadLimit: null, pinnedOnly: { value: false, source: "default" } }
+  { name: "fourth-box", priority: null, slots: 0, loadLimit: null, pinnedOnly: { value: false, source: "file" } }
 ]
 const dispatch = { status: "read", path: dispatchPath, value: { machines } }
 
-test("Dispatch keeps CLI tie order and does not label an omitted priority as unranked", async () => {
+test("Dispatch keeps CLI tie order instead of re-sorting machines that share a priority", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
   documents.set(command, { ...document, dispatch })
@@ -39,17 +38,17 @@ test("Dispatch keeps CLI tie order and does not label an omitted priority as unr
       "first-box Priority 1 1 slot Load limit 2.5 Pinned or parked here",
       "zebra-box Priority 2 2 slots",
       "apple-box Priority 2 4 slots",
-      "fourth-box No priority 0 slots",
-      "old-box Priority unavailable 2 slots"
+      "fourth-box No priority 0 slots"
     ].join(" "))
   } finally {
     documents.delete(command)
   }
 })
 
-test("Dispatch refuses fractional ranks and string pin settings instead of showing them as valid", () => {
+test("Dispatch refuses fractional or missing ranks and string pin settings instead of showing them as valid", () => {
   const primary = machines[0]
-  for (const machine of [{ ...primary, priority: 1.5 }, { ...primary, pinnedOnly: { value: "false", source: "file" } }]) {
+  const unranked = { name: "unranked-box", slots: 1, loadLimit: null, pinnedOnly: { value: false, source: "default" } }
+  for (const machine of [{ ...primary, priority: 1.5 }, unranked, { ...primary, pinnedOnly: { value: "false", source: "file" } }]) {
     const invalid = { ...dispatch, value: { machines: [machine] } }
     expect(parseSettings(JSON.stringify({ ...document, dispatch: invalid }))).toBeNull()
   }

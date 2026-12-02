@@ -90,7 +90,7 @@ const machine = (value: unknown, at: string) => {
     return refused(child(at, "slots"), "a nonnegative whole number", slots)
   }
   const priority = record["priority"]
-  if (priority !== undefined && priority !== null && (typeof priority !== "number" || !Number.isInteger(priority) || priority < 1)) {
+  if (priority !== null && (typeof priority !== "number" || !Number.isInteger(priority) || priority < 1)) {
     return refused(child(at, "priority"), "a positive whole number or null", priority)
   }
   const loadLimit = record["loadLimit"]
