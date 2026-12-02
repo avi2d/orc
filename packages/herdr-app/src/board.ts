@@ -37,11 +37,11 @@ export interface QueuedRun {
   readonly ahead: number | null
 }
 
-export const queueLine = (queued: ReadonlyArray<QueuedRun>, task: string): MachineText | string | null => {
+export const queueLine = (queued: ReadonlyArray<QueuedRun>, task: string): MachineText | null => {
   const entry = queued.find((candidate) => candidate.task === task)
   if (entry === undefined) return null
   const suffix = entry.ahead === null ? "" : `, ${entry.ahead} ahead`
-  return entry.machine === null ? `Queued on this machine${suffix}` : { prefix: "Queued on", machine: entry.machine, suffix }
+  return { prefix: "Queued on", machine: entry.machine ?? "this machine", suffix }
 }
 
 export const tasksInLane = (tasks: ReadonlyArray<BoardTask>, lane: Lane, project: string | null, awaiting: ReadonlySet<string>): ReadonlyArray<BoardTask> =>
