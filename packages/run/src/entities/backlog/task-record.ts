@@ -71,6 +71,7 @@ export interface Hold {
 const ParkedOrigin = Schema.Struct({
   machine: Schema.NonEmptyString,
   run: Schema.NonEmptyString,
+  resumeAttempts: Schema.optional(Schema.Literal(1)),
   pr: Schema.optional(Schema.String),
   reviewerQuota: Schema.optional(Schema.NonEmptyString)
 })
