@@ -1,6 +1,7 @@
 import type { Context, Element } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
 import { run } from "herdr"
+import { machineLabel } from "./machine-label"
 import { novaControl } from "./nova-button"
 import { iconButton } from "./nova-orc"
 import { novaAlert, novaBadge, novaCardFrame, novaDivider, novaEmpty, novaText } from "./nova-surfaces"
@@ -144,7 +145,7 @@ const machineRow = (t: Palette, { name, priority, slots, loadLimit, pinnedOnly }
   const priorityLabel = priority === null ? "No priority" : `Priority ${priority}`
   return v_flex().min_w_0().gap(6).px(12).py(8)
     .child(h_flex().gap(8).items_center().flex_wrap()
-      .child(novaText(name, "sm", "medium").min_w_0().max_w_full().truncate().tooltip(name))
+      .child(machineLabel(name, t.muted).max_w_full())
       .child(novaBadge(t.mode, priorityLabel, "outline")))
     .child(details)
 }
