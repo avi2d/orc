@@ -1,6 +1,6 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { h_flex } from "gpui-base"
-import { layout, run } from "herdr"
+import { layout, run, window } from "herdr"
 import { button, tab } from "../../src/nova-orc"
 import { palette } from "../../src/nova-theme"
 import { activeChild, settingsView, views, viewsStack } from "../../src/views"
@@ -8,6 +8,8 @@ import { activeChild, settingsView, views, viewsStack } from "../../src/views"
 type WorkspaceView = typeof settingsView | typeof views[number]
 
 const shownView = (): string => activeChild(layout(), viewsStack) ?? views[0].id
+
+const tabModifier = { linux: "Super+", macos: "⌘", windows: "Win+" } satisfies Record<ReturnType<typeof window>["platform"], string>
 
 export default class OrcTabs extends View {
   private readonly focus = new Map<string, FocusHandle>()
@@ -33,7 +35,8 @@ export default class OrcTabs extends View {
   private viewControl(t: ReturnType<typeof palette>, view: WorkspaceView, active: string): Element {
     const control = tab(t, `tab-${view.id}`, "icon" in view ? view : view.label, view.id === active, () =>
       run("layout.select", { stack: viewsStack, child: view.id }))
-    const shown = "icon" in view ? control.tooltip(`${view.label} (${view.key})`) : control.gap(8).child(div().child(view.key))
+    const key = tabModifier[window().platform] + view.key
+    const shown = "icon" in view ? control.tooltip(`${view.label} (${key})`) : control.gap(8).child(div().child(key))
     const handle = this.focus.get(view.id)
     return handle === undefined ? shown : shown.track_focus(handle)
   }
