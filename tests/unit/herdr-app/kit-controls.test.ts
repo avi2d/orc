@@ -88,12 +88,21 @@ test("top-bar shortcuts do not override the selected label ink", async () => {
   expect(setting(shortcut, "text_color")).toBeUndefined()
 })
 
-test("Settings opens from a left-edge gear instead of a text tab in the scroller", async () => {
+test("Settings and chat stay at the right edge instead of the left edge or the tab scroller", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const view = new OrcTabs()
   const page = view.render(cx)
-  const gear = childAt(nodeOf(page), 0)
+  const root = nodeOf(page)
+  const tabs = childAt(root, 0)
+  const chat = childAt(root, 1)
+  const gear = childAt(root, 2)
+  expect(find(page, "workspace-tabs")).toBe(tabs)
+  expect(find(page, "open-orc-chat")).toBe(chat)
   expect(find(page, "tab-orc-settings")).toBe(gear)
+  expect(root.kids).toHaveLength(3)
+  const beforeChat = ran.length
+  click(chat)
+  expect(ran.slice(beforeChat)).toEqual([{ name: "orc-drawer.toggle", args: undefined }])
   expect(gear.kids).toHaveLength(1)
   expect(setting(childAt(gear, 0), "svg")).toBe("mods/orc-design-system/icons/settings.svg")
   expect(setting(gear, "accessibility_label")).toBe("Settings")
@@ -105,7 +114,8 @@ test("Settings opens from a left-edge gear instead of a text tab in the scroller
   const previous = appLayout.current
   try {
     appLayout.current = { id: shortcut.args.stack, active: shortcut.args.child }
-    const selected = childAt(nodeOf(view.render(cx)), 0)
+    const selected = find(view.render(cx), "tab-orc-settings")
+    if (selected === null) throw new Error("Missing Settings tab")
     expect(setting(selected, "pressed")).toBe(true)
   } finally {
     appLayout.current = previous
