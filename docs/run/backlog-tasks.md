@@ -14,8 +14,9 @@ Its fields are defined in `packages/run/src/widgets/beat/board.ts`.
 A new task's `wait` gives its reason for waiting, or `null`.
 Reasons include priority, an unanswered question, a dependency, or a child.
 Its `waiting` field also reports machine or account room from the last beat.
-Each beat replaces `~/.orc/backlog/waits.json` with the reasons it gave those tasks.
-A `room` wait carries the last beat's reason as `detail` and that beat's time as `at`, or `null` for both when the last beat gave the task no reason.
+The scheduler records those reasons in `~/.orc/backlog/waits.json`.
+The report timestamp records when the scheduler wrote the report, not when the beat started.
+A `room` wait carries the report's reason as `detail` and its timestamp as `at`, or `null` for both if the report has no reason for the task.
 
 ## Add and change tasks
 

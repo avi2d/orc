@@ -6,7 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { herdrAppSourceDir, installApp, readyBundledApp } from "../../../packages/run/src/features/installing-the-app/index"
 
-test("does not refuse sources without a build or dock the gallery on first launch", async () => {
+test("installs Settings as an Orc tab without docking the gallery on first launch", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-app-test-"))
   try {
     const bundled = join(root, "dist", "herdr-app")
@@ -15,7 +15,7 @@ test("does not refuse sources without a build or dock the gallery on first launc
     await writeFile(join(home, "keys.json"), "{}")
     const ready = await Effect.runPromise(readyBundledApp(herdrAppSourceDir(), bundled).pipe(Effect.provide(BunServices.layer)))
     const result = await Effect.runPromise(installApp(ready, home).pipe(Effect.provide(BunServices.layer)))
-    const mods = ["orc-agents", "orc-board", "orc-changes", "orc-design-system", "orc-drawer", "orc-inbox", "orc-resources", "orc-tabs", "orc-task"]
+    const mods = ["orc-agents", "orc-board", "orc-changes", "orc-design-system", "orc-drawer", "orc-inbox", "orc-resources", "orc-settings", "orc-tabs", "orc-task"]
     expect(result.mods).toEqual(mods)
     expect(result.layouts).toEqual(["orc-design-system.json", "orc.json", "orc.svg"])
     expect(result.added).toEqual([
@@ -23,9 +23,15 @@ test("does not refuse sources without a build or dock the gallery on first launc
       { section: "layout:orc", key: "cmd-2" },
       { section: "layout:orc", key: "cmd-3" },
       { section: "layout:orc", key: "cmd-4" },
+      { section: "layout:orc", key: "cmd-5" },
       { section: "layout:orc", key: "cmd-k" }
     ])
     expect((await readdir(join(home, "mods"))).sort()).toEqual(mods)
+    const layout: unknown = JSON.parse(await readFile(join(home, "layouts", "orc.json"), "utf8"))
+    expect(layout).toMatchObject({
+      active: "orc-board",
+      children: expect.arrayContaining([{ id: "orc-settings", type: "block", content: { mod: "orc-settings" } }])
+    })
     const gallery: unknown = JSON.parse(await readFile(join(home, "mods", "orc-design-system", "mod.json"), "utf8"))
     expect(gallery).toMatchObject({ place: "none" })
     expect((await readdir(join(home, "layouts"))).sort()).toEqual(["orc-design-system.json", "orc.json", "orc.svg"])
@@ -36,6 +42,7 @@ test("does not refuse sources without a build or dock the gallery on first launc
         "cmd-2": { command: "layout.select", args: { stack: "orc-views", child: "orc-resources" } },
         "cmd-3": { command: "layout.select", args: { stack: "orc-views", child: "orc-agents" } },
         "cmd-4": { command: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } },
+        "cmd-5": { command: "layout.select", args: { stack: "orc-views", child: "orc-settings" } },
         "cmd-k": "orc-drawer.toggle"
       }
     })

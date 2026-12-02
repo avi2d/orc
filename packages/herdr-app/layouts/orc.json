@@ -22,7 +22,8 @@
         { "id": "orc-changes", "type": "block", "size": { "px": 460 }, "min": 280, "hidden": true, "content": { "mod": "orc-changes" } }
       ]
     },
-    { "id": "orc-inbox", "type": "block", "content": { "mod": "orc-inbox" } }
+    { "id": "orc-inbox", "type": "block", "content": { "mod": "orc-inbox" } },
+    { "id": "orc-settings", "type": "block", "content": { "mod": "orc-settings" } }
   ],
   "floating": [
     { "id": "orc-drawer", "edge": "top", "align": "center", "content": { "mod": "orc-drawer" } }

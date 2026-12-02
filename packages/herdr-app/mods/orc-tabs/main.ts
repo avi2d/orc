@@ -3,7 +3,9 @@ import { h_flex } from "gpui-base"
 import { layout, run } from "herdr"
 import { button, tab } from "../../src/nova-orc"
 import { palette } from "../../src/nova-theme"
-import { activeChild, views, viewsStack } from "../../src/views"
+import { activeChild, settingsView, views, viewsStack } from "../../src/views"
+
+type WorkspaceView = typeof settingsView | typeof views[number]
 
 const shownView = (): string => activeChild(layout(), viewsStack) ?? views[0].id
 
@@ -12,7 +14,7 @@ export default class OrcTabs extends View {
   private shown: string | null = null
 
   override init(_props: unknown, cx: AsyncContext): void {
-    for (const { id } of views) this.focus.set(id, cx.focus_handle())
+    for (const { id } of [settingsView, ...views]) this.focus.set(id, cx.focus_handle())
   }
 
   private followSelection(active: string, cx: Context): void {
@@ -28,20 +30,25 @@ export default class OrcTabs extends View {
     })
   }
 
+  private viewControl(t: ReturnType<typeof palette>, view: WorkspaceView, active: string): Element {
+    const control = tab(t, `tab-${view.id}`, "icon" in view ? view : view.label, view.id === active, () =>
+      run("layout.select", { stack: viewsStack, child: view.id }))
+    const shown = "icon" in view ? control.tooltip(`${view.label} (${view.key})`) : control.gap(8).child(div().child(view.key))
+    const handle = this.focus.get(view.id)
+    return handle === undefined ? shown : shown.track_focus(handle)
+  }
+
   render(cx: Context): Element {
     const t = palette()
     const active = shownView()
     this.followSelection(active, cx)
-    return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().overflow_x_scroll().bg(t.background).text_size(13)
-      .children(views.map(view => {
-        const control = tab(t, `tab-${view.id}`, view.label, view.id === active, () =>
-          run("layout.select", { stack: viewsStack, child: view.id })).gap(8).child(div().child(view.key))
-        const handle = this.focus.get(view.id)
-        return handle === undefined ? control : control.track_focus(handle)
-      }))
+    const tabs = h_flex().id("workspace-tabs").flex_1().min_w_0().gap(4).items_center().overflow_x_scroll()
+      .children(views.map(view => this.viewControl(t, view, active)))
       .child(div().flex_1())
       .child(button(t, "open-orc-design-system", "Design system", "ghost", 24, () => {
         run("layout.switch", { name: "orc-design-system" })
       }))
+    return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
+      .child(this.viewControl(t, settingsView, active)).child(tabs)
   }
 }
