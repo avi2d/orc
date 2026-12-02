@@ -14,7 +14,8 @@ The Board places new tasks in Planned, running tasks in Running, and closed task
 A task appears in Awaiting you when the Inbox lists an item for it, so the lane and the Inbox agree.
 A question the agent owns leaves the task in its own lane.
 Backlog stays empty.
-A queued card names the machine and, when available, how many tasks are ahead.
+A queued card names the machine, with a monitor icon, and, when available, how many tasks are ahead.
+The Machines table and the task's Run row show the same icon beside a machine name.
 
 Select a project to filter the lanes, or select All to show every project.
 Select a lane header to fold or open it.
