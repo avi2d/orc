@@ -196,7 +196,7 @@ export type SessionQuotaAlert = typeof SessionQuotaAlert.Type;
 
 export const instant = (value: DateTime.Utc): string => DateTime.formatIso(value);
 
-// quota-axi names an account's row differently once the provider has more than one, so an edge follows the account's own credential.
+// An account's title changes once its provider has a second login, so an edge follows the account's own credential.
 const flagKey = (flag: SessionQuotaFlag): string =>
   `${flag.session} ${flag.account.provider} ${flag.account.credentialKey ?? ""} ${flag.window}`;
 

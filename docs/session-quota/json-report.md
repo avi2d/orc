@@ -19,7 +19,7 @@ The [composed report](compose-two-machines.md) uses version 4.
 | `sources` | The status of the `quota`, `herdr` and `processes` reads, each `ok`, `unreachable` or `invalid` with a `detail`, and a [herdr](https://herdr.dev) not installed reads `ok` with no panes, the same as an installed herdr that lists none |
 | `ledger` | How many bridge copies, repeated lines, empty rows, fork copies and repeated [Codex](https://github.com/openai/codex) counts the count dropped, and the `unjoinedCalls` no account took |
 | `accounts` | Each account with its `provider`, `accountKey`, `credentialKey`, `accountKeys`, `title`, the `joins` that put calls on it and its `quota` read status |
-| `accounts[].credentialKey` | The account's credential key, using the harness's native login when it is among the account keys, or otherwise its first key |
+| `accounts[].credentialKey` | The account's credential key: the key its harness logs under, `default` for Claude or `codex-home` for Codex, when that is among the account keys, or otherwise its first key |
 | `accounts[].accountKeys` | The account keys for joining readings across machines |
 | `windows` | Each tracked window with its account, start, reset, used and left points, pace, `elapsedFraction` and `gate` |
 
@@ -33,7 +33,7 @@ The window rows detail each tracked window.
 | `windows[].elapsedFraction` | The fraction of the cycle elapsed, or `null` when the reading names no cycle |
 | `windows[].gate` | `aheadOfPace`, `pastFirstTenth`, and `open` when both hold |
 | `windows[].exhaustsBeforeReset` | Whether the window runs out before its reset, from the live sessions' total rate |
-| `windows[].verdict` | A legacy quota verdict, or `null` when the live rate decides |
+| `windows[].verdict` | The quota verdict of a window that quota-axi read on an older machine, or `null` when the live rate decides |
 | `windows[].source` | `subquo` with its `readAt`, or `harvested` with its harness, reading time, file, and join. Older reports can also name `quota-axi` |
 | `windows[]` pace fields | `sustainablePointsPerHour`, the live burning `activeSessions` and the `fairPointsPerHour` each of them gets, both rates `null` once the window's reset has passed |
 | `windows[].observed` | The calls and measured tokens the logs hold for the window |

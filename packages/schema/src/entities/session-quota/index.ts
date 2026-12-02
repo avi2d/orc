@@ -110,7 +110,7 @@ export {
   decodeQuota,
   QuotaSource,
 } from "./sources/quota";
-export { overlaySubquo, quotaSourceLayer, quotaSourceLayerWithMappings, subquoWindowOf } from "./sources/subquo";
+export { quotaSourceLayer, quotaSourceLayerWithMappings, type SubquoMapping, subquoWindowOf } from "./sources/subquo";
 export {
   type OrcQuota,
   type OrcQuotaAccount,

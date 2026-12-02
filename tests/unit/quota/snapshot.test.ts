@@ -6,7 +6,7 @@ import { decodeQuota, quotaBlocks } from "@avi2dg/orc-schema";
 import { blockDocument, type Block, frameText, quotaLines } from "@avi2dg/orc-quota";
 import { fixture } from "../../lib/fixtures";
 import { orcQuotaOf } from "../../lib/orc-quota";
-import { quotaAxiRead } from "../../lib/quota-read";
+import { quotaReadOf } from "../../lib/quota-read";
 import { cellDiffs } from "../../lib/styled-screen";
 
 // The frame time the pinned screen was recorded at, one second after the report.
@@ -24,7 +24,7 @@ const brandColours = [
 const blocks = () => {
   const quota = decodeQuota(fixture("quota-axi/full.json"));
   if (quota.kind !== "ok") throw new Error("the fixtures do not decode");
-  return quotaBlocks(quotaAxiRead({ ...quota, capturedAt: now }), orcQuotaOf("second-login-expired", now), now);
+  return quotaBlocks(quotaReadOf({ ...quota, capturedAt: now }), orcQuotaOf("second-login-expired", now), now);
 };
 
 const normalize = (frame: string): string =>

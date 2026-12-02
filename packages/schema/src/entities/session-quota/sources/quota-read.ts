@@ -16,14 +16,14 @@ import {
 import { type FailedQuotaEntry, type QuotaProviderId, type QuotaReport, QuotaSource, shownQuotaProviders } from "./quota";
 import { HarvestLogSource } from "./session-logs";
 
-// A configured account's own reading, which never joins another account or stands in for quota-axi's.
+// A configured account's own reading, which never joins another account or stands in for subquo's.
 export interface AccountRead {
   readonly name: string;
   readonly read: SourcedProvider | undefined;
 }
 
 export interface QuotaRead {
-  readonly quotaAxi: Reading<QuotaReport>;
+  readonly subquo: Reading<QuotaReport>;
   readonly logAccounts: ReadonlyArray<SourcedProvider>;
   readonly logReadings: ReadonlyArray<HarvestedReading>;
   readonly accounts: ReadonlyArray<AccountRead>;
@@ -40,7 +40,7 @@ type LoggedProvider = HarvestedReading["provider"];
 
 const loggedProviders = ["claude", "codex"] as const satisfies ReadonlyArray<LoggedProvider>;
 
-// quota-axi's ids, labels and kinds for the account windows each harness logs, so a log account reads as quota-axi's would.
+// The ids, labels and kinds the subquo source gives the account windows each harness logs, so a log account reads as a subquo one would.
 const accountWindows = {
   claude: [
     { id: "five_hour", label: "session", kind: "session" },
@@ -115,7 +115,7 @@ const logAccount = (
   return harvestedAccount(provider, key ?? nativeKeys[provider], covered, join, now);
 };
 
-// A log account needs every window because it stands in for quota-axi, and an account stands in for nothing, so it shows what was read.
+// A log account needs every window because it stands in for subquo, and an account stands in for nothing, so it shows what was read.
 const accountRead = (account: AccountCaptured, now: DateTime.Utc): AccountRead => {
   const covered = coveredWindows("claude", harvestedReadings([], account.readings), DateTime.toEpochMillis(now));
   return {
@@ -151,9 +151,9 @@ export const readQuota: Effect.Effect<QuotaRead, never, QuotaSource | HarvestLog
   const read = yield* logs.read({ "claude-code": since, codex: since });
   const logReadings = harvestedReadings(read.files, read.captured.readings);
   const choice = quotaChoice(logReadings, now);
-  const quotaAxi = yield* quota.read(choice.asked);
+  const subquo = yield* quota.read(choice.asked);
   const accounts = read.captured.accounts.map((account) => accountRead(account, now));
-  return { quotaAxi, logAccounts: choice.logAccounts, logReadings, accounts };
+  return { subquo, logAccounts: choice.logAccounts, logReadings, accounts };
 });
 
 export const readQuotas: Effect.Effect<QuotaReadings, never, QuotaReadSources> = Effect.flatMap(OrcQuotaSource, (source) =>
@@ -163,7 +163,7 @@ export const readQuotas: Effect.Effect<QuotaReadings, never, QuotaReadSources> =
 const providerRank = (entry: SourcedEntry): number => shownQuotaProviders.indexOf(entry.provider);
 
 const reportedEntries = (read: QuotaRead, now: DateTime.Utc): ReadonlyArray<SourcedEntry> => {
-  const quota = read.quotaAxi;
+  const quota = read.subquo;
   if (quota.kind !== "ok") {
     return askedOf(read.logAccounts).map((provider): FailedQuotaEntry => ({ provider, accountKey: undefined, ...failureOf(quota) }));
   }

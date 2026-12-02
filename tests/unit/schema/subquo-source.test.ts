@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, Layer } from "effect";
-import { CommandRunner, CommandUnreachable, QuotaSource, quotaSourceLayerWithMappings } from "@avi2dg/orc-schema";
+import { DateTime, Effect, Layer } from "effect";
+import { CommandRunner, CommandUnreachable, QuotaSource, quotaBlocks, quotaSourceLayerWithMappings, type SubquoMapping } from "@avi2dg/orc-schema";
+import { noOrcAccounts } from "../../lib/orc-quota";
+import { quotaReadOf } from "../../lib/quota-read";
 
 const snapshotAt = (at: number): string => JSON.stringify({
   version: "subquo.v1",
@@ -18,9 +20,9 @@ const snapshotAt = (at: number): string => JSON.stringify({
   })),
 });
 
-const read = (answer: Effect.Effect<string, CommandUnreachable>) => {
+const read = (answer: Effect.Effect<string, CommandUnreachable>, mappings: ReadonlyArray<SubquoMapping> = []) => {
   const asked: Array<ReadonlyArray<string>> = [];
-  const layer = quotaSourceLayerWithMappings(Effect.succeed([])).pipe(
+  const layer = quotaSourceLayerWithMappings(Effect.succeed(mappings)).pipe(
     Layer.provide(Layer.succeed(CommandRunner, {
       run: (command) => {
         asked.push(command.argv);
@@ -56,6 +58,28 @@ describe("the subquo quota source", () => {
     if (result.reading.kind !== "ok") throw new Error("expected a quota report");
     const codex = result.reading.value.providers.find((entry) => entry.provider === "codex");
     expect(codex).toMatchObject({ kind: "unreachable", reason: "subquo reading for codex expired" });
+  });
+
+  test("keys each provider's one unmapped login by the key its harness logs under, not by subquo's account ID", () => {
+    const result = read(Effect.sync(() => snapshotAt(Date.now())));
+    if (result.reading.kind !== "ok") throw new Error("expected a quota report");
+    expect(result.reading.value.providers.map((entry) => [entry.provider, "kind" in entry ? undefined : entry.accountKeys])).toEqual([
+      ["claude", ["default"]],
+      ["codex", ["codex-home"]],
+      ["opencode-go", ["opencode-go"]],
+    ]);
+  });
+
+  test("titles an unmapped login whose subquo ID is its provider's name by the provider alone, not the name twice", () => {
+    const result = read(Effect.sync(() => snapshotAt(Date.now())));
+    expect(quotaBlocks(quotaReadOf(result.reading), noOrcAccounts(DateTime.nowUnsafe()), DateTime.nowUnsafe()).map((block) => block.title)).toEqual(["claude", "codex", "opencode-go"]);
+  });
+
+  test("keys a mapped login by its mapping, not by the native key", () => {
+    const result = read(Effect.sync(() => snapshotAt(Date.now())), [{ provider: "claude", accountKey: "work", subquoId: "claude" }]);
+    if (result.reading.kind !== "ok") throw new Error("expected a quota report");
+    const claude = result.reading.value.providers.find((entry) => entry.provider === "claude");
+    expect(claude).toMatchObject({ accountKey: "work", accountKeys: ["work"] });
   });
 
   test("rejects a malformed snapshot instead of reporting a quota", () => {

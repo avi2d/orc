@@ -180,8 +180,6 @@ const emptyBody = (body: QuotaBlockBody, width: number): Block => {
       return accountReasonLines(body, width);
     case "live":
       return body.windows.length === 0 ? [[span(`${indent}no limits reported`, "muted")]] : [];
-    case "absent":
-      return [[span(`${indent}no reading`, "muted")]];
     case "unread":
       return [[span(`${indent}no statusline reading in the last hour`, "muted")]];
     case "unreachable":
@@ -321,7 +319,7 @@ const reserveCell = (row: QuotaRow): Line => {
     : [span(padEnd(`${-points} over`, reserveWidth), "warning", { bold: true })];
 };
 
-// quota-axi drops every provider the user has not set up, so an empty report is a real reading, not a pending one.
+// A provider with no subquo account and no log reading gets no block, so an empty report is a real reading, not a pending one.
 export const noProviderLines: Block = [[span("no provider is set up in subquo", "muted")]];
 
 export const reserveQuotaSection = (blocks: ReadonlyArray<QuotaBlock>, width: number, now: DateTime.Utc, accountsShown: number): Block => {

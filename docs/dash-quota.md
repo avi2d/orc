@@ -11,7 +11,8 @@ To run the live quota panel, run `orc-dash panel quota`.
 
 The panel reads `subquo read --json` on the machine it runs on and paints again every 30 seconds.
 Install subquo on the dashboard's PATH and configure its accounts.
-Each account gets its own block, titled with its subquo account ID.
+The panel runs subquo from that PATH, not the copy installed with Orc's [npm](https://www.npmjs.com) package.
+Each account gets its own block, titled with its provider and its account key.
 A Claude block uses an Orc account name when exactly one account from `orc quota --json` matches the account key for that row.
 If no key matches, the sole Claude row uses the sole Orc account name unless a configured Claude account owns that name.
 A provider absent from the snapshot gets no block.
@@ -30,6 +31,10 @@ To print one frame, run `orc-dash panel quota --print`.
 ### Map account keys
 
 By default, the panel uses each subquo account ID as its account key.
+When a provider has one unmapped account, that account takes the key its harness logs under: `default` for Claude and `codex-home` for Codex.
+Readings from Claude Code and Codex logs then join that account, and its block is titled with the provider alone.
+If a `subquoAccounts` entry gives that key to another account, the unmapped account keeps its subquo account ID.
+A block whose account key is the provider's name is titled with the provider alone too.
 To use a different key, add an entry to `subquoAccounts` in the dashboard config:
 
 ```json
@@ -43,7 +48,6 @@ To use a different key, add an entry to `subquoAccounts` in the dashboard config
 Each subquo account ID, and each provider and account key pair, may appear once, or the config is refused.
 A missing mapped account, an unavailable or stale reading, and a failed subquo command are shown as errors.
 Windows that subquo does not return are not shown.
-The dashboard runs subquo from its PATH, not the copy installed with Orc's [npm](https://www.npmjs.com) package.
 
 ### Show the dispatch accounts
 

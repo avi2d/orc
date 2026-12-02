@@ -183,22 +183,10 @@ describe("a block's header and its state, against the Python dash's quota_text_e
     expect([stale[1]?.[0]?.style.tone, auth[1]?.[0]?.style.tone]).toEqual(["warning", "error"]);
   });
 
-  test("a header and a missing-provider line wider than a 30 column panel are cut to it", () => {
-    const lines = quotaLines(
-      [block(live([week()]), "claude", "claude secondary-personal-account"), block({ kind: "absent" }, "codex")],
-      30,
-      true,
-      now,
-    ).map(plain);
-    expect(lines.map((line) => Bun.stringWidth(line) <= 30)).toEqual([true, true, true, true]);
+  test("a header wider than a 30 column panel is cut to it", () => {
+    const lines = quotaLines([block(live([week()]), "claude", "claude secondary-personal-account")], 30, true, now).map(plain);
+    expect(lines.map((line) => Bun.stringWidth(line) <= 30)).toEqual([true, true]);
     expect(lines[0]).toStartWith("● claude secondary");
-    expect(lines[3]).toStartWith("✗ missing from");
-  });
-
-  test("a provider quota-axi left out of its report says so in the error tone", () => {
-    const [, missing = []] = linesOf([block({ kind: "absent" }, "codex")]);
-    expect(plain(missing)).toBe("✗ missing from subquo's snapshot");
-    expect(missing[0]?.style.tone).toBe("error");
   });
 });
 

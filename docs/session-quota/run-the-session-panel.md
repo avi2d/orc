@@ -34,7 +34,7 @@ The bridge appends headless readings to the same ledger.
 It can merge a second machine's report, so an account both machines spend shows one estimate instead of two upper bounds.
 Each account opens with the assumption that joined its calls to it, such as joined by credential key or assumed the only login.
 The [Claude](https://claude.com) headings use the same [account names](../dash-quota.md) as the dashboard quota panel.
-A heading with no such name uses the subquo account key, or just `claude` for the default login.
+A heading with no such name uses the account key that [Map account keys](../dash-quota.md#map-account-keys) describes, or just `claude` for the `default` key.
 A window is read from a harness log when the log covered its provider within the hour, or read it later than subquo did.
 Such a window names that log and the reading's age, such as from codex rollout 38m ago.
 It names the reading's join too when that differs from the account's.

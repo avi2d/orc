@@ -98,22 +98,15 @@ export type QuotaProviderEntry = QuotaProvider | FailedQuotaEntry;
 export interface QuotaReport {
   readonly generatedAt: typeof Envelope.Type.generatedAt;
   readonly providers: ReadonlyArray<QuotaProviderEntry>;
-  readonly notSetUp: ReadonlyArray<QuotaProviderId>;
 }
 
-type ShownEntries = Pick<QuotaReport, "providers" | "notSetUp">;
-
-const decodeShown = (raw: ReadonlyArray<unknown>): Decoded<ShownEntries> => {
+const decodeShown = (raw: ReadonlyArray<unknown>): Decoded<ReadonlyArray<QuotaProviderEntry>> => {
   const shown: Array<QuotaProviderEntry> = [];
-  const notSetUp: Array<QuotaProviderId> = [];
   for (const [index, entry] of raw.entries()) {
     const id = decodeValue(ProviderEntry)(entry);
     if (id.kind === "invalid") return rejected(`providers[${index}]: ${id.issue}`);
     if (!isShownProviderId(id.value.provider)) continue;
-    if (id.value.notSetUp === true) {
-      notSetUp.push(id.value.provider);
-      continue;
-    }
+    if (id.value.notSetUp === true) continue;
     const provider = decodeValue(ShownProvider)(entry);
     if (provider.kind === "ok") {
       shown.push(provider.value);
@@ -126,12 +119,12 @@ const decodeShown = (raw: ReadonlyArray<unknown>): Decoded<ShownEntries> => {
       });
     }
   }
-  return decoded({ providers: shown, notSetUp });
+  return decoded(shown);
 };
 
 export const decodeQuota = (stdout: string): Decoded<QuotaReport> =>
   flatMapDecoded(decodeJson(Envelope)(stdout), ({ generatedAt, providers }) =>
-    flatMapDecoded(decodeShown(providers), (shown) => decoded({ generatedAt, ...shown })),
+    flatMapDecoded(decodeShown(providers), (shown) => decoded({ generatedAt, providers: shown })),
   );
 
 export class QuotaSource extends Context.Service<

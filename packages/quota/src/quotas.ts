@@ -283,8 +283,6 @@ const bodyLines = (body: QuotaBlockBody, width: number, shape: RowShape, now: Da
     case "unusable":
     case "accounts-unread":
       return accountReasonLines(body, width);
-    case "absent":
-      return [[span("✗ missing from subquo's snapshot", "error")]];
     case "unread":
       return [[span("no statusline reading in the last hour", "muted")]];
     case "unreachable":
