@@ -92,9 +92,11 @@ export const descriptionOf = (body: string): string => {
 const infoLabels = ["Account", "Run", "Branch", "Waits for reviewer", "PR", "Depends on", "Created", "Started", "Closed", "Priority", "Assets"] as const
 type InfoLabel = typeof infoLabels[number]
 
+type TextInfoRow<Label extends InfoLabel> = Label extends unknown ? { readonly label: Label; readonly value: string } : never
+
 export type InfoRow =
   | { readonly label: "Run"; readonly value: MachineText | string }
-  | { readonly label: Exclude<InfoLabel, "Run">; readonly value: string }
+  | TextInfoRow<Exclude<InfoLabel, "Run">>
 
 const accountOf = (state: TaskState): string | null => state.status === "new" ? null : state.account
 
