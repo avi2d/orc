@@ -3,7 +3,9 @@ kind: how-to
 ---
 # Show orc in the Herdr App
 
-The `orc` layout adds Board, Resources, Agents, and Inbox tabs to the [Herdr App](https://herdr.dev), with chat available on each tab.
+The `orc` layout adds Board, Resources, Agents, and Inbox tabs to the [Herdr App](https://herdr.dev).
+The gear button opens Settings.
+Chat is available in each view.
 Run `orc app install` after each orc upgrade to update the mods.
 The command builds mods from a checkout, so a separate `bun run build` is not needed.
 
@@ -23,26 +25,45 @@ To install the layout:
    Check `keys.json` for your `layout.switch` binding.
    Use it again to return to your other layout.
 
-The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-drawer`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
+The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-settings`, `orc-drawer`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
 It also copies `orc.json`, `orc.svg`, and `orc-design-system.json` to `~/.config/herdr-app/layouts/`.
-It adds `cmd-1`, `cmd-2`, `cmd-3`, `cmd-4`, and `cmd-k` under `layout:orc` in `keys.json`.
+It adds `cmd-1`, `cmd-2`, `cmd-3`, `cmd-4`, `cmd-5`, and `cmd-k` under `layout:orc` in `keys.json`.
 Existing bindings stay in place and are reported as skipped.
 The command writes only names beginning with `orc`, leaving Herdr's own mods and layouts untouched.
 
 ## Read the tabs
 
-| Tab | Key | What it shows |
+| View | Key | What it shows |
 | --- | --- | --- |
 | Board | `cmd-1` | The backlog tasks in five lanes, and the task panel for the selected card |
 | Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
 | Agents | `cmd-3` | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
 | Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
+| Settings | `cmd-5` | The local Orc files and the last beat wait snapshot |
 
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
 Click an underlined link in any tab to open it in your browser.
 If a tab has keyboard focus, pressing a tab shortcut moves focus to the tab it opens.
 Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
+
+## Check local settings and beat waits
+
+Select the **Settings** gear at the left of the tab bar, or press `cmd-5`.
+Choose **Files** in the Settings sidebar to see the paths and status of local Orc files, including files Orc could not find.
+In a narrow window, use the **Settings section** menu instead.
+Each row says what Orc uses the file for.
+**Related files** lists instruction paths without checking their contents.
+**Project agent instructions** shows the path relative to the checkout as supplied by Orc.
+Select the copy icon after a path to copy the full path as supplied, without opening the file.
+Choose **Beat status** to see when the scheduler last wrote its wait report and which tasks it left waiting.
+If the last report is at least 15 minutes old, the page shows **No recent report**.
+The report time does not tell you whether your schedule is still active.
+Tasks with the same explanation appear together.
+Each task shows its title and ID, or just its ID if the title is unavailable.
+Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
+Use **Refresh** after a change on disk.
+Settings does not change any file.
 
 ## Open the design system gallery
 

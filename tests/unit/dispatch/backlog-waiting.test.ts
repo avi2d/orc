@@ -1,29 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { addTask, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
+import { TestClock } from "effect/testing"
+import { addTask, listTasks, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
 import { readBeatWaits } from "../../../packages/run/src/widgets/beat/beat-waits"
 import { backlogJson, type BacklogView } from "../../../packages/run/src/widgets/beat/board"
 import { taskPrState } from "../../../packages/run/src/entities/events/index"
 import type { DispatchConfig, Project } from "../../../packages/run/src/shared/config/dispatch-config"
 import { quietSources } from "../../lib/beat-sources"
-
-const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
-
-const withBacklog = async (body: (root: string) => Promise<void>): Promise<void> => {
-  const root = await mkdtemp(join(tmpdir(), "orc-waiting-"))
-  try {
-    await body(root)
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
-}
+import { run, withBacklog } from "../../lib/dispatch-beat"
 
 const spec = { title: "Fix the thing", project: "orc", kind: "ship" as const, internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: 0 as const, created: "2026-10-27T10:00:00.000Z", body: "# Fix the thing\n" }
 
@@ -96,18 +85,30 @@ describe("why a new task waits in backlog --json", () => {
     const tasks = [taken, started, closedWithPr("orc-3", null)]
     expect(backlogJson(viewOf(tasks)).tasks.map((task) => task.waiting)).toEqual([null, null, null])
   })
-  test("a later beat's reason replaces an earlier beat's instead of the board showing a reason that no longer holds", async () => {
+  test("a later beat replaces the wait reason and saves publication time, not beat start", async () => {
     await withBacklog(async (root) => {
-      const beat = () => Effect.runPromise(runBeat(root, root, quietSources()).pipe(Effect.provide(Layer.merge(BunServices.layer, quotaAnswering))))
+      const start = "2026-10-27T10:01:00.000Z"
+      const publication = "2026-10-27T10:17:00.000Z"
       await writeFile(join(root, "projects.json"), JSON.stringify({ projects }))
       await writeFile(join(root, "dispatch.json"), JSON.stringify({ ...config, machines: [{ name: "mac", slots: 0, start: ["true"] }] }))
       await run(addTask(root, spec))
-      await beat()
+      await Effect.runPromise(runBeat(root, root, quietSources()).pipe(Effect.provide(Layer.merge(BunServices.layer, quotaAnswering))))
       expect((await run(readBeatWaits(root)))?.reasons.get("orc-1")).toBe("no machine with a checkout of orc has room")
-      await writeFile(join(root, "dispatch.json"), JSON.stringify({ ...config, machines: [{ name: "mac", slots: 1, start: ["true"] }], quota: { ...config.quota, floorPercent: 90 } }))
-      const second = await beat()
+      await writeFile(join(root, "dispatch.json"), JSON.stringify({
+        ...config, machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start"] }], quota: { ...config.quota, floorPercent: 90 }
+      }))
+      const sources = quietSources(() =>
+        TestClock.setTime(Date.parse(publication)).pipe(Effect.as({ kind: "read", fiveMinute: 0, heavy: { kind: "read", queued: 0, bypassWeek: 0 } } as const)))
+      const second = await Effect.runPromise(Effect.gen(function*() {
+        yield* TestClock.setTime(Date.parse(start))
+        return yield* runBeat(root, root, sources)
+      }).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, quotaAnswering, TestClock.layer()))))
       const waits = await run(readBeatWaits(root))
-      expect([waits?.at, waits?.reasons.get("orc-1")]).toEqual([second.at, "no account has room"])
+      expect(second.at).toBe(start)
+      expect(waits?.at).toBe(publication)
+      expect(waitingOf(await run(listTasks(root)), "orc-1", waits)).toEqual({
+        kind: "room", detail: "no account has room", at: publication
+      })
     })
   })
 })

@@ -373,7 +373,7 @@ export const runBeat = (
         placements: considered.flatMap(({ placement }) => placement === null ? [] : [placement])
       }))
     )
-    yield* openRunDeaths(root, actions, at).pipe(Effect.andThen(writeBeatWaits(root, at, roomWaits(queued, actions, fresh.tasks, fresh.merged, deciderOwns))))
+    yield* openRunDeaths(root, actions, at).pipe(Effect.andThen(writeBeatWaits(root, roomWaits(queued, actions, fresh.tasks, fresh.merged, deciderOwns))))
     const prs = yield* Effect.forEach(latest, (task) => prEvents(root, task, sources.readPullRequest, at, yoloTask(projects, task), home, projects.some((project) => project.name === task.spec.project && deliveryFor(project, task.spec.internal) === "orc"))).pipe(
       Effect.tap(() => pollBaseCi(root, sources.readBaseCi, projects, latest.map(taskPr).filter((url) => url !== null), at))
     )
