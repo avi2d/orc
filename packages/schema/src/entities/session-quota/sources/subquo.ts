@@ -196,7 +196,7 @@ export const quotaSourceLayerWithMappings = <E, R>(
         const entries = accounts.map((account) => {
           const mapping = configured.find((item) => item.provider === account.provider && item.subquoId === account.id)
             ?? { provider: account.provider, accountKey: unmappedKey(account, accounts, configured), subquoId: account.id };
-          const found = standaloneSubquo(snapshot.value, [mapping], now)[0];
+          const found = standaloneSubquo(snapshot.value, [mapping], now).at(0);
           if (found !== undefined) return found;
           return {
             provider: account.provider,

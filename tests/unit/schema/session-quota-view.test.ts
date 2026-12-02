@@ -398,6 +398,15 @@ describe("sessionQuotaView account joins, against the recorded schema-6 replay",
   });
 });
 
+const loggedBy = (session: (typeof six)[number], calls: ReadonlyArray<CountedCall>) => ({
+  panes: undefined,
+  processes: undefined,
+  ledger: ledgerOf(calls),
+  sessions: [session],
+  sessionOfFile: new Map([[session.files[0] ?? "", session.id]]),
+  unmatched: [],
+});
+
 describe("sessionQuotaView on one Codex login read from its rollout and then from subquo", () => {
   const now = DateTime.makeUnsafe("2026-11-27T09:35:00.000Z");
   const [a] = six;
@@ -424,12 +433,7 @@ describe("sessionQuotaView on one Codex login read from its rollout and then fro
     const view = sessionQuotaView({
       quota,
       orcQuota: noOrcAccounts(now),
-      panes: undefined,
-      processes: undefined,
-      ledger: ledgerOf(calls),
-      sessions: [a],
-      sessionOfFile: new Map([[a.files[0] ?? "", a.id]]),
-      unmatched: [],
+      ...loggedBy(a, calls),
       now,
       timeZone: DateTime.zoneMakeNamedUnsafe("UTC"),
     });
@@ -460,8 +464,8 @@ describe("sessionQuotaView on one Codex login read from its rollout and then fro
     const read = codexOver([]).accounts;
     expect(logged.map((account) => [account.title, account.accountKey, account.credentialKey])).toEqual([["codex", null, "codex-home"]]);
     expect(read.map((account) => [account.title, account.accountKey, account.credentialKey])).toEqual([["codex", null, "codex-home"]]);
-    const [before] = logged;
-    const [after] = read;
+    const before = logged.at(0);
+    const after = read.at(0);
     if (before === undefined || after === undefined) throw new Error("no codex account was read");
     expect(sessionQuotaAlerts([flagOn(before)], [flagOn(after)], now)).toEqual([]);
   });

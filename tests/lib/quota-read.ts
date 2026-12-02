@@ -82,7 +82,7 @@ const shiftedBy = (value: unknown, millis: number): unknown => {
 };
 
 // The recorded subquo snapshot with every instant moved by one offset, so it was written at the given instant and its readings are still fresh.
-export const subquoSnapshotAt = (writtenAt: DateTime.Utc): string => {
+const subquoSnapshotAt = (writtenAt: DateTime.Utc): string => {
   const recorded: unknown = JSON.parse(fixture("subquo/fresh-read.json"));
   if (typeof recorded !== "object" || recorded === null || !("writtenAt" in recorded) || typeof recorded.writtenAt !== "string") {
     throw new Error("the fixture holds no subquo snapshot");
