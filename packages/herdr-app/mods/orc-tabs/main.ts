@@ -49,8 +49,8 @@ export default class OrcTabs extends View {
         run("layout.switch", { name: "orc-design-system" })
       }))
     return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
-      .child(this.viewControl(t, settingsView, active))
-      .child(iconButton(t, "open-orc-chat", "bot", "Open Orc chat", () => run("orc-drawer.toggle")))
       .child(tabs)
+      .child(iconButton(t, "open-orc-chat", "bot", "Open Orc chat", () => run("orc-drawer.toggle")))
+      .child(this.viewControl(t, settingsView, active))
   }
 }
