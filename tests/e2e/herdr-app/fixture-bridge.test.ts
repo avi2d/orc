@@ -33,7 +33,19 @@ test("bundled fixture calls never fall through to the host or touch a file outsi
         build.onLoad({ filter: /^sentinel$/, namespace: "stub" }, () => ({
           contents: `
             const file = ${JSON.stringify(sentinel)}
+            export const appHome = () => undefined
+            export const layout = () => undefined
+            export const nextCommand = () => undefined
+            export const notify = () => undefined
+            export const openOverlay = () => undefined
+            export const props = () => undefined
+            export const run = () => undefined
             export const setShared = () => undefined
+            export const settings = () => undefined
+            export const shared = () => undefined
+            export const theme = () => undefined
+            export const themes = () => undefined
+            export const window = () => undefined
             export const exec = async () => { await Bun.write(file, "exec called"); throw Error("live exec") }
             export const hc = exec
             export const readTextFile = async () => Bun.file(file).text()
