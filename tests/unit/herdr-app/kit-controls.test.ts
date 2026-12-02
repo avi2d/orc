@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
+import keys from "../../../packages/herdr-app/keys.json"
 import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
-import { type Node, appSettings, click, cx, emitInput, find, node, nodes } from "./gpui-fakes"
+import { type Node, appLayout, appSettings, click, cx, emitInput, find, node, nodes, ran } from "./gpui-fakes"
 
 const nodeOf = (element: object): Node => {
   const drawn = nodes.get(element)
@@ -80,11 +81,35 @@ test("a focused select trigger opens on Enter and Space instead of ignoring them
 
 test("top-bar shortcuts do not override the selected label ink", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
-  const root = nodeOf(new OrcTabs().render(cx))
-  const selected = childAt(root, 0)
+  const selected = find(new OrcTabs().render(cx), "tab-orc-board")
+  if (selected === null) throw new Error("Missing Board tab")
   const shortcut = childAt(selected, 1)
   expect(shortcut.kids).toEqual(["⌘1"])
   expect(setting(shortcut, "text_color")).toBeUndefined()
+})
+
+test("Settings opens from a left-edge gear instead of a text tab in the scroller", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const view = new OrcTabs()
+  const page = view.render(cx)
+  const gear = childAt(nodeOf(page), 0)
+  expect(find(page, "tab-orc-settings")).toBe(gear)
+  expect(gear.kids).toHaveLength(1)
+  expect(setting(childAt(gear, 0), "svg")).toBe("mods/orc-design-system/icons/settings.svg")
+  expect(setting(gear, "accessibility_label")).toBe("Settings")
+  expect(setting(gear, "tooltip")).toBe("Settings (⌘5)")
+  const shortcut = keys["layout:orc"]["cmd-5"]
+  const before = ran.length
+  click(gear)
+  expect(ran.slice(before)).toEqual([{ name: shortcut.command, args: shortcut.args }])
+  const previous = appLayout.current
+  try {
+    appLayout.current = { id: shortcut.args.stack, active: shortcut.args.child }
+    const selected = childAt(nodeOf(view.render(cx)), 0)
+    expect(setting(selected, "pressed")).toBe(true)
+  } finally {
+    appLayout.current = previous
+  }
 })
 
 for (const [name, colors] of presets) {
@@ -148,6 +173,25 @@ for (const [name, colors] of presets) {
         expect(contrast(fill, ink)).toBeGreaterThanOrEqual(4.5)
       }
     }
+  })
+
+  test(`${name} an icon tab draws its icon in the trigger's ink instead of a fixed full-strength colour`, async () => {
+    const { tab } = await import("../../../packages/herdr-app/src/nova-orc")
+    const gear = { label: "Settings", icon: "settings" } as const
+    const draw = (on: boolean) => nodeOf(tab(t, `icon-tab-${name}`, gear, on, () => undefined))
+    const iconInk = (trigger: Node) => setting(childAt(trigger, 0), "text_color")
+    const idle = draw(false)
+    const hoverInk = setting(stateStyle(idle, "hover"), "text_color")
+    expect(iconInk(idle)).toBe(setting(idle, "text_color"))
+    expect(iconInk(idle)).not.toBe(hoverInk)
+    const hover = setting(idle, "on_hover")
+    if (typeof hover !== "function") throw new Error("Icon tab does not follow hover")
+    hover(true, cx)
+    expect(iconInk(draw(false))).toBe(hoverInk)
+    hover(false, cx)
+    expect(iconInk(draw(false))).toBe(setting(idle, "text_color"))
+    const selected = draw(true)
+    expect(iconInk(selected)).toBe(setting(selected, "text_color"))
   })
 
   test(`${name} grouped tabs do not render low-contrast inactive labels on the track`, async () => {

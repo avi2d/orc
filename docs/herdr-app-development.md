@@ -61,7 +61,7 @@ It refuses writes, including answers, and never falls back to an installed `orc`
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
 The `herdr/` subdirectory maps those cases to App views.
 
-## Read and validate Settings data
+## Read Settings data
 
 Run `orc app settings --json` to read the local Orc home.
 The `orc.app.settings.v1` document reports each file as read, missing, unreadable, or invalid.
@@ -74,7 +74,13 @@ Other optional fields use null or presence summaries to distinguish unset values
 `dispatch.value.machines` lists machines by [configured priority](run/backlog-configuration.md#machine-priority-slots-and-load), with `priority: null` when unset.
 The list breaks priority ties by order in `dispatch.json`, including ties between machines without a priority.
 The list shows slot limits, not live slot counts.
-Waits show quota or credential for recognized reasons and other for unrecognized reasons, instead of raw text that can include command output.
+Each wait includes a task title when Orc can read the task file.
+Recognized waits get an explanation for a project priority floor, an account selection failure, or unavailable credentials.
+The account selection explanation does not say whether the accounts ran out of quota.
+Orc does not return the raw wait reason because it can include command output.
+Orc keeps the `category` field for older clients, but the App uses the explanation instead.
+
+## Validate a Settings candidate
 
 To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
 Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.
@@ -141,8 +147,9 @@ The light and dark values come from [shadcn Nova](https://ui.shadcn.com/docs/the
 | `accent` | The highlight for a hovered or selected control or row, not a resting pane. |
 
 Use the matching foreground token for each surface.
-Orc rails use `background` and a Nova divider to separate them from the next pane.
-The gallery's Sidebar specimen shows the shadcn component on its own `sidebar`, `sidebar-foreground`, and `sidebar-accent` tokens.
+Orc rails use a Nova divider to separate them from the next pane.
+The Settings sidebar uses the `sidebar`, `sidebar-foreground`, and `sidebar-accent` tokens shown in the gallery's Sidebar specimen.
+Other Orc rails use `background`.
 Use status colours for status marks and diff lines, not for the canvas or its panes.
 
 ## Check the shadcn components

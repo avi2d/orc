@@ -4,6 +4,7 @@
     "cmd-2": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-resources" } },
     "cmd-3": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-agents" } },
     "cmd-4": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-inbox" } },
+    "cmd-5": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-settings" } },
     "cmd-k": "orc-drawer.toggle"
   }
 }

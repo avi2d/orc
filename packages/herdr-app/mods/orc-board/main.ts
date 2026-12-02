@@ -1,8 +1,8 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { run } from "herdr"
-import { openInbox, refreshWhenShown, selectTask, taskSelection } from "../../src/views"
-import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, cardHeight, clampedLaneView, clickedSelection, kindLabel, laneJump, lanes, panelCommand, queueLine, selectionOnBoard, tasksInLane, titleClip, wheelOffset } from "../../src/board"
+import { openInbox, refreshWhenShown, selectBoardTask, taskSelection } from "../../src/views"
+import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, cardHeight, clampedLaneView, clickedSelection, kindLabel, laneJump, lanes, panelCommand, queueLine, tasksInLane, titleClip, wheelOffset } from "../../src/board"
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
 import { type Reading, readJson } from "../../src/orc-read"
@@ -65,14 +65,11 @@ export default class OrcBoard extends View {
     return taskSelection().id
   }
 
-  // setShared redraws every mod and layout.show moves the columns, so both go out only when the value changed.
   syncPanel(): void {
     const selected = this.selected()
-    const kept = selectionOnBoard(selected, this.reading.kind === "ok" ? this.reading.value.backlog.tasks : null)
-    if (kept !== selected) selectTask(kept)
-    const command = panelCommand(kept, this.panelShown)
+    const command = panelCommand(selected, this.panelShown)
     if (command !== null) {
-      this.panelShown = kept !== null
+      this.panelShown = selected !== null
       run(command, { id: taskBlock })
     }
   }
@@ -81,7 +78,7 @@ export default class OrcBoard extends View {
     if (this.focusHandle === null) return element
     return element.track_focus(this.focusHandle).on_key_down((event, cx) => {
       if (event.key !== "escape" || this.selected() === null) return
-      selectTask(null)
+      selectBoardTask(null)
       cx.stop_propagation()
     })
   }
@@ -150,7 +147,7 @@ export default class OrcBoard extends View {
       .rounded(nova.radius.md).flex_shrink_0()
       .on_click(() => {
         this.focusHandle?.focus()
-        selectTask(clickedSelection(this.selected(), task.id))
+        selectBoardTask(clickedSelection(this.selected(), task.id))
       })
       .child(h_flex().gap(8).items_center().child(div().font_semibold().child(task.id))
         .child(novaBadge(t.mode, kindLabel(task.kind), "outline").h(16).px(6)))

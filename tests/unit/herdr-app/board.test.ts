@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { clickedSelection, laneFor, lanes, panelCommand, queueLine, selectionOnBoard, tasksInLane, titleClip, type BoardTask } from "../../../packages/herdr-app/src/board"
+import { clickedSelection, laneFor, lanes, panelCommand, queueLine, tasksInLane, titleClip, type BoardTask } from "../../../packages/herdr-app/src/board"
 import { guardJson } from "../../../packages/herdr-app/src/guard"
 import { boardBacklog, boardQueue } from "../../../packages/herdr-app/src/guard-board"
 
@@ -83,7 +83,6 @@ test("a queued entry from an older orc with no count ahead still says where it w
 })
 
 test("a Board with no selection keeps the task panel closed instead of showing it", () => {
-  expect(selectionOnBoard(null, [task])).toBeNull()
   expect(panelCommand(null, null)).toBe("layout.hide")
   expect(panelCommand(null, true)).toBe("layout.hide")
   expect(panelCommand(null, false)).toBeNull()
@@ -97,11 +96,6 @@ test("a second click on the selected card clears the selection instead of leavin
   expect(panelCommand(clickedSelection("orc-2", "orc-1"), false)).toBe("layout.show")
 })
 
-test("a selection of a task gone from the Board closes the panel instead of keeping it open", () => {
-  expect(selectionOnBoard("orc-9", [task])).toBeNull()
-  expect(selectionOnBoard("orc-1", [task])).toBe("orc-1")
-  expect(selectionOnBoard("orc-9", null)).toBe("orc-9")
-  expect(panelCommand(selectionOnBoard("orc-9", [task]), true)).toBe("layout.hide")
-  expect(panelCommand(selectionOnBoard("orc-1", [task]), false)).toBe("layout.show")
-  expect(panelCommand(selectionOnBoard("orc-1", [task]), true)).toBeNull()
+test("an open task panel stays open across redraws instead of showing it again", () => {
+  expect(panelCommand("orc-1", true)).toBeNull()
 })
