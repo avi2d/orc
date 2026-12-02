@@ -23,7 +23,7 @@ The script stops if it cannot find herdr-core or its sockets.
 
 ## Test the scratch App on Linux or WSL2
 
-Use an x86-64 Linux checkout with Bun and the Orc dependencies installed.
+Use an x86-64 Linux checkout with [Bun](https://bun.com) and the Orc dependencies installed.
 Install Bubblewrap, Xvfb, `xdpyinfo`, Mesa's lavapipe Vulkan driver, `curl`, `jq`, `file`, and Python 3.
 Bubblewrap needs permission to create user, network, IPC, and PID namespaces.
 On Windows, run the launcher from WSL2, not PowerShell.
