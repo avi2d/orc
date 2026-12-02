@@ -253,9 +253,8 @@ const groupTexts = (group: SourceGroup, room: number): ReadonlyArray<string> => 
   return lines;
 };
 
-// A block read wholly by quota-axi keeps quota-axi's own layout, so only a block holding a window not read by quota-axi names its sources.
 const sourceLines = (windows: ReadonlyArray<SourcedWindow>, width: number, now: DateTime.Utc): Block => {
-  if (windows.every((window) => window.source.kind === "quota-axi")) return [];
+  if (windows.every((window) => window.source.kind === "subquo")) return [];
   const room = width - sourceIndent.length;
   const texts: Array<string> = [];
   for (const group of sourceGroups(windows, now)) {
