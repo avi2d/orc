@@ -84,6 +84,23 @@ describe("orc beat", () => {
     })
   }, beatTimeout)
 
+  test("the beat fills the primary slot before starting on the roomier spillover", async () => {
+    await withFixture({ mac: 1, linux: 4, floorPercent: 15 }, async (fixture) => {
+      const start = ["sh", "-c", 'printf "%s %s\\n" "$ORC_TASK_ID" "$ORC_TASK_MACHINE" >> "$START_LOG"']
+      await writeFile(join(fixture.dir, "home", "backlog", "dispatch.json"), JSON.stringify({
+        machines: [
+          { name: "linux", priority: 2, slots: 4, start },
+          { name: "mac", priority: 1, slots: 1, start }
+        ],
+        quota: quotaConfig(15)
+      }))
+
+      await addTasks(fixture, 2)
+      await orcOk(fixture, ["beat"], { START_LOG: fixture.startLog })
+      expect(await settledStarts(fixture, 2)).toEqual(["orc-1 mac", "orc-2 linux"])
+    })
+  }, beatTimeout)
+
   test("a task marked for a machine runs only there instead of on the machine with more room", async () => {
     await withFixture({ mac: 20, linux: 1, floorPercent: 15 }, async (fixture) => {
       await addTasks(fixture, 3, (index) => index < 2 ? "linux" : null)

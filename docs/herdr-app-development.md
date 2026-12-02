@@ -31,6 +31,9 @@ A model identifier outside the display format appears as hidden, not unset.
 Defaulted values use `{value, source}`, with `source` set to `file` or `default`.
 This covers review rounds, heavy limits and custom-command counts, machine pinning, quota floors, project delivery, automatic merge, and upstream counts.
 Other optional fields use null or presence summaries to distinguish unset values.
+`dispatch.value.machines` lists machines by [configured priority](run/backlog-configuration.md#machine-priority-slots-and-load), with `priority: null` when unset.
+The list breaks priority ties by order in `dispatch.json`, including ties between machines without a priority.
+The list shows slot limits, not live slot counts.
 Each wait includes a task title when Orc can read the task file.
 Recognized waits get an explanation for a project priority floor, an account selection failure, or unavailable credentials.
 The account selection explanation does not say whether the accounts ran out of quota.

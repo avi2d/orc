@@ -7,7 +7,7 @@ Orc grows toward the full orchestrator one step at a time.
 | Capability | State |
 | --- | --- |
 | Chat and backlog as the front door | Ships today |
-| Runs placed by free slot and account quota, across machines | Ships today |
+| Runs placed across machines by [dispatch settings](run/backlog-configuration.md#machine-priority-slots-and-load) and account quota | Ships today |
 | Code changes through checks and review into a pull request | Ships today |
 | Terminal dashboard with quota, machines, queues, tasks and alerts | Ships today |
 | Orchestrator rules the chat follows | Next |

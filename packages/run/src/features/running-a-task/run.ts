@@ -43,6 +43,7 @@ export interface OrcRunRequest {
   readonly sandbox?: SandboxKind | undefined
   readonly tokenFile?: string | undefined
   readonly provider?: string | undefined
+  readonly account?: string | undefined
   readonly implementerModel?: string | undefined
   readonly fixerModel?: string | undefined
   readonly implementerThinking?: PiThinkingLevel | undefined
@@ -194,7 +195,7 @@ const runReportStepUnlocked = (
     const { folders, agent, plan } = yield* prepareRunAgents(opened, request).pipe(Effect.onError(() => removeRunDir(opened)))
     const exec = yield* openAgentExec(plan, folders, folders.runDir, toolchain, { ...Bun.env, PATH: runStepPath(opened.home, Bun.env.PATH ?? ""), BASH_ENV: ciOnlyBashFile(opened.home) })
     const run: ReportRun = {
-      kind, runId: opened.runId, runDir: folders.runDir, projectDir: opened.checkout.projectDir, branch: opened.checkout.branch, machine: opened.machine, sandbox: opened.sandboxKind,
+      kind, runId: opened.runId, runDir: folders.runDir, projectDir: opened.checkout.projectDir, branch: opened.checkout.branch, machine: opened.machine, account: request.account, sandbox: opened.sandboxKind,
       taskPath: folders.taskPath, instructions: folders.instructionsPath, hostSessionsDir: folders.hostSessionsDir, agent, started: new Date().toISOString(),
       exec, pacing: piPacing(idleTimeoutSeconds), answerWaitSeconds, asks: askSetupFor(folders.runDir, folders.piSessionDir, answerWaitSeconds, [])
     }
@@ -253,6 +254,7 @@ const runAgentStepUnlocked = (
       taskPath: folders.taskPath, instructions: folders.instructionsPath, agent, fixer, branch: checkout.branch, sandbox: sandboxKind, started,
       worktreeDir: copy.dir,
       machine: opened.machine,
+      account: request.account,
       delivery: subprocessDeliverer({ spawner, git: checkout.git, pathEnv: hostPath ?? "", worktreeDir: copy.dir, branch: checkout.branch, maxFixRounds }, request.delivery ?? defaultDelivery, reviewers),
       answers: request.answers ?? [],
       resumeRun: request.resumeRun,
@@ -353,7 +355,7 @@ export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps): 
         const failed = implementLong === null ? baseFailed : { ...baseFailed, sessionSize: implementLong.counts, commits: implementLong.commits, sessionFile: implementLong.sessionFile }
         yield* writeEvidence(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
         yield* writeReport(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        yield* finishRun(db, run.runId, failed, new Date().toISOString()).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
+        yield* finishRun(db, run, failed, new Date().toISOString()).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
         return failed
       })
     const ended = yield* runFull(run, ops, resume, checkpoints).pipe(
@@ -372,7 +374,7 @@ export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps): 
     if (handover !== null) {
       yield* recordHandoverEvidence(db, run.runId, handover).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
     }
-    yield* finishRun(db, run.runId, report, new Date().toISOString())
+    yield* finishRun(db, run, report, new Date().toISOString())
     if (ended.stopped !== null) {
       yield* markRunStopped(db, run.runId, new Date().toISOString(), ended.stopped)
     } else {

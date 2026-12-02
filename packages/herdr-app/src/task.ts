@@ -13,6 +13,7 @@ export interface Asked {
 }
 
 export interface TaskHold {
+  readonly who: "beat" | "user"
   readonly reason: string
   readonly until: string | null
   readonly at: string | null

@@ -1,7 +1,7 @@
 import { Predicate } from "effect"
 import { isTaskPriority } from "../entities/backlog/index"
 import { defaultHeavyTools, resolveHeavy } from "../entities/heavy-queue/index"
-import { authorReviewer, defaultDelivery, ownedBySweep, providerOf, throughFor, type DispatchConfig, type DispatchRouting, type OrcConfig, type Project, type Provider, type ReviewerName } from "../shared/config/index"
+import { authorReviewer, defaultDelivery, machinePriorityOrder, ownedBySweep, providerOf, throughFor, type DispatchConfig, type DispatchRouting, type OrcConfig, type Project, type Provider, type ReviewerName } from "../shared/config/index"
 import { taskIdPattern } from "../shared/lib/index"
 import type { BeatWaits } from "../widgets/beat/index"
 
@@ -107,8 +107,9 @@ const routingSummary = (routing: DispatchRouting | undefined) => routing === und
 }
 
 const buildDispatchSettings = ({ machines, quota, routing }: DispatchConfig, source: unknown) => ({
-  machines: machines.map((machine) => ({
+  machines: machines.toSorted(machinePriorityOrder).map((machine) => ({
     name: machine.name,
+    priority: machine.priority ?? null,
     slots: machine.slots,
     pinnedOnly: setting(machine.pinnedOnly ?? false, machine.pinnedOnly !== undefined),
     loadLimit: machine.loadLimit ?? null,
