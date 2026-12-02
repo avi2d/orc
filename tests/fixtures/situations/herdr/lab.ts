@@ -2,6 +2,7 @@ import { access, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import { Schema } from "effect"
+import { coreStartupTimeout } from "./fixture-core"
 
 type HostEnv = Readonly<Record<string, string | undefined>>
 
@@ -79,7 +80,7 @@ export const runInLab = async (lab: FixtureLab, home: string, args: ReadonlyArra
     process.off("SIGTERM", cancel)
     process.off("SIGINT", cancel)
     await lab.run("workspace", "close", workspace.workspace_id)
-    const cleanupDeadline = Date.now() + 5_000
+    const cleanupDeadline = Date.now() + coreStartupTimeout + 10_000
     while (await started.exists() && !(await result.exists()) && Date.now() < cleanupDeadline) await Bun.sleep(100)
   }
 }

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { coreIsolated } from "../../fixtures/situations/herdr/core-isolation"
+import { withFixtureCore } from "../../fixtures/situations/herdr/fixture-core"
 
 const coreSocket = "/fixture/core.sock"
 const liveCore = "/login/.local/state/herdr-core"
@@ -45,4 +46,27 @@ test("refuses a named client socket without proof that the fixture core owns its
 
 test("rejects an empty process inventory instead of passing an empty isolation scan", () => {
   expect(() => coreIsolated(200, 300, coreSocket, liveCore, () => "")).toThrow("process tree")
+})
+
+test("waits after serve exits zero and stops the detached socket owner instead of the launcher PID", async () => {
+  const serving = {
+    pid: 101,
+    exitCode: 0,
+    exited: Promise.resolve(0),
+    kill: () => { throw new Error("Cannot stop an exited serve command.") }
+  }
+  const detachedPid = 102
+  const stopped: number[] = []
+  let checks = 0
+  const socket = {
+    owner: async () => ++checks === 1 ? undefined : detachedPid,
+    stop: async (pid: number) => { stopped.push(pid) }
+  }
+
+  await withFixtureCore(() => serving, socket, new AbortController().signal, async (pid) => {
+    expect(pid).toBe(detachedPid)
+    expect(stopped).toEqual([])
+  })
+
+  expect(stopped).toEqual([detachedPid])
 })

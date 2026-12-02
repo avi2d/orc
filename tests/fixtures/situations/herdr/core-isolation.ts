@@ -1,8 +1,20 @@
 type Inspect = (args: ReadonlyArray<string>) => string
 
+const lsof = "/usr/sbin/lsof"
+
 const inspect: Inspect = (args) => {
+  if (args[0] === lsof) return readOpenFiles(args.slice(1))
   const result = Bun.spawnSync([...args], { stdout: "pipe", stderr: "pipe" })
-  if (result.exitCode !== 0) throw new Error("Could not inspect the fixture App's core connection.")
+  if (result.exitCode !== 0) throw new Error("Could not read the fixture process tree.")
+  return result.stdout.toString()
+}
+
+export const readOpenFiles: Inspect = (args) => {
+  const result = Bun.spawnSync([lsof, "-nP", "-w", ...args], { stdout: "pipe", stderr: "pipe" })
+  // lsof can return 1 with valid rows when one selected PID has exited.
+  if (result.exitCode !== 0 && (result.exitCode !== 1 || result.stderr.length !== 0)) {
+    throw new Error("Could not read the fixture Unix sockets with lsof.")
+  }
   return result.stdout.toString()
 }
 
@@ -26,7 +38,7 @@ const appTree = (root: number, processes: string): ReadonlySet<number> => {
 interface Socket {
   readonly pid: number
   readonly address: string | undefined
-  readonly name: string
+  readonly name: string | undefined
 }
 
 const readSockets = (output: string): ReadonlyArray<Socket> => {
@@ -36,7 +48,7 @@ const readSockets = (output: string): ReadonlyArray<Socket> => {
   const finish = () => {
     if (fields.length === 0) return
     const name = fields.find((field) => field.startsWith("n"))?.slice(1)
-    if (pid === undefined || name === undefined) throw new Error("Could not read the fixture Unix sockets.")
+    if (pid === undefined) throw new Error("Could not read the fixture Unix sockets.")
     sockets.push({ pid, name, address: fields.find((field) => field.startsWith("d"))?.slice(1) })
     fields = []
   }
@@ -60,11 +72,9 @@ export const coreIsolated = (
   app: number, core: number, coreSocket: string, liveCore: string, read: Inspect = inspect
 ): boolean => {
   const descendants = appTree(app, read(["/bin/ps", "-axo", "pid=,ppid="]))
-  const sockets = readSockets(read([
-    "/usr/sbin/lsof", "-a", "-p", [...descendants, core].join(","), "-U", "-Fpfnd"
-  ]))
+  const sockets = readSockets(read([lsof, "-a", "-p", [...descendants, core].join(","), "-U", "-Fpfnd"]))
   const appSockets = sockets.filter((socket) => descendants.has(socket.pid))
-  if (appSockets.some(({ name }) => name === liveCore || name.startsWith(liveCore + "/"))) {
+  if (appSockets.some(({ name }) => name === liveCore || name?.startsWith(liveCore + "/"))) {
     throw new Error("The fixture App may be attached to the live core.")
   }
   const privateSockets = sockets.filter((socket) => socket.pid === core)

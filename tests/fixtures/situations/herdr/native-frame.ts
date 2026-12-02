@@ -1,22 +1,14 @@
-import { lstat, rename, writeFile } from "node:fs/promises"
+import { rename, writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
 import { dirname, join } from "node:path"
 import { fixtureEnv } from "../home"
 import { coreIsolated } from "./core-isolation"
+import { isSocket, privateCoreSocket, stopChild, withFixtureCore } from "./fixture-core"
 
 const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
-type Child = Pick<Bun.Subprocess, "exitCode" | "exited" | "kill">
-
-const stop = async (child: Child): Promise<void> => {
-  if (child.exitCode === null) child.kill("SIGTERM")
-  await Promise.race([child.exited, Bun.sleep(2_000)])
-  if (child.exitCode === null) child.kill("SIGKILL")
-  await child.exited
-}
-
 const waitFor = async (
-  ready: () => Promise<boolean>, child: Pick<Child, "exitCode">, signal: AbortSignal, failure: string
+  ready: () => Promise<boolean>, child: Pick<Bun.Subprocess, "exitCode">, signal: AbortSignal, failure: string
 ): Promise<void> => {
   const deadline = Date.now() + 30_000
   while (!signal.aborted && child.exitCode === null && Date.now() < deadline) {
@@ -25,9 +17,6 @@ const waitFor = async (
   }
   throw new Error(failure)
 }
-
-const isSocket = async (path: string): Promise<boolean> =>
-  (await lstat(path).catch(() => null))?.isSocket() === true
 
 const render = async (
   home: string, sourceBundle: string, core: string, version: string, session: string, capture: boolean, signal: AbortSignal
@@ -56,10 +45,7 @@ const render = async (
   if (await launch(["/usr/bin/ditto", sourceBundle, bundle], "copy.log").exited !== 0) {
     throw new Error("Could not copy the native App into the fixture profile.")
   }
-  signal.throwIfAborted()
-  const serving = launch([core, "serve"], "core.log")
-  try {
-    await waitFor(() => isSocket(coreSocket), serving, signal, "The fixture core did not start on its private socket.")
+  const show = async (corePid: number): Promise<void> => {
     const running = launch([app], "app.log")
     try {
       await waitFor(() => isSocket(appSocket), running, signal, "The fixture App did not start on its private socket.")
@@ -68,7 +54,7 @@ const render = async (
         throw new Error("The fixture App does not own its private socket.")
       }
       await waitFor(
-        async () => coreIsolated(running.pid, serving.pid, coreSocket, join(loginHome, ".local/state/herdr-core")),
+        async () => coreIsolated(running.pid, corePid, coreSocket, join(loginHome, ".local/state/herdr-core")),
         running, signal, "The fixture App did not connect to its private core."
       )
       const call = async (...args: ReadonlyArray<string>): Promise<void> => {
@@ -86,11 +72,10 @@ const render = async (
         if (running.exitCode !== 0) throw new Error("The fixture App exited unsuccessfully.")
       }
     } finally {
-      await stop(running)
+      await stopChild(running)
     }
-  } finally {
-    await stop(serving)
   }
+  await withFixtureCore(() => launch([core, "serve"], "core.log"), privateCoreSocket(coreSocket, core), signal, show)
 }
 
 const [home, bundle, core, version, session, mode] = process.argv.slice(2)
