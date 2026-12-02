@@ -5,8 +5,8 @@ import { DateTime, Effect } from "effect";
 import { decodeQuota, quotaBlocks } from "@avi2dg/orc-schema";
 import { blockDocument, type Block, frameText, quotaLines } from "@avi2dg/orc-quota";
 import { fixture } from "../../lib/fixtures";
-import { orcQuotaOf } from "../../lib/orc-quota";
-import { quotaAxiRead } from "../../lib/quota-read";
+import { noOrcAccounts, orcQuotaOf } from "../../lib/orc-quota";
+import { quotaReadOf, subquoReading } from "../../lib/quota-read";
 import { cellDiffs } from "../../lib/styled-screen";
 
 // The frame time the pinned screen was recorded at, one second after the report.
@@ -24,7 +24,7 @@ const brandColours = [
 const blocks = () => {
   const quota = decodeQuota(fixture("quota-axi/full.json"));
   if (quota.kind !== "ok") throw new Error("the fixtures do not decode");
-  return quotaBlocks(quotaAxiRead({ ...quota, capturedAt: now }), orcQuotaOf("second-login-expired", now), now);
+  return quotaBlocks(quotaReadOf({ ...quota, capturedAt: now }), orcQuotaOf("second-login-expired", now), now);
 };
 
 const normalize = (frame: string): string =>
@@ -77,5 +77,23 @@ describe("the quota panel, against an earlier dashboard's pinned quota output", 
       expect([found.fg.buffer[0], found.fg.buffer[1], found.fg.buffer[2]]).toEqual([...rgb]);
       expect(found.attributes).toBe(1);
     }
+  });
+});
+
+// The recorded subquo snapshot was written at 09:34:09.533, so its readings stay fresh until 09:36:08.853.
+const subquoNow = DateTime.makeUnsafe("2026-11-27T09:35:00Z");
+
+const subquoBlocks = () =>
+  quotaBlocks(
+    quotaReadOf(subquoReading(fixture("subquo/fresh-read.json"), subquoNow, ["claude", "codex", "opencode-go"])),
+    noOrcAccounts(subquoNow),
+    subquoNow,
+  );
+
+describe("the quota panel over a recorded subquo snapshot", () => {
+  test("shows subquo's percentages and resets with no source line and no runway verdict, not a quota-axi layout", async () => {
+    const lines = quotaLines(subquoBlocks(), width, true, subquoNow);
+    const frame = await Effect.runPromise(frameText(blockDocument(lines), width, lines.length + 1));
+    expect(normalize(frame)).toBe(normalize(fixture("screens/quota-subquo-84x8.txt")));
   });
 });

@@ -62,7 +62,6 @@ export const QuotaBlocksCodec: Schema.Codec<ReadonlyArray<QuotaBlock>, unknown> 
       }),
       Schema.Struct({ kind: Schema.Literal("unusable"), reason: Schema.String }),
       Schema.Struct({ kind: Schema.Literal("accounts-unread"), cause: Schema.Literals(orcQuotaUnreadCauses), reason: Schema.String }),
-      Schema.Struct({ kind: Schema.Literal("absent") }),
       Schema.Struct({ kind: Schema.Literal("unread") }),
       ...Failed.members,
     ]),

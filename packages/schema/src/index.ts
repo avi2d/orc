@@ -34,8 +34,8 @@ export {
   QuotaSource,
   QuotaWindow,
   quotaSourceLayer,
-  overlaySubquo,
   quotaSourceLayerWithMappings,
+  type SubquoMapping,
   subquoWindowOf,
   shownQuotaProviders,
 } from "./entities/session-quota";

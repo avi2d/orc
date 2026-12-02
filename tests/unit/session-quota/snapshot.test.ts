@@ -329,7 +329,7 @@ describe("the session quota panel's rows", () => {
     expect(flagLines(view, 84, 24).map(plain)).toEqual([
       caption,
       "no session flagged",
-      "! no quota-axi reading, so calls on the accounts it reads are not counted",
+      "! no subquo reading, so calls on the accounts it reads are not counted",
       "  the output is not JSON",
     ]);
   });
@@ -346,7 +346,7 @@ describe("the session quota panel's rows", () => {
     expect(flagLines(view, 60, roomy).map(plain)).toEqual([
       caption,
       "no session flagged",
-      "! no quota-axi reading",
+      "! no subquo reading",
       "  so calls on the accounts it reads are not counted",
       "  quota-axi timed out after 25 seconds while the vendor",
       "  endpoints for Claude and OpenCode Go kept every connectio…",

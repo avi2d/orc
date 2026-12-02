@@ -25,14 +25,14 @@ interface Evidence {
 export const keysOf = (entry: Account): ReadonlyArray<string> =>
   entry.accountKeys ?? (entry.accountKey === undefined ? [] : [entry.accountKey]);
 
-// The key quota-axi gives the login each harness logs under: Codex's own home, and Claude's one undiscovered account.
+// The key every quota source gives the login each harness logs under: Codex's own home, and Claude's one unmapped account.
 export const nativeKeys = {
   claude: "default",
   codex: nativeCodexKey,
   "opencode-go": undefined,
 } as const satisfies Record<QuotaProviderId, string | undefined>;
 
-// quota-axi lists a coalesced row's winning key first, so a row holding the native login is named by it, as a log read of that login is.
+// A row holding the native login is named by it, as a log read of that login is.
 export const credentialKeyOf = (entry: Account): string | undefined => {
   const keys = keysOf(entry);
   const native = nativeKeys[entry.provider];

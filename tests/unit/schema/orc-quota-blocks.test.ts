@@ -3,7 +3,7 @@ import { DateTime } from "effect";
 import { decodeOrcQuota, decodeQuota, type OrcQuota, type QuotaBlock, quotaBlocks, type Reading, sessionQuotaView } from "@avi2dg/orc-schema";
 import { fixture } from "../../lib/fixtures";
 import { type OrcQuotaFixture, orcQuotaOf, orcQuotaReading } from "../../lib/orc-quota";
-import { quotaAxiRead } from "../../lib/quota-read";
+import { quotaReadOf } from "../../lib/quota-read";
 import { ledgerOf } from "../../lib/quota-view-fixture";
 
 const now = DateTime.makeUnsafe("2026-11-24T18:46:36Z");
@@ -11,7 +11,7 @@ const now = DateTime.makeUnsafe("2026-11-24T18:46:36Z");
 const blocksWith = (orcQuota: Reading<OrcQuota>): ReadonlyArray<QuotaBlock> => {
   const quota = decodeQuota(fixture("quota-axi/full.json"));
   if (quota.kind !== "ok") throw new Error("the fixtures do not decode");
-  return quotaBlocks(quotaAxiRead({ ...quota, capturedAt: now }), orcQuota, now);
+  return quotaBlocks(quotaReadOf({ ...quota, capturedAt: now }), orcQuota, now);
 };
 
 const accountBlocks = (name: OrcQuotaFixture): ReadonlyArray<QuotaBlock> =>
@@ -35,7 +35,7 @@ describe("quotaBlocks over the accounts orc quota --json prints", () => {
       })),
     }));
     if (quota.kind !== "ok") throw new Error("the two-account report does not decode");
-    const read = quotaAxiRead({ ...quota, capturedAt: now });
+    const read = quotaReadOf({ ...quota, capturedAt: now });
     const orcQuota = orcQuotaOf(name, now);
     expect(quotaBlocks(read, orcQuota, now)
       .filter((block) => block.provider === "claude" && block.body.kind === "live")
@@ -58,7 +58,7 @@ describe("quotaBlocks over the accounts orc quota --json prints", () => {
   test("does not lend a configured Claude account's name to an unmatched native row", () => {
     const quota = decodeQuota(fixture("quota-axi/full.json"));
     if (quota.kind !== "ok") throw new Error("the quota fixture does not decode");
-    const read = { ...quotaAxiRead({ ...quota, capturedAt: now }), accounts: [{ name: "main", read: undefined }] };
+    const read = { ...quotaReadOf({ ...quota, capturedAt: now }), accounts: [{ name: "main", read: undefined }] };
     const orcQuota = orcQuotaOf("main", now);
     expect(quotaBlocks(read, orcQuota, now).filter((block) => block.provider === "claude").map((block) => block.title))
       .toEqual(["claude", "claude main", "account main"]);

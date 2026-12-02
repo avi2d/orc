@@ -4,7 +4,7 @@ import { decodeQuota, quotaBlocks } from "@avi2dg/orc-schema";
 import { plain, quotaLines, quotaPlaced, quotaSection, reserveQuotaSection } from "@avi2dg/orc-quota";
 import { fixture } from "../../lib/fixtures";
 import { noOrcAccounts } from "../../lib/orc-quota";
-import { quotaAxiRead } from "../../lib/quota-read";
+import { quotaReadOf } from "../../lib/quota-read";
 
 const now = DateTime.makeUnsafe("2026-10-13T20:18:16Z");
 
@@ -25,7 +25,7 @@ const noneSetUp = (): string => {
 const blocks = () => {
   const quota = decodeQuota(noneSetUp());
   if (quota.kind !== "ok") throw new Error("the fixtures do not decode");
-  return quotaBlocks(quotaAxiRead({ ...quota, capturedAt: now }), noOrcAccounts(now), now);
+  return quotaBlocks(quotaReadOf({ ...quota, capturedAt: now }), noOrcAccounts(now), now);
 };
 
 const look = { focused: false, title: undefined, below: [], alone: false };
@@ -33,7 +33,7 @@ const look = { focused: false, title: undefined, below: [], alone: false };
 const boxText = (shown: Parameters<typeof quotaPlaced>[0]): string =>
   quotaPlaced(shown).box({ columns: 60, rows: 10 }, look).block.map(plain).join("\n");
 
-const said = "no provider is set up in quota-axi";
+const said = "no provider is set up in subquo";
 
 describe("a quota report with no provider set up", () => {
   test("the report holds no provider block", () => {

@@ -58,9 +58,8 @@ interface MachineSources {
   readonly processes: Failed | undefined;
 }
 
-// The harness logs still read the accounts they cover, so a failed quota-axi read loses only the calls on the accounts it reads.
 const quotaNote = (machine: string | undefined, quota: Failed, width: number): Block => [
-  ...warningLines([`! ${machinePrefix(machine)}no quota-axi reading`, "so calls on the accounts it reads are not counted"], width),
+  ...warningLines([`! ${machinePrefix(machine)}no subquo reading`, "so calls on the accounts it reads are not counted"], width),
   ...detailLines(failureDetail(quota), width),
 ];
 
