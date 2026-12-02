@@ -38,14 +38,14 @@ export const fixtureLab = async (host: HostEnv = process.env): Promise<FixtureLa
     return stdout
   }
   const matches = readSessions(await run("session", "list", "--json")).sessions.filter((entry) => entry.name === session)
-  if (matches.length !== 1 || matches[0]?.default !== false || !matches[0].running) {
+  if (matches.length !== 1 || matches[0].default || !matches[0].running) {
     throw new Error("The fixture needs a running non-default Herdr lab session.")
   }
   return { session, run }
 }
 
 const shellQuote = (word: string): string => {
-  if (/[\x00-\x1f\x7f]/u.test(word)) throw new Error("The lab command cannot contain control characters.")
+  if (Array.from({ length: word.length }, (_, index) => word.charCodeAt(index)).some((code) => code < 0x20 || code === 0x7f)) throw new Error("The lab command cannot contain control characters.")
   return "'" + word.replaceAll("'", "'\"'\"'") + "'"
 }
 
@@ -58,21 +58,21 @@ export const runInLab = async (lab: FixtureLab, home: string, args: ReadonlyArra
   const result = Bun.file(resultPath)
   const started = Bun.file(join(home, "native-started"))
   const deadline = Date.now() + 20_000
-  let cancelled = false
-  const cancel = () => { cancelled = true }
+  const interrupt = new AbortController()
+  const cancel = () => interrupt.abort()
   process.on("SIGINT", cancel)
   process.on("SIGTERM", cancel)
   try {
     await lab.run("pane", "run", pane.pane_id, command)
-    while (!(await started.exists()) && !(await result.exists()) && !cancelled && Date.now() < deadline) {
+    while (!(await started.exists()) && !(await result.exists()) && !interrupt.signal.aborted && Date.now() < deadline) {
       await Bun.sleep(100)
     }
-    if (!(await started.exists()) && !(await result.exists()) && !cancelled) {
+    if (!(await started.exists()) && !(await result.exists()) && !interrupt.signal.aborted) {
       throw new Error("The fixture runner did not start in the lab pane.")
     }
-    if (!capture && !cancelled) console.log("Opening a read-only fixture. Quit the fixture App to discard it.")
-    while (!(await result.exists()) && !cancelled) await Bun.sleep(100)
-    if (cancelled) throw new Error("Fixture launch interrupted.")
+    if (!capture && !interrupt.signal.aborted) console.log("Opening a read-only fixture. Quit the fixture App to discard it.")
+    while (!(await result.exists()) && !interrupt.signal.aborted) await Bun.sleep(100)
+    if (interrupt.signal.aborted) throw new Error("Fixture launch interrupted.")
     const receipt = await readFile(resultPath, "utf8")
     if (receipt !== "ok\n") throw new Error(receipt.trim())
   } finally {
