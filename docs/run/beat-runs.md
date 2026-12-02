@@ -28,6 +28,8 @@ New tasks start in priority order, as [Set priority](backlog-tasks.md#set-priori
 ## Starting and closing runs
 
 The beat claims a task before starting it.
+After writing the claim, the beat checks room again and moves the claim if a higher-priority eligible machine has a free slot.
+If the final claim exceeds the machine's slot limit, the beat gives the task back without starting it.
 Its detached start command writes to `~/.orc/backlog/logs/<task-id>.log`.
 Later beats read the result and close the task, park it on unanswered questions, or apply a split proposal.
 See [Parked runs](parked-runs.md) and [A worker split proposal](task-kinds.md#a-worker-split-proposal).
