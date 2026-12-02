@@ -197,7 +197,7 @@ describe("a block's header and its state, against the Python dash's quota_text_e
 
   test("a provider quota-axi left out of its report says so in the error tone", () => {
     const [, missing = []] = linesOf([block({ kind: "absent" }, "codex")]);
-    expect(plain(missing)).toBe("✗ missing from quota-axi's report");
+    expect(plain(missing)).toBe("✗ missing from subquo's snapshot");
     expect(missing[0]?.style.tone).toBe("error");
   });
 });

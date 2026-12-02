@@ -1,4 +1,4 @@
-import { Clock, DateTime, Effect, type Path, Result, Schema } from "effect"
+import { Clock, Effect, type Path, Result, Schema } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { type Account, duplicateOf, type ProviderRoom, providerOf, type ReviewerCredential, roomAtFloor } from "../../shared/config/index"
 import { type AccountReading, type CommandFailureCause, runQuotaCommand } from "./quota-command"
@@ -38,66 +38,7 @@ type QuotaAccount = typeof QuotaAccount.Type
 
 const QuotaDocument = Schema.Struct({ schema: Schema.Literal(QUOTA_JSON_SCHEMA), accounts: Schema.Array(QuotaAccount) })
 
-const QuotaAxiProvider = Schema.Struct({
-  provider: Schema.String,
-  accountKey: Schema.optionalKey(Schema.String),
-  accountKeys: Schema.optionalKey(Schema.Array(Schema.String)),
-  windows: Schema.Array(Schema.Struct({ id: Schema.String, resetsAt: Schema.optionalKey(Schema.DateTimeUtcFromString) })),
-  state: Schema.optionalKey(Schema.Struct({ status: Schema.String, error: Schema.optionalKey(Schema.String) })),
-  quotaSemantics: Schema.optionalKey(Schema.Struct({
-    effectiveAvailability: Schema.Array(Schema.Struct({
-      scope: Schema.String,
-      effectivePercentRemaining: Schema.optionalKey(Percent),
-      limitingWindowIds: Schema.optionalKey(Schema.Array(Schema.String))
-    }))
-  }))
-})
-type QuotaAxiProvider = typeof QuotaAxiProvider.Type
-
-const QuotaAxiDocument = Schema.Struct({ schemaVersion: Schema.Finite, providers: Schema.Array(QuotaAxiProvider) })
-
-const accountKeysOf = (entry: QuotaAxiProvider): ReadonlyArray<string> => [...new Set([...(entry.accountKey === undefined ? [] : [entry.accountKey]), ...(entry.accountKeys ?? [])])]
-
-const readQuotaAxiAccount = (entry: QuotaAxiProvider | undefined, account: string): AccountReading => {
-  if (entry === undefined) {
-    return { account, kind: "unusable", reason: "the quota-axi document names no account key " + account }
-  }
-  const statusNote = entry.state === undefined || entry.state.status === "fresh" ? "" : "its state is " + entry.state.status
-  const stateNote = entry.state?.error === undefined ? statusNote : statusNote === "" ? entry.state.error : statusNote + ": " + entry.state.error
-  const unusable = (reason: string): AccountReading => ({ account, kind: "unusable", reason: stateNote === "" ? reason : reason + ", " + stateNote })
-  if (entry.windows.length === 0) {
-    return unusable("quota-axi names no window for " + entry.provider)
-  }
-  const every = entry.quotaSemantics?.effectiveAvailability.find((availability) => availability.scope === "all_models")
-  if (every?.effectivePercentRemaining === undefined) {
-    return unusable("quota-axi reads no all_models remaining percent for " + entry.provider)
-  }
-  const limiting = every.limitingWindowIds ?? []
-  const resets = entry.windows.flatMap((window) => limiting.includes(window.id) && window.resetsAt !== undefined ? [window.resetsAt] : [])
-  // Tied limiting windows all hold the account at that percent, so room returns only when the last of them resets.
-  const resetsAt = resets.reduce<DateTime.Utc | undefined>((latest, at) => latest === undefined || DateTime.isGreaterThan(at, latest) ? at : latest, undefined)
-  return resetsAt === undefined
-    ? { account, kind: "usable", remainingPercent: every.effectivePercentRemaining }
-    : { account, kind: "usable", remainingPercent: every.effectivePercentRemaining, resetsAt: DateTime.formatIso(resetsAt) }
-}
-
 const unreadSchema = (reason: string): UnreadQuota => ({ kind: "unread", cause: "schema", reason })
-
-const assessQuotaAxi = (document: unknown, settings: QuotaSettings): UnreadQuota | ReadonlyArray<AccountReading> => {
-  const decoded = Schema.decodeUnknownResult(QuotaAxiDocument)(document, { errors: "all" })
-  if (Result.isFailure(decoded)) {
-    return unreadSchema("the quota command printed no quota-axi --json document: " + decoded.failure.message)
-  }
-  const entries = decoded.success.providers
-  if (entries.every((entry) => entry.windows.length === 0)) {
-    return unreadSchema("the quota-axi document names no window")
-  }
-  const duplicate = duplicateOf(entries.flatMap(accountKeysOf))
-  if (duplicate !== null) {
-    return unreadSchema("the quota-axi document names the account key " + duplicate + " twice")
-  }
-  return settings.accounts.map(({ name }) => readQuotaAxiAccount(entries.find((entry) => accountKeysOf(entry).includes(name)), name))
-}
 
 const readAccount = (entry: QuotaAccount | undefined, account: string): AccountReading => {
   if (entry === undefined) {
@@ -109,9 +50,6 @@ const readAccount = (entry: QuotaAccount | undefined, account: string): AccountR
 }
 
 const readAccounts = (document: unknown, settings: QuotaSettings): UnreadQuota | ReadonlyArray<AccountReading> => {
-  if (typeof document === "object" && document !== null && "providers" in document) {
-    return assessQuotaAxi(document, settings)
-  }
   // An entry naming both remainingPercent and unusable matches the first member unless excess keys fail it.
   const decoded = Schema.decodeUnknownResult(QuotaDocument)(document, { onExcessProperty: "error", errors: "all" })
   if (Result.isFailure(decoded)) {

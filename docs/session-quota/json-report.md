@@ -19,8 +19,8 @@ The [composed report](compose-two-machines.md) uses version 4.
 | `sources` | The status of the `quota`, `herdr` and `processes` reads, each `ok`, `unreachable` or `invalid` with a `detail`, and a [herdr](https://herdr.dev) not installed reads `ok` with no panes, the same as an installed herdr that lists none |
 | `ledger` | How many bridge copies, repeated lines, empty rows, fork copies and repeated [Codex](https://github.com/openai/codex) counts the count dropped, and the `unjoinedCalls` no account took |
 | `accounts` | Each account with its `provider`, `accountKey`, `credentialKey`, `accountKeys`, `title`, the `joins` that put calls on it and its `quota` read status |
-| `accounts[].credentialKey` | The account's own credential key, which stays the same whichever source read the account: the harness's native login, `codex-home` for Codex or `default` for [Claude](https://claude.com), when the account holds it, or else the first of [quota-axi](https://github.com/kunchenguid/quota-axi)'s `accountKeys` |
-| `accounts[].accountKeys` | Every credential key quota-axi lists for the account, so composition can tell that two machines reading one subscription under different credentials read one account |
+| `accounts[].credentialKey` | The account's credential key, using the harness's native login when it is among the account keys, or otherwise its first key |
+| `accounts[].accountKeys` | The account keys for joining readings across machines |
 | `windows` | Each tracked window with its account, start, reset, used and left points, pace, `elapsedFraction` and `gate` |
 
 ## Window fields
@@ -32,9 +32,9 @@ The window rows detail each tracked window.
 | `windows[].startsAt` | The ISO instant of the window's start, or `null` when the reading names no cycle |
 | `windows[].elapsedFraction` | The fraction of the cycle elapsed, or `null` when the reading names no cycle |
 | `windows[].gate` | `aheadOfPace`, `pastFirstTenth`, and `open` when both hold |
-| `windows[].exhaustsBeforeReset` | Whether the window runs out before its reset, from the quota-axi verdict or the live sessions' total rate |
-| `windows[].verdict` | The quota-axi verdict for the window, `null` when the live rate decides instead |
-| `windows[].source` | `quota-axi` with its `readAt`, or `harvested` with the `harness`, `via` `log`, `statusline` or `headless`, the `observedAt` of the reading, its `file` and the `join` that put it on the account |
+| `windows[].exhaustsBeforeReset` | Whether the window runs out before its reset, from the live sessions' total rate |
+| `windows[].verdict` | A legacy quota verdict, or `null` when the live rate decides |
+| `windows[].source` | `subquo` with its `readAt`, or `harvested` with its harness, reading time, file, and join. Older reports can also name `quota-axi` |
 | `windows[]` pace fields | `sustainablePointsPerHour`, the live burning `activeSessions` and the `fairPointsPerHour` each of them gets, both rates `null` once the window's reset has passed |
 | `windows[].observed` | The calls and measured tokens the logs hold for the window |
 | `windows[].unattributedPoints` | Used points the local logs cannot explain |

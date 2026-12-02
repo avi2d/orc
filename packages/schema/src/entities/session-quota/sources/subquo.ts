@@ -1,7 +1,7 @@
 import { DateTime, Duration, Effect, Layer, Result, Schema } from "effect";
-import { type QuotaProvider, type QuotaProviderId, type QuotaReport, QuotaSource, type QuotaWindow, readQuotaAxi } from "./quota";
+import { type QuotaProvider, type QuotaProviderId, type QuotaReport, QuotaSource, type QuotaWindow } from "./quota";
 import type { DashConfig } from "../../../shared/config";
-import { CommandRunner, decodeJson, failureOf, runDecoded } from "../../../shared/lib";
+import { CommandRunner, decodeJson, runDecoded, stamped } from "../../../shared/lib";
 import { linearPace } from "./window-sources";
 
 const Instant = Schema.DateTimeUtcFromString;
@@ -84,14 +84,19 @@ interface MatchedSubquo {
   readonly observation: SubquoObservation;
 }
 
-const matchSubquo = (snapshot: unknown, mappings: ReadonlyArray<SubquoMapping>): ReadonlyArray<MatchedSubquo> => {
-  const decoded = Schema.decodeUnknownResult(Snapshot)(snapshot);
-  if (Result.isFailure(decoded)) return [];
-  const accounts = decoded.success.accounts;
+const matchSubquo = (snapshot: typeof Snapshot.Type, mappings: ReadonlyArray<SubquoMapping>): ReadonlyArray<MatchedSubquo> => {
+  const accounts = snapshot.accounts;
   return mappings.flatMap((mapping) => {
     const entry = accounts.find((account) => account.id === mapping.subquoId);
     return entry?.provider === mapping.provider ? [{ mapping, observation: entry.observation }] : [];
   });
+};
+
+const subquoFailure = (id: string, observation: SubquoObservation, now: DateTime.Utc): string => {
+  if (observation.status === "unavailable") return `subquo reads ${id} unavailable: ${observation.code}`;
+  if (observation.status === "stale") return `subquo reads ${id} stale${observation.code === null ? "" : `: ${observation.code}`}`;
+  if (DateTime.toEpochMillis(now) >= DateTime.toEpochMillis(observation.validUntil)) return `subquo reading for ${id} expired`;
+  return `subquo has no usable windows for ${id}`;
 };
 
 const quotaWindowId = (provider: QuotaProviderId, id: string, scope: string): string | undefined => {
@@ -107,7 +112,6 @@ const freshAt = (observation: SubquoObservation, now: DateTime.Utc): observation
   DateTime.toEpochMillis(observation.observedAt) <= DateTime.toEpochMillis(now) &&
   DateTime.toEpochMillis(now) < DateTime.toEpochMillis(observation.validUntil);
 
-// quota-axi's pace rests on its own reading, so a subquo reading paces itself on the window's cycle.
 const paceOf = (cycleSeconds: number | undefined, percentLeft: number, resetsAt: DateTime.Utc, now: DateTime.Utc) =>
   cycleSeconds === undefined
     ? {}
@@ -156,7 +160,7 @@ const overlayProvider = (
 };
 
 const standaloneSubquo = (
-  snapshot: unknown,
+  snapshot: typeof Snapshot.Type,
   mappings: ReadonlyArray<SubquoMapping>,
   now: DateTime.Utc,
 ): ReadonlyArray<QuotaProvider> => matchSubquo(snapshot, mappings).flatMap(({ mapping, observation }) => {
@@ -190,14 +194,16 @@ export const overlaySubquo = (
   mappings: ReadonlyArray<SubquoMapping>,
   now: DateTime.Utc,
 ): QuotaReport => {
-  const matches = matchSubquo(snapshot, mappings);
+  const decoded = Schema.decodeUnknownResult(Snapshot)(snapshot);
+  if (Result.isFailure(decoded)) return report;
+  const matches = matchSubquo(decoded.success, mappings);
   const providers = report.providers.map((entry) => {
     if ("kind" in entry) return entry;
     const keys = entry.accountKeys ?? (entry.accountKey === undefined ? [] : [entry.accountKey]);
     const match = matches.find(({ mapping }) => mapping.provider === entry.provider && keys.includes(mapping.accountKey));
     return match === undefined ? entry : overlayProvider(entry, match, now);
   });
-  const additional = standaloneSubquo(snapshot, mappings, now).filter((account) =>
+  const additional = standaloneSubquo(decoded.success, mappings, now).filter((account) =>
     !providers.some((entry) =>
       !("kind" in entry) && entry.provider === account.provider &&
       (entry.accountKeys ?? (entry.accountKey === undefined ? [] : [entry.accountKey])).includes(account.accountKey ?? ""),
@@ -219,30 +225,46 @@ export const quotaSourceLayerWithMappings = <E, R>(
     const configured = yield* mappings;
     return {
       read: (providers: ReadonlyArray<QuotaProviderId>) => Effect.gen(function* () {
-        const quota = Effect.provideService(readQuotaAxi(providers), CommandRunner, runner);
-        const relevant = configured.filter((mapping) => providers.includes(mapping.provider));
-        if (relevant.length === 0) return yield* quota;
-        const subquo = Effect.provideService(
-          runDecoded({ argv: ["subquo", "read", "--json"], timeout: Duration.seconds(15) }, decodeJson(Schema.Unknown)),
+        const snapshot = yield* Effect.provideService(
+          stamped(runDecoded({ argv: ["subquo", "read", "--json"], timeout: Duration.seconds(15) }, decodeJson(Snapshot))),
           CommandRunner,
           runner,
         );
-        const [report, snapshot] = yield* Effect.all([quota, subquo], { concurrency: "unbounded" });
-        if (snapshot.kind !== "ok") return report;
+        if (snapshot.kind !== "ok") return snapshot;
         const now = yield* DateTime.now;
-        if (report.kind === "ok") return { ...report, value: overlaySubquo(report.value, snapshot.value, relevant, now) };
-        const found = standaloneSubquo(snapshot.value, relevant, now);
-        if (found.length === 0) return report;
+        const accounts = snapshot.value.accounts.filter((account) => providers.includes(account.provider));
+        const entries = accounts.map((account) => {
+          const mapping = configured.find((item) => item.provider === account.provider && item.subquoId === account.id)
+            ?? { provider: account.provider, accountKey: account.id, subquoId: account.id };
+          const found = standaloneSubquo(snapshot.value, [mapping], now)[0];
+          if (found !== undefined) return found;
+          return {
+            provider: account.provider,
+            accountKey: mapping.accountKey,
+            kind: "unreachable" as const,
+            reason: subquoFailure(account.id, account.observation, now),
+          };
+        });
+        const missingMappings = configured.filter((mapping) =>
+          providers.includes(mapping.provider) && !accounts.some((account) => account.provider === mapping.provider && account.id === mapping.subquoId),
+        );
         return {
           kind: "ok" as const,
-          capturedAt: report.capturedAt,
+          capturedAt: snapshot.capturedAt,
           value: {
             generatedAt: now,
-            providers: [...found, ...providers.map((provider) => ({ provider, accountKey: undefined, ...failureOf(report) }))],
-            notSetUp: [],
+            providers: [...entries, ...missingMappings.map((mapping) => ({
+              provider: mapping.provider,
+              accountKey: mapping.accountKey,
+              kind: "unreachable" as const,
+              reason: `subquo has no ${mapping.provider} account ${mapping.subquoId}`,
+            }))],
+            notSetUp: providers.filter((provider) => !accounts.some((account) => account.provider === provider) && !missingMappings.some((mapping) => mapping.provider === provider)),
           },
         };
       }),
     };
   }),
 );
+
+export const quotaSourceLayer = quotaSourceLayerWithMappings(Effect.succeed([]));

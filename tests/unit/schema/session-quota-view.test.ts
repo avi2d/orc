@@ -418,7 +418,7 @@ describe("sessionQuotaView on a Claude login quota-axi could not read", () => {
 
   test("carries quota-axi's reason as the account's failure, not a read account holding no window", () => {
     expect(view().accounts.map((account) => [account.provider, account.body])).toEqual([
-      ["claude", { kind: "unreachable", reason: "quota-axi reads claude as unavailable: Claude credential expired" }],
+      ["claude", { kind: "unreachable", reason: "subquo reads claude as unavailable: Claude credential expired" }],
     ]);
   });
 });

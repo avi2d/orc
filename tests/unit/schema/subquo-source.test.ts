@@ -1,61 +1,65 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Layer } from "effect";
 import { CommandRunner, CommandUnreachable, QuotaSource, quotaSourceLayerWithMappings } from "@avi2dg/orc-schema";
-import { fixture } from "../../lib/fixtures";
 
 const snapshotAt = (at: number): string => JSON.stringify({
   version: "subquo.v1",
   writtenAt: new Date(at).toISOString(),
-  accounts: [{
-    id: "main",
-    provider: "claude",
+  accounts: ["claude", "codex", "opencode-go"].map((provider) => ({
+    id: provider,
+    provider,
     observation: {
       status: "fresh",
       observedAt: new Date(at).toISOString(),
       validUntil: new Date(at + 120_000).toISOString(),
       source: "provider",
-      windows: [{ id: "five-hour", scope: "all", percentLeft: 62, resetsAt: new Date(at + 86_400_000).toISOString() }],
+      windows: [{ id: "weekly", scope: "all", percentLeft: 62, resetsAt: new Date(at + 86_400_000).toISOString() }],
     },
-  }],
+  })),
 });
 
-const read = (subquoId: string, quotaAvailable: boolean) => {
+const read = (answer: Effect.Effect<string, CommandUnreachable>) => {
   const asked: Array<ReadonlyArray<string>> = [];
-  const layer = quotaSourceLayerWithMappings(Effect.succeed([{ provider: "claude", accountKey: "default", subquoId }] as const)).pipe(
+  const layer = quotaSourceLayerWithMappings(Effect.succeed([])).pipe(
     Layer.provide(Layer.succeed(CommandRunner, {
       run: (command) => {
         asked.push(command.argv);
-        if (command.argv[0] === "subquo") return Effect.sync(() => snapshotAt(Date.now()));
-        return quotaAvailable
-          ? Effect.succeed(fixture("quota-axi/full.json"))
-          : Effect.fail(new CommandUnreachable({ reason: "quota-axi unavailable" }));
+        return answer;
       },
     })),
   );
-  const reading = Effect.runSync(Effect.flatMap(QuotaSource, (source) => source.read(["claude"])).pipe(Effect.provide(layer)));
+  const reading = Effect.runSync(Effect.flatMap(QuotaSource, (source) => source.read(["claude", "codex", "opencode-go"])).pipe(Effect.provide(layer)));
   return { reading, asked };
 };
 
-const claudeSession = (result: ReturnType<typeof read>): number | undefined => {
-  if (result.reading.kind !== "ok") return undefined;
-  const entry = result.reading.value.providers.find((item) => item.provider === "claude" && !("kind" in item));
-  if (entry === undefined || "kind" in entry) return undefined;
-  const window = entry.windows.find((item) => item.id === "five_hour");
-  return window !== undefined && "percentRemaining" in window ? window.percentRemaining : undefined;
-};
-
-describe("the quota source with subquo mappings", () => {
-  test("runs subquo and uses the mapped reading instead of quota-axi's value", () => {
-    const result = read("main", true);
-    expect(result.asked).toContainEqual(["subquo", "read", "--json"]);
-    expect(claudeSession(result)).toBe(62);
+describe("the subquo quota source", () => {
+  test("reads all providers from subquo without running quota-axi", () => {
+    const result = read(Effect.sync(() => snapshotAt(Date.now())));
+    expect(result.asked).toEqual([["subquo", "read", "--json"]]);
+    if (result.reading.kind !== "ok") throw new Error("expected a quota report");
+    expect(result.reading.value.providers.map((entry) => entry.provider)).toEqual(["claude", "codex", "opencode-go"]);
+    for (const entry of result.reading.value.providers) {
+      if ("kind" in entry) throw new Error("expected a fresh account");
+      expect(entry.windows.map((window) => "percentRemaining" in window ? window.percentRemaining : undefined)).toEqual([62]);
+    }
   });
 
-  test("keeps quota-axi instead of another account's subquo reading when the mapped ID is missing", () => {
-    expect(claudeSession(read("missing", true))).toBe(98);
+  test("reports a failed subquo command instead of using quota-axi", () => {
+    const result = read(Effect.fail(new CommandUnreachable({ reason: "subquo unavailable" })));
+    expect(result.asked).toEqual([["subquo", "read", "--json"]]);
+    expect(result.reading.kind).toBe("unreachable");
+    if (result.reading.kind === "unreachable") expect(result.reading.reason).toBe("subquo unavailable");
   });
 
-  test("keeps a mapped subquo account visible when quota-axi cannot run", () => {
-    expect(claudeSession(read("main", false))).toBe(62);
+  test("reports an expired snapshot instead of using its old percentage", () => {
+    const result = read(Effect.succeed(snapshotAt(Date.now() - 180_000)));
+    if (result.reading.kind !== "ok") throw new Error("expected a quota report");
+    const codex = result.reading.value.providers.find((entry) => entry.provider === "codex");
+    expect(codex).toMatchObject({ kind: "unreachable", reason: "subquo reading for codex expired" });
+  });
+
+  test("rejects a malformed snapshot instead of reporting a quota", () => {
+    const result = read(Effect.succeed("{}"));
+    expect(result.reading.kind).toBe("invalid");
   });
 });

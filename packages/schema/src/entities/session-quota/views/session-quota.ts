@@ -292,7 +292,7 @@ interface AccountContext {
 const unreadStates = new Set<SourcedProvider["state"]["status"]>(["unavailable", "auth_required", "rate_limited", "error"]);
 
 const unreadBody = ({ provider, state }: SourcedProvider): Failed =>
-  unreachable(`quota-axi reads ${provider} as ${state.status}${state.error === undefined ? "" : `: ${state.error}`}`);
+  unreachable(`subquo reads ${provider} as ${state.status}${state.error === undefined ? "" : `: ${state.error}`}`);
 
 export const accountView = (
   entry: SourcedEntry,

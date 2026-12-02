@@ -52,7 +52,6 @@ const accountWindows = {
   ],
 } as const satisfies Record<LoggedProvider, ReadonlyArray<WindowShape>>;
 
-// quota-axi reuses a reading only while it is younger than its --max-age, at most an hour, so a log reading that old asks quota-axi again.
 export const logFreshMillis = 3_600_000;
 
 export const staleSourceAgeSeconds = (source: WindowSource, now: DateTime.Utc): number | undefined => {
@@ -133,7 +132,6 @@ interface QuotaChoice {
   readonly logAccounts: ReadonlyArray<SourcedProvider>;
 }
 
-// quota-axi is the fallback: a provider whose every account window the logs read within the bound is not asked, and OpenCode Go never logs one.
 const quotaChoice = (readings: ReadonlyArray<HarvestedReading>, now: DateTime.Utc): QuotaChoice => {
   const logAccounts = loggedProviders.flatMap((provider) => {
     const account = logAccount(provider, readings, now);
@@ -164,7 +162,6 @@ export const readQuotas: Effect.Effect<QuotaReadings, never, QuotaReadSources> =
 
 const providerRank = (entry: SourcedEntry): number => shownQuotaProviders.indexOf(entry.provider);
 
-// A failed quota-axi read fails only the providers it was asked about, so the logs' accounts stand beside the failure.
 const reportedEntries = (read: QuotaRead, now: DateTime.Utc): ReadonlyArray<SourcedEntry> => {
   const quota = read.quotaAxi;
   if (quota.kind !== "ok") {

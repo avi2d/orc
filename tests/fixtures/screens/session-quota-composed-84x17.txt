@@ -14,4 +14,4 @@ estimates from north and south logs, upper bounds, never quota
 30d window 20pp used · fair 0.23pp/h each · behind pace
 ○ south ~/notes #00e001                                          100% 100%  ≤20 0.00
 off subscription · openai 3 calls
-1 call on no account quota-axi reports
+1 call on no account subquo reports

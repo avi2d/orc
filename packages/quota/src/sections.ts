@@ -322,7 +322,7 @@ const reserveCell = (row: QuotaRow): Line => {
 };
 
 // quota-axi drops every provider the user has not set up, so an empty report is a real reading, not a pending one.
-export const noProviderLines: Block = [[span("no provider is set up in quota-axi", "muted")]];
+export const noProviderLines: Block = [[span("no provider is set up in subquo", "muted")]];
 
 export const reserveQuotaSection = (blocks: ReadonlyArray<QuotaBlock>, width: number, now: DateTime.Utc, accountsShown: number): Block => {
   if (blocks.length === 0) return noProviderLines;

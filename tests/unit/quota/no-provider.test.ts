@@ -33,7 +33,7 @@ const look = { focused: false, title: undefined, below: [], alone: false };
 const boxText = (shown: Parameters<typeof quotaPlaced>[0]): string =>
   quotaPlaced(shown).box({ columns: 60, rows: 10 }, look).block.map(plain).join("\n");
 
-const said = "no provider is set up in quota-axi";
+const said = "no provider is set up in subquo";
 
 describe("a quota report with no provider set up", () => {
   test("the report holds no provider block", () => {

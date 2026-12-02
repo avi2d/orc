@@ -104,14 +104,6 @@ When neither routing nor account `models` is set, the run takes its models from 
 An account whose provider differs from the quota's must name `models`, and each model must come from the account's provider.
 A model an agent file names still takes precedence, so the agent files of a project that runs on several providers name no model.
 
-### Quota from quota-axi
-
-The quota command may instead print the document [quota-axi](https://github.com/kunchenguid/quota-axi) prints for `quota-axi --full --json --provider <id>`, such as `["quota-axi", "--full", "--json", "--provider", "codex"]`.
-Orc matches each account to `accountKey` or `accountKeys` and reads the `effectivePercentRemaining` of the entry's `all_models` scope under `quotaSemantics`, so a [Codex](https://github.com/openai/codex) code review window does not count.
-The account's reset time is the `resetsAt` of the scope's limiting window, the latest one when several tie, and the beat line prints it after the room.
-An account without a window or percentage cannot run.
-A document with no windows or duplicate account keys leaves the quota unread.
-
 ### Quota from subquo
 
 The quota command may instead print the `subquo.v1` snapshot `subquo read --json` prints, such as `["subquo", "read", "--json"]`.

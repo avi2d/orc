@@ -1,8 +1,6 @@
-import { Context, DateTime, Duration, Effect, Layer, Schema } from "effect";
-import { CommandRunner } from "../../../shared/lib";
+import { Context, DateTime, Effect, Schema } from "effect";
 import { type Decoded, decodeJson, decodeValue, decoded, flatMapDecoded, rejected } from "../../../shared/lib";
 import type { Failed, Reading } from "../../../shared/lib";
-import { runDecoded, stamped } from "../../../shared/lib";
 
 const Instant = Schema.DateTimeUtcFromString;
 const Confidence = Schema.Literals(["early", "established"]);
@@ -136,30 +134,7 @@ export const decodeQuota = (stdout: string): Decoded<QuotaReport> =>
     flatMapDecoded(decodeShown(providers), (shown) => decoded({ generatedAt, ...shown })),
   );
 
-// quota-axi takes one --max-age for the whole read, so the other providers asked beside Claude are reused as long.
-const claudeReuse = ["--max-age", "5m"] as const;
-
-const quotaCommand = (providers: ReadonlyArray<QuotaProviderId>) =>
-  ({
-    argv: ["quota-axi", "--full", "--json", "--provider", providers.join(","), ...(providers.includes("claude") ? claudeReuse : [])],
-    // quota-axi exits 1 when every provider failed, and still prints the whole report.
-    exitCodes: [0, 1],
-    timeout: Duration.seconds(25),
-  }) as const;
-
 export class QuotaSource extends Context.Service<
   QuotaSource,
   { readonly read: (providers: ReadonlyArray<QuotaProviderId>) => Effect.Effect<Reading<QuotaReport>> }
 >()("orc-dash/QuotaSource") {}
-
-export const readQuotaAxi = (providers: ReadonlyArray<QuotaProviderId>): Effect.Effect<Reading<QuotaReport>, never, CommandRunner> => stamped(runDecoded(quotaCommand(providers), decodeQuota));
-
-export const quotaSourceLayer = Layer.effect(
-  QuotaSource,
-  Effect.gen(function* () {
-    const runner = yield* CommandRunner;
-    return {
-      read: (providers: ReadonlyArray<QuotaProviderId>) => Effect.provideService(readQuotaAxi(providers), CommandRunner, runner),
-    };
-  }),
-);
