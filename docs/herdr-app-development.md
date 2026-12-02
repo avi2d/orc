@@ -53,6 +53,7 @@ Run `fm-herdr-lab.sh --help` for all its commands.
 
 The launcher creates the fixture profile under `TMPDIR`, or under `/tmp` if the App socket path would be too long.
 It starts the App and its private `herdr-core` from a pane in the named lab session.
+If `herdr-core serve` exits cleanly and a different process takes its private socket, the launcher waits for that socket, checks that the process is the fixture `herdr-core`, and stops it when the App quits.
 The App keeps the login `HOME` for macOS Keychain, with separate Orc, App, and XDG directories.
 The launcher copies the App bundle because startup can apply a staged update beside the bundle, outside those separate directories.
 The launcher serves only the reads listed for the case.
