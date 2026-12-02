@@ -30,7 +30,7 @@ Opening and capturing need macOS, the native Herdr App, `herdr-core`, and a runn
 Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
 Add `--stage before` to see the same run before the answer.
 Quit the fixture App to discard the copy.
-After quitting the fixture App, use the operator's helper teardown command to remove the provisioned session.
+After quitting the fixture App, [tear down the lab session](#provision-the-lab-session).
 
 Run `bun run fixtures -- capture thread-late --themes graphite,paper --output <directory>` to save both themes to an existing directory.
 If you omit `--output`, the command prints the paths in a new temporary directory.
@@ -38,17 +38,16 @@ Each PNG has a JSON file with the case, stage, theme, landing view, viewport, an
 
 ## Provision the lab session
 
-The Herdr lab helper is supplied by the lab operator and lives outside this repository.
-Ask the operator for its absolute path and its provisioning and teardown commands.
-The helper must offer `run <session> <command> [arguments...]` to run Herdr commands inside a named session.
+The Herdr lab helper is [`bin/fm-herdr-lab.sh`](https://github.com/avi2d/firstmate-lean/blob/main/bin/fm-herdr-lab.sh) in the firstmate-lean repository, outside this repository.
+Run `fm-herdr-lab.sh --help` for all its commands.
 
-1. Export `HERDR_LAB_HELPER` with the helper's absolute path.
-1. Use the helper's provisioning command to create a running non-default session whose name starts with `fm-lab-`.
-1. Export `HERDR_LAB_SESSION` with that session name.
-1. If provisioning sets `FM_HERDR_LAB_STATE_DIR`, export the same value for the launcher.
-   Provisioning must leave `<session>.fleet-state.json` in that directory.
-   Without an override, the launcher uses `fm-herdr-lab-<uid>` under `TMPDIR`.
+1. Export `HERDR_LAB_HELPER` with the absolute path of your copy of `fm-herdr-lab.sh`.
+1. Run `export HERDR_LAB_SESSION="$("$HERDR_LAB_HELPER" name orc-fixture)"` to generate a non-default session name that starts with `fm-lab-`.
+1. Run `"$HERDR_LAB_HELPER" provision "$HERDR_LAB_SESSION"`.
+   It leaves `<session>.fleet-state.json` in `FM_HERDR_LAB_STATE_DIR`, or in `fm-herdr-lab-<uid>` under `TMPDIR` when that is unset.
+   If you set `FM_HERDR_LAB_STATE_DIR`, export the same value for the launcher.
 1. Run `"$HERDR_LAB_HELPER" run "$HERDR_LAB_SESSION" session list --json` and confirm that the session is running and non-default.
+1. When you are done, run `"$HERDR_LAB_HELPER" teardown "$HERDR_LAB_SESSION"`.
 
 ## How the fixture launcher isolates the App
 
