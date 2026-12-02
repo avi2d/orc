@@ -28,6 +28,8 @@ Install Bubblewrap, Xvfb, `xdpyinfo`, Mesa's lavapipe Vulkan driver, `curl`, `jq
 Bubblewrap needs permission to create user, network, IPC, and PID namespaces.
 On Windows, run the launcher from WSL2, not PowerShell.
 
+### Capture views
+
 From the checkout root, run:
 
 ```sh
@@ -51,10 +53,9 @@ Use `--tab board`, `--tab resources`, `--tab agents`, or `--tab inbox` to captur
 Use `--fixture tests/fixtures/herdr-checks` to read another fixture and `--selected-task garden-6` to open a Board task.
 The launcher copies fixture data and leaves the source untouched.
 
-To capture prebuilt fixture mods, pass their App configuration directory with `--app-overlay`.
-The launcher copies `layouts/`, `mods/`, `keys.json`, and `shared.json` from that directory after installing Orc.
-Use the launcher's flags to choose the theme, view, and size.
-To run your own checks, put the command and its arguments after `--`:
+### Run your own checks
+
+Put the command and its arguments after `--`:
 
 ```sh
 packages/herdr-app/scripts/with-scratch-app-linux.sh --output /tmp/orc-gallery -- bash -s <<'SH'
@@ -106,18 +107,30 @@ Neither command executes configured commands or writes files.
 
 ## Recapture the Board screenshots
 
-On macOS, install the layout in a scratch home, then run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-board <output-png>`.
-On Linux or WSL2, run the same command from the checkout without setting a scratch home.
-The script starts the Linux launcher in command mode and copies the PNG to your chosen path.
-Add `orc-resources`, `orc-agents` or `orc-inbox` as a third argument to capture another tab.
-To show a selected Board task, pass `orc-board` and its task id, such as `garden-6`.
+Run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-board <output-png>`.
+Add `orc-resources`, `orc-agents`, or `orc-inbox` as a third argument to capture another tab.
+To show a selected Board task, pass `orc-board` and its task ID, such as `garden-6`.
 
-The script copies the fixture into the scratch home and reads orc from there.
-A file under `replies/` in the fixture stands in for one orc command, named by its arguments joined with `_`.
-Every other command runs the installed orc.
+The script copies the fixture into the scratch home and reads Orc data from there.
+A file under `replies/` in the fixture stands in for one Orc command, named by its arguments joined with `_`.
+Every other command runs the installed Orc.
 
-- For the Inbox screenshot, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-inbox docs/images/herdr-inbox.png orc-inbox`.
-- For the Checks screenshot, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-checks docs/images/herdr-agents-checks.png orc-agents`.
+### Save a Linux check
+
+Run the capture script from the checkout without setting a scratch home.
+Write the PNG to a scratch path, not to `docs/images/`.
+
+```sh
+packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-inbox /tmp/orc-inbox.png orc-inbox
+```
+
+### Refresh the published PNGs on macOS
+
+The PNGs in `docs/images/` are captured on macOS.
+Install the layout in a scratch home before running either command.
+
+- For Inbox, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-inbox docs/images/herdr-inbox.png orc-inbox`.
+- For Checks, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-checks docs/images/herdr-agents-checks.png orc-agents`.
 
 ## Check the design system gallery
 

@@ -54,8 +54,7 @@ mkdir -p "$HERDR_APP_HOME" /tmp/.X11-unix
 chmod 1777 /tmp/.X11-unix
 printf '{}\n' > "$HERDR_APP_HOME/keys.json"
 "$ORC_CAPTURE_REAL" app install
-if [[ -d /lab/overlay ]]; then cp -R /lab/overlay/. "$HERDR_APP_HOME/"; fi
-cmp /lab/built/layouts/orc.json "$HERDR_APP_HOME/layouts/orc.json" >/dev/null || [[ -e /lab/overlay/layouts/orc.json ]]
+cmp /lab/built/layouts/orc.json "$HERDR_APP_HOME/layouts/orc.json" >/dev/null
 shared=$HERDR_APP_HOME/shared.json
 [[ -f $shared ]] || printf '{}\n' > "$shared"
 jq --arg task "$selected" '."frame.welcomed" = "finished" | if $task != "" then ."orc.board.selected" = $task else . end' \

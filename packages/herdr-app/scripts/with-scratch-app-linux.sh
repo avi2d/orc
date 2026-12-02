@@ -10,8 +10,7 @@ usage() {
     '  --size WIDTHxHEIGHT                           (default: 1400x900)' \
     '  --fixture DIRECTORY                           (default: Board and Inbox fixture data)' \
     '  --selected-task ID                            (default: none)' \
-    '  --timeout SECONDS                             (commands only: SCRATCH_APP_TIMEOUT or 600, maximum 1800)' \
-    '  --app-overlay DIRECTORY                       (optional built App layouts, mods, keys and shared state)'
+    '  --timeout SECONDS                             (commands only: SCRATCH_APP_TIMEOUT or 600, maximum 1800)'
 }
 
 fail() {
@@ -26,13 +25,12 @@ section=look
 size=1400x900
 fixture=
 selected=
-overlay=
 command_timeout=${SCRATCH_APP_TIMEOUT:-600}
 while (($#)); do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --) shift; (($#)) || fail "Give a command after --."; break ;;
-    --output|--tab|--theme|--section|--size|--fixture|--selected-task|--app-overlay|--timeout)
+    --output|--tab|--theme|--section|--size|--fixture|--selected-task|--timeout)
       [[ -n ${2:-} && $2 != --* ]] || fail "Give a value for $1."
       case "$1" in
         --output) output=$2 ;;
@@ -42,7 +40,6 @@ while (($#)); do
         --size) size=$2 ;;
         --fixture) fixture=$2 ;;
         --selected-task) selected=$2 ;;
-        --app-overlay) overlay=$2 ;;
         --timeout) command_timeout=$2 ;;
       esac
       shift 2 ;;
@@ -54,8 +51,9 @@ done
 case "$tab" in all|board|resources|agents|settings|inbox) ;; *) fail "Unknown tab: $tab" ;; esac
 timeout_seconds=120
 if (($#)); then
-  [[ $command_timeout =~ ^[1-9][0-9]{0,3}$ ]] && (( command_timeout <= 1800 )) ||
+  if [[ ! $command_timeout =~ ^[1-9][0-9]{0,3}$ ]] || (( command_timeout > 1800 )); then
     fail "Give the command timeout as whole seconds from 1 to 1800."
+  fi
   timeout_seconds=$command_timeout
   theme=${theme:-graphite}
   [[ $theme != both ]] || fail "Choose graphite or paper for command mode."
@@ -70,7 +68,6 @@ height=${BASH_REMATCH[2]}
 (( width <= 3840 && height <= 2160 )) || fail 'Choose a size no larger than 3840x2160.'
 [[ $(uname -sm) == 'Linux x86_64' ]] || fail 'This launcher needs x86-64 Linux, including WSL2.'
 [[ -z $fixture || -d $fixture/backlog ]] || fail "No backlog directory in fixture: $fixture"
-[[ -z $overlay || -d $overlay ]] || fail "No App overlay directory: $overlay"
 
 for tool in bun bwrap curl jq python3 Xvfb xdpyinfo tar sha256sum timeout file; do
   command -v "$tool" >/dev/null || fail "Install $tool before starting the scratch App."
@@ -110,7 +107,7 @@ fleet_snapshot() {
 }
 
 cleanup() {
-  local result=$?
+  local result=$1
   trap - EXIT
   if [[ -f $output/fleet-before.txt ]]; then
     if ! (set -o pipefail; fleet_snapshot | LC_ALL=C sort -u > "$output/fleet-after.txt"); then
@@ -134,7 +131,7 @@ cleanup() {
   printf 'Output files and logs: %s\n' "$output"
   exit "$result"
 }
-trap cleanup EXIT
+trap 'cleanup "$?"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -158,12 +155,6 @@ if [[ -z $fixture ]]; then
   fixture=$repo/tests/fixtures/herdr-board
   cp -R -- "$repo/tests/fixtures/herdr-inbox/replies" "$lab/orc/"
 fi
-if [[ -n $overlay ]]; then
-  mkdir "$lab/overlay"
-  for entry in layouts mods keys.json shared.json; do
-    if [[ -e $overlay/$entry ]]; then cp -RL -- "$overlay/$entry" "$lab/overlay/"; fi
-  done
-fi
 cp -RL -- "$fixture/." "$lab/orc/"
 install -m 700 "$scripts/capture-orc/orc" "$lab/bin/orc"
 install -m 700 "$scripts/drive-scratch-app-linux.sh" "$lab/drive.sh"
@@ -184,7 +175,9 @@ for dir in /usr /bin /lib /lib64 /etc/fonts /etc/ld.so.cache; do
 done
 
 result=0
-timeout --foreground --kill-after=5s "${timeout_seconds}s" bwrap \
+timeout_log=$lab/sandbox-timeout.log
+LC_ALL=C timeout --verbose --foreground --kill-after=5s "${timeout_seconds}s" \
+  /bin/bash -c 'exec "$@" 2>&3 3>&-' _ bwrap \
   --unshare-user --unshare-net --unshare-ipc --unshare-pid --die-with-parent --new-session \
   "${system_mounts[@]}" --tmpfs /tmp --proc /proc --dev /dev --bind "$lab" /lab --chdir /lab \
   --clearenv --setenv PATH /lab/bin:/usr/bin:/bin --setenv LANG C.UTF-8 --setenv HOME /lab/home \
@@ -193,8 +186,11 @@ timeout --foreground --kill-after=5s "${timeout_seconds}s" bwrap \
   --setenv HERDR_APP_HOME /lab/home/.config/herdr-app --setenv HC_SESSION "fm-lab-${lab##*.}" \
   --setenv HC_SOCKET /lab/state/core.sock --setenv HERDR_CORE_DIRS /lab/core --setenv ORC_HOME /lab/orc \
   --setenv HERDR_APP_NO_SOUND 1 --setenv VK_DRIVER_FILES "$lavapipe" --setenv DISPLAY :77 \
-  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "$@" || result=$?
-if [[ $result == 124 || $result == 137 ]]; then
+  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "$@" \
+  3>&2 2>"$timeout_log" || result=$?
+if grep -q '^timeout: sending signal ' "$timeout_log"; then
   printf 'Scratch App hit the %s-second sandbox time limit; copying completed output files.\n' "$timeout_seconds" >&2
+elif [[ -s $timeout_log ]]; then
+  cat -- "$timeout_log" >&2
 fi
-exit "$result"
+cleanup "$result"
