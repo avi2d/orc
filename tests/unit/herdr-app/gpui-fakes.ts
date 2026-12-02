@@ -355,6 +355,7 @@ export const dialog = {
 void mock.module("herdr", () => ({
   run: (name: string, args: unknown) => ran.push({ name, args }),
   appHome: () => "/scratch/herdr-app",
+  props: () => undefined,
   window: () => ({ platform: "macos", titlebar: "system", buttons: true, maximized: false, fullscreen: false, active: true }),
   readTextFile: (file: string) => Promise.resolve(sessionFiles.get(file) ?? null),
   writeTextFile: (file: string, body: string) => { sessionFiles.set(file, body); return Promise.resolve(null) },
