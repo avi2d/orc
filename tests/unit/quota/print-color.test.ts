@@ -4,12 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigProvider, DateTime, Effect, Layer } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
-import { CommandRunner, quotaSourceLayer } from "@avi2dg/orc-schema";
 import { printQuotaFrame } from "@avi2dg/orc-quota";
 import { harvestLogSourceLive } from "@avi2dg/orc-session-quota";
-import { fixture } from "../../lib/fixtures";
 import { escape, stripSgr } from "../../e2e/lib/print-color";
 import { recordedOrcQuotaLayer } from "../../lib/orc-quota";
+import { recordedQuota, recordedQuotaSource } from "../../lib/quota-read";
 
 let home = "";
 
@@ -30,13 +29,7 @@ const printed = (color: boolean): Promise<string> =>
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
-          quotaSourceLayer.pipe(
-            Layer.provide(
-              Layer.succeed(CommandRunner, {
-                run: () => Effect.succeed(fixture("quota-axi/full.json")),
-              }),
-            ),
-          ),
+          recordedQuotaSource(() => recordedQuota),
           harvestLogSourceLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ HOME: home })))),
           recordedOrcQuotaLayer(),
           TestConsole.layer,

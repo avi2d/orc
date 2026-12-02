@@ -1,9 +1,6 @@
 import { Effect, Latch } from "effect";
 
-export const lateQuotaOrTasks = (argv: ReadonlyArray<string>, tasksCommand: string): boolean =>
-  argv[0] === "quota-axi" || argv.join(" ").startsWith(`sh -c ${tasksCommand}`);
-
-const lateNameOf = (argv: ReadonlyArray<string>): "quota" | "tasks" => (argv[0] === "quota-axi" ? "quota" : "tasks");
+export const isTasksRead = (argv: ReadonlyArray<string>, tasksCommand: string): boolean => argv.join(" ").startsWith(`sh -c ${tasksCommand}`);
 
 export interface StartOrderProbe {
   readonly events: Array<string>;
@@ -22,9 +19,8 @@ export const startOrderProbe = (): StartOrderProbe => {
   return { events, record, bothStarted: bothStarted.await };
 };
 
-export const lateRead = <A, E, R>(argv: ReadonlyArray<string>, answer: Effect.Effect<A, E, R>, probe: StartOrderProbe): Effect.Effect<A, E, R> =>
+export const lateRead = <A, E, R>(name: "quota" | "tasks", answer: Effect.Effect<A, E, R>, probe: StartOrderProbe): Effect.Effect<A, E, R> =>
   Effect.gen(function* () {
-    const name = lateNameOf(argv);
     yield* probe.record(`start ${name}`);
     yield* probe.bothStarted;
     const result = yield* answer;

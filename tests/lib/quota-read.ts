@@ -17,7 +17,9 @@ import {
   type Reading,
   readQuota,
   type SubquoMapping,
+  stamped,
 } from "@avi2dg/orc-schema";
+import { fixture } from "./fixtures";
 
 // The quota source asked about every provider, as when no log reading is fresh enough to stand in for one.
 export const quotaReadOf = (subquo: Reading<QuotaReport>, logReadings: ReadonlyArray<HarvestedReading> = []): QuotaRead => ({
@@ -27,14 +29,17 @@ export const quotaReadOf = (subquo: Reading<QuotaReport>, logReadings: ReadonlyA
   accounts: [],
 });
 
-// quota-axi lists exactly the providers its --provider flag names.
 const askedOnly = (report: Outcome<QuotaReport>, providers: ReadonlyArray<QuotaProviderId>): Outcome<QuotaReport> =>
   report.kind === "ok"
     ? { ...report, value: { ...report.value, providers: report.value.providers.filter((entry) => providers.includes(entry.provider)) } }
     : report;
 
-export const quotaAxiJsonFor = (argv: ReadonlyArray<string>, text: string): string => {
-  const asked = argv.at(argv.indexOf("--provider") + 1)?.split(",") ?? [];
+export const recordedQuota: Effect.Effect<string> = Effect.sync(() => fixture("quota-axi/full.json"));
+
+export const recordedQuotaSource = (answer: (providers: ReadonlyArray<QuotaProviderId>) => Effect.Effect<string>): Layer.Layer<QuotaSource> =>
+  Layer.succeed(QuotaSource, { read: (providers) => stamped<QuotaReport, never>(Effect.map(answer(providers), decodeQuota)) });
+
+export const reportFor = (asked: ReadonlyArray<QuotaProviderId>, text: string): string => {
   const parsed: unknown = JSON.parse(text);
   if (typeof parsed !== "object" || parsed === null || !("providers" in parsed) || !Array.isArray(parsed.providers)) {
     throw new Error("the fixture holds no quota report");
@@ -43,7 +48,7 @@ export const quotaAxiJsonFor = (argv: ReadonlyArray<string>, text: string): stri
   return JSON.stringify({
     ...parsed,
     providers: providers.filter(
-      (entry) => typeof entry === "object" && entry !== null && "provider" in entry && asked.includes(String(entry.provider)),
+      (entry) => typeof entry === "object" && entry !== null && "provider" in entry && asked.some((provider) => provider === entry.provider),
     ),
   });
 };
@@ -98,7 +103,7 @@ export const subquoQuotaRead = (
     ),
   );
 
-// The shared read, run at a recorded instant over log files already on hand and a recorded quota-axi report.
+// The shared read, run at a recorded instant over log files already on hand and a recorded report.
 export const recordedQuotaRead = (
   quotaJson: string,
   now: DateTime.Utc,

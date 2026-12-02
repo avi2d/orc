@@ -10,7 +10,6 @@ import {
   ComposedSessionQuotaReport,
   herdrSourceLayer,
   linuxHarnessProcessSourceLayer,
-  quotaSourceLayer,
   orcQuotaSourceLayer,
   SessionQuotaAlert,
   sessionMachinesLayer,
@@ -38,6 +37,7 @@ import {
   unrelocated,
 } from "../../lib/session-fixture";
 import { orcQuotaText, recordedOrcQuota } from "../../lib/orc-quota";
+import { recordedQuota, recordedQuotaSource } from "../../lib/quota-read";
 
 let home = "";
 
@@ -68,7 +68,11 @@ const noRemote: Remote = { env: {}, answer: Effect.fail(new CommandUnreachable({
 
 const recordedReads = (herdrAnswer: Effect.Effect<void> = Effect.void, remote: Remote = noRemote) =>
   Layer.mergeAll(
-    quotaSourceLayer,
+    recordedQuotaSource(() =>
+      Effect.sync(() => {
+        roundsStarted += 1;
+      }).pipe(Effect.andThen(recordedQuota)),
+    ),
     orcQuotaSourceLayer,
     herdrSourceLayer,
     linuxHarnessProcessSourceLayer,
@@ -79,10 +83,6 @@ const recordedReads = (herdrAnswer: Effect.Effect<void> = Effect.void, remote: R
         run: (command) => {
           const [program] = command.argv;
           if (program === "sh" && command.argv[2] === remoteCommand) return remote.answer;
-          if (program === "quota-axi") {
-            roundsStarted += 1;
-            return Effect.succeed(fixture("quota-axi/full.json"));
-          }
           if (command.argv.join(" ") === "orc quota --json") return Effect.succeed(orcQuotaText(recordedOrcQuota));
           if (program === "herdr") return Effect.as(herdrAnswer, atHome(fixture("session-logs/herdr-agents.json")));
           return Effect.succeed(atHome(fixture("session-logs/harness-processes.txt")));

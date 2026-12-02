@@ -4,7 +4,7 @@ import { composedSessionQuota, composedSessionQuotaReport, decodeQuota, type Quo
 import { fixture as fixtureText } from "../../lib/fixtures"
 import { noOrcAccounts } from "../../lib/orc-quota"
 import { ledgerOf } from "../../lib/quota-view-fixture"
-import { quotaAxiJsonFor, quotaReadOf, subquoReading } from "../../lib/quota-read"
+import { quotaReadOf, reportFor, subquoReading } from "../../lib/quota-read"
 import { type Guard, guardJson } from "../../../packages/herdr-app/src/guard"
 import { type AccountRows, type QuotaWindow, type Subscriptions, type WindowRow, countdown, machineRows, machinesSnapshot, unreadLines, pastPace, runsOutAt, subscriptionRows, subscriptionsSnapshot } from "../../../packages/herdr-app/src/resources"
 
@@ -225,7 +225,7 @@ describe("the subscriptions table over a subquo reading", () => {
 
   test("dates a window two machines share from the machine that knows its cycle, not from the first machine's reading with no start", () => {
     const local = viewOver(["opencode-go"], [opencodeGo])
-    const decoded = decodeQuota(quotaAxiJsonFor(["--provider", "opencode-go"], fixtureText("quota-axi/full.json")))
+    const decoded = decodeQuota(reportFor(["opencode-go"], fixtureText("quota-axi/full.json")))
     if (decoded.kind !== "ok") throw new Error(decoded.issue)
     const sameReset = DateTime.makeUnsafe("2026-12-08T10:59:08.000Z")
     const remote = viewOf({ kind: "ok", capturedAt: readAt, value: {
