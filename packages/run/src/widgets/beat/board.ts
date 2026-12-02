@@ -1,7 +1,7 @@
 import { type BeatAction, type BeatReport, type MachineRoom } from "./beat"
 import type { BeatWaits } from "./beat-waits"
 import { type TaskWait, taskWaiting } from "./beat-place"
-import { type ChildCount, childCount, decisionAnswer, dependencyWaits, fullPrUrl, type TaskKind, type TaskPriority, answersAwaited, type Claim, type DeciderOwns, type Hold, isDeciderAnswer, isHeld, openQuestions, type Parked, type ParkedQuestion, ranClosing, taskLandedIn, type SplitMark, type Started, type TaskRecord } from "../../entities/backlog/index"
+import { type ChildCount, childCount, decisionAnswer, dependencyWaits, fullPrUrl, type TaskKind, type TaskPriority, answersAwaited, type Claim, type DeciderOwns, type Hold, holdWho, isDeciderAnswer, isHeld, openQuestions, type Parked, type ParkedQuestion, ranClosing, taskLandedIn, type SplitMark, type Started, type TaskRecord } from "../../entities/backlog/index"
 import type { Project } from "../../shared/config/index"
 import { describeQuota } from "./quota"
 import type { ChatEvent, PrState } from "../../entities/events/index"
@@ -61,7 +61,7 @@ type TaskJson = {
   readonly created: string
   readonly body: string
   readonly prState: PrState | null
-  readonly hold: Hold | null
+  readonly hold: (Hold & { readonly who: ReturnType<typeof holdWho> }) | null
   readonly parked: ParkedJson | null
   readonly merge?: TaskRecord["merge"]
   readonly retry?: TaskRecord["retry"]
@@ -175,7 +175,7 @@ const taskJson = (record: TaskRecord, view: BacklogView): TaskJson => {
     created: record.spec.created,
     body: record.spec.body,
     prState: view.prStates.get(record.spec.id) ?? null,
-    hold: record.hold,
+    hold: record.hold === null ? null : { ...record.hold, who: holdWho(record.hold) },
     parked: record.parked === null ? null : parkedJson(record.spec.id, record.parked, view.deciderOwns),
     ...(record.merge === undefined ? {} : { merge: record.merge }),
     ...(record.retry === undefined ? {} : { retry: record.retry }),

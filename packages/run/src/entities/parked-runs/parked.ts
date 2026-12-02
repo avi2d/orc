@@ -4,7 +4,7 @@ import type { OpenQuestion } from "../review-gate/index"
 import { openReviewQuestions } from "../attention/index"
 import { changedParkedAnswer, matchesParkedReplacement } from "./parked-replacement"
 import { repeatHold, repeatsResume } from "./repeat-hold"
-import { answerDecision, choicesOf, findTask, type Rewrite, rewriteNew, rewriteTaken, taskBranch, BacklogError, platformFailure, publishOnce, takenGrab, type Hold, type HoldQuestion, isHeld, isDeciderAnswer, openQuestions, type Parked, type OwnerAnswer, type DeciderAnswer, type ParkedAnswer, type ParkedQuestion, parseTaskFile, type TaskFileError, type TaskRecord, renderTaskFile } from "../backlog/index"
+import { answerDecision, choicesOf, findTask, type Rewrite, rewriteNew, rewriteTaken, taskBranch, BacklogError, platformFailure, publishOnce, takenGrab, type Hold, type HoldQuestion, nextHold, isHeld, isDeciderAnswer, openQuestions, type Parked, type OwnerAnswer, type DeciderAnswer, type ParkedAnswer, type ParkedQuestion, parseTaskFile, type TaskFileError, type TaskRecord, renderTaskFile } from "../backlog/index"
 
 // An answer handed to an asking that ended went into the run, so only one never handed out or handed to this asking still answers it.
 const answersAsking = (answer: ParkedAnswer, asking: string | null): boolean => answer.relayedTo === null || answer.relayedTo === asking
@@ -139,20 +139,21 @@ export const parkStartedTask = (
   branch: string,
   asked: Arr.NonEmptyReadonlyArray<AskedQuestion>,
   at: string,
-  run?: string,
-  ended?: string
+  run?: string
 ): Effect.Effect<TaskRecord, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   parkInNew(root, id, (record, machine) =>
     Effect.gen(function*() {
-      const open = latestAskings(asked)
       const lastAsking = asked.find((question) => question.asking !== undefined)?.asking ?? asked.find((question) => question.asked !== undefined)?.asked ?? null
       const known = record.parked?.questions ?? []
-      const questions = parkedQuestions(open, known, lastAsking, (question) => question.asked ?? at)
+      const questions = parkedQuestions(latestAskings(asked), known, lastAsking, (question) => question.asked ?? at)
       yield* openReviewQuestions(root, id, newlyAsked(questions, known))
-      const sentPr = record.parked?.origin?.pr
-      const origin = run === undefined ? record.parked?.origin : { machine, run, ...(sentPr === undefined ? {} : { pr: sentPr }) }
-      const hold = repeatsResume(record, questions) ? repeatHold(record, run, ended, at) : record.hold
-      return { ...record, hold, parked: { branch, questions, ...(origin === undefined ? {} : { origin }), at, ...(record.parked?.sentBackAt === undefined ? {} : { sentBackAt: record.parked.sentBackAt }) } }
+      const priorOrigin = record.parked?.origin
+      const stale = run !== undefined && priorOrigin?.run === run
+      const origin = run === undefined ? priorOrigin : { machine, run, ...(priorOrigin?.pr === undefined ? {} : { pr: priorOrigin.pr }), ...(stale ? { resumeAttempts: 1 as const } : {}) }
+      const hold = stale && priorOrigin.resumeAttempts === 1
+        ? nextHold(record.hold, { reason: "resume of " + id + " failed to start twice; the answers are kept", until: null, questions: [], answer: null, at, repeat: true })
+        : repeatsResume(record, questions, run) ? repeatHold(record, run, at) : record.hold
+      return { ...record, hold, parked: { branch, questions, ...(origin === undefined ? {} : { origin }), at: stale ? record.parked?.at ?? at : at, ...(record.parked?.sentBackAt === undefined ? {} : { sentBackAt: record.parked.sentBackAt }) } }
     })
   )
 
@@ -165,8 +166,8 @@ export const parkForReviewerQuota = (root: string, id: string, run: string, reas
         ...prior,
         branch: prior?.branch ?? taskBranch(id),
         questions: prior?.questions ?? [],
-        origin: { ...prior?.origin, machine, run, reviewerQuota: reason },
-        at
+        origin: { ...prior?.origin, machine, run, reviewerQuota: reason, resumeAttempts: prior?.origin?.run === run ? prior.origin.resumeAttempts : undefined },
+        ...(prior?.origin?.run !== run ? { at } : prior.at === undefined ? {} : { at: prior.at })
       }
     })
   })
@@ -282,7 +283,9 @@ const answerHoldOn = (id: string, words: string, at: string, expected: ExpectedD
     return Effect.fail(new BacklogError({ detail: id + " moved while orc read it, so run the command again" }))
   }
   const answered: Hold = { ...fresh.hold, answer: { words, at, decider: "owner" } }
-  return Effect.succeed({ kind: "write", record: { ...fresh, hold: answered }, result: { kind: "hold", hold: answered } })
+  const origin = fresh.parked?.origin
+  const parked = fresh.parked === null || origin?.resumeAttempts === undefined ? fresh.parked : { ...fresh.parked, origin: { ...origin, resumeAttempts: undefined } }
+  return Effect.succeed({ kind: "write", record: { ...fresh, hold: answered, parked }, result: { kind: "hold", hold: answered } })
 }
 
 const namesParkedQuestion = (words: string, questions: ReadonlyArray<ParkedQuestion>): boolean => {

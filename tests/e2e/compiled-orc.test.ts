@@ -283,6 +283,20 @@ describe("compiled orc", () => {
     })
   }, compileTimeout)
 
+  test("the chat extension registers Orc tools in Node instead of stopping Pi at startup", async () => {
+    await compileOrc()
+    await withFixture(async ({ dir, env }) => {
+      expect((await run([compiledOrc, "chat"], env, dir)).exitCode).toBe(0)
+      const register = [
+        'import extension from "./chat-tools.js"',
+        'extension({ registerTool: tool => console.log(tool.name), on: () => {} })'
+      ].join("\n")
+      const loaded = await run(["node", "--input-type=module", "-e", register], env, env.ORC_HOME)
+      expect(loaded.exitCode, loaded.stderr).toBe(0)
+      expect(loaded.stdout.split(/\r?\n/)).toContain("orc_attention")
+    })
+  }, compileTimeout)
+
   test("the compiled file gives the same exit code and output as the source for help, beat, show and chat", async () => {
     await compileOrc()
     await withFixture(async ({ dir, env }) => {

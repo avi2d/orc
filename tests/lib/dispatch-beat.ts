@@ -66,11 +66,11 @@ export const startTaskOne = async (root: string, start: ReadonlyArray<string>, n
   await run(writeTaken(root, { spec: first.spec, hold: null, parked: null, state: { kind: "started", claim, started: { at: "2026-10-27T10:02:00.000Z", log: root + "/logs/orc-1.log" } } }))
 }
 
-export const pueueAnswering = (root: string, status: unknown): BeatSpawner =>
-  pueueStub(JSON.stringify({ tasks: { "11": { id: 11, label: taskLabel(root, "orc-1"), group: "orc", path: "/checkout", status } } })).pipe(Layer.provide(BunServices.layer))
+export const pueueAnswering = (root: string, status: unknown, checkout = "/checkout"): BeatSpawner =>
+  pueueStub(JSON.stringify({ tasks: { "11": { id: 11, label: taskLabel(root, "orc-1"), group: "orc", path: checkout, status } } })).pipe(Layer.provide(BunServices.layer))
 
-export const pueueDone = (root: string, result: unknown): BeatSpawner =>
-  pueueAnswering(root, { Done: { start: "2026-10-27T10:02:00.000Z", end: "2026-10-27T10:05:00.000Z", result } })
+export const pueueDone = (root: string, result: unknown, checkout?: string): BeatSpawner =>
+  pueueAnswering(root, { Done: { start: "2026-10-27T10:02:00.000Z", end: "2026-10-27T10:05:00.000Z", result } }, checkout)
 
 export const beatWith = (root: string, spawner: BeatSpawner): Promise<BeatReport> =>
   Effect.runPromise(runBeat(root, root, quietSources()).pipe(Effect.provide(Layer.merge(BunServices.layer, spawner))))

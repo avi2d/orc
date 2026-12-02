@@ -10,6 +10,7 @@ import { type CloseReading, readClose, serveRunning } from "./beat-close-runner"
 import { type AskedQuestion, parkForReviewerQuota, parkStartedTask, retryStartedTask } from "../../entities/parked-runs/index"
 import { Asking, askingFileName } from "../../entities/review-gate/index"
 import type { RunEnding } from "../../features/queueing-a-task/index"
+import { needsAgentSignIn } from "../../shared/lib/index"
 
 export interface CloseContext {
   readonly root: string
@@ -89,7 +90,7 @@ const endParked = (
       }
     })
     const open = Arr.appendAll(merged, live.filter((question) => !ending.questions.some((known) => known.id === question.id)))
-    const parked = yield* parkStartedTask(root, id, branch, open, yield* nowIso, run, ending.reason).pipe(Effect.catchTag("BacklogError", () => Effect.succeed(null)))
+    const parked = yield* parkStartedTask(root, id, branch, open, yield* nowIso, run).pipe(Effect.catchTag("BacklogError", () => Effect.succeed(null)))
     if (parked === null) {
       return Option.none()
     }
@@ -121,6 +122,7 @@ const endClosed = (
         reason: ending.reason,
         pr: ending.pr,
         report: ending.report,
+        ...(ending.signInNeeded === undefined ? {} : { signInNeeded: ending.signInNeeded }),
         ...(remoteRun === null ? {} : { remoteRun })
       } satisfies BeatAction)
   })
@@ -296,7 +298,8 @@ export const closeFinished = (
       return { kind: "running", outputAt: reading.outputAt, action, failing: reading.failing, ...(reading.result.run == null ? {} : { run: reading.result.run.id }) } satisfies Progress
     }
     const run = deadRunOf(reading)
-    if (stale === null && ending.kind === "close" && ending.outcome === "failed" && task.retry === undefined && run !== undefined) {
+    if (stale === null && ending.kind === "close" && ending.outcome === "failed" && ending.signInNeeded === undefined
+      && !needsAgentSignIn(ending.reason) && task.retry === undefined && run !== undefined) {
       return yield* retryDeadRun(context.root, task.spec.id, claim.machine, run)
     }
     const ended = yield* endTask(context.root, context.home, task, claim.machine, ending, reading.kind === "read" ? reading.result.run?.id : undefined, through)

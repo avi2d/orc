@@ -22,6 +22,33 @@ const failedRun = (root: string, id = "run-1", endReason = "orc exited 1") => ru
 ))
 
 describe("a failed run", () => {
+  test("an agent login failure closes the task instead of automatically retrying into the same login failure", async () => {
+    await withBacklog(async (root) => {
+      await startTaskOne(root, ["orc", "runner", "start"], null)
+      const reason = 'Agent failed in fix step 1 with the claude-bridge account "work". The login expired.\nSign in again to the claude-bridge account "work" before rerunning.'
+      await failedRun(root, "run-1", reason)
+      const task = (await run(listTasks(root))).at(0)
+      if (task === undefined) throw new Error("missing task")
+      const progress = await Effect.runPromise(closeFinished({ root, home: root, config: sweepConfig }, task).pipe(Effect.provide(Layer.merge(BunServices.layer, pueueDone(root, { Failed: 1 })))))
+      expect(progress).toMatchObject({ kind: "ended", action: { kind: "closed", outcome: "failed" } })
+      const closed = (await run(listTasks(root))).at(0)
+      expect(closed?.state).toMatchObject({ kind: "closed", closing: { outcome: "failed", reason } })
+      expect(closed?.retry).toBeUndefined()
+    })
+  })
+
+  test("an agent quota failure keeps its one automatic retry instead of closing the task", async () => {
+    await withBacklog(async (root) => {
+      await startTaskOne(root, ["orc", "runner", "start"], null)
+      await failedRun(root, "run-1", 'Agent failed in fix step 1 with the claude-bridge account "work". The provider rejected the request because of a usage or rate limit.')
+      const task = (await run(listTasks(root))).at(0)
+      if (task === undefined) throw new Error("missing task")
+      const progress = await Effect.runPromise(closeFinished({ root, home: root, config: sweepConfig }, task).pipe(Effect.provide(Layer.merge(BunServices.layer, pueueDone(root, { Failed: 1 })))))
+      expect(progress).toMatchObject({ kind: "ended", action: { kind: "retry", run: "run-1" } })
+      expect((await run(listTasks(root))).at(0)?.state.kind).toBe("new")
+    })
+  })
+
   test("an owner close winning the retry race returns untracked instead of failing", async () => {
     await withBacklog(async (root) => {
       await startTaskOne(root, ["orc", "runner", "start"], null)

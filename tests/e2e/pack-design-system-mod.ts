@@ -19,6 +19,7 @@ const modFiles = [
   "icons/copy.svg",
   "icons/down.svg",
   "icons/right.svg",
+  "icons/settings.svg",
   "icons/user-round.svg",
   "icons/x.svg",
   "main.js",

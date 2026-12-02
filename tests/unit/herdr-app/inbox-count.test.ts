@@ -363,7 +363,7 @@ test("a hold kept until a parked child closes shows what it waits on across the 
   const { readAgents } = await import("../../../packages/herdr-app/src/agents-read")
   const { readInbox } = await import("../../../packages/herdr-app/src/inbox-read")
   const reason = "Done by a firstmate worker in https://github.com/avi2d/orc/pull/317; held until its parked child orc-78 is closed, then dropped"
-  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
+  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { who: "user", reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
   const child = {
     ...openTask("orc-78"), project: "orc", parent: "orc-74",
     parked: { branch: "orc/orc-78", questions: [{ id: "R4", text: "Should approval badges also derive from the PR item?", asked: "2026-11-25T09:00:00Z", answer: null }] }
@@ -388,7 +388,7 @@ test("a hold on a parent whose ship child closed with its PR still open names th
   const { taskDetails } = await import("../../../packages/herdr-app/src/task-guard")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const reason = "held until its child orc-78 merges"
-  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
+  const held = { ...openTask("orc-74"), project: "orc", kind: "parent", hold: { who: "user", reason, until: null, at: "2026-11-25T10:00:00Z", questions: [], answer: null } }
   const child = {
     ...openTask("orc-78"), project: "orc", parent: "orc-74", prState: "open", status: "closed", claim: null, started: null, outcome: "done",
     pr: "https://github.com/avi2d/orc/pull/317", report: null, closedAt: "2026-11-25T11:00:00Z"

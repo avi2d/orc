@@ -21,7 +21,7 @@ Set `HERDR_APP_BUNDLE` if the App is not at `/Applications/Herdr.app`.
 If herdr-core is outside the usual locations, set `HERDR_CORE_DIRS` to its folder.
 The script stops if it cannot find herdr-core or its sockets.
 
-## Read and validate Settings data
+## Read Settings data
 
 Run `orc app settings --json` to read the local Orc home.
 The `orc.app.settings.v1` document reports each file as read, missing, unreadable, or invalid.
@@ -31,11 +31,16 @@ A model identifier outside the display format appears as hidden, not unset.
 Defaulted values use `{value, source}`, with `source` set to `file` or `default`.
 This covers review rounds, heavy limits and custom-command counts, machine pinning, quota floors, project delivery, automatic merge, and upstream counts.
 Other optional fields use null or presence summaries to distinguish unset values.
+`dispatch.value.machines` lists machines by [configured priority](run/backlog-configuration.md#machine-priority-slots-and-load), with `priority: null` when unset.
+The list breaks priority ties by order in `dispatch.json`, including ties between machines without a priority.
+The list shows slot limits, not live slot counts.
 Each wait includes a task title when Orc can read the task file.
 Recognized waits get an explanation for a project priority floor, an account selection failure, or unavailable credentials.
 The account selection explanation does not say whether the accounts ran out of quota.
 Orc does not return the raw wait reason because it can include command output.
 Orc keeps the `category` field for older clients, but the App uses the explanation instead.
+
+## Validate a Settings candidate
 
 To validate a full candidate without saving it, run `orc app settings validate config.json < candidate.json`.
 Use `backlog/dispatch.json` or `backlog/projects.json` in place of `config.json` to validate either beat file.

@@ -43,6 +43,7 @@ export interface HistoryRun {
   readonly started: string
   readonly worktreeDir: string
   readonly machine: string | null
+  readonly account?: string | undefined
   readonly delivery: RunDeliverer
   readonly answers?: ReadonlyArray<QuestionAnswer> | undefined
   readonly answerWaitSeconds?: number | undefined

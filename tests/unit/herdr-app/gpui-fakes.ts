@@ -274,8 +274,9 @@ export const pressRow = (element: object, listId: string, key: string): void => 
 }
 
 const image = (path: string): object => elementFor({ calls: [{ name: "image", args: [path] }], kids: [] })
+const svg = (path: string): object => elementFor({ calls: [{ name: "svg", args: [path] }], kids: [] })
 
-void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image, svg: node }))
+void mock.module("gpui-kit", () => ({ View: Object, div: node, list: everyRow, uniform_list: everyRange, image, svg }))
 void mock.module("gpui-base", () => ({
   h_flex: node, v_flex: node, h_resizable: node, resizable_panel: node,
   Textarea: { new: node }, TextareaState: { new: () => { allowStateCreation(); return { set_value: () => undefined, release: () => undefined } } }, Link: { new: node }, Scrollbar: { vertical: node }, Input: { new: () => node() },

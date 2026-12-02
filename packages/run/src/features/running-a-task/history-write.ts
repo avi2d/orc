@@ -8,7 +8,7 @@ import type { ChecksRoundSummary, OrcRunReport, RecordedFixAttempt } from "../..
 import { OrcRunError } from "../../shared/lib/index"
 import { historyFailure, insertEvidence, insertRun, insertSignal, insertStep, recordEvidence, recordSignal, recordStep, sqlite, stepIdFor, updateRun, updateStep } from "../../entities/run-history/index"
 import type { EvidenceInput, SignalInput, StepInput } from "../../entities/run-history/index"
-import { firstImplementerForBranch, measuredSignals, openQuestionSignal } from "../../entities/run-history/index"
+import { firstImplementerForBranch, measuredSignals, openQuestionSignal, signInNeededFileName } from "../../entities/run-history/index"
 import type { AgentStep, ResumePlan, RunCheckpoints } from "./run-ops"
 import type { AgentFile } from "../../entities/agent/index"
 import { liveAskQuestions, type AskSetup } from "../../entities/agent/index"
@@ -164,11 +164,18 @@ export const recordResumePublish = (db: Database, run: HistoryRun, resume: Resum
     catch: (cause) => historyFailure("publish the resumed run in", cause)
   })
 
-export const finishRun = (db: Database, runId: string, report: OrcRunReport, ended: string): Effect.Effect<void, OrcRunError> => {
-  return updateRun(db, runId, { status: report.completed ? "succeeded" : "failed", ended, prLink: report.prLink, endReason: report.endReason }).pipe(
-    Effect.mapError((cause) => historyFailure("record the run in", cause))
-  )
-}
+export const finishRun = (db: Database, run: HistoryRun, report: OrcRunReport, ended: string): Effect.Effect<void, OrcRunError> =>
+  Effect.gen(function*() {
+    yield* updateRun(db, run.runId, { status: report.completed ? "succeeded" : "failed", ended, prLink: report.prLink, endReason: report.endReason }).pipe(
+      Effect.mapError((cause) => historyFailure("record the run in", cause))
+    )
+    if (!report.completed && report.signInNeeded !== undefined) {
+      const file = run.path.join(run.runDir, signInNeededFileName)
+      yield* run.fs.writeFileString(file, JSON.stringify(report.signInNeeded) + "\n").pipe(
+        Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot write " + file + ": " + cause.message }))
+      )
+    }
+  })
 
 export const recordImplementStart = (db: Database, run: HistoryRun, started: string, piSessionFile?: string | null): Effect.Effect<void, OrcRunError> =>
   Effect.gen(function*() {
