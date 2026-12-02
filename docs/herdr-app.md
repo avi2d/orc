@@ -41,6 +41,7 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
 Click an underlined link in any tab to open it in your browser.
+Each tab shows its shortcut with your platform's modifier, such as `⌘1` on macOS, `Super+1` on Linux, and `Win+1` on Windows.
 If a tab has keyboard focus, pressing a tab shortcut moves focus to the tab it opens.
 Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
 

@@ -124,6 +124,9 @@ Write the PNG to a scratch path, not to `docs/images/`.
 packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-inbox /tmp/orc-inbox.png orc-inbox
 ```
 
+The script runs the Linux launcher in Graphite and copies the PNG to your path.
+It keeps the launcher's logs and fleet inventories in a temporary directory, which the launcher prints as `Output files and logs`.
+
 ### Refresh the published PNGs on macOS
 
 The PNGs in `docs/images/` are captured on macOS.
