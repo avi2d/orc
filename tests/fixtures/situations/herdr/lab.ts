@@ -71,15 +71,15 @@ export const runInLab = async (lab: FixtureLab, home: string, args: ReadonlyArra
       throw new Error("The fixture runner did not start in the lab pane.")
     }
     if (!capture && !cancelled) console.log("Opening a read-only fixture. Quit the fixture App to discard it.")
-    const captureDeadline = Date.now() + 90_000
-    while (!(await result.exists()) && !cancelled && (!capture || Date.now() < captureDeadline)) await Bun.sleep(100)
+    while (!(await result.exists()) && !cancelled) await Bun.sleep(100)
     if (cancelled) throw new Error("Fixture launch interrupted.")
-    if (!(await result.exists())) throw new Error("The fixture runner did not finish the capture.")
     const receipt = await readFile(resultPath, "utf8")
     if (receipt !== "ok\n") throw new Error(receipt.trim())
   } finally {
     process.off("SIGTERM", cancel)
     process.off("SIGINT", cancel)
     await lab.run("workspace", "close", workspace.workspace_id)
+    const cleanupDeadline = Date.now() + 5_000
+    while (await started.exists() && !(await result.exists()) && Date.now() < cleanupDeadline) await Bun.sleep(100)
   }
 }

@@ -2,6 +2,7 @@ import { lstat, rename, writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
 import { dirname, join } from "node:path"
 import { fixtureEnv } from "../home"
+import { coreIsolated } from "./core-isolation"
 
 const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
@@ -36,12 +37,13 @@ const render = async (
   const appHome = join(home, ".config/herdr-app")
   const coreSocket = join(home, "core.sock")
   const appSocket = join(appHome, "herdr-app.sock")
+  const loginHome = userInfo().homedir
   const env = {
     ...fixtureEnv(home),
-    HOME: userInfo().homedir,
+    HOME: loginHome,
     PATH: systemPath,
     SHELL: "/bin/sh",
-    HC_SESSION: session,
+    HC_SESSION: session + "-fixture-" + process.pid,
     HC_SOCKET: coreSocket,
     HERDR_CORE_DIRS: dirname(core),
     HERDR_TELEMETRY: "off",
@@ -65,6 +67,10 @@ const render = async (
       if (holder.exitCode !== 0 || holder.stdout.toString().trim() !== String(running.pid)) {
         throw new Error("The fixture App does not own its private socket.")
       }
+      await waitFor(
+        async () => coreIsolated(running.pid, serving.pid, coreSocket, join(loginHome, ".local/state/herdr-core")),
+        running, signal, "The fixture App did not connect to its private core."
+      )
       const call = async (...args: ReadonlyArray<string>): Promise<void> => {
         signal.throwIfAborted()
         if (await launch([app, ...args], "control.log").exited !== 0) throw new Error("The fixture App refused " + args[0] + ".")
