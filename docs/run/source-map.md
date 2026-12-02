@@ -404,5 +404,6 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `tests/unit` | The in-process unit tests at the workspace root |
 | `tests/e2e` | Tests that run the `packages/run/dist/bin.js` bundle, git, or nono as a process. Run `bun run bundle` after changing the source. Set `ORC_PI_E2E=1` for the live Pi run. |
 | `tests/fixtures/runner/pueue` | The pueue 4 status JSON the runner tests read |
+| `tests/fixtures/situations` | The saved Orc situations that `bun run fixtures` opens, with the Herdr App mapping in its `herdr/` subdirectory. See [Open a saved Orc situation](../herdr-app-development.md#open-a-saved-orc-situation) |
 | `tests/live` | The tests that run a real nono sandbox with `ORC_NONO_E2E=1` set, or the host's Pi, through the `test:live` script at the workspace root |
 | `.no-mistakes.yaml` | The project's check commands and review rules |

@@ -25,6 +25,19 @@ The script stops if it cannot find herdr-core or its sockets.
 
 Run `bun run fixtures -- list` to see the cases and their default stages.
 Opening and capturing need macOS, the native Herdr App, `herdr-core`, and a running lab session.
+[Provision the lab session](#provision-the-lab-session) first.
+
+Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
+Add `--stage before` to see the same run before the answer.
+Quit the fixture App to discard the copy.
+After quitting the fixture App, use the operator's helper teardown command to remove the provisioned session.
+
+Run `bun run fixtures -- capture thread-late --themes graphite,paper --output <directory>` to save both themes to an existing directory.
+If you omit `--output`, the command prints the paths in a new temporary directory.
+Each PNG has a JSON file with the case, stage, theme, landing view, viewport, and App and Orc versions.
+
+## Provision the lab session
+
 The Herdr lab helper is supplied by the lab operator and lives outside this repository.
 Ask the operator for its absolute path and its provisioning and teardown commands.
 The helper must offer `run <session> <command> [arguments...]` to run Herdr commands inside a named session.
@@ -37,14 +50,7 @@ The helper must offer `run <session> <command> [arguments...]` to run Herdr comm
    Without an override, the launcher uses `fm-herdr-lab-<uid>` under `TMPDIR`.
 1. Run `"$HERDR_LAB_HELPER" run "$HERDR_LAB_SESSION" session list --json` and confirm that the session is running and non-default.
 
-Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
-Add `--stage before` to see the same run before the answer.
-Quit the fixture App to discard the copy.
-After quitting the fixture App, use the operator's helper teardown command to remove the provisioned session.
-
-Run `bun run fixtures -- capture thread-late --themes graphite,paper --output <directory>` to save both themes to an existing directory.
-If you omit `--output`, the command prints the paths in a new temporary directory.
-Each PNG has a JSON file with the case, stage, theme, landing view, viewport, and App and Orc versions.
+## How the fixture launcher isolates the App
 
 The launcher creates the fixture profile under `TMPDIR`, or under `/tmp` if the App socket path would be too long.
 It starts the App and its private `herdr-core` from a pane in the named lab session.
