@@ -32,7 +32,7 @@ const elementFor = (made: Node): object => {
 }
 
 export const shown = (element: object | string): string =>
-  typeof element === "string" ? element : (nodes.get(element)?.kids ?? []).map(shown).join(" ")
+  typeof element === "string" ? element : (nodes.get(element)?.kids ?? []).map(shown).filter((text) => text !== "").join(" ")
 
 export const find = (element: object | string, id: string): Node | null => {
   const made = typeof element === "string" ? undefined : nodes.get(element)
