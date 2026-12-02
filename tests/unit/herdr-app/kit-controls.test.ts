@@ -175,6 +175,25 @@ for (const [name, colors] of presets) {
     }
   })
 
+  test(`${name} an icon tab draws its icon in the trigger's ink instead of a fixed full-strength colour`, async () => {
+    const { tab } = await import("../../../packages/herdr-app/src/nova-orc")
+    const gear = { label: "Settings", icon: "settings" } as const
+    const draw = (on: boolean) => nodeOf(tab(t, `icon-tab-${name}`, gear, on, () => undefined))
+    const iconInk = (trigger: Node) => setting(childAt(trigger, 0), "text_color")
+    const idle = draw(false)
+    const hoverInk = setting(stateStyle(idle, "hover"), "text_color")
+    expect(iconInk(idle)).toBe(setting(idle, "text_color"))
+    expect(iconInk(idle)).not.toBe(hoverInk)
+    const hover = setting(idle, "on_hover")
+    if (typeof hover !== "function") throw new Error("Icon tab does not follow hover")
+    hover(true, cx)
+    expect(iconInk(draw(false))).toBe(hoverInk)
+    hover(false, cx)
+    expect(iconInk(draw(false))).toBe(setting(idle, "text_color"))
+    const selected = draw(true)
+    expect(iconInk(selected)).toBe(setting(selected, "text_color"))
+  })
+
   test(`${name} grouped tabs do not render low-contrast inactive labels on the track`, async () => {
     const { novaTabs } = await import("../../../packages/herdr-app/src/nova-controls")
     const track = nodeOf(novaTabs(t.mode, ["All", "Orc"], "All", () => undefined))

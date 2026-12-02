@@ -2,7 +2,7 @@ import { type Color, type Context, type Element, div, image } from "gpui-kit"
 import { Input, type InputState, Popup, h_flex } from "gpui-base"
 import type { CardStatus } from "./agents"
 import { novaButton, novaControl, type NovaButtonLook } from "./nova-button"
-import { novaEditorFrame, novaRadioMark, novaTab } from "./nova-controls"
+import { novaEditorFrame, novaRadioMark, novaTab, novaTabInk } from "./nova-controls"
 import { novaSelectMenu, novaSelectTrigger } from "./nova-select"
 import { novaSpinner } from "./nova-spinner"
 import { novaKbd } from "./nova-kbd"
@@ -128,12 +128,21 @@ export const radio = (t: Palette, checked: boolean): Element => {
 
 type TabLabel = string | { readonly label: string; readonly icon: NovaIcon }
 
+const hoveredIconTabs = new Set<string>()
+
 export const tab = (t: Palette, id: string, label: TabLabel, on: boolean, press: Press | null): Element => {
   const name = typeof label === "string" ? label : label.label
-  const content = typeof label === "string" ? label : novaIcon(label.icon, space(4), t.foreground)
+  const lit = on || (press !== null && hoveredIconTabs.has(id))
+  const content = typeof label === "string" ? label : novaIcon(label.icon, space(4), novaTabInk(t.mode, lit))
   const control = novaTab(t.mode, id, name, on, press, content).h(28).flex_none()
   const shown = on ? control.border_color(controlBoundary(t)) : control
-  return typeof label === "string" ? shown.px(12).justify_start() : shown.w(28).px(0).justify_center()
+  if (typeof label === "string") return shown.px(12).justify_start()
+  // An SVG paints only its own text colour, so the trigger's hover ink never reaches it.
+  return shown.w(28).px(0).justify_center().on_hover((hovered, cx) => {
+    if (hovered) hoveredIconTabs.add(id)
+    else hoveredIconTabs.delete(id)
+    cx.notify()
+  })
 }
 
 type AlertTone = "neutral" | "info" | "warning" | "error" | "success"
