@@ -21,7 +21,7 @@ Set `HERDR_APP_BUNDLE` if the App is not at `/Applications/Herdr.app`.
 If herdr-core is outside the usual locations, set `HERDR_CORE_DIRS` to its folder.
 The script stops if it cannot find herdr-core or its sockets.
 
-## Capture the scratch App on Linux or WSL2
+## Test the scratch App on Linux or WSL2
 
 Use an x86-64 Linux checkout with Bun and the Orc dependencies installed.
 Install Bubblewrap, Xvfb, `xdpyinfo`, Mesa's lavapipe Vulkan driver, `curl`, `jq`, and Python 3.
@@ -38,7 +38,7 @@ Choose a new output directory with an existing parent.
 By default, the launcher saves Board, Agents, Inbox, and Settings in Graphite and Paper.
 Each run downloads and checks the pinned Herdr App and core archives, then installs Orc from the checkout into a fresh home.
 The App runs offline on a private Xvfb display.
-The launcher exits with an error if the before and after Herdr session and socket inventories differ.
+The launcher exits with an error if the before and after Herdr session-directory or listening-socket inventories differ.
 
 To capture the Alerts section in Paper at 960 × 840, run:
 
@@ -54,7 +54,27 @@ The launcher copies fixture data and leaves the source untouched.
 To capture prebuilt fixture mods, pass their App configuration directory with `--app-overlay`.
 The launcher copies `layouts/`, `mods/`, `keys.json`, and `shared.json` from that directory after installing Orc.
 Use the launcher's flags to choose the theme, view, and size.
-This option does not run a saved situation by name.
+To run your own checks, put the command and its arguments after `--`:
+
+```sh
+packages/herdr-app/scripts/with-scratch-app-linux.sh --output /tmp/orc-gallery -- bash -s <<'SH'
+"$SCRATCH_APP_BIN" do layout.switch --name orc-design-system
+sleep 3
+"$SCRATCH_APP_BIN" status
+"$SCRATCH_APP_BIN" shot "$SCRATCH_APP_OUTPUT/gallery.png"
+SH
+```
+
+Command mode starts one App in Graphite.
+Pass `--theme paper` to use Paper.
+The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, and `SCRATCH_APP_OUTPUT`.
+Write captures and other result files directly into `SCRATCH_APP_OUTPUT`.
+The launcher copies those files to `--output`.
+Commands run inside the same sandbox after the launcher verifies App and core socket ownership.
+The sandbox has no access to your checkout or home.
+To run a checkout script, pass its contents with `-- bash -s < path/to/check.sh`.
+The launcher closes the App when the command finishes and returns the command's failure status if it fails.
+Both modes have a 120-second sandbox limit.
 
 ## Read and validate Settings data
 
@@ -82,7 +102,9 @@ Neither command executes configured commands or writes files.
 
 ## Recapture the Board screenshots
 
-With the layout installed in a scratch home, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-board <output-png>`.
+On macOS, install the layout in a scratch home, then run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-board <output-png>`.
+On Linux or WSL2, run the same command from the checkout without setting a scratch home.
+The script starts the Linux launcher in command mode and copies the PNG to your chosen path.
 Add `orc-resources`, `orc-agents` or `orc-inbox` as a third argument to capture another tab.
 To show a selected Board task, pass `orc-board` and its task id, such as `garden-6`.
 

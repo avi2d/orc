@@ -2,6 +2,7 @@
 set -euo pipefail
 
 app_version=$1 tab=$2 theme=$3 section=$4 width=$5 height=$6 selected=$7
+shift 7
 app=/lab/app/herdr-app/herdr-app
 app_socket=$HERDR_APP_HOME/herdr-app.sock
 out=/lab/out
@@ -96,58 +97,30 @@ start_app() {
   return 1
 }
 
-capture() {
-  local palette=$1 target=$2 filename=$2
-  if [[ $target == settings ]]; then
-    app_do app.settings --section "$section"
-    filename=settings-$section
-  else
-    app_do layout.select --stack orc-views --child "orc-$target"
-  fi
-  # A successful command does not wait for the mods' asynchronous Orc reads.
-  sleep 3
-  local status="$out/$filename-$palette.json"
-  call_app status > "$status"
-  jq -e --arg target "$target" '
-    .layout == "orc" and (.errors | length == 0) and
-    ((.overlays | index("frame-settings") != null) == ($target == "settings"))
-  ' "$status" >/dev/null
-  local shot="$out/$filename-$palette.png"
-  call_app shot "$shot"
-  python3 - "$shot" "$width" "$height" <<'PY'
-import struct
-import sys
-
-path, width, height = sys.argv[1:]
-with open(path, "rb") as stream:
-    header = stream.read(24)
-wanted = (int(width), int(height))
-if (len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
-        or struct.unpack(">II", header[16:24]) != wanted):
-    sys.exit(f"{path} is not a {width}x{height} PNG")
-PY
-}
-
-capture_theme() {
-  start_app "$1"
+run_theme() {
+  local palette=$1
+  shift
+  start_app "$palette"
   app_do layout.switch --name orc
-  app_do app.theme --name "$1"
-  for target in "${tabs[@]}"; do capture "$1" "$target"; done
+  app_do app.theme --name "$palette"
+  export SCRATCH_APP_BIN=$app SCRATCH_APP_PID=$app_pid SCRATCH_APP_OUTPUT=$out SCRATCH_APP_THEME=$palette
+  "$@"
   app_do window.close
   for _ in {1..50}; do kill -0 "$app_pid" 2>/dev/null || break; sleep .1; done
   if kill -0 "$app_pid" 2>/dev/null; then
-    echo "The App did not exit after window.close; see app-$1.log." >&2
+    echo "The App did not exit after window.close; see app-$palette.log." >&2
     return 1
   fi
   wait "$app_pid"
   verified=
 }
 
-tabs=("$tab")
-if [[ $tab == all ]]; then tabs=(board agents inbox settings); fi
+if (($# == 0)); then
+  set -- /bin/bash /lab/capture.sh "$tab" "$section" "$width" "$height"
+fi
 if [[ $theme == both ]]; then
-  capture_theme graphite
-  capture_theme paper
+  run_theme graphite "$@"
+  run_theme paper "$@"
 else
-  capture_theme "$theme"
+  run_theme "$theme" "$@"
 fi

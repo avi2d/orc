@@ -3,9 +3,9 @@ set -euo pipefail
 umask 077
 
 usage() {
-  printf '%s\n' 'Usage: with-scratch-app-linux.sh --output NEW_DIRECTORY [options]' \
+  printf '%s\n' 'Usage: with-scratch-app-linux.sh --output NEW_DIRECTORY [options] [-- command [argument...]]' \
     '  --tab all|board|resources|agents|settings|inbox  (default: all)' \
-    '  --theme both|graphite|paper                   (default: both)' \
+    '  --theme both|graphite|paper                   (default: both for captures, graphite for commands)' \
     '  --section look|alerts|updates                 (default: look)' \
     '  --size WIDTHxHEIGHT                           (default: 1400x900)' \
     '  --fixture DIRECTORY                           (default: Board and Inbox fixture data)' \
@@ -20,7 +20,7 @@ fail() {
 
 output=
 tab=all
-theme=both
+theme=
 section=look
 size=1400x900
 fixture=
@@ -29,6 +29,7 @@ overlay=
 while (($#)); do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --) shift; (($#)) || fail "Give a command after --."; break ;;
     --output|--tab|--theme|--section|--size|--fixture|--selected-task|--app-overlay)
       [[ -n ${2:-} && $2 != --* ]] || fail "Give a value for $1."
       case "$1" in
@@ -48,6 +49,12 @@ done
 
 [[ -n $output ]] || fail 'Pass --output with the path of a new directory.'
 case "$tab" in all|board|resources|agents|settings|inbox) ;; *) fail "Unknown tab: $tab" ;; esac
+if (($#)); then
+  theme=${theme:-graphite}
+  [[ $theme != both ]] || fail "Choose graphite or paper for command mode."
+else
+  theme=${theme:-both}
+fi
 case "$theme" in both|graphite|paper) ;; *) fail "Unknown theme: $theme" ;; esac
 case "$section" in look|alerts|updates) ;; *) fail "Unknown Settings section: $section" ;; esac
 [[ $size =~ ^([1-9][0-9]{2,3})x([1-9][0-9]{2,3})$ ]] || fail 'Give --size as WIDTHxHEIGHT in pixels.'
@@ -92,7 +99,7 @@ fleet_snapshot() {
       find "$sessions" -mindepth 1 -maxdepth 1 -type d -printf 'session %p\n'
     fi
   done
-  awk 'NF >= 8 && $0 ~ /herdr/ { print "socket", $4, $5, $7, substr($0, index($0, $8)) }' /proc/net/unix
+  awk 'NF >= 8 && $4 == "00010000" && $0 ~ /herdr/ { print "socket", $4, $5, $7, substr($0, index($0, $8)) }' /proc/net/unix
 }
 
 cleanup() {
@@ -117,7 +124,7 @@ cleanup() {
     done
   fi
   rm -rf -- "$lab" || { [[ $result != 0 ]] || result=1; }
-  printf 'Capture files and logs: %s\n' "$output"
+  printf 'Output files and logs: %s\n' "$output"
   exit "$result"
 }
 trap cleanup EXIT
@@ -153,6 +160,8 @@ fi
 cp -RL -- "$fixture/." "$lab/orc/"
 install -m 700 "$scripts/capture-orc/orc" "$lab/bin/orc"
 install -m 700 "$scripts/drive-scratch-app-linux.sh" "$lab/drive.sh"
+install -m 700 "$scripts/capture-scratch-app-linux.sh" "$lab/capture.sh"
+install -m 700 "$scripts/capture-view.sh" "$lab/capture-view.sh"
 
 (
   cd "$repo"
@@ -176,4 +185,4 @@ timeout --foreground --kill-after=5s 120s bwrap \
   --setenv HERDR_APP_HOME /lab/home/.config/herdr-app --setenv HC_SESSION "fm-lab-${lab##*.}" \
   --setenv HC_SOCKET /lab/state/core.sock --setenv HERDR_CORE_DIRS /lab/core --setenv ORC_HOME /lab/orc \
   --setenv HERDR_APP_NO_SOUND 1 --setenv VK_DRIVER_FILES "$lavapipe" --setenv DISPLAY :77 \
-  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected"
+  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "$@"
