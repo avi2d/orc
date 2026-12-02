@@ -197,14 +197,16 @@ test("resetting one input variant does not clear a receipt from another variant 
   }
 })
 
-test("Back to Orc and the top bar entry switch layouts instead of opening a window over the board", async () => {
+test("Settings opens the design system instead of leaving its entry in the tabs bar", async () => {
   const { default: DesignSystem } = await import("../../../packages/herdr-app/mods/orc-design-system/main")
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const gallery = new DesignSystem()
   const before = ran.length
   try {
     gallery.init({}, cx)
-    press(new OrcTabs(), "open-orc-design-system")
+    expect(find(new OrcTabs().render(cx), "open-orc-design-system")).toBeNull()
+    press(new OrcSettings(), "open-orc-design-system")
     press(gallery, "gallery-back")
     expect(ran.slice(before)).toEqual([{ name: "layout.switch", args: { name: "orc-design-system" } }, toOrc])
   } finally {
