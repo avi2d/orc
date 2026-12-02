@@ -80,8 +80,8 @@ test("a focused select trigger opens on Enter and Space instead of ignoring them
 
 test("top-bar shortcuts do not override the selected label ink", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
-  const root = nodeOf(new OrcTabs().render(cx))
-  const selected = childAt(root, 0)
+  const selected = find(new OrcTabs().render(cx), "tab-orc-board")
+  if (selected === null) throw new Error("Missing Board tab")
   const shortcut = childAt(selected, 1)
   expect(shortcut.kids).toEqual(["⌘1"])
   expect(setting(shortcut, "text_color")).toBeUndefined()
