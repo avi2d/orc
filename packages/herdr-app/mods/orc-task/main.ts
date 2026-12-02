@@ -1,6 +1,6 @@
 import { type AsyncContext, type Context, type Element, View, div } from "gpui-kit"
 import { InputState, h_flex, v_flex } from "gpui-base"
-import { openOverlay, run, setShared } from "herdr"
+import { openOverlay, props, run, setShared } from "herdr"
 import { type Sent, actionButton, failureLine, listenFor, sendOrc } from "../../src/ask-view"
 import { type QueuedRun, kindLabel, queueLine } from "../../src/board"
 import { messageMarkdown } from "../../src/message-view"
@@ -15,6 +15,7 @@ import { novaDivider } from "../../src/nova-surfaces"
 import { novaSpinner } from "../../src/nova-spinner"
 import { linkedText } from "../../src/links-view"
 import { holdsOnTasks } from "../../src/inbox"
+import { fields } from "../../src/guard"
 import { agentsOpenKey, selectBoardTask, taskSelection, viewsStack, refreshWhenShown, reloadNow } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
@@ -48,6 +49,7 @@ export default class OrcTask extends View {
   stale = false
   selectSeq = 0
   tab: Tab = tabs[0]
+  initialThreadTask: string | null = null
   shownTask: string | null = null
   shownRevision = 0
   timeline = new ThreadTimeline()
@@ -75,6 +77,9 @@ export default class OrcTask extends View {
   }
 
   override init(_props: unknown, cx: AsyncContext): void {
+    const parsed = fields(props(), "props")
+    const task = parsed.kind === "ok" ? parsed.value["initialThreadTask"] : null
+    if (typeof task === "string") this.initialThreadTask = task
     refreshWhenShown("orc-board", 10_000, cx, this)
     cx.timer.every(150, (tick) => this.syncBoxes(tick))
     cx.spawn((task) => listenFor("merge", () => this.merge(task)))
@@ -134,7 +139,7 @@ export default class OrcTask extends View {
       this.selectSeq += 1
       this.shownTask = id
       this.shownRevision = revision
-      this.tab = tabs[0]
+      this.tab = id !== null && id === this.initialThreadTask ? "Thread" : tabs[0]
       for (const box of this.boxes.values()) box.release()
       this.timeline = new ThreadTimeline()
       this.boxes.clear()

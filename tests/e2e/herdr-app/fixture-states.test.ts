@@ -29,6 +29,11 @@ const boardData = (reads: ReadonlyArray<SavedReply>) => {
   return { tasks, queue, inbox, cards }
 }
 
+test("run-died does not age its seven-minute-old Inbox event to the capture date", () => withFixtureHome(async (home) => {
+  const { queue } = boardData(await readFixture(home, "run-died", "after"))
+  expect(queue.items.map((item) => item.overdueSeconds)).toEqual([420])
+}), 20_000)
+
 for (const stage of stages) {
   test(`run-died ${stage} does not unlink its run, put a live run in Inbox, or lose the death event`, () => withFixtureHome(async (home) => {
     const reads = await readFixture(home, "run-died", stage)

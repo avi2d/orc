@@ -24,8 +24,10 @@ The script stops if it cannot find herdr-core or its sockets.
 ## Open a saved Orc situation
 
 Run `bun run fixtures -- list` to see the cases and their default stages.
-Opening and capturing need macOS, the native Herdr App, `herdr-core`, and a running lab session.
+Opening and capturing both need a running lab session.
 [Provision the lab session](#provision-the-lab-session) first.
+On macOS, install the native Herdr App and `herdr-core` to open or capture a fixture.
+On x86-64 Linux or WSL2, install the [scratch App dependencies](#test-the-scratch-app-on-linux-or-wsl2) to capture a fixture.
 
 Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
 Add `--stage before` to see the same run before the answer.
@@ -53,10 +55,11 @@ Run `fm-herdr-lab.sh --help` for all its commands.
 
 The launcher creates the fixture profile under `TMPDIR`, or under `/tmp` if the App socket path would be too long.
 It starts the App and its private `herdr-core` from a pane in the named lab session.
-If `herdr-core serve` exits cleanly and a different process takes its private socket, the launcher waits for that socket, checks that the process is the fixture `herdr-core`, and stops it when the App quits.
-The App keeps the login `HOME` for macOS Keychain, with separate Orc, App, and XDG directories.
-The launcher copies the App bundle because startup can apply a staged update beside the bundle, outside those separate directories.
-The launcher serves only the reads listed for the case.
+On Linux, the pane runs the scratch launcher with the read-only fixture profile in a Bubblewrap sandbox.
+On macOS, if `herdr-core serve` exits cleanly and a different process takes its private socket, the launcher waits for that socket, checks that the process is the fixture `herdr-core`, and stops it when the App quits.
+On macOS, the App keeps the login `HOME` for Keychain, with separate Orc, App, and XDG directories.
+The launcher copies the macOS App bundle because startup can apply a staged update beside it.
+The launcher serves only the reads listed for the case and uses the saved fixture date for Inbox ages.
 It refuses writes, including answers, and never falls back to an installed `orc`.
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
 The `herdr/` subdirectory maps those cases to App views.
@@ -108,7 +111,7 @@ SH
 
 Command mode starts one App in Graphite.
 Pass `--theme paper` to use Paper.
-The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, and `SCRATCH_APP_OUTPUT`.
+The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, `SCRATCH_APP_OUTPUT`, and `SCRATCH_APP_VERSION`.
 Write captures and other result files directly into `SCRATCH_APP_OUTPUT`.
 The launcher copies those files to `--output`.
 Commands run inside the same sandbox after the launcher verifies App and core socket ownership.

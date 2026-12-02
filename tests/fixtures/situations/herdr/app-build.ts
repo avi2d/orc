@@ -17,7 +17,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
       contents: `
         import { setShared } from "${host}"
         import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
-        export * from "${host}"
+        export { appHome, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
         export async function exec(command, args = [], options) {
           const reply = savedReply(reads, command, args)
@@ -38,6 +38,11 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
 const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme) => {
   const landing = landings[id]
   const children = layout.children.map((child) => {
+    if (child.id === "orc-board" && landing.view === "orc-board") {
+      return { ...child, children: child.children?.map((pane) => pane.id === "orc-task"
+        ? { ...pane, content: { ...pane.content, props: { initialThreadTask: landing.task } } }
+        : pane) }
+    }
     if (child.id !== "orc-agents" || landing.view !== "orc-agents") return child
     return { ...child, children: child.children?.map((pane) => pane.id === "orc-agents-runs"
       ? { ...pane, content: { ...pane.content, props: { initialThreadRun: landing.run } } }

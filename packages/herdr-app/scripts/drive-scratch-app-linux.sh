@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-app_version=$1 tab=$2 theme=$3 section=$4 width=$5 height=$6 selected=$7
-shift 7
+app_version=$1 tab=$2 theme=$3 section=$4 width=$5 height=$6 selected=$7 profile=$8
+shift 8
 app=/lab/app/herdr-app/herdr-app
 app_socket=$HERDR_APP_HOME/herdr-app.sock
 out=/lab/out
@@ -44,22 +44,24 @@ for path, executable, processes in [
 PY
 }
 
-export ORC_LAUNCHED_MAIN=/lab/cli/bin.js ORC_BUNDLED_APP_DIR=/lab/built ORC_CAPTURE_REAL=/lab/bin/orc-real
-cat > "$ORC_CAPTURE_REAL" <<'SH'
+mkdir -p "$HERDR_APP_HOME" /tmp/.X11-unix
+chmod 1777 /tmp/.X11-unix
+if [[ $profile != saved ]]; then
+  export ORC_LAUNCHED_MAIN=/lab/cli/bin.js ORC_BUNDLED_APP_DIR=/lab/built ORC_CAPTURE_REAL=/lab/bin/orc-real
+  cat > "$ORC_CAPTURE_REAL" <<'SH'
 #!/bin/bash
 exec /lab/bin/bun --no-env-file /lab/cli/bin.js "$@"
 SH
-chmod 700 "$ORC_CAPTURE_REAL"
-mkdir -p "$HERDR_APP_HOME" /tmp/.X11-unix
-chmod 1777 /tmp/.X11-unix
-printf '{}\n' > "$HERDR_APP_HOME/keys.json"
-"$ORC_CAPTURE_REAL" app install
-cmp /lab/built/layouts/orc.json "$HERDR_APP_HOME/layouts/orc.json" >/dev/null
-shared=$HERDR_APP_HOME/shared.json
-[[ -f $shared ]] || printf '{}\n' > "$shared"
-jq --arg task "$selected" '."frame.welcomed" = "finished" | if $task != "" then ."orc.board.selected" = $task else . end' \
-  "$shared" > "$shared.tmp"
-mv "$shared.tmp" "$shared"
+  chmod 700 "$ORC_CAPTURE_REAL"
+  printf '{}\n' > "$HERDR_APP_HOME/keys.json"
+  "$ORC_CAPTURE_REAL" app install
+  cmp /lab/built/layouts/orc.json "$HERDR_APP_HOME/layouts/orc.json" >/dev/null
+  shared=$HERDR_APP_HOME/shared.json
+  [[ -f $shared ]] || printf '{}\n' > "$shared"
+  jq --arg task "$selected" '."frame.welcomed" = "finished" | if $task != "" then ."orc.board.selected" = $task else . end' \
+    "$shared" > "$shared.tmp"
+  mv "$shared.tmp" "$shared"
+fi
 jq -n --arg version "$app_version" '{last_run: $version, presented: []}' > "$HERDR_APP_HOME/update-notes.json"
 jq -n --argjson w "$width" --argjson h "$height" '{state: "windowed", bounds: [30, 30, $w, $h]}' > "$HERDR_APP_HOME/window.json"
 
@@ -102,7 +104,7 @@ run_theme() {
   start_app "$palette"
   app_do layout.switch --name orc
   app_do app.theme --name "$palette"
-  export SCRATCH_APP_BIN=$app SCRATCH_APP_PID=$app_pid SCRATCH_APP_OUTPUT=$out SCRATCH_APP_THEME=$palette
+  export SCRATCH_APP_BIN=$app SCRATCH_APP_PID=$app_pid SCRATCH_APP_OUTPUT=$out SCRATCH_APP_THEME=$palette SCRATCH_APP_VERSION=$app_version
   "$@"
   app_do window.close
   for _ in {1..50}; do kill -0 "$app_pid" 2>/dev/null || break; sleep .1; done

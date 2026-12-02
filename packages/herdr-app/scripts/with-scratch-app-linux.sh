@@ -68,6 +68,13 @@ height=${BASH_REMATCH[2]}
 (( width <= 3840 && height <= 2160 )) || fail 'Choose a size no larger than 3840x2160.'
 [[ $(uname -sm) == 'Linux x86_64' ]] || fail 'This launcher needs x86-64 Linux, including WSL2.'
 [[ -z $fixture || -d $fixture/backlog ]] || fail "No backlog directory in fixture: $fixture"
+fixture_app=${ORC_SCRATCH_FIXTURE_APP:-}
+if [[ -n $fixture_app ]]; then
+  (($#)) || fail 'A saved App profile needs a scratch command.'
+  [[ -z $fixture && -z $selected ]] || fail 'A saved App profile supplies its own data and selection.'
+  fixture_app=$(realpath -e -- "$fixture_app")
+  [[ -f $fixture_app/mods/orc-fixture-label/mod.json ]] || fail 'Pass a built fixture App profile.'
+fi
 
 for tool in bun bwrap curl jq python3 Xvfb xdpyinfo tar sha256sum timeout file; do
   command -v "$tool" >/dev/null || fail "Install $tool before starting the scratch App."
@@ -89,6 +96,8 @@ for path in "$HOME/.config/herdr" "$config/herdr" "$HOME/.config/herdr-app" "${H
   for destination in "$output" "$temp_parent"; do
     [[ $destination != "$live" && $destination != "$live/"* ]] || fail "Refusing to write inside a live home: $live"
   done
+  [[ -z $fixture_app || ( $fixture_app != "$live" && $fixture_app != "$live/"* && $live != "$fixture_app/"* ) ]] ||
+    fail 'Refusing to copy a live App profile.'
 done
 mkdir -- "$output" || fail "Choose a new output directory with an existing parent: $output"
 
@@ -151,21 +160,28 @@ tar -xzf "$lab/archives/app.tar.gz" -C "$lab/app"
 tar -xzf "$lab/archives/core.tar.gz" -C "$lab/core"
 install -m 700 "$(bun --no-env-file -e 'console.log(process.execPath)')" "$lab/bin/bun"
 
-if [[ -z $fixture ]]; then
-  fixture=$repo/tests/fixtures/herdr-board
-  cp -R -- "$repo/tests/fixtures/herdr-inbox/replies" "$lab/orc/"
+if [[ -n $fixture_app ]]; then
+  mkdir -- "$lab/home/.config/herdr-app"
+  cp -R -- "$fixture_app/." "$lab/home/.config/herdr-app/"
+else
+  if [[ -z $fixture ]]; then
+    fixture=$repo/tests/fixtures/herdr-board
+    cp -R -- "$repo/tests/fixtures/herdr-inbox/replies" "$lab/orc/"
+  fi
+  cp -RL -- "$fixture/." "$lab/orc/"
+  install -m 700 "$scripts/capture-orc/orc" "$lab/bin/orc"
 fi
-cp -RL -- "$fixture/." "$lab/orc/"
-install -m 700 "$scripts/capture-orc/orc" "$lab/bin/orc"
 install -m 700 "$scripts/drive-scratch-app-linux.sh" "$lab/drive.sh"
 install -m 700 "$scripts/capture-scratch-app-linux.sh" "$lab/capture.sh"
 install -m 700 "$scripts/capture-view.sh" "$lab/capture-view.sh"
 
-(
-  cd "$repo"
-  "$lab/bin/bun" --no-env-file "$scripts/build.ts" "$lab/built"
-  "$lab/bin/bun" build --target=bun "$repo/packages/run/src/bin.ts" --outdir "$lab/cli"
-)
+if [[ -z $fixture_app ]]; then
+  (
+    cd "$repo"
+    "$lab/bin/bun" --no-env-file "$scripts/build.ts" "$lab/built"
+    "$lab/bin/bun" build --target=bun "$repo/packages/run/src/bin.ts" --outdir "$lab/cli"
+  )
+fi
 
 fleet_snapshot | LC_ALL=C sort -u > "$lab/fleet-before.txt"
 mv -- "$lab/fleet-before.txt" "$output/fleet-before.txt"
@@ -186,7 +202,7 @@ LC_ALL=C timeout --verbose --foreground --kill-after=5s "${timeout_seconds}s" \
   --setenv HERDR_APP_HOME /lab/home/.config/herdr-app --setenv HC_SESSION "fm-lab-${lab##*.}" \
   --setenv HC_SOCKET /lab/state/core.sock --setenv HERDR_CORE_DIRS /lab/core --setenv ORC_HOME /lab/orc \
   --setenv HERDR_APP_NO_SOUND 1 --setenv VK_DRIVER_FILES "$lavapipe" --setenv DISPLAY :77 \
-  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "$@" \
+  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "${fixture_app:+saved}" "$@" \
   3>&2 2>"$timeout_log" || result=$?
 if grep -q '^timeout: sending signal ' "$timeout_log"; then
   printf 'Scratch App hit the %s-second sandbox time limit; copying completed output files.\n' "$timeout_seconds" >&2

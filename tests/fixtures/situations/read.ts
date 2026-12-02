@@ -21,9 +21,11 @@ const seeds = {
 
 const orc = join(import.meta.dir, "../../../packages/run/src/bin.ts")
 
-const read = async (home: string, route: Route): Promise<SavedReply> => {
-  const child = Bun.spawn([process.execPath, "--no-env-file", orc, ...route.args], {
-    cwd: home, env: fixtureEnv(home), stdin: "ignore", stdout: "pipe", stderr: "pipe"
+const clock = join(import.meta.dir, "read-clock.ts")
+
+const read = async (home: string, id: SituationId, route: Route): Promise<SavedReply> => {
+  const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", clock, orc, ...route.args], {
+    cwd: home, env: { ...fixtureEnv(home), ORC_FIXTURE_SITUATION: id }, stdin: "ignore", stdout: "pipe", stderr: "pipe"
   })
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
   if (code !== 0) throw new Error("Fixture read failed: " + route.args.join(" ") + "\n" + stderr.trim())
@@ -36,5 +38,5 @@ export const readFixture = async (home: string, id: SituationId, stage: Stage): 
     yield* writeConfig(home, orcHome)
     return yield* seeds[id](orcHome, stage)
   }).pipe(Effect.provide(BunServices.layer)))
-  return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, route)))
+  return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
 }
