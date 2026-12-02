@@ -10,6 +10,7 @@ usage() {
     '  --size WIDTHxHEIGHT                           (default: 1400x900)' \
     '  --fixture DIRECTORY                           (default: Board and Inbox fixture data)' \
     '  --selected-task ID                            (default: none)' \
+    '  --timeout SECONDS                             (commands only: SCRATCH_APP_TIMEOUT or 600, maximum 1800)' \
     '  --app-overlay DIRECTORY                       (optional built App layouts, mods, keys and shared state)'
 }
 
@@ -26,11 +27,12 @@ size=1400x900
 fixture=
 selected=
 overlay=
+command_timeout=${SCRATCH_APP_TIMEOUT:-600}
 while (($#)); do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --) shift; (($#)) || fail "Give a command after --."; break ;;
-    --output|--tab|--theme|--section|--size|--fixture|--selected-task|--app-overlay)
+    --output|--tab|--theme|--section|--size|--fixture|--selected-task|--app-overlay|--timeout)
       [[ -n ${2:-} && $2 != --* ]] || fail "Give a value for $1."
       case "$1" in
         --output) output=$2 ;;
@@ -41,6 +43,7 @@ while (($#)); do
         --fixture) fixture=$2 ;;
         --selected-task) selected=$2 ;;
         --app-overlay) overlay=$2 ;;
+        --timeout) command_timeout=$2 ;;
       esac
       shift 2 ;;
     *) usage >&2; fail "Unknown option: $1" ;;
@@ -49,7 +52,11 @@ done
 
 [[ -n $output ]] || fail 'Pass --output with the path of a new directory.'
 case "$tab" in all|board|resources|agents|settings|inbox) ;; *) fail "Unknown tab: $tab" ;; esac
+timeout_seconds=120
 if (($#)); then
+  [[ $command_timeout =~ ^[1-9][0-9]{0,3}$ ]] && (( command_timeout <= 1800 )) ||
+    fail "Give the command timeout as whole seconds from 1 to 1800."
+  timeout_seconds=$command_timeout
   theme=${theme:-graphite}
   [[ $theme != both ]] || fail "Choose graphite or paper for command mode."
 else
@@ -65,7 +72,7 @@ height=${BASH_REMATCH[2]}
 [[ -z $fixture || -d $fixture/backlog ]] || fail "No backlog directory in fixture: $fixture"
 [[ -z $overlay || -d $overlay ]] || fail "No App overlay directory: $overlay"
 
-for tool in bun bwrap curl jq python3 Xvfb xdpyinfo tar sha256sum timeout; do
+for tool in bun bwrap curl jq python3 Xvfb xdpyinfo tar sha256sum timeout file; do
   command -v "$tool" >/dev/null || fail "Install $tool before starting the scratch App."
 done
 [[ -r /proc/net/unix ]] || fail 'Cannot read the host UNIX socket inventory.'
@@ -176,7 +183,8 @@ for dir in /usr /bin /lib /lib64 /etc/fonts /etc/ld.so.cache; do
   if [[ -e $dir ]]; then system_mounts+=(--ro-bind "$dir" "$dir"); fi
 done
 
-timeout --foreground --kill-after=5s 120s bwrap \
+result=0
+timeout --foreground --kill-after=5s "${timeout_seconds}s" bwrap \
   --unshare-user --unshare-net --unshare-ipc --unshare-pid --die-with-parent --new-session \
   "${system_mounts[@]}" --tmpfs /tmp --proc /proc --dev /dev --bind "$lab" /lab --chdir /lab \
   --clearenv --setenv PATH /lab/bin:/usr/bin:/bin --setenv LANG C.UTF-8 --setenv HOME /lab/home \
@@ -185,4 +193,8 @@ timeout --foreground --kill-after=5s 120s bwrap \
   --setenv HERDR_APP_HOME /lab/home/.config/herdr-app --setenv HC_SESSION "fm-lab-${lab##*.}" \
   --setenv HC_SOCKET /lab/state/core.sock --setenv HERDR_CORE_DIRS /lab/core --setenv ORC_HOME /lab/orc \
   --setenv HERDR_APP_NO_SOUND 1 --setenv VK_DRIVER_FILES "$lavapipe" --setenv DISPLAY :77 \
-  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "$@"
+  /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "$@" || result=$?
+if [[ $result == 124 || $result == 137 ]]; then
+  printf 'Scratch App hit the %s-second sandbox time limit; copying completed output files.\n' "$timeout_seconds" >&2
+fi
+exit "$result"

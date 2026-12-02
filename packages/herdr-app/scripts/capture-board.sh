@@ -24,8 +24,9 @@ scripts=$(cd "$(dirname "$0")" && pwd)
 if [ "$(uname -s)" = Linux ]; then
   captures=$(mktemp -d)
   trap 'rm -rf -- "$captures"' EXIT
-  "$scripts/with-scratch-app-linux.sh" --output "$captures/output" --fixture "$fixture" \
-    --selected-task "$selected" --theme graphite -- /bin/bash /lab/capture-view.sh "$view" /lab/out/capture.png
+  launcher_args=(--output "$captures/output" --fixture "$fixture" --theme graphite)
+  if [ -n "$selected" ]; then launcher_args+=(--selected-task "$selected"); fi
+  "$scripts/with-scratch-app-linux.sh" "${launcher_args[@]}" -- /bin/bash /lab/capture-view.sh "$view" /lab/out/capture.png
   cp -- "$captures/output/capture.png" "$output"
   exit 0
 fi

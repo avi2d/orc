@@ -24,7 +24,7 @@ The script stops if it cannot find herdr-core or its sockets.
 ## Test the scratch App on Linux or WSL2
 
 Use an x86-64 Linux checkout with Bun and the Orc dependencies installed.
-Install Bubblewrap, Xvfb, `xdpyinfo`, Mesa's lavapipe Vulkan driver, `curl`, `jq`, and Python 3.
+Install Bubblewrap, Xvfb, `xdpyinfo`, Mesa's lavapipe Vulkan driver, `curl`, `jq`, `file`, and Python 3.
 Bubblewrap needs permission to create user, network, IPC, and PID namespaces.
 On Windows, run the launcher from WSL2, not PowerShell.
 
@@ -74,7 +74,11 @@ Commands run inside the same sandbox after the launcher verifies App and core so
 The sandbox has no access to your checkout or home.
 To run a checkout script, pass its contents with `-- bash -s < path/to/check.sh`.
 The launcher closes the App when the command finishes and returns the command's failure status if it fails.
-Both modes have a 120-second sandbox limit.
+Command mode has a 600-second sandbox limit, including installation and App startup inside the sandbox.
+Use `--timeout SECONDS` or set `SCRATCH_APP_TIMEOUT` to choose a whole number from 1 to 1800 seconds.
+The flag overrides the environment variable.
+Fixed captures keep their 120-second limit and ignore the command timeout setting.
+If the limit is hit, the launcher reports the timeout, copies completed output files, and exits with an error.
 
 ## Read and validate Settings data
 
