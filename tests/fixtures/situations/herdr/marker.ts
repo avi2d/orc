@@ -2,6 +2,7 @@ import { View, div, type AsyncContext, type Element } from "gpui-kit"
 import { appHome, layout, props, shared, theme, themes, writeTextFile } from "herdr"
 import { activeChild, viewsStack } from "../../../../packages/herdr-app/src/views"
 import { palette } from "../../../../packages/herdr-app/src/nova-theme"
+import { resourceReports } from "../routes"
 
 const textProp = (key: string): string => {
   const value: unknown = props()
@@ -27,7 +28,7 @@ const ready = (): boolean => {
   switch (view) {
     case "orc-chat": return true
     case "orc-settings": return read("orc", "app", "settings", "--json")
-    case "orc-resources": return read("orc-dash", "report", "subscription-overview") && read("orc-dash", "report", "machine-overview")
+    case "orc-resources": return resourceReports.every((report) => read("orc-dash", "report", report))
     case "orc-inbox": return backlog() && attention()
     case "orc-board": return backlog() && attention() && read("orc", "runs", "--json") && (task === "" || thread())
     case "orc-agents": return backlog() && attention() && read("orc", "runs", "--json", "--local") &&
