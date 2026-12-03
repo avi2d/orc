@@ -1,3 +1,5 @@
+import { join } from "node:path"
+
 type Inspect = (args: ReadonlyArray<string>) => string
 
 const lsof = "/usr/sbin/lsof"
@@ -69,12 +71,14 @@ const readSockets = (output: string): ReadonlyArray<Socket> => {
 }
 
 export const coreIsolated = (
-  app: number, core: number, coreSocket: string, liveCore: string, read: Inspect = inspect
+  app: number, core: number, coreSocket: string,
+  live: { readonly loginHome: string; readonly stateHome: string | undefined }, read: Inspect = inspect
 ): boolean => {
+  const liveCores = [join(live.loginHome, ".local/state/herdr-core"), join(live.stateHome || join(live.loginHome, ".local/state"), "herdr-core")]
   const descendants = appTree(app, read(["/bin/ps", "-axo", "pid=,ppid="]))
   const sockets = readSockets(read([lsof, "-a", "-p", [...descendants, core].join(","), "-U", "-Fpfnd"]))
   const appSockets = sockets.filter((socket) => descendants.has(socket.pid))
-  if (appSockets.some(({ name }) => name === liveCore || name?.startsWith(liveCore + "/"))) {
+  if (appSockets.some(({ name }) => liveCores.some((liveCore) => name === liveCore || name?.startsWith(liveCore + "/")))) {
     throw new Error("The fixture App may be attached to the live core.")
   }
   const privateSockets = sockets.filter((socket) => socket.pid === core)
