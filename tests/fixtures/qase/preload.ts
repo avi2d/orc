@@ -31,8 +31,16 @@ const answer = (request: Request, url: URL, path: string): unknown => {
   }
 }
 
-globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
-  const request = new Request(input, init)
+const requestOf = (input: string | URL | Request, init: RequestInit | ShellFetchOptions | undefined): Request => {
+  const narrowed: RequestInit = {}
+  if (init?.method !== undefined) narrowed.method = init.method
+  if (init?.headers !== undefined) narrowed.headers = init.headers
+  if (typeof init?.body === "string" || init?.body instanceof FormData) narrowed.body = init.body
+  return new Request(input, narrowed)
+}
+
+globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit | ShellFetchOptions) => {
+  const request = requestOf(input, init)
   const url = new URL(request.url)
   const path = url.pathname.replace("/v1/", "")
   const body = request.headers.get("Content-Type") === "application/json" ? await request.text() : ""
