@@ -1,5 +1,3 @@
-import { resourceSituations } from "./resource-cases"
-
 export const stages = ["before", "after"] as const
 export type Stage = typeof stages[number]
 
@@ -46,7 +44,32 @@ const taskSituations = {
   }
 } as const satisfies Readonly<Record<string, Situation & Partial<Record<"task" | "run" | "prerequisite", string>>>>
 
-export const resourceCases = resourceSituations(clock)
+type Quota = "normal" | "near-limit" | "exhausted" | "unreadable" | "empty"
+type Machines = "online" | "offline" | "empty"
+
+export type ResourceCase =
+  | { readonly quota: Quota; readonly machines: Machines }
+  | { readonly reports: "pending" | "command-failed"; readonly cached: boolean }
+  | { readonly reports: "source-failed" | "invalid" }
+
+const resourceChoice = (title: string, before: ResourceCase, after: ResourceCase) => ({
+  title, clock, focus: "before" as const, resources: { before, after }
+})
+
+export const resourceCases = {
+  "resources-quota": resourceChoice("Quota below pace and near the limit",
+    { quota: "normal", machines: "online" }, { quota: "near-limit", machines: "online" }),
+  "resources-account": resourceChoice("An exhausted quota and unreadable accounts",
+    { quota: "exhausted", machines: "online" }, { quota: "unreadable", machines: "online" }),
+  "resources-machines": resourceChoice("An offline machine and an empty inventory",
+    { quota: "normal", machines: "offline" }, { quota: "empty", machines: "empty" }),
+  "resources-read": resourceChoice("A pending and a failed first read",
+    { reports: "pending", cached: false }, { reports: "command-failed", cached: false }),
+  "resources-refresh": resourceChoice("A pending and a failed refresh of saved readings",
+    { reports: "pending", cached: true }, { reports: "command-failed", cached: true }),
+  "resources-report": resourceChoice("Reports with source failures or invalid documents",
+    { reports: "source-failed" }, { reports: "invalid" })
+}
 export const situations = { ...taskSituations, ...resourceCases }
 type TaskSituationId = keyof typeof taskSituations
 export const isTaskSituationId = (value: SituationId): value is TaskSituationId => Object.hasOwn(taskSituations, value)

@@ -1,9 +1,9 @@
 import { chmod, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import type { SubscriptionReport } from "@avi2dg/orc-schema"
 import machineSample from "../herdr-resources/machine-overview.json" with { type: "json" }
-import type { ResourceCase } from "./resource-cases"
 import { fixtureEnv } from "./home"
-import type { SituationId } from "./manifest"
+import type { ResourceCase, SituationId } from "./manifest"
 import { resourceReports, type SavedReply } from "./routes"
 
 const [quotaReport, machineReport] = resourceReports
@@ -31,28 +31,38 @@ const subquoSnapshot = (quota: LoadedCase["quota"], clock: string) => {
 const clockPreload = join(import.meta.dir, "read-clock.ts")
 const dash = join(import.meta.dir, "../../../packages/cli/src/bin.ts")
 
-const installCommand = async (home: string, name: string, script: string): Promise<void> => {
+const installCommand = async (home: string, name: "subquo" | "ssh", script: string): Promise<void> => {
   const path = join(home, "bin", name)
   await writeFile(path, "#!/bin/sh\n" + script)
   await chmod(path, 0o700)
+}
+
+const mockPeer = (state: LoadedCase, clock: string): string | undefined => {
+  if (state.machines === "offline") return "printf '%s\\n' 'machine is offline' >&2\nexit 1\n"
+  if (state.quota !== "unreadable") return undefined
+  const read = {
+    schemaVersion: 1, readAt: Date.parse(clock),
+    accounts: [{ provider: "opencode-go", title: "opencode-go", keys: ["default"], windows: { kind: "ok", value: [] } }]
+  } satisfies typeof SubscriptionReport.Type
+  return `printf '%s\\n' '${JSON.stringify(read)}'\n`
 }
 
 const readSubscriptions = async (home: string, id: SituationId, clock: string, state: LoadedCase): Promise<SavedReply> => {
   await installCommand(home, "subquo",
     'if [ "$#" -ne 2 ] || [ "$1" != read ] || [ "$2" != --json ]; then exit 126; fi\n' +
     `printf '%s\\n' '${JSON.stringify(subquoSnapshot(state.quota, clock))}'\n`)
-  const remote = state.machines === "offline"
-  if (remote) {
+  const peer = mockPeer(state, clock)
+  if (peer !== undefined) {
     await installCommand(home, "ssh",
       'if [ "$#" -ne 2 ] || [ "$1" != build-box ]; then exit 126; fi\n' +
-      "printf '%s\\n' 'machine is offline' >&2\nexit 1\n")
+      peer)
   }
   const args = ["report", quotaReport]
   const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", clockPreload, dash, ...args], {
     cwd: home,
     env: {
       ...fixtureEnv(home), ORC_FIXTURE_SITUATION: id,
-      ...(remote ? { ORC_DASH_REMOTE_MACHINE: "build-box", ORC_DASH_REMOTE_SESSION_QUOTA: "ssh build-box 'orc-dash report session-quota'" } : {})
+      ...(peer === undefined ? {} : { ORC_DASH_REMOTE_MACHINE: "build-box", ORC_DASH_REMOTE_SESSION_QUOTA: "ssh build-box 'orc-dash report session-quota'" })
     },
     stdin: "ignore", stdout: "pipe", stderr: "pipe"
   })

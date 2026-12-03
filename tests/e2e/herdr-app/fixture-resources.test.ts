@@ -27,7 +27,8 @@ const frames: ReadonlyArray<Frame> = [
   { scene: "resources-account", stage: "before", rejects: "showing an exhausted window as unknown or dropping its reset",
     shows: ["claude session 100% 3h 10m now"] },
   { scene: "resources-account", stage: "after", rejects: "inventing zero readings for unauthenticated or unknown accounts",
-    shows: ["claude", "subquo reads main unavailable: auth_required", "codex", "subquo has no usable windows for codex"], hides: ["%"] },
+    shows: ["claude", "subquo reads main unavailable: auth_required", "codex", "subquo has no usable windows for codex",
+      "opencode-go", "the quota report holds no window for it"], hides: ["%"] },
   { scene: "resources-machines", stage: "before", rejects: "dropping offline machines, partial readings, or their warnings",
     shows: ["build-box: ssh exited 1: machine is offline", "local 10 12.50 8 / 16 GiB — 2", "build-box — — — — —",
       "local disk: disk usage was not returned", "build-box: machine is offline"] },
@@ -70,7 +71,7 @@ for (const frame of frames) {
       for (const content of frame.shows) expect(text).toContain(content)
       for (const content of frame.hides ?? []) expect(text).not.toContain(content)
     } finally {
-      spawned.splice(start)
+      spawned.length = start
       sharedValues.clear()
       for (const [key, value] of saved) sharedValues.set(key, value)
     }
