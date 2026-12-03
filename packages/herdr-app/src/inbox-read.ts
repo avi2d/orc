@@ -5,6 +5,8 @@ import { type Reading, readJson } from "./orc-read"
 import type { TaskDetail } from "./task"
 import { taskDetails } from "./task-guard"
 
+export const inboxRefreshMs = 10_000
+
 export interface InboxDocuments {
   readonly items: ReadonlyArray<InboxItem>
   readonly decisions: ReadonlyArray<AgentDecision>
@@ -24,3 +26,9 @@ export const readInbox = (): Promise<Reading<InboxDocuments>> =>
     if (asked.kind !== "ok") return asked
     return { kind: "ok", value: inboxDocuments(backlog.value, asked.value) }
   })
+
+export const readOpenQuestionCount = async (): Promise<number | null> => {
+  const reading = await readInbox()
+  return reading.kind === "ok" ? reading.value.items.filter(({ action }) =>
+    action.kind === "answer" && action.target.kind === "question").length : null
+}
