@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { existsSync } from "node:fs"
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -10,6 +10,7 @@ test("a bundle in progress does not truncate an agent file another Orc process i
   const dist = join(run, "dist")
   await mkdir(join(run, "scripts"), { recursive: true })
   await mkdir(dist)
+  await symlink(new URL("../../node_modules", import.meta.url).pathname, join(root, "node_modules"), "dir")
   await copyFile(new URL("../../packages/run/scripts/bundle.ts", import.meta.url), join(run, "scripts/bundle.ts"))
   await writeFile(join(dist, "fixer.md"), "complete prior agent")
   await writeFile(join(root, "fixture.ts"), [
