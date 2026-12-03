@@ -21,10 +21,14 @@ timeout 5s "$SCRATCH_APP_BIN" status > "$SCRATCH_APP_OUTPUT/status.json" || true
 exit 1
 `
 
-const render = async (home: string, theme: "graphite" | "paper", signal: AbortSignal): Promise<void> => {
+const nativeProfile = "/lab/home/.config/herdr-app"
+const caseCommand = ["/lab/bin/bun", "--no-env-file", nativeProfile + "/case-driver.js", nativeProfile + "/case.json", nativeProfile + "/reply.json"]
+
+const render = async (home: string, theme: "graphite" | "paper", signal: AbortSignal, playCase: boolean): Promise<void> => {
   signal.throwIfAborted()
   const out = join(home, "capture")
-  const child = Bun.spawn([launcher, "--output", out, "--theme", theme, "--timeout", "90", "--", "/bin/bash", "-c", capture], {
+  const child = Bun.spawn([launcher, "--output", out, "--theme", theme, "--timeout", "90", "--",
+    ...(playCase ? caseCommand : ["/bin/bash", "-c", capture])], {
     cwd: home,
     env: {
       HOME: userInfo().homedir,
@@ -41,6 +45,10 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
   try {
     const code = await child.exited
     signal.throwIfAborted()
+    if (playCase) {
+      if (code !== 0) throw new Error("The Linux native case did not pass.")
+      return
+    }
     if (code !== 0) {
       const status = await readFile(join(out, "status.json"), "utf8").catch(() => "")
       throw new Error(status === "" ? "The Linux fixture launcher could not complete the capture." :
@@ -54,7 +62,9 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
   }
 }
 
-const [home, session, theme] = process.argv.slice(2)
-if (!home || !session || (theme !== "graphite" && theme !== "paper")) throw new Error("The Linux fixture runner needs its lab and fixture paths.")
+const [home, session, theme, mode] = process.argv.slice(2)
+if (!home || !session || (theme !== "graphite" && theme !== "paper") || (mode !== undefined && mode !== "case")) {
+  throw new Error("The Linux fixture runner needs its lab and fixture paths.")
+}
 
-await runFrame(home, session, (signal) => render(home, theme, signal))
+await runFrame(home, session, (signal) => render(home, theme, signal, mode === "case"))

@@ -24,7 +24,7 @@ export const situations = {
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
   },
   "thread-late": {
-    title: "An answer was recorded after a run stopped", clock, focus: "after", task: "garden-2", run: "fixture-late",
+    title: "An answer was recorded after a run stopped", clock, focus: "after", task: "garden-2", run: "fixture-late", replies: "thread-late.json",
     expected: { before: { threadEntries: ["question"] }, after: { threadEntries: ["question", "answer"] } }
   },
   "task-held": {
@@ -42,7 +42,7 @@ export const situations = {
       after: { questionOwner: "user", recommendation: "Keep the announced date" }
     }
   }
-} as const satisfies Readonly<Record<string, Situation & Partial<Record<"task" | "run" | "prerequisite", string>>>>
+} as const satisfies Readonly<Record<string, Situation & Partial<Record<"task" | "run" | "prerequisite" | "replies", string>>>>
 
 export type SituationId = keyof typeof situations
 export const isSituationId = (value: string): value is SituationId => Object.hasOwn(situations, value)

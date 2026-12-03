@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "AGT-002",
+  "qaseId": 1,
+  "preconditions": {
+    "situation": "thread-late",
+    "stage": "after",
+    "replies": "thread-late.json"
+  },
+  "steps": [
+    {
+      "action": { "kind": "open-agents" },
+      "expect": [{ "kind": "run-listed", "label": "garden-2-add-a-printable" }]
+    },
+    {
+      "action": { "kind": "select-run", "label": "garden-2-add-a-printable" },
+      "expect": [{ "kind": "run-stopped", "id": "fixture-late" }]
+    },
+    {
+      "action": { "kind": "open-thread" },
+      "expect": [{ "kind": "answer-heading" }, { "kind": "question-hidden" }]
+    },
+    {
+      "action": { "kind": "expand-answer" },
+      "expect": [
+        { "kind": "answer-heading" },
+        { "kind": "question-inside-answer" },
+        { "kind": "run-stopped", "id": "fixture-late" },
+        { "kind": "no-delivery" }
+      ],
+      "checkpoint": "thread"
+    }
+  ]
+}

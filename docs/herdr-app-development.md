@@ -130,6 +130,32 @@ The flag overrides the environment variable.
 Fixed captures keep their 120-second limit and ignore the command timeout setting.
 If the limit is hit, the launcher reports the timeout, copies completed output files, and exits with an error.
 
+## Run the native Agents case
+
+Install `xdotool`, Pillow for system Python 3, Tesseract with English data, and Fontconfig in addition to the Linux scratch App dependencies.
+Set `HERDR_LAB_HELPER` to the absolute path to the lab helper.
+Run the proof script without provisioning a session first:
+
+```sh
+bash tests/e2e/herdr-app/prove-case.sh /tmp/orc-native-evidence
+```
+
+The script provisions and tears down its own lab session.
+It uses the stock App on a private Xvfb display.
+The case starts with the saved `thread-late` fixture and never calls a model.
+It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
+It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
+
+The script writes both theme screenshots and `result.json` to the output directory.
+It compares a second run byte for byte.
+It also checks that the case runner fails when asked to find the question before the answer is expanded.
+
+The CI run saves the primary captures in the `herdr-app-orc-1` artifact, even if the case fails.
+Open the Qase run from the publishing job summary to see the result for ORC-1 and its screenshots.
+Only trusted runs publish to Qase.
+Without `QASE_TESTOPS_API_TOKEN`, the publishing job logs a skip.
+The job never changes the Qase case.
+
 ## Read Settings data
 
 Run `orc app settings --json` to read the local Orc home.
