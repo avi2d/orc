@@ -127,7 +127,7 @@ test("number shortcuts follow the new tab order instead of appearing in visible 
   const previous = appPlatform.current
   const bindings: Readonly<Record<string, unknown>> = keys["layout:orc"]
   try {
-    for (const [platform, modifier, binding] of [["macos", "⌘", "cmd"], ["linux", "Super+", "cmd"], ["windows", "Ctrl+", "ctrl"]] as const) {
+    for (const [platform, modifier, binding] of [["macos", "⌘", "cmd"], ["linux", "Ctrl+", "ctrl"], ["windows", "Ctrl+", "ctrl"]] as const) {
       appPlatform.current = platform
       const page = new OrcTabs().render(cx)
       for (const [id, label, key] of shortcuts) {

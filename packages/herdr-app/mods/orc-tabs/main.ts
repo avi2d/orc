@@ -12,7 +12,7 @@ type WorkspaceView = typeof tabViews[number] | typeof iconViews[number]
 
 const shownView = (): string => activeChild(layout(), viewsStack) ?? tabViews[0].id
 
-const tabModifier = { linux: "Super+", macos: "⌘", windows: "Ctrl+" } satisfies Record<ReturnType<typeof window>["platform"], string>
+const tabModifier = { linux: "Ctrl+", macos: "⌘", windows: "Ctrl+" } satisfies Record<ReturnType<typeof window>["platform"], string>
 
 const badgeLimit = 9
 

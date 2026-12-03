@@ -49,7 +49,7 @@ Resources, Inbox, and Settings are icon buttons on the right.
 Resources refreshes in the background, and the other views refresh while visible.
 Each view shows a reason when a command fails.
 Click an underlined link in any view to open it in your browser.
-Hover over a tab or icon button to see its shortcut, such as `⌘1` on macOS, `Super+1` on Linux, and `Ctrl+1` on Windows.
+Hover over a tab or icon button to see its shortcut, such as `⌘1` on macOS or `Ctrl+1` on Linux and Windows.
 If a control in the tab bar has keyboard focus, pressing a view shortcut moves focus to the control for that view.
 The **Inbox** button shows how many open questions need your answer.
 It shows `9+` for ten or more questions and no badge when none need an answer.
