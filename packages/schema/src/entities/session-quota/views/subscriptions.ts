@@ -55,7 +55,8 @@ const windowAnchors = (windows: ReadonlyArray<typeof Window.Type>) =>
   [...Map.groupBy(windows, (window) => window.id).values()].flatMap((group) => {
     const first = group.at(0);
     if (first === undefined) return [];
-    return [group.find((w) => Math.abs(w.reset - first.reset) <= sameCycleMillis && w.start !== null) ?? first];
+    const timed = group.find((w) => Math.abs(w.reset - first.reset) <= sameCycleMillis && w.start !== null);
+    return [timed === undefined ? first : { ...timed, label: first.label }];
   });
 
 type Overview = {
