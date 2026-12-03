@@ -58,6 +58,15 @@ test("Settings does not reject valid Files or waits when the unused category is 
   expect(JSON.stringify(read)).not.toContain(sensitive)
 })
 
+test("Settings does not repeat the selected section or show a Settings header", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  const page = shown(view.render())
+  expect(page).not.toContain("Settings sections")
+  expect(page.split(" ").filter((word) => word === "Settings")).toHaveLength(0)
+  expect(page.split(" ").filter((word) => word === "Files")).toHaveLength(1)
+})
+
 test("Settings refuses a new wire version", () => {
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
 })
