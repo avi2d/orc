@@ -120,7 +120,7 @@ const main = async (): Promise<void> => {
   }
 
   const resultHash = previousResults[0]?.hash ?? await sendResult()
-  const recorded = readPostedResult(await request(results + "/" + runId + "/" + resultHash)).result
+  const recorded = readPostedResult(await request(results + "/" + resultHash)).result
   const filenames = recorded.attachments?.map(({ filename }) => filename) ?? []
   if (recorded.case_id !== 1 || recorded.status !== status || filenames.length !== names.length ||
     names.some((name) => !filenames.includes(name))) {
