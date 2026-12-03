@@ -1,7 +1,7 @@
 ---
 kind: reference
 ---
-# Read the Board and Resources tabs
+# Read Board and Resources
 
 Select **Board** or press `cmd-1` to inspect backlog tasks.
 Select **Resources** or press `cmd-2` to see quota and machine capacity.
@@ -55,9 +55,13 @@ While a task is queued, its queue position replaces that button.
 Select a PR link to open it in your browser.
 For an open PR, select **Merge** and confirm to squash the PR into its base branch.
 
-## Read the Resources tab
+<div id="read-the-resources-tab"></div>
 
-![Resources tab with example quota windows for two accounts and two machines](images/herdr-resources.png)
+## Read Resources
+
+Select the **Resources** icon next to **Inbox** and **Settings**.
+
+![Resources with example quota windows for two accounts and two machines](images/herdr-resources.png)
 
 Subscriptions shows each account's quota windows.
 An account with no window shows the reason it has none in place of its windows, such as subquo reading it as `auth_required`.
@@ -73,11 +77,11 @@ Orc runs counts running [pueue](https://github.com/Nukesor/pueue) tasks in the `
 An unreadable machine shows dashes and a reason below the table.
 
 Subscriptions and Machines read separately, so machines show before the slower quota read ends.
-Both refresh every minute, whichever tab is open.
+Both refresh every minute, whichever view is open.
 Each table shows when it was read and keeps its last rows during a refresh.
 When a refresh fails, **Refresh failed:** and the reason appear below the read time.
 The last rows stay.
 Resources formats Markdown in report warnings and errors.
-The tab reads the [overview reports](dash-resources.md#print-the-resources-tab-reports).
+Resources reads the [overview reports](dash-resources.md#print-the-resources-tab-reports).
 
-![Resources tab with the second machine unreachable](images/herdr-resources-unreachable.png)
+![Resources with the second machine unreachable](images/herdr-resources-unreachable.png)

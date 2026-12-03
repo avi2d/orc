@@ -101,7 +101,7 @@ const tasks = [
   page("Follow up on upstream contributions", "/upstream-contributions"),
   page("Grant toolchain folders to the sandbox", "/run/toolchain-folders"),
   { text: "Show orc in the Herdr App", link: "/herdr-app", items: [
-    page("Read the Board and Resources tabs", "/herdr-app-board"),
+    page("Read Board and Resources", "/herdr-app-board"),
     page("Follow runs and chat in the Herdr App", "/herdr-app-agents"),
     page("Develop the orc Herdr App mods", "/herdr-app-development")
   ] },

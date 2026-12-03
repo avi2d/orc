@@ -65,9 +65,11 @@ A failed tasks or process read reports a reason without stopping the other readi
 The report does not retain the history needed to flag sustained CPU use.
 The tasks sampler keeps that history.
 
-### Print the Resources tab reports
+<div id="print-the-resources-tab-reports"></div>
 
-To print the subscription rows that the [Herdr App's Resources tab](herdr-app-board.md#read-the-resources-tab) reads, run `orc-dash report subscription-overview`.
+### Print the Resources reports
+
+To print the subscription rows that the [Herdr App's Resources view](herdr-app-board.md#read-the-resources-tab) reads, run `orc-dash report subscription-overview`.
 To print machine resources and the number of running jobs in each machine's `orc` group, run `orc-dash report machine-overview`.
 These commands omit session histories, completed jobs, and [GitHub Actions](https://github.com/features/actions) runs.
 

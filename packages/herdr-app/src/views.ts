@@ -14,16 +14,19 @@ export interface OpenAsk {
 export const openAsk = (value: unknown): OpenAsk | null =>
   isRecord(value) && typeof value["run"] === "string" && typeof value["at"] === "number" ? { run: value["run"], at: value["at"] } : null
 
-export const settingsView = { id: "orc-settings", label: "Settings", key: "5", icon: "settings" } as const
-
-export const views = [
+export const tabViews = [
   { id: "orc-board", label: "Board", key: "1" },
-  { id: "orc-resources", label: "Resources", key: "2" },
-  { id: "orc-agents", label: "Agents", key: "3" },
-  { id: "orc-inbox", label: "Inbox", key: "4" }
+  { id: "orc-agents", label: "Agents", key: "3" }
 ] as const
 
-const inboxSelect = { command: "layout.select", args: { stack: viewsStack, child: "orc-inbox" } } as const
+const inboxView = { id: "orc-inbox", label: "Inbox", key: "4", icon: "inbox" } as const
+export const iconViews = [
+  { id: "orc-resources", label: "Resources", key: "2", icon: "monitor" },
+  inboxView,
+  { id: "orc-settings", label: "Settings", key: "5", icon: "settings" }
+] as const
+
+const inboxSelect = { command: "layout.select", args: { stack: viewsStack, child: inboxView.id } } as const
 
 export const openInbox = (cx: Context): void => {
   cx.stop_propagation()

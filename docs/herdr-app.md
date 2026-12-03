@@ -3,8 +3,8 @@ kind: how-to
 ---
 # Show orc in the Herdr App
 
-The `orc` layout adds Board, Resources, Agents, and Inbox tabs to the [Herdr App](https://herdr.dev).
-The gear button opens Settings.
+The `orc` layout adds Board and Agents tabs to the [Herdr App](https://herdr.dev).
+Open Resources, Inbox, and Settings from the icon buttons on the right side of the tab bar.
 Chat is available in each view.
 Run `orc app install` after each orc upgrade to update the mods.
 The command builds mods from a checkout, so a separate `bun run build` is not needed.
@@ -13,8 +13,8 @@ The command builds mods from a checkout, so a separate `bun run build` is not ne
 
 - The Herdr App, run at least once so that `~/.config/herdr-app` exists.
 - `orc` on the `PATH` of your login shell, since the mods run it through the App.
-- `orc-dash` on that `PATH` too, for the Resources tab.
-- For a second machine on the Resources tab, `ORC_DASH_REMOTE_RESOURCES` and `ORC_DASH_REMOTE_PUEUE` set where the App runs, as [orc-dash](dash.md) describes.
+- `orc-dash` on that `PATH` too, for Resources.
+- For a second machine in Resources, `ORC_DASH_REMOTE_RESOURCES` and `ORC_DASH_REMOTE_PUEUE` set where the App runs, as [orc-dash](dash.md) describes.
 
 ## Install the layout
 
@@ -31,7 +31,7 @@ It adds `cmd-1`, `cmd-2`, `cmd-3`, `cmd-4`, `cmd-5`, and `cmd-k` under `layout:o
 Existing bindings stay in place and are reported as skipped.
 The command writes only names beginning with `orc`, leaving Herdr's own mods and layouts untouched.
 
-## Read the tabs
+## Open a view
 
 | View | Key | What it shows |
 | --- | --- | --- |
@@ -41,11 +41,11 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 | Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
 | Settings | `cmd-5` | Local Orc files, beat waits, and configured machine order |
 
-The Resources tab refreshes in the background, and the other tabs refresh while visible.
-Each tab shows a reason when a command fails.
-Click an underlined link in any tab to open it in your browser.
-Each tab shows its shortcut with your platform's modifier, such as `⌘1` on macOS, `Super+1` on Linux, and `Win+1` on Windows.
-If a tab has keyboard focus, pressing a tab shortcut moves focus to the tab it opens.
+Resources refreshes in the background, and the other views refresh while visible.
+Each view shows a reason when a command fails.
+Click an underlined link in any view to open it in your browser.
+Hover over a tab or icon button to see its shortcut, such as `⌘1` on macOS, `Super+1` on Linux, and `Ctrl+1` on Windows.
+If a control in the tab bar has keyboard focus, pressing a view shortcut moves focus to the control for that view.
 Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
 
 ## Check local settings
@@ -97,7 +97,7 @@ To return, select **Back to Orc**, press Escape, or run `herdr-app do layout.swi
 
 Select **Inbox** or press `cmd-4` to see everything Orc assigns to you, oldest first.
 
-![Inbox tab with an overdue event and decisions assigned across tasks](images/herdr-inbox.png)
+![Inbox with an overdue event and decisions assigned across tasks](images/herdr-inbox.png)
 
 Each card shows the task ID and title, who asks, the subject, each option with its outcome, and the recommendation.
 The Inbox formats Markdown in the question under **About**, the options, and the other text on the card.
