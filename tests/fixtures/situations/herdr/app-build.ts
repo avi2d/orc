@@ -1,15 +1,28 @@
-import { cp } from "node:fs/promises"
-import { join } from "node:path"
+import { cp, readFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
 import { situations, type SituationId, type Stage } from "../manifest"
-import type { SavedReply } from "../routes"
+import { readResourceReports } from "../resource-reports"
+import { resourceReports, type SavedReply } from "../routes"
 import { landings, type Landing, type Theme } from "./captures"
 
-export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin => ({
+interface FixtureResourceRead {
+  readonly clock: number
+  readonly pending: boolean
+}
+
+export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
     const host = "fixture-host"
+    const reportKeys = resources === undefined ? [] : resourceReports.map((report) => JSON.stringify(["orc-dash", "report", report]))
+    if (resources !== undefined) {
+      build.onLoad({ filter: /[/]orc-resources[/]main\.ts$/ }, async ({ path }) => ({
+        contents: `const Date = class extends globalThis.Date { static now() { return ${resources.clock} } }\n` + await readFile(path, "utf8"),
+        loader: "ts", resolveDir: dirname(path)
+      }))
+    }
     build.onResolve({ filter: /^herdr$/ }, () => ({ path: "fixture-herdr", namespace: "fixture" }))
     build.onResolve({ filter: /^fixture-host$/ }, () => ({ path: "herdr", external: true }))
     build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
@@ -18,11 +31,13 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
         import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
         export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
+        const reportKeys = new Set(${JSON.stringify(reportKeys)})
         export async function exec(command, args = [], options) {
-          const reply = savedReply(reads, command, args)
           if (options?.on != null || options?.cwd !== undefined) return { code: 126, stdout: "", stderr: "Read-only fixture: command refused." }
-          setShared("fixture.read." + JSON.stringify([command, ...args]), true)
-          return reply
+          const route = JSON.stringify([command, ...args])
+          setShared("fixture.read." + route, true)
+          if (${resources?.pending === true} && reportKeys.has(route)) return new Promise(() => {})
+          return savedReply(reads, command, args)
         }
         export async function readTextFile() { return null }
         export async function writeTextFile() { throw new Error("Read-only fixture: write refused.") }
@@ -76,12 +91,22 @@ export const buildFixtureApp = async (
 ): Promise<void> => {
   const appHome = join(home, ".config/herdr-app")
   const bundle = join(home, "bundle")
-  await buildMods(bundle, { plugins: [fixtureAdapter(reads)] })
+  const situation = situations[id]
+  const resourceCase = "resources" in situation ? situation.resources[stage] : { quota: "normal", machines: "online" } as const
+  const reports = await readResourceReports(home, id, situation.clock, resourceCase)
+  const saved = reports.kind === "answered" ? [...reads, ...reports.served] : reads
+  const resourceRead = { clock: Date.parse(situation.clock), pending: reports.kind === "pending" }
+  const cached = Object.fromEntries(reports.cached.map(({ args, reply }) => {
+    const document: unknown = JSON.parse(reply.stdout)
+    return ["orc.resources." + args[1], document]
+  }))
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead)] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),
     Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme, landing))),
     Bun.write(appHome + "/shared.json", JSON.stringify({
+      ...cached,
       "frame.welcomed": "finished",
       ...(landing.view === "orc-board" && landing.task !== undefined ? { "orc.board.selected": landing.task } : {})
     })),
