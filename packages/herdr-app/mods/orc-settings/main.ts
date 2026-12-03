@@ -91,7 +91,7 @@ export default class OrcSettings extends View {
     const t = palette()
     const toolbar = h_flex().px(16).py(8).gap(8).items_center().justify_end().flex_none()
       .child(h_flex().gap(8).items_center()
-        .child(button(t, "open-orc-design-system", "Design system", "ghost", 24, () => {
+        .child(button(t, "open-orc-design-system", "Design system", "secondary", 24, () => {
           run("layout.switch", { name: "orc-design-system" })
         }))
         .child(button(t, "settings-refresh", this.data.busy ? "Refreshing…" : "Refresh", "secondary", 24, this.data.busy ? null : (cx) => {

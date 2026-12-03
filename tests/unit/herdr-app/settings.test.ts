@@ -71,10 +71,10 @@ test("Design system uses the same button treatment as Refresh instead of a ghost
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const page = new OrcSettings().render()
   const design = find(page, "open-orc-design-system")
-  const refresh = find(page, "settings-refresh")
-  if (design === null || refresh === null) throw new Error("Missing Settings action")
+  const refreshAction = find(page, "settings-refresh")
+  if (design === null || refreshAction === null) throw new Error("Missing Settings action")
   for (const name of ["h", "bg", "border_color"]) {
-    expect(design.calls.findLast((call) => call.name === name)?.args).toEqual(refresh.calls.findLast((call) => call.name === name)?.args)
+    expect(design.calls.findLast((call) => call.name === name)?.args).toEqual(refreshAction.calls.findLast((call) => call.name === name)?.args)
   }
 })
 
