@@ -4,21 +4,10 @@ import { dirname, join } from "node:path"
 import { fixtureEnv } from "../home"
 import { runFrame } from "./frame-result"
 import { coreIsolated } from "./core-isolation"
-import { isSocket, privateCoreSocket, stopChild, withFixtureCore } from "./fixture-core"
+import { isSocket, privateCoreSocket, stopChild, waitFor, waitForSuccess, withFixtureCore } from "./fixture-core"
 import { waitForNativeCommand } from "./native-command"
 
 const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
-
-const waitFor = async (
-  ready: () => Promise<boolean>, child: Pick<Bun.Subprocess, "exitCode">, signal: AbortSignal, failure: string
-): Promise<void> => {
-  const deadline = Date.now() + 30_000
-  while (!signal.aborted && child.exitCode === null && Date.now() < deadline) {
-    if (await ready()) return
-    await Bun.sleep(100)
-  }
-  throw new Error(failure)
-}
 
 const render = async (
   home: string, sourceBundle: string, core: string, version: string, session: string, capture: boolean, stateHome: string,
@@ -69,9 +58,7 @@ const render = async (
         await waitFor(() => ready.exists(), running, signal, "The App did not confirm the requested theme and fixture reads.")
         await call("shot", join(home, "shot.png"))
       } else {
-        while (running.exitCode === null && !signal.aborted) await Bun.sleep(200)
-        signal.throwIfAborted()
-        if (running.exitCode !== 0) throw new Error("The fixture App exited unsuccessfully.")
+        await waitForSuccess(running, signal, "The fixture App exited unsuccessfully.")
       }
     } finally {
       await stopChild(running)

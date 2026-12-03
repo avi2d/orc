@@ -58,6 +58,7 @@ test("waits after serve exits zero and stops the detached socket owner instead o
   const serving = {
     pid: 101,
     exitCode: 0,
+    signalCode: null,
     exited: Promise.resolve(0),
     kill: () => { throw new Error("Cannot stop an exited serve command.") }
   }
