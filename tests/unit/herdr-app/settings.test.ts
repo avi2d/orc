@@ -115,6 +115,26 @@ test("Files shows and copies every supplied path without forcing the checkout pa
   }
 })
 
+test("Files opens an absolute file path without choosing a checkout for project instructions", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  const opened = spyOn(cx, "open_url").mockImplementation(() => undefined)
+  documents.set(command, document)
+  try {
+    await refresh(view)
+    const page = view.render()
+    expect(find(page, "open-checkout")).toBeNull()
+    expect(find(page, "open-dispatch")?.calls).not.toContainEqual({ name: "on_click", args: [expect.any(Function)] })
+    click(find(page, "open-config"))
+    expect(opened).toHaveBeenCalledWith("file:///scratch/orc/config.json")
+    expect(find(page, "open-rules")).not.toBeNull()
+    expect(find(page, "open-personal")).not.toBeNull()
+  } finally {
+    opened.mockRestore()
+    documents.delete(command)
+  }
+})
+
 test("Files does not hide a blocked Project settings row when its unused dependency is absent or unfamiliar", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
