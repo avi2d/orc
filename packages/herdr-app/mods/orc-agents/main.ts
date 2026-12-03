@@ -30,10 +30,7 @@ const everyMs = 4000
 const thisView = "orc-agents"
 const changesBlock = "orc-changes"
 
-const shown = (): boolean => {
-  const active = activeChild(layout(), viewsStack)
-  return active === null || active === thisView
-}
+const shown = (): boolean => (activeChild(layout(), viewsStack) ?? thisView) === thisView
 
 const readingOf = <A>(keyed: Keyed<A> | null, of: string | null): Reading<A> =>
   of !== null && keyed?.of === of ? keyed.reading : { kind: "reading" }
@@ -78,7 +75,9 @@ export default class OrcAgents extends View {
 
   override init(_props: unknown, cx: AsyncContext): void {
     const initial = initialAgents(props())
-    Object.assign(this, initial)
+    this.selectedKey = initial.selectedKey
+    this.chosen = initial.chosen
+    this.snapshotTime = initial.snapshotTime
     this.timeline = runTimeline(initial.selectedKey !== null)
     watchFieldFocus(this.find)
     watchFieldFocus(this.review)
