@@ -4,10 +4,39 @@ export const themes = ["graphite", "paper"] as const
 export type Theme = typeof themes[number]
 
 export type Landing =
-  | { readonly view: "orc-settings" }
-  | { readonly view: "orc-inbox" }
+  | { readonly view: "orc-chat" | "orc-inbox" | "orc-resources" | "orc-settings" }
+  | { readonly view: "orc-board"; readonly task?: never; readonly tab?: never }
   | { readonly view: "orc-board"; readonly task: string; readonly tab: "thread" }
+  | { readonly view: "orc-agents"; readonly run?: never; readonly task?: never; readonly tab?: never }
   | { readonly view: "orc-agents"; readonly run: string; readonly task: string; readonly tab: "thread" }
+
+const landingViews = {
+  chat: { view: "orc-chat" },
+  backlog: { view: "orc-board" },
+  agents: { view: "orc-agents" },
+  inbox: { view: "orc-inbox" },
+  resources: { view: "orc-resources" },
+  settings: { view: "orc-settings" }
+} as const satisfies Readonly<Record<string, Landing>>
+
+export const landingOptions = [...Object.keys(landingViews), "task", "run"]
+
+export const captureLanding = (id: SituationId, option: string | undefined): Landing => {
+  if (option === undefined) return landings[id]
+  if (isLandingView(option)) return landingViews[option]
+  const situation = situations[id]
+  if (option === "task") {
+    if (!("task" in situation)) throw new Error(`The ${id} fixture has no task to open.`)
+    return { view: "orc-board", task: situation.task, tab: "thread" }
+  }
+  if (option === "run") {
+    if (!("run" in situation)) throw new Error(`The ${id} fixture has no run to open.`)
+    return { view: "orc-agents", task: situation.task, run: situation.run, tab: "thread" }
+  }
+  throw new Error(`Expected one of ${landingOptions.join(", ")}, got: ${option}`)
+}
+
+const isLandingView = (option: string): option is keyof typeof landingViews => Object.hasOwn(landingViews, option)
 
 export const landings = {
   "run-died": { view: "orc-inbox" },
