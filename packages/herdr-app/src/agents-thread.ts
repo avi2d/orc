@@ -1,9 +1,9 @@
-import { div, type Element } from "gpui-kit"
-import { type Card, cardAnswers } from "./agents"
+import { div, type Context, type Element } from "gpui-kit"
+import { type Card, cardAnswers, cardAttention } from "./agents"
 import type { LocalAgents } from "./agents-read"
 import type { AgentsActions, Keyed } from "./agents-view"
 import { holdsOnTasks } from "./inbox"
-import type { InboxAnswers } from "./inbox-view"
+import { InboxAnswers, threadBoxes } from "./inbox-view"
 import { messageMarkdown } from "./message-view"
 import { alert, card as notice } from "./nova-orc"
 import type { palette } from "./nova-theme"
@@ -28,6 +28,21 @@ export const runTimeline = (expandAnswers: boolean): ThreadTimeline => new Threa
       .child(messageMarkdown(t, `${id}-reason`, reason))
   }
 })
+
+export class RunThreadAnswers extends InboxAnswers {
+  private cards: readonly Card[] | null = null
+
+  constructor(reload: (cx: Context) => void) {
+    super(reload, threadBoxes)
+  }
+
+  syncCards(cx: Context, cards: readonly Card[]): void {
+    if (this.cards === cards) return
+    this.cards = cards
+    // An async read can lose the view scope that native inputs need.
+    this.sync(cx, cards.flatMap(cardAttention))
+  }
+}
 
 interface ThreadSources {
   readonly timeline: ThreadTimeline
@@ -63,13 +78,13 @@ export const threadShown = (t: Palette, card: Card | null, act: AgentsActions, f
       const sameQuestion = entry.line.kind === "question" && item.key === `${task.id}/${entry.line.id}`
       if (sameQuestion && (entry.reply !== null || deathReason(task.id, entry.line) !== null)) return true
       if (entry.reply === null) return false
-      if (item.action.kind === "overdue-hold") return entry.reply?.kind === "hold"
+      if (item.action.kind === "overdue-hold") return entry.reply.kind === "hold"
       if (item.kind !== "hold" || item.asked !== entry.line.at) return false
       if (item.action.kind !== "answer") return false
       const target = item.action.target
       const reply = entry.reply
-      return reply?.kind === "hold" ? target.kind === "hold"
-        : reply?.kind === "question" && target.kind === "question" && reply.id === target.id
+      return reply.kind === "hold" ? target.kind === "hold"
+        : target.kind === "question" && reply.id === target.id
     }))
   if (asked.length === 0 && history.length === 0) {
     return threadRows([alert(t, "thread-empty", { tone: "neutral", title: "No thread yet", body: "Questions, answers and notes on this task show here." })])

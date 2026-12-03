@@ -3,7 +3,7 @@ import { InputState, h_flex } from "gpui-base"
 import { ReviewControls } from "../../src/review-controls"
 import { watchFieldFocus } from "../../src/nova-orc"
 import { layout, props, run, setShared, shared } from "herdr"
-import { type Card, type CardStatus, type Filter, approvalOf, cardAttention, filterCards, goesOn, openedFilter, recordedStatus, unfoldedCards } from "../../src/agents"
+import { type Card, type CardStatus, type Filter, approvalOf, filterCards, goesOn, openedFilter, recordedStatus, unfoldedCards } from "../../src/agents"
 import { type RunFacts, runFacts } from "../../src/run-agent"
 import { type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents, sameLocalAgents } from "../../src/agents-read"
 import type { AttentionQueue } from "../../src/guard-attention"
@@ -13,7 +13,6 @@ import { type MergeAttempt, confirmationKey, mergeCommand, mergeShown, mergedNot
 import { type RunChanges, changesKey } from "../../src/changes"
 import { readChanges } from "../../src/changes-read"
 import { show, type Show, type ShownStep } from "../../src/guard-show"
-import { InboxAnswers, threadBoxes } from "../../src/inbox-view"
 import { type Reading, readJson } from "../../src/orc-read"
 import { readRunFacts } from "../../src/run-facts-read"
 import { palette } from "../../src/nova-theme"
@@ -21,9 +20,9 @@ import { TurnRows } from "../../src/turns-view"
 import { StepOutput } from "../../src/step-output"
 import { thread } from "../../src/task-guard"
 import type { Thread } from "../../src/thread"
-import { type Chosen, agentStep, initialThread, targetOf } from "../../src/agents-target"
+import { type Chosen, agentStep, initialAgents, targetOf } from "../../src/agents-target"
 import { type RunPanel, readRunPanel, runPanelReading } from "../../src/run-panel"
-import { runTimeline, threadShown } from "../../src/agents-thread"
+import { RunThreadAnswers, runTimeline, threadShown } from "../../src/agents-thread"
 import { activeChild, agentsOpenKey, openAsk, viewsStack } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
@@ -74,11 +73,11 @@ export default class OrcAgents extends View {
   review = InputState.new({ placeholder: "What to change before this PR merges" })
   sent: Keyed<string> | null = null
   timeline = runTimeline(false)
-  answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
-  private answersNeedSync = false
+  answers = new RunThreadAnswers((cx) => this.refresh(cx))
+  private snapshotTime: number | null = null
 
   override init(_props: unknown, cx: AsyncContext): void {
-    const initial = initialThread(props())
+    const initial = initialAgents(props())
     Object.assign(this, initial)
     this.timeline = runTimeline(initial.selectedKey !== null)
     watchFieldFocus(this.find)
@@ -99,7 +98,7 @@ export default class OrcAgents extends View {
     })
     // Taking an Open run ask notifies, which the App refuses during render.
     cx.timer.every(150, (tick) => {
-      this.syncAnswers(tick)
+      if (this.list.kind === "ok") this.answers.syncCards(tick, this.list.cards)
       this.openAsked(tick)
     })
   }
@@ -141,14 +140,6 @@ export default class OrcAgents extends View {
     if (this.local === null) return
     const documents = agentsDocuments(this.local, this.questions)
     this.list = { kind: "ok", cards: withMerges(documents.cards, this.attempts), reread }
-    this.answersNeedSync = true
-  }
-
-  private syncAnswers(cx: AsyncContext): void {
-    if (!this.answersNeedSync) return
-    this.answersNeedSync = false
-    // An async read can lose the view scope that native inputs need.
-    this.answers.sync(cx, this.allCards().flatMap(cardAttention))
   }
 
   readAll(cx: Context): Promise<void> {
@@ -372,7 +363,7 @@ export default class OrcAgents extends View {
     return h_flex().id("root").size_full().bg(t.background).text_size(13).text_color(t.foreground)
       .child(runsColumn(t, {
         list: this.list, filter: this.filter, find: this.find, menuOpen: this.menuOpen, selectedKey: card?.key ?? null,
-        facts: this.facts, now: Date.now(), folded: this.folded, foldedGroups: this.foldedGroups
+        facts: this.facts, now: this.snapshotTime ?? Date.now(), folded: this.folded, foldedGroups: this.foldedGroups
       }, act))
       .child(detailView(t, card, act, this.shownDetail(t, card, act)))
   }

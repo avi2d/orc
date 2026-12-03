@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import keys from "../../../../packages/herdr-app/keys.json" with { type: "json" }
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
-import type { SituationId, Stage } from "../manifest"
+import { situations, type SituationId, type Stage } from "../manifest"
 import type { SavedReply } from "../routes"
 import { landings, type Landing, type Theme } from "./captures"
 
@@ -35,7 +35,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
   }
 })
 
-export const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Landing) => {
+const assembleFixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Landing) => {
   const children = layout.children.map((child) => {
     if (child.id === "orc-chat") return { id: child.id, type: "block", content: { mod: "orc-chat", props: { view: "unavailable" } } }
     if (child.id === "orc-board" && landing.view === "orc-board" && landing.task !== undefined) {
@@ -43,9 +43,12 @@ export const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landi
         ? { ...pane, content: { ...pane.content, props: { initialThreadTask: landing.task } } }
         : pane) }
     }
-    if (child.id !== "orc-agents" || landing.view !== "orc-agents" || landing.run === undefined) return child
+    if (child.id !== "orc-agents") return child
+    const snapshotTime = Date.parse(situations[id].clock)
+    const run = landing.view === "orc-agents" ? landing.run : undefined
+    const props = run === undefined ? { snapshotTime } : { snapshotTime, initialThreadRun: run }
     return { ...child, children: child.children?.map((pane) => pane.id === "orc-agents-runs"
-      ? { ...pane, content: { ...pane.content, props: { initialThreadRun: landing.run } } }
+      ? { ...pane, content: { ...pane.content, props } }
       : pane) }
   })
   return {
@@ -56,6 +59,8 @@ export const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landi
     ] as const
   }
 }
+
+export const fixtureLayout: typeof assembleFixtureLayout = assembleFixtureLayout
 
 const installMarker = async (appHome: string): Promise<void> => {
   const mod = appHome + "/mods/orc-fixture-label"
