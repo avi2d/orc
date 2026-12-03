@@ -1,7 +1,7 @@
 import { div, type Context, type Element } from "gpui-kit"
 import { type Card, cardAnswers, cardAttention } from "./agents"
 import type { LocalAgents } from "./agents-read"
-import type { AgentsActions, Keyed } from "./agents-view"
+import type { AgentsActions, Keyed, RunThread } from "./agents-view"
 import { holdsOnTasks } from "./inbox"
 import { InboxAnswers, threadBoxes } from "./inbox-view"
 import { messageMarkdown } from "./message-view"
@@ -49,11 +49,6 @@ interface ThreadSources {
   readonly answers: InboxAnswers
   readonly local: LocalAgents | null
   readonly told: Keyed<Thread> | null
-}
-
-export interface RunThread {
-  readonly rows: ReadonlyArray<Element>
-  readonly explainsFailure: boolean
 }
 
 const threadRows = (rows: ReadonlyArray<Element>): RunThread => ({ rows, explainsFailure: false })

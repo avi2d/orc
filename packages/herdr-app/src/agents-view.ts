@@ -3,7 +3,6 @@ import { type InputState, type ScrollHandle, TextView, h_flex, v_flex } from "gp
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
 import { novaCodeWell, novaDivider } from "./nova-surfaces"
-import type { RunThread } from "./agents-thread"
 import { type Card, type StepTab, approvalOf, goesOn, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
 import { type Chosen, primaryOf, runPane } from "./agents-target"
@@ -145,6 +144,11 @@ const askedLine = (t: Palette, card: Card, act: AgentsActions): ReadonlyArray<El
       .child(div().child(card.where))
       .child(button(t, "open-thread", "Open in Thread", "ghost", 24, (cx) => act.choose(cx, { kind: "thread" })))]
     : []
+
+export interface RunThread {
+  readonly rows: ReadonlyArray<Element>
+  readonly explainsFailure: boolean
+}
 
 export interface DetailShown {
   readonly reading: Reading<Show> | null
