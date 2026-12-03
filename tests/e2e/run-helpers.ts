@@ -61,19 +61,28 @@ export const withHome = async (use: (home: string) => Promise<void>): Promise<vo
 export const withOrigin = async (dir: string, use: (origin: string) => Promise<void>): Promise<void> => {
   const origin = await mkdtemp(join(tmpdir(), "orc-origin-"))
   try {
-    git(origin, ["init", "-q", "--bare"])
-    git(dir, ["remote", "add", "origin", origin])
+    addOrigin(dir, origin)
     await use(origin)
   } finally {
     await rm(origin, { recursive: true, force: true })
   }
 }
 
+export const addOrigin = (dir: string, origin: string): void => {
+  git(origin, ["init", "-q", "--bare"])
+  git(dir, ["remote", "add", "origin", origin])
+}
+
+export const pushBase = (dir: string): string => {
+  const baseBranch = git(dir, ["branch", "--show-current"])
+  git(dir, ["push", "-u", "origin", baseBranch])
+  git(dir, ["remote", "set-head", "origin", baseBranch])
+  return baseBranch
+}
+
 export const withPushedBase = (dir: string, use: (origin: string) => Promise<void>): Promise<void> =>
   withOrigin(dir, async (origin) => {
-    const baseBranch = git(dir, ["branch", "--show-current"])
-    git(dir, ["push", "-u", "origin", baseBranch])
-    git(dir, ["remote", "set-head", "origin", baseBranch])
+    pushBase(dir)
     await use(origin)
   })
 
