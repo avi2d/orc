@@ -230,8 +230,7 @@ The light and dark values come from [shadcn Nova](https://ui.shadcn.com/docs/the
 
 Use the matching foreground token for each surface.
 Orc rails use a Nova divider to separate them from the next pane.
-The Settings sidebar uses the `sidebar`, `sidebar-foreground`, and `sidebar-accent` tokens shown in the gallery's Sidebar specimen.
-Other Orc rails use `background`.
+The Settings sidebar and other Orc rails use `background`.
 Use status colours for status marks and diff lines, not for the canvas or its panes.
 
 ## Check the shadcn components
