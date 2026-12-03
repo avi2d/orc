@@ -13,7 +13,6 @@ cleanup() {
   local status=$?
   if "$HERDR_LAB_HELPER" teardown "$HERDR_LAB_SESSION"; then
     printf 'Lab teardown verified unchanged fleet.\n'
-    if [[ -n ${GITHUB_OUTPUT:-} ]]; then printf 'fleet=verified\n' >> "$GITHUB_OUTPUT"; fi
     rm -rf -- "$proof"
   else
     status=90

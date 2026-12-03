@@ -140,6 +140,8 @@ If the limit is hit, the launcher reports the timeout, copies completed output f
 
 Install `xdotool`, Pillow for system Python 3, Tesseract with English data, and Fontconfig in addition to the Linux scratch App dependencies.
 Set `HERDR_LAB_HELPER` to the absolute path of `fm-herdr-lab.sh`, as [Provision the lab session](#provision-the-lab-session) describes.
+The lab helper records every running Herdr session that is not a lab session and checks them after teardown, so at least one must be running.
+On a machine with no other session, run `bash tests/e2e/herdr-app/start-fleet.sh` first, as CI does.
 Run the proof script without provisioning a session first:
 
 ```sh
@@ -155,11 +157,11 @@ It reads the App screenshots to check the answer heading, the question inside it
 The script writes both theme screenshots and `result.json` to the output directory.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
 
-The CI run saves the primary captures in the `herdr-app-orc-1` artifact, even if the case fails.
-Open the Qase run from the publishing job summary to see the result for ORC-1 and its screenshots.
+The CI `herdr-app` job saves the primary captures in its `artifacts-*` artifact, even if the case fails.
+Open the Qase run from the job summary to see the result for ORC-1 and its screenshots.
 Each [GitHub workflow](https://github.com/avi2d/orc/actions/workflows/ci.yml) attempt creates a separate Qase run.
 Only pushes to `main` in this repository and pull requests from its `fm/orc-489-first-native-herdr` branch publish to Qase.
-Without `QASE_TESTOPS_API_TOKEN`, the publishing job logs a skip.
+Without `QASE_TESTOPS_API_TOKEN`, the job logs a skip.
 The job never changes the Qase case.
 
 ## Read Settings data

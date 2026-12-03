@@ -71,6 +71,18 @@ export default defineConfig({
   },
   releaseAssets: true,
   testTierShards: { e2e: 2 },
+  extraTestJobs: [
+    {
+      name: "herdr-app",
+      env: {
+        QASE_TESTOPS_API_TOKEN:
+          "${{ github.repository == 'avi2d/orc' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fm/orc-489-first-native-herdr')) && secrets.QASE_TESTOPS_API_TOKEN || '' }}",
+        QASE_TESTOPS_PROJECT: "${{ vars.QASE_TESTOPS_PROJECT }}",
+      },
+      setup: ["bash tests/e2e/herdr-app/install-tools.sh", "bash tests/e2e/herdr-app/start-fleet.sh"],
+      run: "bash tests/e2e/herdr-app/run-ci.sh",
+    },
+  ],
   testFileTimings: {
     "tests/e2e/agent-environment.test.ts": 0.042,
     "tests/e2e/alerts/print.test.ts": 1.444,

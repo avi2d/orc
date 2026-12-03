@@ -22,6 +22,7 @@ const rootEntry = [
   "tests/fixtures/situations/herdr/case-driver.ts",
   "tests/fixtures/situations/herdr/linux-frame.ts",
   "tests/fixtures/qase/preload.ts",
+  "tests/e2e/herdr-app/publish-qase.ts",
   "tests/fixtures/situations/herdr/native-frame.ts",
   "tests/fixtures/situations/read-clock.ts",
 ];

@@ -170,62 +170,6 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
 
-  herdr-app:
-    needs: changes
-    if: (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true') && needs.changes.outputs.docs-only != 'true'
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
-    outputs:
-      fleet: ${{ steps.native.outputs.fleet }}
-      artifact: ${{ steps.evidence.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Install the native App test tools
-        run: bash tests/e2e/herdr-app/install-tools.sh
-      - name: Run AGT-002 in Graphite and Paper
-        id: native
-        run: bash tests/e2e/herdr-app/prove-case.sh "$RUNNER_TEMP/herdr-evidence"
-      - if: ${{ !cancelled() }}
-        id: evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: herdr-app-orc-1
-          path: ${{ runner.temp }}/herdr-evidence
-          if-no-files-found: ignore
-
-  qase:
-    needs: herdr-app
-    if: ${{ !cancelled() && needs.herdr-app.outputs.fleet == 'verified' && needs.herdr-app.outputs.artifact != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      PUBLISH: ${{ github.repository == 'avi2d/orc' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fm/orc-489-first-native-herdr')) }}
-    steps:
-      - if: env.PUBLISH != 'true'
-        run: echo 'Skipped Qase reporting. Credentials are not available for this workflow ref.'
-      - if: env.PUBLISH == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - if: env.PUBLISH == 'true'
-        uses: ./.github/actions/setup
-      - if: env.PUBLISH == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          artifact-ids: ${{ needs.herdr-app.outputs.artifact }}
-          path: ${{ runner.temp }}/herdr-evidence
-      - if: env.PUBLISH == 'true'
-        name: Publish the ORC-1 result
-        env:
-          QASE_TESTOPS_API_TOKEN: ${{ secrets.QASE_TESTOPS_API_TOKEN }}
-          QASE_TESTOPS_PROJECT: ${{ vars.QASE_TESTOPS_PROJECT }}
-        run: bun --no-env-file tests/e2e/herdr-app/publish-qase.ts "$RUNNER_TEMP/herdr-evidence" "${{ github.event.pull_request.head.sha || github.sha }}"
-
   compiled-macos:
     needs: changes
     if: (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true') && needs.changes.outputs.docs-only != 'true'
@@ -284,8 +228,42 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
 
+  herdr-app:
+    needs: changes
+    if: (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true') && needs.changes.outputs.docs-only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    env:
+      QASE_TESTOPS_API_TOKEN: ${{ github.repository == 'avi2d/orc' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fm/orc-489-first-native-herdr')) && secrets.QASE_TESTOPS_API_TOKEN || '' }}
+      QASE_TESTOPS_PROJECT: ${{ vars.QASE_TESTOPS_PROJECT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: cancel the run when a push to a draft pull request started it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: bunx checks-ci draft-hold
+      - run: bash tests/e2e/herdr-app/install-tools.sh
+      - run: bash tests/e2e/herdr-app/start-fleet.sh
+      - id: test
+        run: bash tests/e2e/herdr-app/run-ci.sh
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: artifacts-${{ job.check_run_id }}
+          path: artifacts/
+          if-no-files-found: ignore
+
   checks:
-    needs: [changes, static, docs, unit, e2e, herdr-app, qase, compiled-macos, compiled-windows]
+    needs: [changes, static, docs, unit, e2e, compiled-macos, compiled-windows, herdr-app]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -302,7 +280,7 @@ jobs:
       - name: require every result to be success
         env:
           RESULTS: ${{ toJSON(needs) }}
-          SKIPS: ${{ needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static docs unit e2e herdr-app qase compiled-macos compiled-windows' || needs.changes.outputs.docs-only == 'true' && 'unit e2e herdr-app qase compiled-macos compiled-windows' || '' }}
+          SKIPS: ${{ needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static docs unit e2e compiled-macos compiled-windows herdr-app' || needs.changes.outputs.docs-only == 'true' && 'unit e2e compiled-macos compiled-windows herdr-app' || '' }}
         run: bunx checks-ci require-success
       # GitHub keeps a dispatched run's checks off the pull request, so the release pull request reads these statuses.
       - if: always() && github.event_name == 'workflow_dispatch'
