@@ -19,6 +19,7 @@ const ready = (): boolean => {
   const current = theme()
   const selected = themes().find((entry) => entry.name.toLowerCase() === textProp("theme"))
   if (selected === undefined || !Object.entries(selected.colors).every(([key, color]) => current[key] === color)) return false
+  if (view === "orc-settings") return read("orc", "app", "settings", "--json")
   if (!read("orc", "backlog", "--json")) return false
   if (view === "orc-inbox") return read("orc", "attention", "--json")
   if (view === "orc-board") return read("orc", "backlog", "thread", textProp("task"), "--json")

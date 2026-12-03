@@ -1,11 +1,11 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { h_flex, v_flex } from "gpui-base"
+import { Button, h_flex, v_flex } from "gpui-base"
 import { exec, run, settings } from "herdr"
 import { button, selectPopup, selectTrigger } from "../../src/nova-orc"
-import { novaSidebar } from "../../src/nova-panes"
 import { novaSelectMenu } from "../../src/nova-select"
-import { novaAlert, novaDivider, novaText } from "../../src/nova-surfaces"
+import { novaAlert, novaDivider, novaHighlight, novaText } from "../../src/nova-surfaces"
 import { palette } from "../../src/nova-theme"
+import { nova, novaColors } from "../../src/nova-tokens"
 import { parseSettings, type SettingsDocument } from "../../src/settings-data"
 import { settingsBeat, settingsDispatch, settingsFiles } from "../../src/settings-view"
 import { refreshWhenShown, reloadNow, type ShownRefresh } from "../../src/views"
@@ -91,15 +91,20 @@ export default class OrcSettings extends View {
 
   render(): Element {
     const t = palette()
-    const toolbar = h_flex().px(16).py(8).gap(8).items_center().justify_end().flex_none()
-      .child(h_flex().gap(8).items_center()
-        .child(button(t, "open-orc-design-system", "Design system", "secondary", 24, () => {
-          run("layout.switch", { name: "orc-design-system" })
-        }))
-        .child(button(t, "settings-refresh", this.data.busy ? "Refreshing…" : "Refresh", "secondary", 24, this.data.busy ? null : (cx) => {
-          reloadNow(cx, this.data)
-          cx.notify()
-        })))
+    const actions = h_flex().id("settings-actions").gap(8).items_center().flex_none()
+      .child(button(t, "open-orc-design-system", "Design system", "secondary", 24, () => {
+        run("layout.switch", { name: "orc-design-system" })
+      }))
+      .child(button(t, "settings-refresh", this.data.busy ? "Refreshing…" : "Refresh", "secondary", 24, this.data.busy ? null : (cx) => {
+        reloadNow(cx, this.data)
+        cx.notify()
+      }))
+    const sidebar = novaDivider(t.mode, v_flex().id("settings-sidebar").w(192).h_full().flex_shrink_0().bg(t.background).p(6), "right")
+      .children(sections.map(section => novaHighlight(t.mode, Button.new(`nav-${section}`).pressed(section === this.section)
+        .w_full().h(26).px(8).items_center().justify_start().rounded(nova.radius.md)
+        .border(nova.border).border_color("#00000000").focus(style => style.border_color(novaColors[t.mode].ring)), section === this.section)
+        .child(novaText(section)).on_click((_event, cx) => this.select(section, cx))))
+      .child(actions.mt_auto())
     const pane = v_flex().id(`settings-${this.section}`).flex_1().min_w_0().min_h_0().overflow_y_scrollbar().p(16)
       .child(v_flex().w_full().max_w(760).gap(12)
         .child(this.body(t)))
@@ -113,12 +118,10 @@ export default class OrcSettings extends View {
         this.selectOpen = false
         cx.notify()
       })
-      .child(toolbar)
       .child(this.compact
-        ? v_flex().flex_1().min_h_0().child(this.compactNav(t)).child(pane)
-        : h_flex().flex_1().min_h_0()
-          .child(novaDivider(t.mode, novaSidebar(t.mode, null, sections, this.section, (section, cx) => this.select(section, cx))
-            .id("settings-sidebar").flex_none().w(192), "right"))
-          .child(pane))
+        ? v_flex().flex_1().min_h_0()
+          .child(h_flex().px(16).py(8).justify_end().child(actions))
+          .child(this.compactNav(t)).child(pane)
+        : h_flex().flex_1().min_h_0().child(sidebar).child(pane))
   }
 }
