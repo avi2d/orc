@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import keys from "../../../packages/herdr-app/keys.json"
+import layout from "../../../packages/herdr-app/layouts/orc.json"
 import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
 import { type Node, appLayout, appPlatform, appSettings, click, cx, emitInput, find, node, nodes, parentOf, ran } from "./gpui-fakes"
 
@@ -79,23 +80,62 @@ test("a focused select trigger opens on Enter and Space instead of ignoring them
   expect(dismissed).toEqual(["escape"])
 })
 
-test("workspace shortcuts appear in tooltips with Ctrl on Windows instead of inline shortcut labels", async () => {
+const tabOrder = [
+  ["orc-chat", "Chat"],
+  ["orc-board", "Backlog"],
+  ["orc-agents", "Agents"]
+] as const
+
+const shortcuts = [
+  ["orc-chat", "Chat", 1],
+  ["orc-board", "Backlog", 2],
+  ["orc-resources", "Resources", 3],
+  ["orc-agents", "Agents", 4],
+  ["orc-inbox", "Inbox", 5],
+  ["orc-settings", "Settings", 6]
+] as const
+
+test("Chat takes the first tab's page and Backlog the second instead of keeping the chat icon and Board", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const view = new OrcTabs()
+  const page = view.render(cx)
+  const root = nodeOf(page)
+  const tabs = childAt(root, 0)
+  expect(find(page, "workspace-tabs")).toBe(tabs)
+  expect(root.kids).toHaveLength(4)
+  expect(tabs.kids).toHaveLength(tabOrder.length)
+  expect(find(page, "open-orc-chat")).toBeNull()
+  expect(layout.active).toBe("orc-chat")
+  expect(layout.children.slice(0, 2)).toMatchObject([
+    { id: "orc-chat", type: "stack", children: [{ id: "orc-chat-raw" }, { id: "orc-chat-turns" }] },
+    { id: "orc-board", type: "row", children: [{ content: { mod: "orc-board" } }, { content: { mod: "orc-task" } }] }
+  ])
+  expect(layout).not.toHaveProperty("floating")
+  for (const [index, [id, label]] of tabOrder.entries()) {
+    const tab = childAt(tabs, index)
+    expect(tab === find(page, "tab-" + id)).toBe(true)
+    expect(tab.kids).toEqual([label])
+    const before = ran.length
+    click(tab)
+    expect(ran.slice(before)).toEqual([{ name: "layout.select", args: { stack: "orc-views", child: id } }])
+  }
+  expect(setting(childAt(tabs, 0), "pressed")).toBe(true)
+})
+
+test("number shortcuts follow the new tab order instead of appearing in visible labels or using Win on Windows", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const previous = appPlatform.current
+  const bindings: Readonly<Record<string, unknown>> = keys["layout:orc"]
   try {
-    for (const [platform, modifier] of [["macos", "⌘"], ["linux", "Super+"], ["windows", "Ctrl+"]] as const) {
+    for (const [platform, modifier, binding] of [["macos", "⌘", "cmd"], ["linux", "Super+", "cmd"], ["windows", "Ctrl+", "ctrl"]] as const) {
       appPlatform.current = platform
       const page = new OrcTabs().render(cx)
-      const board = find(page, "tab-orc-board")
-      expect(board?.kids).toEqual(["Board"])
-      for (const [id, label, key] of [
-        ["orc-board", "Board", "1"], ["orc-resources", "Resources", "2"], ["orc-agents", "Agents", "3"],
-        ["orc-inbox", "Inbox", "4"], ["orc-settings", "Settings", "5"]
-      ]) {
-        const control = find(page, `tab-${id}`)
-        if (control === null) throw new Error(`Missing ${label} control`)
-        expect(control.kids.every(kid => typeof kid === "object" || kid === label)).toBe(true)
-        expect(setting(control, "tooltip")).toBe(`${label} (${modifier}${key})`)
+      for (const [id, label, key] of shortcuts) {
+        const tab = find(page, "tab-" + id)
+        if (tab === null) throw new Error("Missing tab " + label)
+        expect(tab.kids.every(kid => typeof kid === "object" || kid === label)).toBe(true)
+        expect(setting(tab, "tooltip")).toBe(`${label} (${modifier}${key})`)
+        expect(bindings[`${binding}-${key}`]).toEqual({ command: "layout.select", args: { stack: "orc-views", child: id } })
       }
     }
   } finally {
@@ -103,38 +143,18 @@ test("workspace shortcuts appear in tooltips with Ctrl on Windows instead of inl
   }
 })
 
-test("chat and Settings use the main tab height and a chat icon instead of oversized bot controls", async () => {
-  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
-  const page = new OrcTabs().render(cx)
-  const board = find(page, "tab-orc-board")
-  const chat = find(page, "open-orc-chat")
-  const gear = find(page, "tab-orc-settings")
-  if (board === null || chat === null || gear === null) throw new Error("Missing workspace control")
-  expect(setting(chat, "h")).toBe(setting(board, "h"))
-  expect(setting(gear, "h")).toBe(setting(board, "h"))
-  expect(setting(childAt(chat, 0), "svg")).toBe("mods/orc-design-system/icons/message-circle.svg")
-  expect(setting(childAt(chat, 0), "size")).toBe(setting(childAt(gear, 0), "size"))
-})
-
-test("Settings and chat stay at the right edge instead of the left edge or the tab scroller", async () => {
+test("Settings stays at the right edge instead of joining the tab scroller", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const view = new OrcTabs()
   const page = view.render(cx)
   const root = nodeOf(page)
-  const tabs = childAt(root, 0)
-  const chat = childAt(root, 1)
   const gear = childAt(root, root.kids.length - 1)
-  expect(find(page, "workspace-tabs")).toBe(tabs)
-  expect(find(page, "open-orc-chat")).toBe(chat)
-  expect(find(page, "tab-orc-settings")).toBe(gear)
-  const beforeChat = ran.length
-  click(chat)
-  expect(ran.slice(beforeChat)).toEqual([{ name: "orc-drawer.toggle", args: undefined }])
+  expect(find(page, "tab-orc-settings") === gear).toBe(true)
   expect(gear.kids).toHaveLength(1)
   expect(setting(childAt(gear, 0), "svg")).toBe("mods/orc-design-system/icons/settings.svg")
   expect(setting(gear, "accessibility_label")).toBe("Settings")
-  expect(setting(gear, "tooltip")).toBe("Settings (⌘5)")
-  const shortcut = keys["layout:orc"]["cmd-5"]
+  expect(setting(gear, "tooltip")).toBe("Settings (⌘6)")
+  const shortcut = keys["layout:orc"]["cmd-6"]
   const before = ran.length
   click(gear)
   expect(ran.slice(before)).toEqual([{ name: shortcut.command, args: shortcut.args }])
@@ -156,8 +176,8 @@ test("Resources and Inbox open their existing views from gear-sized buttons inst
   const gear = find(page, "tab-orc-settings")
   if (gear === null) throw new Error("Missing Settings gear")
   const expected = [
-    ["Resources", "monitor", "cmd-2", "orc-resources"],
-    ["Inbox", "inbox", "cmd-4", "orc-inbox"]
+    ["Resources", "monitor", "cmd-3", "orc-resources"],
+    ["Inbox", "inbox", "cmd-5", "orc-inbox"]
   ] as const
   for (const [index, [label, icon, shortcut, target]] of expected.entries()) {
     const control = find(page, `tab-${target}`)

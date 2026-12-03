@@ -3,16 +3,16 @@ import { arrow, card, svg, tall, zone, type Drawing, type Part } from "./kit"
 const title = "The app and the dashboard: two screens over the same commands"
 
 const desc =
-  "The Herdr App layout and the orc-dash terminal dashboard hold no state of their own. Both run the orc commands and draw what those print. The app has Board and Agents tabs, a Resources view, and a chat drawer. The dashboard shows the same facts as panels in a terminal, and its alert stream is where the chat's alerts come from."
+  "The Herdr App layout and the orc-dash terminal dashboard hold no state of their own. Both run the orc commands and draw what those print. The app has Chat, Backlog, and Agents tabs and a Resources view. The dashboard shows the same facts as panels in a terminal, and its alert stream is where the chat's alerts come from."
 
 const state: Part = { title: "The state", text: "Files in `~/.orc`, and the pueue queues." }
 const commands: Part = { title: "The `orc` commands", text: "`orc backlog`, `orc runs` and `orc attention`, printed as JSON." }
 const snapshot: Part = { title: "`orc-dash snapshot`", text: "What Resources draws." }
 
-const board: Part = { title: "Board", text: "The backlog as cards in five lanes: Backlog, Planned, Awaiting you, Running and Done. A card opens the task, with its open questions to answer.", href: "backlog" }
+const board: Part = { title: "Backlog", text: "The backlog as cards in five lanes: Backlog, Planned, Awaiting you, Running and Done. A card opens the task, with its open questions to answer.", href: "backlog" }
 const agents: Part = { title: "Agents", text: "The runs and the queued tasks. Each step, the agent's turns and the changes. The Approve step merges through `orc merge`.", href: "run" }
 const resources: Part = { title: "Resources", text: "Each account's quota windows. Each machine's cores, load, memory, disk and running runs.", href: "quota" }
-const drawer: Part = { title: "The chat drawer", text: "`cmd-k` on any tab. The same `orc chat` as in a terminal, with the same eighteen tools.", href: "chat" }
+const chat: Part = { title: "Chat", text: "The first tab runs `orc chat` in the page. Switching tabs keeps the chat running.", href: "chat" }
 const same: Part = { title: "Neither screen holds state of its own", text: "Both run the `orc` commands and draw what those print, so a screen and the command line never disagree." }
 
 const dash: Part = { title: "`orc-dash`", text: "The same facts as panels: quota, session quota, resources, queues, schedules, dispatch, attention, tasks, alerts and ledger." }
@@ -31,7 +31,7 @@ const wide = (): Drawing => {
     card(238, 42, 227, 158, board),
     card(475, 42, 227, 158, agents),
     card(238, 212, 227, 158, resources),
-    card(475, 212, 227, 158, drawer),
+    card(475, 212, 227, 158, chat),
     card(238, 388, 464, 90, same),
     arrow([[198, 186], [236, 186]], "work"),
     arrow([[198, 350], [236, 350]], "work"),
@@ -45,7 +45,7 @@ export const app = (): readonly Drawing[] => [
   wide(),
   tall("app", title, desc, [
     { label: "What both screens draw", rows: [state, { arrow: "work" }, commands, snapshot, same] },
-    { label: "The Herdr App", rows: [board, agents, resources, drawer] },
+    { label: "The Herdr App", rows: [chat, board, resources, agents] },
     { label: "The terminal", rows: [dash, alerts] }
   ])
 ]

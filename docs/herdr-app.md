@@ -25,21 +25,26 @@ To install the layout:
    Check `keys.json` for your `layout.switch` binding.
    Use it again to return to your other layout.
 
-The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-settings`, `orc-drawer`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
+The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-settings`, `orc-chat`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
 It also copies `orc.json`, `orc.svg`, and `orc-design-system.json` to `~/.config/herdr-app/layouts/`.
-It adds `cmd-1`, `cmd-2`, `cmd-3`, `cmd-4`, `cmd-5`, and `cmd-k` under `layout:orc` in `keys.json`.
-Existing bindings stay in place and are reported as skipped.
+It adds the number shortcuts under `layout:orc` in `keys.json`.
+On upgrade, it updates the old Orc number shortcuts and removes the old `cmd-k` binding for the drawer.
+Custom bindings stay in place and are reported as skipped.
 The command writes only names beginning with `orc`, leaving Herdr's own mods and layouts untouched.
 
 ## Open a view
 
+Chat, Backlog, and Agents are tabs.
+Resources, Inbox, and Settings are icon buttons on the right.
+
 | View | Key | What it shows |
 | --- | --- | --- |
-| Board | `cmd-1` | The backlog tasks in five lanes, and the task panel for the selected card |
-| Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
-| Agents | `cmd-3` | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
-| Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
-| Settings | `cmd-5` | Local Orc files, beat waits, and configured machine order |
+| Chat | 1 | The running `orc chat` session, with its terminal and turns |
+| Backlog | 2 | The board's five lanes and the task panel for the selected card |
+| Resources | 3 | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
+| Agents | 4 | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
+| Inbox | 5 | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
+| Settings | 6 | Local Orc files, beat waits, and configured machine order |
 
 Resources refreshes in the background, and the other views refresh while visible.
 Each view shows a reason when a command fails.
@@ -52,7 +57,7 @@ Drag over prose in a Thread, an Event card, or Inbox details, then press your pl
 
 ## Check local settings
 
-Select the **Settings** gear at the right of the tab bar, or press `cmd-5`.
+Select the **Settings** gear at the right of the tab bar, or use shortcut 6.
 Choose a section in the Settings sidebar.
 In a narrow window, use the **Settings section** menu instead.
 Use **Refresh** after a change on disk.
@@ -73,7 +78,7 @@ If the last report is at least 15 minutes old, the page shows **No recent report
 The report time does not tell you whether your schedule is still active.
 Tasks with the same explanation appear together.
 Each task shows its title and ID, or just its ID if the title is unavailable.
-Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
+Select a task to open its [task panel in Backlog](herdr-app-board.md#read-a-task).
 
 ### Dispatch
 
@@ -97,7 +102,7 @@ To return, select **Back to Orc**, press Escape, or run `herdr-app do layout.swi
 
 ## Answer in the Inbox
 
-Select **Inbox** or press `cmd-4` to see everything Orc assigns to you, oldest first.
+Select **Inbox** or use shortcut 5 to see everything Orc assigns to you, oldest first.
 
 ![Inbox with an overdue event and decisions assigned across tasks](images/herdr-inbox.png)
 
@@ -153,12 +158,12 @@ A dated hold also returns as an overdue card once its date passes.
 
 <div id="read-the-board-tab"><span id="read-a-task"></span><span id="read-the-resources-tab"></span></div>
 
-[Board and Resources](herdr-app-board.md) covers tasks, quota, and machine capacity.
-On the Board tab, click the count in the **Awaiting you** lane header to open the Inbox, as `cmd-4` does.
+[Backlog and Resources](herdr-app-board.md) covers tasks, quota, and machine capacity.
+In **Backlog**, select the count in the **Awaiting you** lane header to open **Inbox**.
 
 <div id="follow-a-run-in-the-agents-tab"><span id="approve-a-run-s-pr"></span><span id="read-a-run-s-changes"></span><span id="chat-with-orc"></span></div>
 
-[Runs and chat](herdr-app-agents.md) covers the Agents tab and chat drawer.
+[Runs and chat](herdr-app-agents.md) covers the Agents and Chat tabs.
 The **Project** select shows runs for configured projects by default.
 Choose **All runs** in it to include runs from other projects.
 Opening a run of another project from the Inbox switches the **Project** select to **All runs**.

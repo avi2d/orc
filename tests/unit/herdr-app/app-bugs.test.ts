@@ -118,7 +118,7 @@ test("Cmd+3 takes keyboard focus off the mouse-clicked Resources button instead 
     render()
     expect(resourcesFocus.is_focused()).toBe(true)
 
-    appLayout.current = layoutAt(keys["layout:orc"]["cmd-3"].args.child)
+    appLayout.current = layoutAt(keys["layout:orc"]["cmd-4"].args.child)
     const agents = find(render(), "tab-orc-agents")
     expect(resourcesFocus.is_focused()).toBe(true)
     for (const task of deferred.splice(0)) task(tabCx)

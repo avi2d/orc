@@ -69,7 +69,6 @@ export default class OrcTabs extends View {
       .children(tabViews.map(view => this.viewControl(t, view, active)))
     return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
       .child(tabs)
-      .child(tab(t, "open-orc-chat", { label: "Open Orc chat", icon: "message-circle" }, false, () => run("orc-drawer.toggle")).tooltip("Open Orc chat"))
       .children(iconViews.map(view => this.viewControl(t, view, active)))
   }
 }
