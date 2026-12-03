@@ -65,7 +65,7 @@ const sectionOf = (keys: Readonly<Record<string, unknown>>, section: string): Ef
 
 const orcLayout = "layout:orc"
 const previousViews = ["orc-board", "orc-resources", "orc-agents", "orc-inbox", "orc-settings"]
-const previousTabBindings = new Map(previousViews.flatMap((child, index) => ["cmd", "ctrl"].map((modifier) =>
+const previousTabBindings = new Map<string, { command: "layout.select"; args: { stack: "orc-views"; child: string } }>(previousViews.flatMap((child, index) => ["cmd", "ctrl"].map((modifier) =>
   [`${modifier}-${index + 1}`, { command: "layout.select", args: { stack: "orc-views", child } }] as const)))
 
 const sameBinding = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)

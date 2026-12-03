@@ -283,7 +283,7 @@ const cx: Context = Object.assign(IdleEntity, {
   timer: {
     after: (_ms, tick) => { tick(cx); return { cancel: () => undefined, is_done: () => true } },
     every: (_ms, tick) => { ticks.push(tick); return { cancel: () => undefined, is_done: () => false } }
-  }
+  } satisfies Context["timer"]
 }) satisfies Context
 
 const mountChat = async (earlierLive: ReadonlyArray<string> = [], shared: ReadonlyMap<string, unknown> = new Map(), selected = "orc-chat") => {

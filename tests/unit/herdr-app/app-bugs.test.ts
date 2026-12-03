@@ -83,7 +83,7 @@ test("the task closed row does not use a smaller font than the question and note
 
 const initView = (view: Pick<View, "init">, context: AsyncContext): void => view.init?.(undefined, context)
 
-test("Cmd+3 takes keyboard focus off the mouse-clicked Resources tab instead of only selecting Agents", async () => {
+test("Cmd+3 takes keyboard focus off the mouse-clicked Resources button instead of only selecting Agents", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const made: FocusHandle[] = []
   const deferred: Array<(task: AsyncContext) => unknown> = []
@@ -93,10 +93,13 @@ test("Cmd+3 takes keyboard focus off the mouse-clicked Resources tab instead of 
       made.push(handle)
       return handle
     },
-    timer: { ...cx.timer, after: (_ms: number, task: (task: AsyncContext) => unknown) => {
-      deferred.push(task)
-      return { cancel: () => undefined, is_done: () => false }
-    } }
+    timer: {
+      every: () => ({ cancel: () => undefined, is_done: () => false }),
+      after: (_ms: number, task: (task: AsyncContext) => unknown) => {
+        deferred.push(task)
+        return { cancel: () => undefined, is_done: () => false }
+      }
+    }
   })
   const layoutAt = (child: string) => ({ id: "orc-views", active: child })
   const pointer = cx.focus_handle()

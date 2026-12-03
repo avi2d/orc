@@ -31,11 +31,13 @@ It also shows the changes on the branch.
 
 Use the **Review** tab of a ship run to approve its pull request through `orc merge`.
 
-## The Resources tab
+<div id="the-resources-tab"></div>
 
-The Resources tab shows each account's quota windows and each machine's cores, load, memory, disk and running orc runs.
+## The Resources view
 
-![Resources tab with example quota windows for two accounts and two machines](../images/herdr-resources.png)
+Resources shows each account's quota windows and each machine's cores, load, memory, disk and running orc runs.
+
+![Resources with example quota windows for two accounts and two machines](../images/herdr-resources.png)
 
 ## The Chat tab
 

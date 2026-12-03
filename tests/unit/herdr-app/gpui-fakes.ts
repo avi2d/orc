@@ -328,8 +328,8 @@ const reply = (line: string): Promise<ExecReply> => {
 }
 
 export const appSettings: Record<string, unknown> = { theme: "Graphite" }
-export const appPlatform: { current: "macos" | "linux" | "windows" } = { current: "macos" }
 export const resolvedTheme: { name: string | null } = { name: null }
+export const appPlatform: { current: "macos" | "linux" | "windows" } = { current: "macos" }
 
 const graphite = {
   background: "#17191d", surface: "#17191d", chrome: "#101114", raised: "#2c2e31",

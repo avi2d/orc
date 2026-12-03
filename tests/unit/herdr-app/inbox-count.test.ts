@@ -2,7 +2,8 @@ import { expect, spyOn, test } from "bun:test"
 import fixture from "../../fixtures/attention/herdr-app.json"
 import type { Card } from "../../../packages/herdr-app/src/agents"
 import type { BoardTask } from "../../../packages/herdr-app/src/board"
-import { type Node, checkedRadio, click, cx, documents, executed, find, handlersInRows, loadAttention, nodes, openTask, press, pressRow, ran, sessionFiles, setAttentionDocuments, spawned, stalledAttention, stopped, typeIn } from "./gpui-fakes"
+import { type AsyncContext } from "gpui-kit"
+import { type Node, appLayout, checkedRadio, click, cx, documents, executed, find, handlersInRows, loadAttention, nodes, openTask, press, pressRow, ran, sessionFiles, setAttentionDocuments, spawned, stalledAttention, stopped, typeIn } from "./gpui-fakes"
 
 test("a stalled remote question request does not hold back local steps and log refresh", async () => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
@@ -27,20 +28,20 @@ test("a stalled remote question request does not hold back local steps and log r
   }
 })
 
-const cmd4 = { name: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } }
+const openInbox = { name: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } }
 
 const task: BoardTask = {
   id: "orc-1", title: "A task", project: "orc", kind: "ship", created: "2026-01-01", status: "new", prState: null
 }
 
-test("the Awaiting you lane count on the Board opens the Inbox as cmd-4 does instead of folding the lane", async () => {
+test("the Awaiting you lane count on the Board opens the Inbox as the Inbox shortcut does instead of folding the lane", async () => {
   const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
   const board = new OrcBoard()
   board.reading = { kind: "ok", value: { backlog: { tasks: [task], projects: [] }, awaiting: new Set([task.id]) } }
   ran.length = 0
   stopped.length = 0
   click(find(board.render(), "inbox-count"))
-  expect(ran.filter((call) => call.name === "layout.select")).toEqual([cmd4])
+  expect(ran.filter((call) => call.name === "layout.select")).toEqual([openInbox])
   expect(stopped.length).toBe(1)
 })
 
@@ -53,6 +54,74 @@ const wordsOf = (element: object | string): ReadonlyArray<string> =>
   typeof element === "string" ? [element] : (nodes.get(element)?.kids ?? []).flatMap(wordsOf)
 
 const wordsUnder = (element: object, id: string): ReadonlyArray<string> => find(element, id)?.kids.flatMap(wordsOf) ?? []
+
+test("the Inbox badge refreshes on the Board without counting events, PRs, or agent decisions", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const view = new OrcTabs()
+  const previous = appLayout.current
+  const clock = spyOn(Date, "now").mockReturnValue(50_000)
+  const ticks: Array<(cx: AsyncContext) => void> = []
+  const context = Object.assign(class extends cx {}, {
+    timer: { ...cx.timer, every: (_ms: number, tick: (cx: AsyncContext) => void) => {
+      ticks.push(tick)
+      return { cancel: () => undefined, is_done: () => false }
+    } }
+  })
+  const badge = (): ReadonlyArray<string> => wordsUnder(view.render(cx), "inbox-question-badge")
+  setAttentionDocuments()
+  try {
+    appLayout.current = { id: "orc-views", active: "orc-board" }
+    view.init(null, context)
+    expect(badge()).toEqual([])
+    await spawned.at(-1)
+    expect(badge()).toEqual(["2"])
+
+    expect(ticks).toHaveLength(1)
+    const refresh = async (items: ReadonlyArray<typeof fixture.items[number]>) => {
+      const firstRead = spawned.length
+      documents.set("orc attention --json", { ...fixture, items })
+      clock.mockReturnValue(Date.now() + 60_000)
+      for (const tick of ticks) tick(cx)
+      await Promise.all(spawned.slice(firstRead))
+    }
+
+    await refresh(fixture.items.filter(item => item.id !== "garden-7.question-3.2026-11-25T07_00_00_000Z"))
+    expect(badge()).toEqual(["1"])
+    await refresh(fixture.items.filter(item => item.task !== "garden-7" && item.task !== "garden-8"))
+    expect(badge()).toEqual([])
+  } finally {
+    clock.mockRestore()
+    appLayout.current = previous
+    documents.clear()
+  }
+})
+
+test("the Inbox badge shows 9+ instead of growing with the full count", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const view = new OrcTabs()
+  const context = Object.assign(class extends cx {}, {
+    timer: { ...cx.timer, every: () => ({ cancel: () => undefined, is_done: () => false }) }
+  })
+  setAttentionDocuments()
+  documents.set("orc attention --json", {
+    ...fixture,
+    items: Array.from({ length: 12 }, (_, index) => ({
+      id: `garden-8.ask-${index + 1}.2026-11-25T07_48_00_000Z`,
+      kind: "worker-question", task: "garden-8", text: "How wide should the herb bed be?",
+      asked: "2026-11-25T07:48:00.000Z", owner: "user", ageSeconds: 720, overdue: true
+    }))
+  })
+  try {
+    view.init(null, context)
+    await spawned.at(-1)
+    const page = view.render(cx)
+    expect(wordsUnder(page, "inbox-question-badge")).toEqual(["9+"])
+    expect(find(page, "tab-orc-inbox")?.calls.findLast(call => call.name === "accessibility_label")?.args[0])
+      .toBe("Inbox, 12 open questions")
+  } finally {
+    documents.clear()
+  }
+})
 
 test("a selected Awaiting you run shows its question, options and recommendation in its Thread tab, not behind a step list", async () => {
   const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")

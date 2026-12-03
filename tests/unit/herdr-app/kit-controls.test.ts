@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import keys from "../../../packages/herdr-app/keys.json"
 import layout from "../../../packages/herdr-app/layouts/orc.json"
 import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
-import { type Node, appLayout, appPlatform, appSettings, click, cx, emitInput, find, node, nodes, ran } from "./gpui-fakes"
+import { type Node, appLayout, appPlatform, appSettings, click, cx, emitInput, find, node, nodes, parentOf, ran } from "./gpui-fakes"
 
 const nodeOf = (element: object): Node => {
   const drawn = nodes.get(element)
@@ -83,9 +83,16 @@ test("a focused select trigger opens on Enter and Space instead of ignoring them
 const tabOrder = [
   ["orc-chat", "Chat"],
   ["orc-board", "Backlog"],
-  ["orc-resources", "Resources"],
-  ["orc-agents", "Agents"],
-  ["orc-inbox", "Inbox"]
+  ["orc-agents", "Agents"]
+] as const
+
+const shortcuts = [
+  ["orc-chat", "Chat", 1],
+  ["orc-board", "Backlog", 2],
+  ["orc-resources", "Resources", 3],
+  ["orc-agents", "Agents", 4],
+  ["orc-inbox", "Inbox", 5],
+  ["orc-settings", "Settings", 6]
 ] as const
 
 test("Chat takes the first tab's page and Backlog the second instead of keeping the chat icon and Board", async () => {
@@ -95,7 +102,7 @@ test("Chat takes the first tab's page and Backlog the second instead of keeping 
   const root = nodeOf(page)
   const tabs = childAt(root, 0)
   expect(find(page, "workspace-tabs")).toBe(tabs)
-  expect(root.kids).toHaveLength(2)
+  expect(root.kids).toHaveLength(4)
   expect(tabs.kids).toHaveLength(tabOrder.length)
   expect(find(page, "open-orc-chat")).toBeNull()
   expect(layout.active).toBe("orc-chat")
@@ -106,7 +113,7 @@ test("Chat takes the first tab's page and Backlog the second instead of keeping 
   expect(layout).not.toHaveProperty("floating")
   for (const [index, [id, label]] of tabOrder.entries()) {
     const tab = childAt(tabs, index)
-    expect(tab).toBe(find(page, "tab-" + id))
+    expect(tab === find(page, "tab-" + id)).toBe(true)
     expect(tab.kids).toEqual([label])
     const before = ran.length
     click(tab)
@@ -120,15 +127,15 @@ test("number shortcuts follow the new tab order instead of appearing in visible 
   const previous = appPlatform.current
   const bindings: Readonly<Record<string, unknown>> = keys["layout:orc"]
   try {
-    for (const [platform, modifier, binding] of [["macos", "⌘", "cmd"], ["linux", "Ctrl+", "ctrl"], ["windows", "Ctrl+", "ctrl"]] as const) {
+    for (const [platform, modifier, binding] of [["macos", "⌘", "cmd"], ["linux", "Super+", "cmd"], ["windows", "Ctrl+", "ctrl"]] as const) {
       appPlatform.current = platform
       const page = new OrcTabs().render(cx)
-      for (const [index, [id, label]] of [...tabOrder, ["orc-settings", "Settings"]].entries()) {
+      for (const [id, label, key] of shortcuts) {
         const tab = find(page, "tab-" + id)
         if (tab === null) throw new Error("Missing tab " + label)
-        if (id !== "orc-settings") expect(tab.kids).toEqual([label])
-        expect(setting(tab, "tooltip")).toBe(`${label} (${modifier}${index + 1})`)
-        expect(bindings[binding + "-" + (index + 1)]).toEqual({ command: "layout.select", args: { stack: "orc-views", child: id } })
+        expect(tab.kids.every(kid => typeof kid === "object" || kid === label)).toBe(true)
+        expect(setting(tab, "tooltip")).toBe(`${label} (${modifier}${key})`)
+        expect(bindings[`${binding}-${key}`]).toEqual({ command: "layout.select", args: { stack: "orc-views", child: id } })
       }
     }
   } finally {
@@ -140,8 +147,9 @@ test("Settings stays at the right edge instead of joining the tab scroller", asy
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const view = new OrcTabs()
   const page = view.render(cx)
-  const gear = childAt(nodeOf(page), 1)
-  expect(find(page, "tab-orc-settings")).toBe(gear)
+  const root = nodeOf(page)
+  const gear = childAt(root, root.kids.length - 1)
+  expect(find(page, "tab-orc-settings") === gear).toBe(true)
   expect(gear.kids).toHaveLength(1)
   expect(setting(childAt(gear, 0), "svg")).toBe("mods/orc-design-system/icons/settings.svg")
   expect(setting(gear, "accessibility_label")).toBe("Settings")
@@ -158,6 +166,35 @@ test("Settings stays at the right edge instead of joining the tab scroller", asy
     expect(setting(selected, "pressed")).toBe(true)
   } finally {
     appLayout.current = previous
+  }
+})
+
+test("Resources and Inbox open their existing views from gear-sized buttons instead of scrolling tabs", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const page = new OrcTabs().render(cx)
+  const root = nodeOf(page)
+  const gear = find(page, "tab-orc-settings")
+  if (gear === null) throw new Error("Missing Settings gear")
+  const expected = [
+    ["Resources", "monitor", "cmd-3", "orc-resources"],
+    ["Inbox", "inbox", "cmd-5", "orc-inbox"]
+  ] as const
+  for (const [index, [label, icon, shortcut, target]] of expected.entries()) {
+    const control = find(page, `tab-${target}`)
+    if (control === null) throw new Error(`Missing ${label} button`)
+    expect(parentOf(page, control)).toBe(root)
+    expect(childAt(root, root.kids.length - 3 + index)).toBe(control)
+    expect(setting(control, "role")).toBe("button")
+    expect(setting(control, "h")).toBe(setting(gear, "h"))
+    expect(setting(control, "w")).toBe(setting(gear, "w"))
+    expect(setting(control, "accessibility_label")).toBe(label)
+    expect(setting(childAt(control, 0), "svg")).toBe(`mods/orc-design-system/icons/${icon}.svg`)
+    expect(setting(childAt(control, 0), "size")).toBe(setting(childAt(gear, 0), "size"))
+    const targetCommand = { name: "layout.select", args: { stack: "orc-views", child: target } }
+    expect(keys["layout:orc"][shortcut]).toEqual({ command: targetCommand.name, args: targetCommand.args })
+    const before = ran.length
+    click(control)
+    expect(ran.slice(before)).toEqual([targetCommand])
   }
 })
 

@@ -75,6 +75,25 @@ test("Design system uses the same button treatment as Refresh instead of a ghost
   }
 })
 
+test("Settings keeps both actions at the bottom of the sidebar instead of above the page", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const page = new OrcSettings().render()
+  const sidebar = find(page, "settings-sidebar")
+  const actions = find(page, "settings-actions")
+  if (sidebar === null || actions === null) throw new Error("Missing Settings sidebar actions")
+  expect(parentOf(page, actions)).toBe(sidebar)
+  expect(find(page, "settings-actions")?.calls).toContainEqual({ name: "mt_auto", args: [] })
+  expect(find(page, "nav-Files")?.calls).toContainEqual({ name: "h", args: [26] })
+  expect(sidebar.calls.findLast((call) => call.name === "bg")?.args).toEqual(find(page, "orc-settings")?.calls.findLast((call) => call.name === "bg")?.args)
+  const before = ran.length
+  click(find(page, "open-orc-design-system"))
+  expect(ran.slice(before)).toEqual([{ name: "layout.switch", args: { name: "orc-design-system" } }])
+  const view = new OrcSettings()
+  await refresh(view)
+  press(view, "nav-Dispatch")
+  expect(find(view.render(), "settings-Dispatch")).not.toBeNull()
+})
+
 test("Settings refuses a new wire version", () => {
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
 })
