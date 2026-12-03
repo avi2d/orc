@@ -138,7 +138,7 @@ If the limit is hit, the launcher reports the timeout, copies completed output f
 ## Run the native Agents case
 
 Install `xdotool`, Pillow for system Python 3, Tesseract with English data, and Fontconfig in addition to the Linux scratch App dependencies.
-Set `HERDR_LAB_HELPER` to the absolute path to the lab helper.
+Set `HERDR_LAB_HELPER` to the absolute path of `fm-herdr-lab.sh`, as [Provision the lab session](#provision-the-lab-session) describes.
 Run the proof script without provisioning a session first:
 
 ```sh
@@ -157,7 +157,7 @@ It also checks that the case runner fails when asked to find the question before
 
 The CI run saves the primary captures in the `herdr-app-orc-1` artifact, even if the case fails.
 Open the Qase run from the publishing job summary to see the result for ORC-1 and its screenshots.
-Only trusted runs publish to Qase.
+Only pushes to `main` in this repository and pull requests from its `fm/orc-489-first-native-herdr` branch publish to Qase.
 Without `QASE_TESTOPS_API_TOKEN`, the publishing job logs a skip.
 The job never changes the Qase case.
 

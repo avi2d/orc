@@ -16,7 +16,7 @@ if image.size != (1400, 900):
 image = ImageOps.autocontrast(image.convert("L").crop(tuple(map(int, sys.argv[2:]))))
 if ImageStat.Stat(image).median[0] < 128:
     image = ImageOps.invert(image)
-image = image.resize((image.width * 3, image.height * 3), Image.Resampling.BICUBIC)
+image = image.resize((image.width * 3, image.height * 3), Image.BICUBIC)
 ImageOps.expand(image, border=24, fill=255).save(sys.stdout.buffer, "PNG")
 `
 
@@ -69,7 +69,7 @@ const matches = (expect: Assertion, read: ReturnType<typeof readImage>, reply: S
     case "answer-heading": return read("heading") === normalize("You chose: " + reply.answer)
     case "question-hidden": return !read("question").includes(normalize(reply.question)) && !read("detail").includes(normalize(reply.question))
     case "question-inside-answer": return read("question").includes(normalize(reply.question))
-    case "no-delivery": return !/\b(delivered|relayed|sent)\b/.test(read("detail"))
+    case "no-delivery": return !/\b(deliver\w*|relay\w*|sent)\b/.test(read("detail"))
   }
 }
 
