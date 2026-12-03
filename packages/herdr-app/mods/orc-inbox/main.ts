@@ -6,7 +6,7 @@ import { DecisionReview } from "../../src/decision-review"
 import { runMerge } from "../../src/agents-merge"
 import { listenFor } from "../../src/ask-view"
 import type { InboxApproval } from "../../src/inbox"
-import { type InboxDocuments, readInbox } from "../../src/inbox-read"
+import { type InboxDocuments, inboxRefreshMs, readInbox } from "../../src/inbox-read"
 import { InboxScroll, inboxGap, inboxPadding } from "../../src/inbox-scroll"
 import { InboxAnswers } from "../../src/inbox-view"
 import type { Reading } from "../../src/orc-read"
@@ -33,7 +33,7 @@ export default class OrcInbox extends View {
   }
 
   override init(_props: unknown, cx: AsyncContext): void {
-    refreshWhenShown("orc-inbox", 10_000, cx, this)
+    refreshWhenShown("orc-inbox", inboxRefreshMs, cx, this)
     cx.timer.every(150, (tick) => this.tick(tick))
     cx.spawn((task) => listenFor("merge", () => this.merge(task)))
   }

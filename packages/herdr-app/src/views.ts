@@ -19,7 +19,7 @@ export const tabViews = [
   { id: "orc-agents", label: "Agents", key: "3" }
 ] as const
 
-const inboxView = { id: "orc-inbox", label: "Inbox", key: "4", icon: "inbox" } as const
+export const inboxView = { id: "orc-inbox", label: "Inbox", key: "4", icon: "inbox" } as const
 export const iconViews = [
   { id: "orc-resources", label: "Resources", key: "2", icon: "monitor" },
   inboxView,

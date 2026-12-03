@@ -96,6 +96,8 @@ To return, select **Back to Orc**, press Escape, or run `herdr-app do layout.swi
 ## Answer in the Inbox
 
 Select **Inbox** or press `cmd-4` to see everything Orc assigns to you, oldest first.
+The **Inbox** button shows how many open questions need your answer.
+It shows `9+` for ten or more questions and no badge when none need an answer.
 
 ![Inbox with an overdue event and decisions assigned across tasks](images/herdr-inbox.png)
 
