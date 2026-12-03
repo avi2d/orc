@@ -21,7 +21,8 @@ const waitFor = async (
 }
 
 const render = async (
-  home: string, sourceBundle: string, core: string, version: string, session: string, capture: boolean, signal: AbortSignal
+  home: string, sourceBundle: string, core: string, version: string, session: string, capture: boolean, stateHome: string,
+  signal: AbortSignal
 ): Promise<void> => {
   const bundle = join(home, "Herdr.app")
   const app = join(bundle, "Contents/MacOS/Herdr")
@@ -55,7 +56,7 @@ const render = async (
         throw new Error("The fixture App does not own its private socket.")
       }
       await waitFor(
-        async () => coreIsolated(running.pid, corePid, coreSocket, join(loginHome, ".local/state/herdr-core")),
+        async () => coreIsolated(running.pid, corePid, coreSocket, { loginHome, stateHome }),
         running, signal, "The fixture App did not connect to its private core."
       )
       const call = async (...args: ReadonlyArray<string>): Promise<void> => {
@@ -79,9 +80,9 @@ const render = async (
   await withFixtureCore(() => launch([core, "serve"], "core.log"), privateCoreSocket(coreSocket, core), signal, show)
 }
 
-const [home, bundle, core, version, session, mode] = process.argv.slice(2)
+const [home, bundle, core, version, session, mode, stateHome] = process.argv.slice(2)
 if (!home || !bundle || !core || !version || !session || (mode !== "open" && mode !== "capture")) {
   throw new Error("The native fixture runner needs its lab and fixture paths.")
 }
 
-await runFrame(home, session, (signal) => render(home, bundle, core, version, session, mode === "capture", signal))
+await runFrame(home, session, (signal) => render(home, bundle, core, version, session, mode === "capture", stateHome, signal))
