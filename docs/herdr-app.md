@@ -67,7 +67,8 @@ Choose **Files** to see the paths and status of local Orc files, including files
 Each row says what Orc uses the file for.
 **Related files** lists instruction paths without checking their contents.
 **Project agent instructions** shows the path relative to the checkout as supplied by Orc.
-Select the copy icon after a path to copy the full path as supplied, without opening the file.
+Select **Open** beside an absolute path to open the file in its default application.
+Select the copy icon to copy the path without opening the file.
 
 ### Beat status
 
