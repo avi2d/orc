@@ -1,6 +1,6 @@
 import { stopChild } from "./fixture-core"
 
-type Child = Pick<Bun.Subprocess, "pid" | "exitCode" | "exited" | "kill">
+type Child = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">
 
 export const waitForNativeCommand = async (
   child: Child, signal: AbortSignal, timeout: number, failure: string
