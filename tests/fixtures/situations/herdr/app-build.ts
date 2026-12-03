@@ -4,7 +4,7 @@ import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
 import { situations, type SituationId, type Stage } from "../manifest"
 import { readResourceReports } from "../resource-reports"
-import type { SavedReply } from "../routes"
+import { resourceReports, type SavedReply } from "../routes"
 import { landings, type Landing, type Theme } from "./captures"
 
 interface FixtureResourceRead {
@@ -16,6 +16,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: Fix
   name: "read-only fixture",
   setup(build) {
     const host = "fixture-host"
+    const reportKeys = resources === undefined ? [] : resourceReports.map((report) => JSON.stringify(["orc-dash", "report", report]))
     if (resources !== undefined) {
       build.onLoad({ filter: /[/]orc-resources[/]main\.ts$/ }, async ({ path }) => ({
         contents: `const Date = class extends globalThis.Date { static now() { return ${resources.clock} } }\n` + await readFile(path, "utf8"),
@@ -27,16 +28,16 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: Fix
     build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
       contents: `
         import { setShared } from "${host}"
-        import { isResourceReport, savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
+        import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
         export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
+        const reportKeys = new Set(${JSON.stringify(reportKeys)})
         export async function exec(command, args = [], options) {
           if (options?.on != null || options?.cwd !== undefined) return { code: 126, stdout: "", stderr: "Read-only fixture: command refused." }
-          const report = ${resources !== undefined} && isResourceReport(command, args)
-          setShared("fixture.read." + JSON.stringify([command, ...args]), true)
-          if (report && ${resources?.pending === true}) return new Promise(() => {})
-          const reply = savedReply(reads, command, args)
-          return reply
+          const route = JSON.stringify([command, ...args])
+          setShared("fixture.read." + route, true)
+          if (${resources?.pending === true} && reportKeys.has(route)) return new Promise(() => {})
+          return savedReply(reads, command, args)
         }
         export async function readTextFile() { return null }
         export async function writeTextFile() { throw new Error("Read-only fixture: write refused.") }

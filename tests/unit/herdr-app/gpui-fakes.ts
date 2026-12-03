@@ -164,16 +164,22 @@ class IdleEntity {
   set_props = unused
   release = unused
 }
-export const cx: Context = Object.assign(IdleEntity, {
-  stop_propagation: () => { stopped.push(true) }, notify: () => undefined, spawn: (body: (task: AsyncContext) => unknown) => {
-    spawned.push(Promise.resolve(body(cx)))
-    return idleTask()
-  },
-  bind_keys: unused, propagate: unused, phase: unused, theme: unused, open_url: unused,
-  read_from_clipboard: unused, write_to_clipboard: (text: string) => { clipboardWrites.push(text) },
-  focus_handle: focusHandle, sleep: () => Promise.resolve(),
-  timer: { after: unused, every: unused }
-}) satisfies Context
+const makeContext = (every: Context["timer"]["every"]): Context => {
+  const context = Object.assign(class extends IdleEntity {}, {
+    stop_propagation: () => { stopped.push(true) }, notify: () => undefined, spawn: (body: (task: AsyncContext) => unknown) => {
+      spawned.push(Promise.resolve(body(context)))
+      return idleTask()
+    },
+    bind_keys: unused, propagate: unused, phase: unused, theme: unused, open_url: unused,
+    read_from_clipboard: unused, write_to_clipboard: (text: string) => { clipboardWrites.push(text) },
+    focus_handle: focusHandle, sleep: () => Promise.resolve(),
+    timer: { after: unused, every }
+  }) satisfies Context
+  return context
+}
+
+export const cx = makeContext(unused)
+export const cxWithoutRefresh = makeContext(idleTask)
 
 export const click = (element: Node | null): void => {
   const handler = element?.calls.find((call) => call.name === "on_click")?.args[0]

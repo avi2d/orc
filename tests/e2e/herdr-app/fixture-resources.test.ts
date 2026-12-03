@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { buildFixtureApp } from "../../fixtures/situations/herdr/app-build"
 import { withFixtureHome } from "../../fixtures/situations/home"
 import { type resourceCases, type Stage } from "../../fixtures/situations/manifest"
-import { cx, sharedValues, shown, spawned } from "../../unit/herdr-app/gpui-fakes"
+import { cxWithoutRefresh, sharedValues, shown, spawned } from "../../unit/herdr-app/gpui-fakes"
 
 type AppMod = typeof import("../../../packages/herdr-app/mods/orc-resources/main")
 
@@ -64,7 +64,7 @@ for (const frame of frames) {
       for (const [key, value] of Object.entries(profile)) sharedValues.set(key, value)
       const { default: OrcResources }: AppMod = await import(join(appHome, "mods/orc-resources/main.js"))
       const view = new OrcResources()
-      view.init(undefined, { ...cx, timer: { ...cx.timer, every: () => ({ cancel: () => undefined, is_done: () => true }) } })
+      view.init(undefined, cxWithoutRefresh)
       expect(spawned.length - start).toBe(2)
       if (!frame.pending) await Promise.all(spawned.slice(start))
       const text = shown(view.render())
