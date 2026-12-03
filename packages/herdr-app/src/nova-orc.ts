@@ -71,7 +71,7 @@ export const field = (t: Palette, state: InputState, size: ControlSize, shape: "
   return focused ? input.border(2).px(space(2.5) - 1).border_color(t.foreground) : input
 }
 
-export const iconButton = (t: Palette, id: string, icon: NovaIcon, label: string, press: Press): Element =>
+export const iconButton = (t: Palette, id: string, icon: NovaIcon, label: string, press: Press | null): Element =>
   novaControl(t.mode, id, novaIcon(icon, space(4), t.foreground), "ghost", press)
     .size(24).px(0).flex_none().accessibility_label(label).tooltip(label)
 
@@ -133,7 +133,7 @@ const hoveredIconTabs = new Set<string>()
 export const tab = (t: Palette, id: string, label: TabLabel, on: boolean, press: Press | null): Element => {
   const name = typeof label === "string" ? label : label.label
   const lit = on || (press !== null && hoveredIconTabs.has(id))
-  const content = typeof label === "string" ? label : novaIcon(label.icon, space(4), novaTabInk(t.mode, lit))
+  const content = typeof label === "string" ? label : novaIcon(label.icon, space(3.5), novaTabInk(t.mode, lit))
   const control = novaTab(t.mode, id, name, on, press, content).h(28).flex_none()
   const shown = on ? control.border_color(controlBoundary(t)) : control
   if (typeof label === "string") return shown.px(12).justify_start()

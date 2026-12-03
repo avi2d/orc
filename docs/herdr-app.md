@@ -50,7 +50,7 @@ Drag over prose in a Thread, an Event card, or Inbox details, then press your pl
 
 ## Check local settings
 
-Select the **Settings** gear at the left of the tab bar, or press `cmd-5`.
+Select the **Settings** gear at the right of the tab bar, or press `cmd-5`.
 Choose a section in the Settings sidebar.
 In a narrow window, use the **Settings section** menu instead.
 Use **Refresh** after a change on disk.
@@ -87,7 +87,7 @@ A run parked on that machine can resume there even if the task has no pin.
 
 ## Open the design system gallery
 
-Select **Design system** in the Orc top bar to see Orc's colours and components with sample data.
+Open **Settings** and select **Design system** to see Orc's colours and components with sample data.
 In **Examples**, open a component to try all its variants on one page.
 The page shows the matching shadcn example beside Orc's and links to the shadcn original.
 To open the gallery directly, run `herdr-app do layout.switch --name orc-design-system`.

@@ -24,10 +24,29 @@ const chatToolsSource = import.meta.dir + "/chat-tools.ts"
 // Pi runs outside the compiled orc and cannot read its embedded files, so orc writes the bundle into the orc home first.
 const placeChatTools = (orcHome: string): Effect.Effect<string, ChatError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    if (chatToolsBundle === null) {
-      return chatToolsSource
-    }
     const fs = yield* FileSystem.FileSystem
+    if (chatToolsBundle === null) {
+      if (!(yield* fs.exists(import.meta.dir + "/chat-command.ts").pipe(
+        Effect.mapError((error) => new ChatError({ message: "orc chat: cannot find the chat tools: " + error.message }))
+      ))) return chatToolsSource
+      const built = yield* Effect.tryPromise({
+        try: () => Bun.build({ entrypoints: [chatToolsSource], target: "node", format: "esm" }),
+        catch: (error) => new ChatError({ message: "orc chat: cannot build the chat tools: " + String(error) })
+      })
+      const output = built.outputs.at(0)
+      if (!built.success || output === undefined) {
+        return yield* new ChatError({ message: "orc chat: cannot build the chat tools: " + built.logs.map((log) => log.message).join("; ") })
+      }
+      const bundle = yield* Effect.tryPromise({
+        try: () => output.text(),
+        catch: (error) => new ChatError({ message: "orc chat: cannot read the chat tools: " + String(error) })
+      })
+      const placed = orcHome + "/chat-tools.mjs"
+      const temporary = placed + "." + crypto.randomUUID()
+      yield* fs.writeFileString(temporary, bundle).pipe(Effect.andThen(fs.rename(temporary, placed)),
+        Effect.mapError((error) => new ChatError({ message: "orc chat: cannot write the chat tools: " + error.message })))
+      return placed
+    }
     const placed = orcHome + "/chat-tools.js"
     yield* fs.readFileString(chatToolsBundle).pipe(
       Effect.flatMap((bundle) => fs.writeFileString(placed, bundle)),
