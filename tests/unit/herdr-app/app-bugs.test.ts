@@ -137,6 +137,8 @@ test("Cmd+3 takes keyboard focus off the mouse-clicked Resources button instead 
   }
 })
 
+const attachedRaw = { id: "orc-chat-raw", type: "column", children: [{ id: "orc-chat-pane", type: "block", content: { terminal: "orc-chat-pane" } }] }
+
 test("activating Chat by click or shortcut focuses the terminal rather than leaving focus on Turns", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const context: Context = Object.assign(class extends cx {}, {
@@ -147,7 +149,7 @@ test("activating Chat by click or shortcut focuses the terminal rather than leav
   const start = spawned.length
   const view = new OrcTabs()
   try {
-    appLayout.current = { id: "orc-views", active: "orc-board", children: [{ id: "orc-chat", active: "orc-chat-turns" }] }
+    appLayout.current = { id: "orc-views", active: "orc-board", children: [{ id: "orc-chat", active: "orc-chat-turns", children: [attachedRaw] }] }
     sharedValues.set("orc.chat.session", "/scratch/chat.jsonl")
     initView(view, context)
     const expected = [
@@ -203,7 +205,7 @@ for (const chord of ["cmd-1", "cmd-shift-h"] as const) {
 test("a chat that finishes starting after the user leaves does not steal focus from Backlog", async () => {
   const { focusChatIfRaw } = await import("../../../packages/herdr-app/src/chat-focus")
   const previous = appLayout.current
-  const children = [{ id: "orc-chat", active: "orc-chat-raw" }]
+  const children = [{ id: "orc-chat", active: "orc-chat-raw", children: [attachedRaw] }]
   const before = ran.length
   try {
     appLayout.current = { id: "orc-views", active: "orc-board", children }

@@ -2,6 +2,7 @@ import { type AsyncContext, type Context, type Element, View, div } from "gpui-k
 import { ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { exec, hc, home, layout, props, readTextFile, run, setShared, shared, writeTextFile } from "herdr"
 import { chatSessionKey, chatTerminalId, focusChatIfRaw, rawChat, selectChat } from "../../src/chat-focus"
+import { attachChatPane } from "../../src/chat-pane"
 import { ChatSession, type ChatProcess } from "../../src/chat-session"
 import { chatTerminal, endPreviousReleaseChat, previousReleaseChatKey } from "../../src/chat-terminal"
 import { fields } from "../../src/guard"
@@ -78,8 +79,8 @@ export default class OrcChat extends View {
         if (chat === null) return
         this.status = { kind: "ready", chat }
         setShared(chatSessionKey, chat.session)
-        run("layout.show", { id: chatTerminalId })
-        focusChatIfRaw()
+        attachChatPane()
+        task.timer.after(0, focusChatIfRaw)
       } catch (error) {
         this.status = { kind: "failed", reason: error instanceof Error ? error.message : "Cannot start chat" }
       }
