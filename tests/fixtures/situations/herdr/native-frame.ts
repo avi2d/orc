@@ -81,7 +81,7 @@ const render = async (
 }
 
 const [home, bundle, core, version, session, mode, stateHome] = process.argv.slice(2)
-if (!home || !bundle || !core || !version || !session || (mode !== "open" && mode !== "capture") || stateHome === undefined) {
+if (!home || !bundle || !core || !version || !session || (mode !== "open" && mode !== "capture")) {
   throw new Error("The native fixture runner needs its lab and fixture paths.")
 }
 
