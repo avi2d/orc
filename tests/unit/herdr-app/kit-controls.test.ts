@@ -91,8 +91,8 @@ const shortcuts = [
   ["orc-agents", "Agents", "⌘3", "Ctrl+3"],
   ["orc-resources", "Resources", "⇧⌘M", "Ctrl+Shift+M"],
   ["orc-inbox", "Inbox", "⇧⌘I", "Ctrl+Shift+I"],
-  ["orc-settings", "Settings", "⇧⌘,", "Ctrl+Shift+,"],
-  ["orc-keybindings", "Keyboard shortcuts", "⇧⌘H", "Ctrl+Shift+H"]
+  ["orc-keybindings", "Keyboard shortcuts", "⇧⌘H", "Ctrl+Shift+H"],
+  ["orc-settings", "Settings", "⇧⌘,", "Ctrl+Shift+,"]
 ] as const
 
 test("Chat takes the first tab's page and Backlog the second instead of keeping the chat icon and Board", async () => {
@@ -147,12 +147,25 @@ test("tooltips and the shortcuts dialog use Ctrl instead of Cmd on Windows and L
   }
 })
 
-test("Settings stays beside Keyboard shortcuts instead of joining the tab scroller", async () => {
+test("the toolbar and shortcuts dialog put Settings last instead of Keyboard shortcuts", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const { default: OrcKeybindings } = await import("../../../packages/herdr-app/mods/orc-keybindings/main")
+  const page = new OrcTabs().render(cx)
+  const root = nodeOf(page)
+  const toolbar = shortcuts.slice(3)
+  expect(root.kids.slice(1).map((_, index) => setting(childAt(root, index + 1), "accessibility_label")))
+    .toEqual(toolbar.map(([, label]) => label))
+  const words = shown(new OrcKeybindings().render())
+  const positions = toolbar.map(([, label]) => words.lastIndexOf(label))
+  expect(positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1]))).toBe(true)
+})
+
+test("Settings stays last instead of joining the tab scroller", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const view = new OrcTabs()
   const page = view.render(cx)
   const root = nodeOf(page)
-  const gear = childAt(root, root.kids.length - 2)
+  const gear = childAt(root, root.kids.length - 1)
   expect(find(page, "tab-orc-settings") === gear).toBe(true)
   expect(gear.kids).toHaveLength(1)
   expect(setting(childAt(gear, 0), "svg")).toBe("mods/orc-design-system/icons/settings.svg")
@@ -194,7 +207,7 @@ test("the right-side tools are gear-sized and the keyboard button opens a dialog
     expect(setting(childAt(control, 0), "svg")).toBe(`mods/orc-design-system/icons/${icon}.svg`)
     expect(setting(childAt(control, 0), "size")).toBe(setting(childAt(gear, 0), "size"))
     if (target === "orc-keybindings") {
-      expect(childAt(root, root.kids.length - 1)).toBe(control)
+      expect(childAt(root, root.kids.length - 2)).toBe(control)
       const previous = dialog.overlay
       try {
         click(control)
