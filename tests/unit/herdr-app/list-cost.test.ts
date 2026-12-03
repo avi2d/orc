@@ -110,17 +110,16 @@ test("Agents creates the answer field on a view tick instead of in the async rea
   const reads: Array<Promise<unknown>> = []
   const ticks: Array<(tick: AsyncContext) => void> = []
   const task = { cancel: () => undefined, is_done: () => true }
-  const context = {
-    ...cx,
+  const context = Object.assign(class extends cx {}, {
     spawn(body: (running: AsyncContext) => unknown) {
       reads.push(Promise.resolve(body(context)))
       return task
     },
-    timer: { ...cx.timer, every(ms, tick) {
+    timer: { ...cx.timer, every(ms: number, tick: (running: AsyncContext) => void) {
       if (ms <= 1000) ticks.push(tick)
       return task
     } }
-  } satisfies AsyncContext
+  }) satisfies AsyncContext
 
   awaiting(1)
   try {
