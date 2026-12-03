@@ -239,7 +239,7 @@ describe("the subscriptions table over a subquo reading", () => {
     expect(rowsOver(["codex"])).toEqual([["codex", [["week", 70]]]])
   })
 
-  test("shows three windows with the monthly forecast, not six when the peer reads the default OpenCode Go login", () => {
+  test("keeps the month label and forecast on one row instead of adding a peer's monthly row", () => {
     const local = viewOver(["opencode-go"])
     const decoded = decodeQuota(reportFor(["opencode-go"], fixtureText("quota-axi/full.json")))
     if (decoded.kind !== "ok") throw new Error(decoded.issue)
@@ -261,8 +261,8 @@ describe("the subscriptions table over a subquo reading", () => {
       { name: "remote", reading: { kind: "ok", value: subscriptionReport(remote.accounts, remote.now) } }
     ])
     const rows = subscriptionRows(subscriptionsOf(JSON.stringify({ schemaVersion: 1, sources: { quota: { status: "ok", report: compact } } })), DateTime.toEpochMillis(readAt))
-    expect(rows.map((group) => [group.account, windowsOf(group).map((row) => [row.usedPercent, row.runsOut])])).toEqual([
-      ["opencode-go", [[0, null], [9, null], [71, "8d 3h"]]]
+    expect(rows.map((group) => [group.account, windowsOf(group).map((row) => [row.label, row.usedPercent, row.runsOut])])).toEqual([
+      ["opencode-go", [["rolling", 0, null], ["week", 9, null], ["month", 71, "8d 3h"]]]
     ])
     expect(compact.windows.find((window) => window.resetsAt === DateTime.formatIso(sameReset))?.startsAt)
       .toBe("2026-11-07T10:59:08.000Z")
