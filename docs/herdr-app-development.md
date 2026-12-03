@@ -152,8 +152,7 @@ It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
 It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
 
 The script writes both theme screenshots and `result.json` to the output directory.
-It compares a second run byte for byte.
-It also checks that the case runner fails when asked to find the question before the answer is expanded.
+It checks that the case runner fails when asked to find the question before the answer is expanded.
 
 The CI run saves the primary captures in the `herdr-app-orc-1` artifact, even if the case fails.
 Open the Qase run from the publishing job summary to see the result for ORC-1 and its screenshots.

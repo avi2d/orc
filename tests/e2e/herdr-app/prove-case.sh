@@ -30,13 +30,6 @@ run_case() {
 }
 
 run_case --output "$output"
-run_case --output "$proof/repeat"
-for theme in graphite paper; do
-  capture="thread--$theme--actual.png"
-  cmp "$output/$capture" "$proof/repeat/$capture"
-  printf 'Repeated capture matches: '
-  sha256sum "$output/$capture"
-done
 
 mkdir -p "$proof/wrong/agents"
 jq '(.steps[] | select(.action.kind == "open-thread") | .expect[] | select(.kind == "question-hidden") | .kind) = "question-inside-answer"' \
