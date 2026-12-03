@@ -49,7 +49,8 @@ void mock.module("herdr", () => ({
       ? { code: 1, stdout: "", stderr: `Unexpected command: ${line}` }
       : { code: 0, stdout: JSON.stringify(document), stderr: "" })
   },
-  openOverlay: () => undefined, nextCommand: () => undefined, notify: () => undefined, readTextFile: () => undefined, run: () => undefined
+  openOverlay: () => undefined, nextCommand: () => undefined, notify: () => undefined, readTextFile: () => undefined, run: () => undefined,
+  props: () => undefined
 }))
 
 const rowsOnScreen = 12

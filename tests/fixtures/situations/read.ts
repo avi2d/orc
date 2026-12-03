@@ -1,0 +1,42 @@
+import { BunServices } from "@effect/platform-bun"
+import { Effect } from "effect"
+import { join } from "node:path"
+import { seedEscalation } from "./decider-escalated"
+import { fixtureEnv } from "./home"
+import type { SituationId, Stage } from "./manifest"
+import { orcReadRoutes, type Route, type SavedReply } from "./routes"
+import { seedRunDeath } from "./run-died"
+import { writeConfig } from "./seed-config"
+import { seedLateAnswer } from "./thread-late"
+import { seedHeldTask } from "./task-held"
+import { seedUpdateFailure } from "./update-failed"
+
+const seeds = {
+  "run-died": seedRunDeath,
+  "thread-late": seedLateAnswer,
+  "task-held": seedHeldTask,
+  "update-failed": seedUpdateFailure,
+  "decider-escalated": seedEscalation
+}
+
+const orc = join(import.meta.dir, "../../../packages/run/src/bin.ts")
+
+const clock = join(import.meta.dir, "read-clock.ts")
+
+const read = async (home: string, id: SituationId, route: Route): Promise<SavedReply> => {
+  const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", clock, orc, ...route.args], {
+    cwd: home, env: { ...fixtureEnv(home), ORC_FIXTURE_SITUATION: id }, stdin: "ignore", stdout: "pipe", stderr: "pipe"
+  })
+  const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+  if (code !== 0) throw new Error("Fixture read failed: " + route.args.join(" ") + "\n" + stderr.trim())
+  return { ...route, reply: { code, stdout, stderr } }
+}
+
+export const readFixture = async (home: string, id: SituationId, stage: Stage): Promise<ReadonlyArray<SavedReply>> => {
+  const orcHome = fixtureEnv(home)["ORC_HOME"] ?? ""
+  const inputs = await Effect.runPromise(Effect.gen(function*() {
+    yield* writeConfig(home, orcHome)
+    return yield* seeds[id](orcHome, stage)
+  }).pipe(Effect.provide(BunServices.layer)))
+  return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
+}
