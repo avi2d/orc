@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test"
-import type { Context } from "gpui-kit"
+import type { AsyncContext, Context } from "gpui-kit"
 import fixture from "../../fixtures/attention/herdr-app.json"
 import { cx } from "./gpui-fakes"
 
@@ -49,7 +49,7 @@ void mock.module("herdr", () => ({
       ? { code: 1, stdout: "", stderr: `Unexpected command: ${line}` }
       : { code: 0, stdout: JSON.stringify(document), stderr: "" })
   },
-  openOverlay: () => undefined, nextCommand: () => undefined, notify: () => undefined, readTextFile: () => undefined, run: () => undefined,
+  openOverlay: () => undefined, nextCommand: () => Promise.reject(new Error("No commands")), notify: () => undefined, readTextFile: () => undefined, run: () => undefined,
   props: () => undefined
 }))
 
@@ -103,6 +103,37 @@ const agentsFrame = async (count: number, folded = false) => {
   agents.folded = folded
   return frame(() => agents.render())
 }
+
+test("Agents creates the answer field on a view tick instead of in the async read that releases native inputs", async () => {
+  const { default: OrcAgents } = await import("../../../packages/herdr-app/mods/orc-agents/main")
+  const agents = new OrcAgents()
+  const reads: Array<Promise<unknown>> = []
+  const ticks: Array<(tick: AsyncContext) => void> = []
+  const task = { cancel: () => undefined, is_done: () => true }
+  const context = Object.assign(class extends cx {}, {
+    spawn(body: (running: AsyncContext) => unknown) {
+      reads.push(Promise.resolve(body(context)))
+      return task
+    },
+    timer: { ...cx.timer, every(ms: number, tick: (running: AsyncContext) => void) {
+      if (ms <= 1000) ticks.push(tick)
+      return task
+    } }
+  }) satisfies AsyncContext
+
+  awaiting(1)
+  try {
+    agents.init(undefined, context)
+    await Promise.all(reads)
+    expect(agents.allCards().map((card) => card.id)).toEqual(["garden-100"])
+    expect(agents.answers.boxes.size).toBe(0)
+    for (const tick of ticks) tick(context)
+    expect(agents.answers.boxes.size).toBe(1)
+    expect(frame(() => agents.render()).rangeRows.get("cards")).toBe(2)
+  } finally {
+    documents.clear()
+  }
+})
 
 test("an Agents frame with 300 cards awaiting you builds as many elements as one with 30 instead of building every card", async () => {
   const few = await agentsFrame(30)

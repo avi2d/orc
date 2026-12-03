@@ -55,11 +55,16 @@ const displayAnswers = (cards: readonly ThreadCard[]): readonly ThreadCard[] => 
   })
 }
 
+interface TimelineOptions {
+  readonly expandAnswers: boolean
+  readonly systemEvent?: (t: Palette, id: string, task: string, line: ThreadCard["line"]) => Element | null
+}
+
 export class ThreadTimeline {
   private readonly toggled = new Set<string>()
-  private readonly options: { readonly expandAnswers: boolean }
+  private readonly options: TimelineOptions
 
-  constructor(options: { readonly expandAnswers: boolean } = { expandAnswers: false }) {
+  constructor(options: TimelineOptions = { expandAnswers: false }) {
     this.options = options
   }
 
@@ -77,6 +82,10 @@ export class ThreadTimeline {
     const rows = cards.filter(card => !answered.has(card.key)).map(card => {
       const id = `${task}-${card.key}`
       const { line } = card
+      if (line.who === "beat") {
+        const event = this.options.systemEvent?.(t, id, task, line)
+        if (event != null) return event
+      }
       const source = line.kind === "answer" && card.questionKey !== null ? questions.get(card.questionKey) : undefined
       const body = source === undefined ? this.entry(t, id, card, actions) : this.disclosure(t, id,
         `${line.who === "user" ? "You chose" : "Chose"}: ${line.text}`,

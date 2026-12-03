@@ -1,5 +1,5 @@
 import { type Card, approvalOf, lastTab, recordedStatus } from "./agents"
-import { fields } from "./guard"
+import { fields, number } from "./guard"
 import type { ShownStep } from "./guard-show"
 
 export type RunPane = "ship" | "report" | "legacy"
@@ -9,10 +9,22 @@ export type Chosen =
   | { readonly kind: Primary | "review-turns" }
   | { readonly kind: "step" | "review-turn"; readonly id: number }
 
-export const initialThread = (props: unknown): { readonly selectedKey: string | null; readonly chosen: Chosen | null } => {
+interface AgentsStart {
+  readonly selectedKey: string | null
+  readonly chosen: Chosen | null
+  readonly snapshotTime: number | null
+}
+
+export const initialAgents = (props: unknown): AgentsStart => {
   const parsed = fields(props, "props")
-  const run = parsed.kind === "ok" ? parsed.value["initialThreadRun"] : null
-  return typeof run === "string" ? { selectedKey: run, chosen: { kind: "thread" } } : { selectedKey: null, chosen: null }
+  if (parsed.kind !== "ok") return { selectedKey: null, chosen: null, snapshotTime: null }
+  const run = parsed.value["initialThreadRun"]
+  const clock = number(parsed.value, "snapshotTime", "props")
+  return {
+    selectedKey: typeof run === "string" ? run : null,
+    chosen: typeof run === "string" ? { kind: "thread" } : null,
+    snapshotTime: clock.kind === "ok" ? clock.value : null
+  }
 }
 
 export const runPane = ({ kind, runId, delivery }: Pick<Card, "kind" | "runId" | "delivery">): RunPane =>

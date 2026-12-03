@@ -2,7 +2,7 @@ import { cp } from "node:fs/promises"
 import { join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
-import type { SituationId, Stage } from "../manifest"
+import { situations, type SituationId, type Stage } from "../manifest"
 import type { SavedReply } from "../routes"
 import { landings, type Landing, type Theme } from "./captures"
 
@@ -21,7 +21,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
         export async function exec(command, args = [], options) {
           const reply = savedReply(reads, command, args)
           if (options?.on != null || options?.cwd !== undefined) return { code: 126, stdout: "", stderr: "Read-only fixture: command refused." }
-          if (reply.code === 0) setShared("fixture.read." + JSON.stringify([command, ...args]), true)
+          setShared("fixture.read." + JSON.stringify([command, ...args]), true)
           return reply
         }
         export async function readTextFile() { return null }
@@ -34,17 +34,20 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
   }
 })
 
-const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Landing) => {
+const assembleFixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Landing) => {
   const children = layout.children.map((child) => {
     if (child.id === "orc-chat") return { id: child.id, type: "block", content: { mod: "orc-chat", props: { view: "unavailable" } } }
-    if (child.id === "orc-board" && landing.view === "orc-board") {
+    if (child.id === "orc-board" && landing.view === "orc-board" && landing.task !== undefined) {
       return { ...child, children: child.children?.map((pane) => pane.id === "orc-task"
         ? { ...pane, content: { ...pane.content, props: { initialThreadTask: landing.task } } }
         : pane) }
     }
-    if (child.id !== "orc-agents" || landing.view !== "orc-agents") return child
+    if (child.id !== "orc-agents") return child
+    const snapshotTime = Date.parse(situations[id].clock)
+    const run = landing.view === "orc-agents" ? landing.run : undefined
+    const props = run === undefined ? { snapshotTime } : { snapshotTime, initialThreadRun: run }
     return { ...child, children: child.children?.map((pane) => pane.id === "orc-agents-runs"
-      ? { ...pane, content: { ...pane.content, props: { initialThreadRun: landing.run } } }
+      ? { ...pane, content: { ...pane.content, props } }
       : pane) }
   })
   return {
@@ -52,9 +55,11 @@ const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Lan
     children: [
       { id: "orc-fixture-label", type: "block", size: { px: 24 }, content: { mod: "orc-fixture-label", props: { id, stage, theme, view: landing.view, ...("task" in landing ? { task: landing.task } : {}), ...("run" in landing ? { run: landing.run } : {}) } } },
       { id: layout.id, type: layout.type, header: layout.header, children, active: landing.view }
-    ]
+    ] as const
   }
 }
+
+export const fixtureLayout: typeof assembleFixtureLayout = assembleFixtureLayout
 
 const installMarker = async (appHome: string): Promise<void> => {
   const mod = appHome + "/mods/orc-fixture-label"
@@ -78,7 +83,7 @@ export const buildFixtureApp = async (
     Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme, landing))),
     Bun.write(appHome + "/shared.json", JSON.stringify({
       "frame.welcomed": "finished",
-      ...(landing.view === "orc-board" ? { "orc.board.selected": landing.task } : {})
+      ...(landing.view === "orc-board" && landing.task !== undefined ? { "orc.board.selected": landing.task } : {})
     })),
     Bun.write(appHome + "/settings.json", JSON.stringify({ theme: theme === "paper" ? "Paper" : "Graphite" })),
     Bun.write(appHome + "/window.json", JSON.stringify({ state: "windowed", bounds: [100, 80, 1400, 900] }))

@@ -39,6 +39,10 @@ Run `bun run fixtures -- capture thread-late --themes graphite,paper --output <d
 If you omit `--output`, the command prints the paths in a new temporary directory.
 Each PNG has a JSON file with the case, stage, theme, landing view, viewport, and App and Orc versions.
 
+Add `--landing chat`, `backlog`, `agents`, `inbox`, `resources`, or `settings` to capture a top-level view instead of the case's default.
+Use `--landing task` or `--landing run` to open its Thread when the case names a task or run.
+Saved situations do not include Chat conversations or Resources reports.
+
 ## Provision the lab session
 
 The Herdr lab helper is [`bin/fm-herdr-lab.sh`](https://github.com/avi2d/firstmate-lean/blob/main/bin/fm-herdr-lab.sh) in the firstmate-lean repository, outside this repository.

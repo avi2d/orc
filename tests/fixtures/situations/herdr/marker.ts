@@ -19,11 +19,21 @@ const ready = (): boolean => {
   const current = theme()
   const selected = themes().find((entry) => entry.name.toLowerCase() === textProp("theme"))
   if (selected === undefined || !Object.entries(selected.colors).every(([key, color]) => current[key] === color)) return false
-  if (view === "orc-settings") return read("orc", "app", "settings", "--json")
-  if (!read("orc", "backlog", "--json")) return false
-  if (view === "orc-inbox") return read("orc", "attention", "--json")
-  if (view === "orc-board") return read("orc", "backlog", "thread", textProp("task"), "--json")
-  return read("orc", "show", textProp("run"), "--json") && read("orc", "backlog", "thread", textProp("task"), "--json")
+  const task = textProp("task")
+  const run = textProp("run")
+  const backlog = () => read("orc", "backlog", "--json")
+  const attention = () => read("orc", "attention", "--json")
+  const thread = () => read("orc", "backlog", "thread", task, "--json")
+  switch (view) {
+    case "orc-chat": return true
+    case "orc-settings": return read("orc", "app", "settings", "--json")
+    case "orc-resources": return read("orc-dash", "report", "subscription-overview") && read("orc-dash", "report", "machine-overview")
+    case "orc-inbox": return backlog() && attention()
+    case "orc-board": return backlog() && attention() && read("orc", "runs", "--json") && (task === "" || thread())
+    case "orc-agents": return backlog() && attention() && read("orc", "runs", "--json", "--local") &&
+      (run === "" || (read("orc", "show", run, "--json") && thread()))
+    default: return false
+  }
 }
 
 export default class FixtureLabel extends View {

@@ -8,14 +8,14 @@ import { buildFixtureApp } from "./app-build"
 import { withFixtureHome } from "../home"
 import { fixtureLab, runInLab } from "./lab"
 import { isSituationId, situations, stages, type Stage, type SituationId } from "../manifest"
-import { landings, themes, type Landing, type Theme } from "./captures"
+import { captureLanding, landingOptions, themes, type Landing, type Theme } from "./captures"
 import { fitsNativeSockets, nativeTools, openNative } from "./native"
 import { readFixture } from "../read"
 
 const usage = [
   "bun run fixtures list",
   "bun run fixtures open <case> [--stage before|after] [--theme graphite|paper]",
-  "bun run fixtures capture <case> [--stage before|after] [--themes graphite,paper] [--landing settings] [--output <directory>]"
+  `bun run fixtures capture <case> [--stage before|after] [--themes graphite,paper] [--landing ${landingOptions.join("|")}] [--output <directory>]`
 ].join("\n")
 
 const arg = <A extends string>(values: ReadonlyArray<A>, word: string): A => {
@@ -53,7 +53,7 @@ const renderer = async (command: "open" | "capture"): Promise<Render> => {
 }
 
 const show = async (
-  id: SituationId, stage: Stage, theme: Theme, output: string | null, render: Render, landing: Landing = landings[id]
+  id: SituationId, stage: Stage, theme: Theme, output: string | null, render: Render, landing: Landing = captureLanding(id, undefined)
 ): Promise<void> => withFixtureHome(async (home) => {
   const { clock } = situations[id]
   await buildFixtureApp(home, id, stage, theme, await readFixture(home, id, stage), landing)
@@ -97,8 +97,7 @@ const main = async (): Promise<void> => {
   const stage = arg(stages, values.stage ?? situations[id].focus)
   const chosen = (values.themes ?? themes.join(",")).split(",").map((theme) => arg(themes, theme))
   if (new Set(chosen).size !== chosen.length) throw new Error("Name each theme once.")
-  if (values.landing !== undefined) arg(["settings"] as const, values.landing)
-  const landing: Landing = values.landing === undefined ? landings[id] : { view: "orc-settings" }
+  const landing = captureLanding(id, values.landing)
   const render = await renderer(command)
   const output = values.output ?? await mkdtemp(join(tmpdir(), "orc-captures-"))
   for (const theme of chosen) await show(id, stage, theme, output, render, landing)
