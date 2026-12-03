@@ -99,7 +99,7 @@ export function window(): {
   maximized: boolean;
   fullscreen: boolean;
   active: boolean;
-};
+} | null;
 export function placement(): {
   edge: "top" | "right" | "bottom" | "left";
   align: "start" | "center" | "end";

@@ -1,7 +1,6 @@
 import { cp } from "node:fs/promises"
 import { join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
-import keys from "../../../../packages/herdr-app/keys.json" with { type: "json" }
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
 import type { SituationId, Stage } from "../manifest"
 import type { SavedReply } from "../routes"
@@ -17,7 +16,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
       contents: `
         import { setShared } from "${host}"
         import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
-        export { appHome, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
+        export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
         export async function exec(command, args = [], options) {
           const reply = savedReply(reads, command, args)
@@ -77,7 +76,6 @@ export const buildFixtureApp = async (
   await Promise.all([
     installMarker(appHome),
     Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme, landing))),
-    Bun.write(appHome + "/keys.json", JSON.stringify(keys)),
     Bun.write(appHome + "/shared.json", JSON.stringify({
       "frame.welcomed": "finished",
       ...(landing.view === "orc-board" ? { "orc.board.selected": landing.task } : {})

@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test"
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { installApp, mergeKeys, readyBundledApp } from "../../../packages/run/src/features/installing-the-app/index"
+import { appKeys } from "../../../packages/herdr-app/src/workspace-shortcuts"
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -17,7 +18,7 @@ test("adds missing keys without replacing a person's binding", async () => {
   expect(result.skipped).toEqual([{ section: "layout:orc", key: "cmd-2", kept: "tab.next" }])
 })
 
-test("upgrading realigns shipped shortcuts but does not overwrite personal bindings", async () => {
+test("upgrading removes retired Orc shortcuts without deleting personal shortcuts on those keys", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-app-test-"))
   try {
     const source = join(root, "source")
@@ -27,26 +28,26 @@ test("upgrading realigns shipped shortcuts but does not overwrite personal bindi
     await mkdir(home, { recursive: true })
     await writeFile(join(source, "mods", "orc-chat", "main.js"), "orc")
     await writeFile(join(source, "layouts", "orc.json"), "{}")
-    await copyFile(join(import.meta.dir, "../../../packages/herdr-app/keys.json"), join(source, "keys.json"))
+    await writeFile(join(source, "keys.json"), JSON.stringify(appKeys))
     const keysFile = join(home, "keys.json")
     const select = (child: string) => ({ command: "layout.select", args: { stack: "orc-views", child } })
     const legacy = {
-      "cmd-1": select("orc-board"), "cmd-2": select("orc-resources"), "cmd-3": "app.palette",
-      "cmd-4": select("orc-inbox"), "cmd-5": select("orc-settings"), "cmd-k": "orc-drawer.toggle",
-      "ctrl-1": select("orc-board"), "ctrl-2": select("orc-resources")
+      "cmd-1": select("orc-chat"), "cmd-2": select("orc-board"), "cmd-3": "app.palette",
+      "cmd-4": select("orc-agents"), "cmd-5": select("orc-inbox"), "cmd-6": "tab.next", "cmd-k": "orc-drawer.toggle",
+      "ctrl-1": select("orc-board"), "ctrl-2": select("orc-resources"), "ctrl-3": select("orc-resources"),
+      "ctrl-4": select("orc-inbox"), "ctrl-5": select("orc-settings"), "ctrl-6": select("orc-settings")
     }
     await writeFile(keysFile, JSON.stringify({ "layout:orc": legacy }))
     const install = () => Effect.runPromise(installApp(source, home).pipe(Effect.provide(BunServices.layer)))
     const first = await install()
-    expect(first.removed).toEqual([{ section: "layout:orc", key: "cmd-k" }])
+    expect(first.removed.map(entry => entry.key)).toEqual(["cmd-4", "cmd-5", "cmd-k", "ctrl-4", "ctrl-5", "ctrl-6"])
     expect(first.skipped).toEqual([{ section: "layout:orc", key: "cmd-3", kept: "app.palette" }])
     const updated: unknown = JSON.parse(await readFile(keysFile, "utf8"))
     const section = isRecord(updated) ? updated["layout:orc"] : undefined
     expect(section).toEqual({
-      "cmd-1": select("orc-chat"), "cmd-2": select("orc-board"), "cmd-3": "app.palette",
-      "cmd-4": select("orc-agents"), "cmd-5": select("orc-inbox"), "cmd-6": select("orc-settings"),
-      "ctrl-1": select("orc-chat"), "ctrl-2": select("orc-board"), "ctrl-3": select("orc-resources"),
-      "ctrl-4": select("orc-agents"), "ctrl-5": select("orc-inbox"), "ctrl-6": select("orc-settings")
+      ...appKeys["layout:orc"],
+      "cmd-3": "app.palette",
+      "cmd-6": "tab.next"
     })
     if (!isRecord(section)) throw new Error("Missing Orc bindings")
     await writeFile(keysFile, JSON.stringify({ "layout:orc": { ...section, "cmd-k": "app.palette" } }))

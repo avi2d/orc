@@ -1,4 +1,5 @@
 import { cp, mkdir, rm } from "node:fs/promises"
+import { appKeys } from "../src/workspace-shortcuts"
 
 const root = `${import.meta.dir}/..`
 const appModules = ["gpui-kit", "gpui-base", "herdr"]
@@ -31,5 +32,5 @@ export const buildMods = async (out: string, options: BuildOptions = {}): Promis
     }
   }
   await cp(`${root}/layouts`, `${out}/layouts`, { recursive: true })
-  await cp(`${root}/keys.json`, `${out}/keys.json`)
+  await Bun.write(`${out}/keys.json`, JSON.stringify(appKeys, null, 2) + "\n")
 }

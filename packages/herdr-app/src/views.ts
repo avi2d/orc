@@ -1,7 +1,9 @@
 import type { AsyncContext, Context } from "gpui-kit"
 import { layout, run, setShared, shared } from "herdr"
 
-export const viewsStack = "orc-views"
+import { inboxView, viewsStack } from "./workspace-shortcuts"
+
+export { viewsStack }
 const selectedTaskKey = "orc.board.selected"
 const selectionRevisionKey = "orc.board.selectionRevision"
 export const agentsOpenKey = "orc.agents.open"
@@ -14,24 +16,9 @@ export interface OpenAsk {
 export const openAsk = (value: unknown): OpenAsk | null =>
   isRecord(value) && typeof value["run"] === "string" && typeof value["at"] === "number" ? { run: value["run"], at: value["at"] } : null
 
-export const tabViews = [
-  { id: "orc-chat", label: "Chat", key: "1" },
-  { id: "orc-board", label: "Backlog", key: "2" },
-  { id: "orc-agents", label: "Agents", key: "4" }
-] as const
-
-export const inboxView = { id: "orc-inbox", label: "Inbox", key: "5", icon: "inbox" } as const
-export const iconViews = [
-  { id: "orc-resources", label: "Resources", key: "3", icon: "monitor" },
-  inboxView,
-  { id: "orc-settings", label: "Settings", key: "6", icon: "settings" }
-] as const
-
-const inboxSelect = { command: "layout.select", args: { stack: viewsStack, child: inboxView.id } } as const
-
 export const openInbox = (cx: Context): void => {
   cx.stop_propagation()
-  run(inboxSelect.command, inboxSelect.args)
+  run(inboxView.binding.command, inboxView.binding.args)
 }
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
