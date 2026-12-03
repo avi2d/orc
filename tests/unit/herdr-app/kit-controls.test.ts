@@ -88,6 +88,19 @@ test("top-bar shortcuts do not override the selected label ink", async () => {
   expect(setting(shortcut, "text_color")).toBeUndefined()
 })
 
+test("chat and Settings use the main tab height and a chat icon instead of oversized bot controls", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const page = new OrcTabs().render(cx)
+  const board = find(page, "tab-orc-board")
+  const chat = find(page, "open-orc-chat")
+  const gear = find(page, "tab-orc-settings")
+  if (board === null || chat === null || gear === null) throw new Error("Missing workspace control")
+  expect(setting(chat, "h")).toBe(setting(board, "h"))
+  expect(setting(gear, "h")).toBe(setting(board, "h"))
+  expect(setting(childAt(chat, 0), "svg")).toBe("mods/orc-design-system/icons/message-circle.svg")
+  expect(setting(childAt(chat, 0), "size")).toBe(setting(childAt(gear, 0), "size"))
+})
+
 test("Settings and chat stay at the right edge instead of the left edge or the tab scroller", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const view = new OrcTabs()
