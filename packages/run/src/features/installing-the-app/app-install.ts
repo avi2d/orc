@@ -64,17 +64,32 @@ const sectionOf = (keys: Readonly<Record<string, unknown>>, section: string): Ef
     )
 
 const orcLayout = "layout:orc"
-const previousViews = ["orc-board", "orc-resources", "orc-agents", "orc-inbox", "orc-settings"]
-const previousTabBindings = new Map<string, { command: "layout.select"; args: { stack: "orc-views"; child: string } }>(previousViews.flatMap((child, index) => ["cmd", "ctrl"].map((modifier) =>
-  [`${modifier}-${index + 1}`, { command: "layout.select", args: { stack: "orc-views", child } }] as const)))
+const previousViewOrders = [
+  ["orc-board", "orc-resources", "orc-agents", "orc-inbox", "orc-settings"],
+  ["orc-chat", "orc-board", "orc-resources", "orc-agents", "orc-inbox", "orc-settings"]
+]
 
 const sameBinding = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
 
-const dropDrawerShortcut = (section: string, shipped: Readonly<Record<string, unknown>>, bindings: Record<string, unknown>): KeyEntry | null => {
-  const key = "cmd-k"
-  if (section !== orcLayout || shipped[key] !== undefined || bindings[key] !== "orc-drawer.toggle") return null
-  delete bindings[key]
-  return { section, key }
+const isPreviousOrcBinding = (key: string, binding: unknown): boolean => {
+  if (key === "cmd-k") return binding === "orc-drawer.toggle"
+  const match = /^(?:cmd|ctrl)-([1-6])$/.exec(key)
+  if (match === null) return false
+  const index = Number(match[1]) - 1
+  return previousViewOrders.some(order => {
+    const child = order.at(index)
+    return child !== undefined && sameBinding(binding, { command: "layout.select", args: { stack: "orc-views", child } })
+  })
+}
+
+const removeRetiredBindings = (shipped: Readonly<Record<string, unknown>>, installed: Record<string, unknown>): ReadonlyArray<KeyEntry> => {
+  const removed: Array<KeyEntry> = []
+  for (const [key, binding] of Object.entries(installed)) {
+    if (shipped[key] !== undefined || !isPreviousOrcBinding(key, binding)) continue
+    delete installed[key]
+    removed.push({ section: orcLayout, key })
+  }
+  return removed
 }
 
 export const mergeKeys = (
@@ -95,7 +110,7 @@ export const mergeKeys = (
           merged[key] = action
           added.push({ section, key })
         } else if (!sameBinding(current, action)) {
-          if (section === orcLayout && sameBinding(current, previousTabBindings.get(key))) {
+          if (section === orcLayout && isPreviousOrcBinding(key, current)) {
             merged[key] = action
             updated.push({ section, key })
           } else {
@@ -103,8 +118,7 @@ export const mergeKeys = (
           }
         }
       }
-      const retired = dropDrawerShortcut(section, bindings, merged)
-      if (retired !== null) removed.push(retired)
+      if (section === orcLayout) removed.push(...removeRetiredBindings(bindings, merged))
       keys[section] = merged
     }
     return { keys, added, updated, removed, skipped }

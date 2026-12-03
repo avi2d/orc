@@ -69,6 +69,8 @@ const expectedFiles = [
   "dist/herdr-app/mods/orc-chat/mod.json",
   "dist/herdr-app/mods/orc-inbox/main.js",
   "dist/herdr-app/mods/orc-inbox/mod.json",
+  "dist/herdr-app/mods/orc-keybindings/main.js",
+  "dist/herdr-app/mods/orc-keybindings/mod.json",
   "dist/herdr-app/mods/orc-resources/main.js",
   "dist/herdr-app/mods/orc-resources/mod.json",
   "dist/herdr-app/mods/orc-settings/main.js",

@@ -3,9 +3,8 @@ kind: how-to
 ---
 # Show orc in the Herdr App
 
-The `orc` layout adds Board and Agents tabs to the [Herdr App](https://herdr.dev).
-Open Resources, Inbox, and Settings from the icon buttons on the right side of the tab bar.
-Chat is available in each view.
+The `orc` layout adds Chat, Backlog, and Agents tabs to the [Herdr App](https://herdr.dev).
+Open Resources, Inbox, Settings, and Keyboard shortcuts from the icon buttons on the right side of the tab bar.
 Run `orc app install` after each orc upgrade to update the mods.
 The command builds mods from a checkout, so a separate `bun run build` is not needed.
 
@@ -25,39 +24,38 @@ To install the layout:
    Check `keys.json` for your `layout.switch` binding.
    Use it again to return to your other layout.
 
-The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-settings`, `orc-chat`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
+The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-settings`, `orc-chat`, `orc-keybindings`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
 It also copies `orc.json`, `orc.svg`, and `orc-design-system.json` to `~/.config/herdr-app/layouts/`.
-It adds the number shortcuts under `layout:orc` in `keys.json`.
-On upgrade, it updates the old Orc number shortcuts and removes the old `cmd-k` binding for the drawer.
+It adds the Orc shortcuts under `layout:orc` in `keys.json`.
+On upgrade, it updates or removes the shortcuts that Orc no longer ships.
 Custom bindings stay in place and are reported as skipped.
 The command writes only names beginning with `orc`, leaving Herdr's own mods and layouts untouched.
 
 ## Open a view
 
-Chat, Backlog, and Agents are tabs.
-Resources, Inbox, and Settings are icon buttons on the right.
-
-| View | Key | What it shows |
-| --- | --- | --- |
-| Chat | 1 | The running `orc chat` session, with its terminal and turns |
-| Backlog | 2 | The board's five lanes and the task panel for the selected card |
-| Resources | 3 | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
-| Agents | 4 | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
-| Inbox | 5 | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
-| Settings | 6 | Local Orc files, beat waits, and configured machine order |
+| View | What it shows |
+| --- | --- |
+| Chat | The running `orc chat` session, with its terminal and turns |
+| Backlog | The board's five lanes and the task panel for the selected card |
+| Agents | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
+| Resources | Each subscription's quota windows, and each machine's cores, load, memory, disk, and running Orc runs |
+| Inbox | Every open question, decision, hold, event, and PR that Orc assigns to you, across all tasks |
+| Settings | Local Orc files, beat waits, and configured machine order |
 
 Resources refreshes in the background, and the other views refresh while visible.
 Each view shows a reason when a command fails.
 Click an underlined link in any view to open it in your browser.
 Hover over a tab or icon button to see its shortcut, such as `⌘1` on macOS or `Ctrl+1` on Linux and Windows.
-If a control in the tab bar has keyboard focus, pressing a view shortcut moves focus to the control for that view.
+Open **Keyboard shortcuts** for the full list of Orc's default view shortcuts.
+Press Escape or click outside the dialog to close it.
+When you select **Chat**, Orc opens **Raw** and puts focus in the terminal.
 The **Inbox** button shows how many open questions need your answer.
 It shows `9+` for ten or more questions and no badge when none need an answer.
 Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
 
 ## Check local settings
 
-Select the **Settings** gear at the right of the tab bar, or use shortcut 6.
+Select the **Settings** gear at the right of the tab bar.
 Choose a section in the Settings sidebar.
 In a narrow window, use the **Settings section** menu instead.
 Use **Refresh** after a change on disk.
@@ -102,7 +100,7 @@ To return, select **Back to Orc**, press Escape, or run `herdr-app do layout.swi
 
 ## Answer in the Inbox
 
-Select **Inbox** or use shortcut 5 to see everything Orc assigns to you, oldest first.
+Select **Inbox** to see everything Orc assigns to you, oldest first.
 
 ![Inbox with an overdue event and decisions assigned across tasks](images/herdr-inbox.png)
 

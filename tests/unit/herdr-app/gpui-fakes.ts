@@ -370,6 +370,7 @@ void mock.module("herdr", () => ({
   },
   shared: (key: string) => sharedValues.get(key) ?? null, setShared: (key: string, value: unknown) => { sharedValues.set(key, value) }, layout: () => appLayout.current, theme: () => installedColors[resolvedTheme.name ?? String(appSettings["theme"])] ?? {},
   settings: () => appSettings, openOverlay: (spec: OverlaySpec) => { dialog.overlay = spec },
+  closeOverlay: () => { dialog.overlay = null },
   nextCommand: () => new Promise<string>((resolve) => { dialog.receive = resolve }), notify: (notice: { title: string; body?: string; level?: string }) => { notices.push(notice) },
   themes: () => [{ name: "graphite", light: false, colors: graphite }, { name: "paper", light: true, colors: paper }]
 }))
