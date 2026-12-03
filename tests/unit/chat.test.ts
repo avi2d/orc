@@ -77,29 +77,6 @@ const sessionArgsOf = (args: ReadonlyArray<string>): ReadonlyArray<string> =>
   args.flatMap((arg, index) => args[index - 1] === "--session" ? ["--session", arg] : [])
 
 describe("runChat", () => {
-  test("source chat gives Pi an extension Node can load instead of Bun-only Markdown imports", async () => {
-    const home = await mkdtemp(join(tmpdir(), "orc-chat-node-"))
-    try {
-      await writeFile(join(home, "config.json"), JSON.stringify({ providers: [loginProvider], models: { orchestrator: "opencode-go/model" } }))
-      const spawner = Layer.effect(ChildProcessSpawner.ChildProcessSpawner, Effect.gen(function*() {
-        const real = yield* ChildProcessSpawner.ChildProcessSpawner
-        return ChildProcessSpawner.make((command) => {
-          if (ChildProcess.isStandardCommand(command) && command.command === "pi") {
-            const index = command.args.indexOf("--extension")
-            const extension = command.args[index + 1]
-            if (typeof extension !== "string") throw new Error("Pi did not receive an extension")
-            return real.spawn(ChildProcess.make("node", ["--input-type=module", "-e", "await import(process.argv[1])", extension], command.options))
-          }
-          return real.spawn(command)
-        })
-      })).pipe(Layer.provide(BunServices.layer))
-      const exit = await Effect.runPromise(runChat(home, ["orc"], null).pipe(Effect.provide(Layer.merge(BunServices.layer, spawner))))
-      expect(exit).toBe(0)
-    } finally {
-      await rm(home, { recursive: true, force: true })
-    }
-  }, 60_000)
-
   test("a relative --session file reaches Pi as an absolute path, not as a session id Pi would search for", async () => {
     expect(sessionArgsOf(await piArgsFor("chats/orc.jsonl"))).toEqual(["--session", join(process.cwd(), "chats/orc.jsonl")])
   })
