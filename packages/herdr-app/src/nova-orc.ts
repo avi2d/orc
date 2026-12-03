@@ -71,7 +71,7 @@ export const field = (t: Palette, state: InputState, size: ControlSize, shape: "
   return focused ? input.border(2).px(space(2.5) - 1).border_color(t.foreground) : input
 }
 
-export const iconButton = (t: Palette, id: string, icon: NovaIcon, label: string, press: Press): Element =>
+export const iconButton = (t: Palette, id: string, icon: NovaIcon, label: string, press: Press | null): Element =>
   novaControl(t.mode, id, novaIcon(icon, space(4), t.foreground), "ghost", press)
     .size(24).px(0).flex_none().accessibility_label(label).tooltip(label)
 
