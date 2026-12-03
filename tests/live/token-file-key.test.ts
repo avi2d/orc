@@ -37,7 +37,7 @@ const runPiAgainst = async (agentDir: string, cwd: string, env: Record<string, s
 }
 
 describe("Pi on the token-file agent folder orc writes", () => {
-  test.skipIf(noPi)(skipReason("needs pi on PATH", "sends the token file's text without its newline, not an operator ANTHROPIC variable"), async () => {
+  test.skipIf(noPi)(skipReason("needs pi on PATH", "sends the token file's text without its newline, not an operator ANTHROPIC variable", "local"), async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "orc-token-file-key-")))
     try {
       const agentDir = join(root, "agent")

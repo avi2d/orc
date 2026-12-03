@@ -80,14 +80,14 @@ describe("the copy's install under nono", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs a cold frozen install whose prepare reads the checks cache"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs a cold frozen install whose prepare reads the checks cache", "local"), async () => {
     const result = await runNonoShell(sandbox(), "bun install --frozen-lockfile 2>&1; echo exit=$?")
     expect(result.stdout).toEndWith("exit=0\n")
     expect(await Bun.file(join(copy, "vendored.commit")).text()).toBe(vendoredCommit)
     expect(await Bun.file(join(copy, "node_modules", "is-number", "package.json")).json()).toMatchObject({ name: "is-number", version: "7.0.0" })
   }, 120_000)
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "keeps the checks cache read-only and the rest of HOME unreadable"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "keeps the checks cache read-only and the rest of HOME unreadable", "local"), async () => {
     const result = await runNonoShell(sandbox(), [
       `cat "$HOME/${cachedCommit}" >/dev/null && echo cache-read`,
       `touch "$HOME/.cache/avi2dg-checks/orc-probe-write" 2>/dev/null && echo cache-written || echo cache-write-refused`,

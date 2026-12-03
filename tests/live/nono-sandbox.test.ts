@@ -165,33 +165,33 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "writes inside the isolated copy"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "writes inside the isolated copy", "local"), async () => {
     const result = await execOrThrow("touch probe-inside && echo wrote-ok")
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toBe("wrote-ok\n")
     expect(await exists(join(copy, "probe-inside"))).toBe(true)
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs bun, git and the system shell"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs bun, git and the system shell", "local"), async () => {
     const result = await execOrThrow("/bin/sh -c 'echo shell-ok' && git --version && bun --version")
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toBe(`shell-ok\ngit version ${(await runGit(["--version"], copy)).output.trim().replace("git version ", "")}\n${Bun.version}\n`)
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs the host's node and Pi, whose files live outside the roots"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs the host's node and Pi, whose files live outside the roots", "local"), async () => {
     const host = Bun.spawnSync(["sh", "-c", "node --version && pi --version"], { env: fixtureGitEnv })
     const result = await execOrThrow("node --version && pi --version")
     expect({ exitCode: result.exitCode, stdout: result.stdout }).toEqual({ exitCode: 0, stdout: host.stdout.toString() })
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs the system git in /usr/bin"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "runs the system git in /usr/bin", "local"), async () => {
     const result = await execOrThrow("/usr/bin/git --version")
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toStartWith("git version ")
     expect(result.stderr).not.toContain("couldn't create cache file")
   }, 15_000)
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "reads none of the user's git configs, by their own path or the Data volume's"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "reads none of the user's git configs, by their own path or the Data volume's", "local"), async () => {
     const home = await makeNonoFixtureDir("orc-nono-home-")
     const configs = [join(home, ".gitconfig"), join(home, ".config", "git", "config")]
     await mkdir(join(home, ".config", "git"), { recursive: true })
@@ -208,7 +208,7 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "lets the agent write its own global git config"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "lets the agent write its own global git config", "local"), async () => {
     for (const command of [
       `git config --global --add safe.directory "${copy}"`,
       `git config --global user.name "orc agent"`,
@@ -220,20 +220,20 @@ describe("the nono exec", () => {
     expect((await execOrThrow("git config --global user.name")).stdout).toBe("orc agent\n")
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "streams stdout lines to onLine"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "streams stdout lines to onLine", "local"), async () => {
     const seen: Array<string> = []
     const result = await execOrThrow("printf 'one\\ntwo\\n'", { onLine: (line) => seen.push(line) })
     expect(result.exitCode).toBe(0)
     expect(seen).toEqual(["one", "two"])
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "returns stdout verbatim"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "returns stdout verbatim", "local"), async () => {
     const result = await execOrThrow("printf 'a\\r\\nb'")
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toBe("a\r\nb")
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "writes inside the git data and the Pi session folder"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "writes inside the git data and the Pi session folder", "local"), async () => {
     const committed = await execOrThrow("touch probe-commit && git add probe-commit && git commit -qm live-proof && echo committed")
     expect(committed.exitCode).toBe(0)
     expect(committed.stdout).toBe("committed\n")
@@ -242,20 +242,20 @@ describe("the nono exec", () => {
     expect(await exists(join(session, "probe"))).toBe(true)
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "gives commands a temp dir inside the session folder"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "gives commands a temp dir inside the session folder", "local"), async () => {
     const result = await execOrThrow("touch \"$TMPDIR/probe\" && printf %s \"$TMPDIR\"")
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toBe(join(await realpath(session), "tmp"))
     expect(await exists(join(session, "tmp", "probe"))).toBe(true)
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "pipes stdin to the command verbatim"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "pipes stdin to the command verbatim", "local"), async () => {
     const result = await execOrThrow("cat", { stdin: "hello\r\nstdin\n" })
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toBe("hello\r\nstdin\n")
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a write outside the copy, even with NONO_ALLOW in the env"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a write outside the copy, even with NONO_ALLOW in the env", "local"), async () => {
     const target = join(outside, "must-not-exist")
     const result = await execOrThrow(`touch ${target} && echo escaped`)
     expect(result.exitCode).not.toBe(0)
@@ -263,7 +263,7 @@ describe("the nono exec", () => {
     expect(await exists(target)).toBe(false)
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a write to the system temp directories"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a write to the system temp directories", "local"), async () => {
     for (const dir of ["/tmp", tmpdir()]) {
       const target = join(dir, `orc-nono-escape-${crypto.randomUUID()}`)
       const result = await execOrThrow(`touch ${target} && echo escaped`)
@@ -273,7 +273,7 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a connection to a host Unix socket, the way a container daemon is reached"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a connection to a host Unix socket, the way a container daemon is reached", "local"), async () => {
     const socketPath = join(root, "host.sock")
     let connections = 0
     const firstConnection = Promise.withResolvers<void>()
@@ -300,13 +300,13 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "still resolves host names through the system resolver"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "still resolves host names through the system resolver", "local"), async () => {
     const result = await execOrThrow(`bun -e 'import { lookup } from "node:dns/promises"; console.log((await lookup("example.com")).family)'`)
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toMatch(/^[46]\n$/)
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "no host credential reaches the command"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "no host credential reaches the command", "local"), async () => {
     const result = await execOrThrow("env; git config --list")
     expect(result.exitCode).toBe(0)
     const sentinels = [...Object.values(credentialEnv).filter((value) => value !== "1"), sentinelAuthorization]
@@ -315,7 +315,7 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses git push for want of the credential a host push uses"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses git push for want of the credential a host push uses", "local"), async () => {
     const control = await runGit(["push", "-q", remoteUrl, "HEAD:refs/heads/host-control"], copy, {
       ...fixtureGitEnv,
       ...credentialEnv
@@ -330,7 +330,7 @@ describe("the nono exec", () => {
     expect(refs.output).toBe("refs/heads/host-control\n")
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "a user default profile that grants another write path does not widen the sandbox"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "a user default profile that grants another write path does not widen the sandbox", "local"), async () => {
     const home = await makeNonoFixtureDir("orc-nono-home-")
     await mkdir(join(home, ".config", "nono", "profiles"), { recursive: true })
     await writeFile(
@@ -348,7 +348,7 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "swapping the git data for a symlink to outside retargets no grant"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "swapping the git data for a symlink to outside retargets no grant", "local"), async () => {
     try {
       const target = join(outside, "retargeted-probe")
       const [swapped, result] = await withNonoShell(sandbox(), async (shell) => [
@@ -367,7 +367,7 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "a nono planted on the caller's PATH is never run on the host"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "a nono planted on the caller's PATH is never run on the host", "local"), async () => {
     const plantedDir = join(copy, "planted-bin")
     const marker = join(outside, "planted-ran")
     await mkdir(plantedDir, { recursive: true })
@@ -382,7 +382,7 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "a linked task copy commits into the main checkout's git data but cannot write the main checkout's files"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "a linked task copy commits into the main checkout's git data but cannot write the main checkout's files", "local"), async () => {
     const main = join(root, "main")
     const linked = join(root, "linked")
     await mkdir(main)
@@ -401,7 +401,7 @@ describe("the nono exec", () => {
     expect(await Bun.file(join(main, "kept.txt")).text()).toBe("kept\n")
   }, 15_000)
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a session folder that would hold its own profile"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "refuses a session folder that would hold its own profile", "local"), async () => {
     const error = await nonoOpenError(sandboxAt({ HOME: fixtureHome }, tmpdir()))
     expect(error).toBeInstanceOf(NonoProviderError)
     if (error instanceof NonoProviderError) {
@@ -409,7 +409,7 @@ describe("the nono exec", () => {
     }
   })
 
-  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "an interrupted command stops with its background children instead of finishing later"), async () => {
+  test.skipIf(!liveSandbox)(skipReason("needs a real nono sandbox outside any sandbox (ORC_NONO_E2E=1)", "an interrupted command stops with its background children instead of finishing later", "local"), async () => {
     const lateMarkers = [join(copy, "late-foreground"), join(copy, "late-background")]
     const stop = new AbortController()
     const started = Promise.withResolvers<void>()

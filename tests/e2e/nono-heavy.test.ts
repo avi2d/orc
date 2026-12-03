@@ -30,6 +30,16 @@ const seedCopy = async (dir: string): Promise<void> => {
   git(main, ["worktree", "add", "-q", "-b", "orc/t", join(dir, "copy")])
 }
 
+const sanitizeDiagnostic = (stderr: string): string =>
+  stderr
+    .replace(/\/[^\s'"]+/g, "<path>")
+    .replace(/\b[A-Za-z_][A-Za-z0-9_]*=\S+/g, "<assignment>")
+    .replace(/[A-Za-z0-9+_-]{24,}/g, "<redacted>")
+    .slice(-2000)
+
+const unexpectedExitDiagnostic = (result: { readonly exitCode: number; readonly stderr: string }): string =>
+  result.exitCode === 1 ? "" : sanitizeDiagnostic(result.stderr)
+
 const refused = ["bun test", "bun run test", "bunx vitest", "npm test", "npx jest"]
 const passed: ReadonlyArray<readonly [string, string]> = [["bun run build", "built"], ["bun run lint", "linted"], ["bun run typecheck", "typechecked"]]
 
@@ -54,7 +64,7 @@ describe("the heavy stand-in inside the nono sandbox", () => {
         await withNonoShell(options, async (shell) => {
           for (const command of refused) {
             const result = await shell(command)
-            expect({ command, exitCode: result.exitCode }).toEqual({ command, exitCode: 1 })
+            expect({ command, exitCode: result.exitCode, diagnostic: unexpectedExitDiagnostic(result) }).toEqual({ command, exitCode: 1, diagnostic: "" })
             expect(result.stderr).toContain("orc heavy: " + command + " starts a test run")
             expect(result.stdout).not.toContain("ran-tests")
           }
