@@ -76,13 +76,12 @@ test("the Inbox badge refreshes on the Board without counting events, PRs, or ag
     await spawned.at(-1)
     expect(badge()).toEqual(["2"])
 
-    const tick = ticks[0]
-    if (tick === undefined) throw new Error("Missing Inbox badge refresh")
+    expect(ticks).toHaveLength(1)
     const refresh = async (items: ReadonlyArray<typeof fixture.items[number]>) => {
       const firstRead = spawned.length
       documents.set("orc attention --json", { ...fixture, items })
       clock.mockReturnValue(Date.now() + 60_000)
-      tick(cx)
+      for (const tick of ticks) tick(cx)
       await Promise.all(spawned.slice(firstRead))
     }
 
@@ -109,7 +108,7 @@ test("the Inbox badge shows 9+ instead of growing with the full count", async ()
     items: Array.from({ length: 12 }, (_, index) => ({
       id: `garden-8.ask-${index + 1}.2026-11-25T07_48_00_000Z`,
       kind: "worker-question", task: "garden-8", text: "How wide should the herb bed be?",
-      asked: "2026-11-25T07:48:00.000Z", owner: "user"
+      asked: "2026-11-25T07:48:00.000Z", owner: "user", ageSeconds: 720, overdue: true
     }))
   })
   try {

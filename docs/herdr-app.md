@@ -46,6 +46,8 @@ Each view shows a reason when a command fails.
 Click an underlined link in any view to open it in your browser.
 Hover over a tab or icon button to see its shortcut, such as `⌘1` on macOS, `Super+1` on Linux, and `Ctrl+1` on Windows.
 If a control in the tab bar has keyboard focus, pressing a view shortcut moves focus to the control for that view.
+The **Inbox** button shows how many open questions need your answer.
+It shows `9+` for ten or more questions and no badge when none need an answer.
 Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
 
 ## Check local settings
@@ -96,8 +98,6 @@ To return, select **Back to Orc**, press Escape, or run `herdr-app do layout.swi
 ## Answer in the Inbox
 
 Select **Inbox** or press `cmd-4` to see everything Orc assigns to you, oldest first.
-The **Inbox** button shows how many open questions need your answer.
-It shows `9+` for ten or more questions and no badge when none need an answer.
 
 ![Inbox with an overdue event and decisions assigned across tasks](images/herdr-inbox.png)
 
