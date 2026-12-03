@@ -43,5 +43,11 @@ export const landings = {
   "thread-late": { view: "orc-agents", run: situations["thread-late"].run, task: situations["thread-late"].task, tab: "thread" },
   "task-held": { view: "orc-board", task: situations["task-held"].task, tab: "thread" },
   "update-failed": { view: "orc-inbox" },
-  "decider-escalated": { view: "orc-inbox" }
+  "decider-escalated": { view: "orc-inbox" },
+  "resources-quota": { view: "orc-resources" },
+  "resources-account": { view: "orc-resources" },
+  "resources-machines": { view: "orc-resources" },
+  "resources-read": { view: "orc-resources" },
+  "resources-refresh": { view: "orc-resources" },
+  "resources-report": { view: "orc-resources" }
 } as const satisfies Readonly<Record<SituationId, Landing>>

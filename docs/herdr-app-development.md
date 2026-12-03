@@ -41,7 +41,12 @@ Each PNG has a JSON file with the case, stage, theme, landing view, viewport, an
 
 Add `--landing chat`, `backlog`, `agents`, `inbox`, `resources`, or `settings` to capture a top-level view instead of the case's default.
 Use `--landing task` or `--landing run` to open its Thread when the case names a task or run.
-Saved situations do not include Chat conversations or Resources reports.
+Saved situations do not include Chat conversations.
+
+The `resources-*` cases open on Resources and use a mock `subquo read --json` and saved machine readings.
+They do not need a live account or machine.
+Run `bun run fixtures -- capture resources-quota --stage after --output <directory>` to capture quota near its limit.
+Use `list` to find the cases for unreadable accounts, empty reports, offline machines, and failed or pending reads and refreshes.
 
 ## Provision the lab session
 

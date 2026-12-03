@@ -1,3 +1,5 @@
+import { resourceSituations } from "./resource-cases"
+
 export const stages = ["before", "after"] as const
 export type Stage = typeof stages[number]
 
@@ -18,7 +20,7 @@ interface Situation {
 const clock = "2026-01-15T12:00:00.000Z"
 const updateFailure = "The installer refused the release because its checksum did not match."
 
-export const situations = {
+const taskSituations = {
   "run-died": {
     title: "A run died", clock, focus: "after", task: "garden-1", run: "fixture-died",
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
@@ -44,6 +46,10 @@ export const situations = {
   }
 } as const satisfies Readonly<Record<string, Situation & Partial<Record<"task" | "run" | "prerequisite", string>>>>
 
+export const resourceCases = resourceSituations(clock)
+export const situations = { ...taskSituations, ...resourceCases }
+type TaskSituationId = keyof typeof taskSituations
+export const isTaskSituationId = (value: SituationId): value is TaskSituationId => Object.hasOwn(taskSituations, value)
 export type SituationId = keyof typeof situations
 export const isSituationId = (value: string): value is SituationId => Object.hasOwn(situations, value)
 

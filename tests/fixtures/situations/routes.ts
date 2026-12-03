@@ -13,6 +13,11 @@ export interface SavedReply extends Route {
   readonly reply: Reply
 }
 
+export const resourceReports = ["subscription-overview", "machine-overview"] as const
+
+export const isResourceReport = (command: string, args: ReadonlyArray<string>): boolean =>
+  command === "orc-dash" && args.length === 2 && args[0] === "report" && resourceReports.some((report) => report === args[1])
+
 export const orcReadRoutes = (
   tasks: ReadonlyArray<string>,
   runs: ReadonlyArray<{ readonly id: string; readonly steps: ReadonlyArray<number> }>
