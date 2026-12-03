@@ -239,21 +239,30 @@ describe("the subscriptions table over a subquo reading", () => {
     expect(rowsOver(["codex"])).toEqual([["codex", [["week", 70]]]])
   })
 
-  test("dates a window two machines share from the machine that knows its cycle, not from the first machine's reading with no start", () => {
-    const local = viewOver(["opencode-go"], [opencodeGo])
+  test("shows three windows with the monthly forecast, not six when the peer reads the default OpenCode Go login", () => {
+    const local = viewOver(["opencode-go"])
     const decoded = decodeQuota(reportFor(["opencode-go"], fixtureText("quota-axi/full.json")))
     if (decoded.kind !== "ok") throw new Error(decoded.issue)
     const sameReset = DateTime.makeUnsafe("2026-12-08T10:59:08.000Z")
+    const sameReading = new Map([
+      ["rolling", { resetsAt: DateTime.makeUnsafe("2026-11-27T12:56:43.000Z"), percentRemaining: 100 }],
+      ["weekly", { resetsAt: DateTime.makeUnsafe("2026-11-30T00:00:00.000Z"), percentRemaining: 91 }],
+      ["monthly", { resetsAt: sameReset, percentRemaining: 29 }]
+    ])
     const remote = viewOf({ kind: "ok", capturedAt: readAt, value: {
       ...decoded.value,
       providers: decoded.value.providers.map((entry) => "kind" in entry ? entry : {
         ...entry,
-        windows: entry.windows.filter((window) => window.id === "monthly").map((window) => ({ ...window, resetsAt: sameReset }))
+        windows: entry.windows.map((window) => ({ ...window, ...sameReading.get(window.id) }))
       })
     } })
     const composed = composedSessionQuota(local, "mac", [{ name: "remote", reading: { kind: "ok", value: remote } }])
     const compact = subscriptionOverview(subscriptionReport(local.accounts, local.now), [
       { name: "remote", reading: { kind: "ok", value: subscriptionReport(remote.accounts, remote.now) } }
+    ])
+    const rows = subscriptionRows(subscriptionsOf(JSON.stringify({ schemaVersion: 1, sources: { quota: { status: "ok", report: compact } } })), DateTime.toEpochMillis(readAt))
+    expect(rows.map((group) => [group.account, windowsOf(group).map((row) => [row.usedPercent, row.runsOut])])).toEqual([
+      ["opencode-go", [[0, null], [9, null], [71, "8d 3h"]]]
     ])
     expect(compact.windows.find((window) => window.resetsAt === DateTime.formatIso(sameReset))?.startsAt)
       .toBe("2026-11-07T10:59:08.000Z")
