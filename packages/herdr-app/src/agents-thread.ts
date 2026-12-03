@@ -1,27 +1,31 @@
-import type { Element } from "gpui-kit"
+import { div, type Element } from "gpui-kit"
 import { type Card, cardAnswers } from "./agents"
 import type { LocalAgents } from "./agents-read"
 import type { AgentsActions, Keyed } from "./agents-view"
 import { holdsOnTasks } from "./inbox"
 import type { InboxAnswers } from "./inbox-view"
-import { div } from "gpui-kit"
 import { messageMarkdown } from "./message-view"
 import { alert, card as notice } from "./nova-orc"
 import type { palette } from "./nova-theme"
-import { type Thread, threadCards } from "./thread"
+import { type Thread, type ThreadCard, threadCards, whoLabel } from "./thread"
 import { threadRow } from "./thread-row"
-import { whoLabel } from "./thread"
 import { ThreadTimeline } from "./thread-timeline"
 
 type Palette = ReturnType<typeof palette>
 
+const deathReason = (task: string, line: ThreadCard["line"]): string | null =>
+  line.who === "beat" && line.kind === "question" && line.id?.startsWith(`${task}.run-died.`)
+    ? /^the run on .+? died: ([\s\S]+)$/.exec(line.text)?.[1] ?? null
+    : null
+
 export const runTimeline = (expandAnswers: boolean): ThreadTimeline => new ThreadTimeline({
   expandAnswers,
   systemEvent: (t, id, task, line) => {
-    if (line.kind !== "question" || !line.id?.startsWith(`${task}.run-died.`)) return null
+    const reason = deathReason(task, line)
+    if (reason === null) return null
     return notice(t).id(id).px(14).py(12).gap(4).min_w_0().flex_shrink_0()
       .child(div().font_semibold().child("Run failed"))
-      .child(messageMarkdown(t, `${id}-reason`, line.text.replace(/^the run on /, "The run on ")))
+      .child(messageMarkdown(t, `${id}-reason`, reason))
   }
 })
 
@@ -32,24 +36,32 @@ interface ThreadSources {
   readonly told: Keyed<Thread> | null
 }
 
-export const threadShown = (t: Palette, card: Card | null, act: AgentsActions, from: ThreadSources): ReadonlyArray<Element> => {
-  if (card === null) return []
+export interface RunThread {
+  readonly rows: ReadonlyArray<Element>
+  readonly explainsFailure: boolean
+}
+
+const threadRows = (rows: ReadonlyArray<Element>): RunThread => ({ rows, explainsFailure: false })
+
+export const threadShown = (t: Palette, card: Card | null, act: AgentsActions, from: ThreadSources): RunThread => {
+  if (card === null) return threadRows([])
   const answers = cardAnswers(card)
   const asked = answers.map((item) => threadRow(t, whoLabel(item), item.who === "user" ? "user-round" : "bot",
     from.answers.askCard(t, item, (approval) => act.askMerge(card, approval))))
   const task = from.local?.details.find((detail) => detail.id === card.id)
   if (task === undefined) {
-    return [alert(t, "thread-none", { tone: "neutral", title: "This run has no task in the backlog", body: "A thread belongs to a backlog task, so this run has none." }), ...asked]
+    return threadRows([alert(t, "thread-none", { tone: "neutral", title: "This run has no task in the backlog", body: "A thread belongs to a backlog task, so this run has none." }), ...asked])
   }
   const told = from.told?.of === task.id ? from.told.reading : { kind: "reading" } as const
-  if (told.kind === "reading") return [alert(t, "thread-reading", { tone: "info", title: "Reading the thread", body: `orc backlog thread ${task.id} --json` }), ...asked]
+  if (told.kind === "reading") return threadRows([alert(t, "thread-reading", { tone: "info", title: "Reading the thread", body: `orc backlog thread ${task.id} --json` }), ...asked])
   if (told.kind === "failed") {
-    return [alert(t, "thread-failed", { tone: "error", title: "Could not read the thread", body: told.reason, actions: [{ id: "thread-retry", label: "Retry", press: act.retry }] }), ...asked]
+    return threadRows([alert(t, "thread-failed", { tone: "error", title: "Could not read the thread", body: told.reason, actions: [{ id: "thread-retry", label: "Retry", press: act.retry }] }), ...asked])
   }
   const waitsOn = holdsOnTasks(from.local?.details ?? []).get(task.id)
   const history = threadCards(told.value, task, waitsOn).filter((entry) =>
     !answers.some((item) => {
-      if (entry.line.kind === "question" && item.key === `${task.id}/${entry.line.id}`) return true
+      const sameQuestion = entry.line.kind === "question" && item.key === `${task.id}/${entry.line.id}`
+      if (sameQuestion && (entry.reply !== null || deathReason(task.id, entry.line) !== null)) return true
       if (entry.reply === null) return false
       if (item.action.kind === "overdue-hold") return entry.reply?.kind === "hold"
       if (item.kind !== "hold" || item.asked !== entry.line.at) return false
@@ -60,7 +72,12 @@ export const threadShown = (t: Palette, card: Card | null, act: AgentsActions, f
         : reply?.kind === "question" && target.kind === "question" && reply.id === target.id
     }))
   if (asked.length === 0 && history.length === 0) {
-    return [alert(t, "thread-empty", { tone: "neutral", title: "No thread yet", body: "Questions, answers and notes on this task show here." })]
+    return threadRows([alert(t, "thread-empty", { tone: "neutral", title: "No thread yet", body: "Questions, answers and notes on this task show here." })])
   }
-  return [...from.timeline.rows(t, task.id, history), ...asked]
+  return {
+    rows: [...from.timeline.rows(t, task.id, history), ...asked],
+    explainsFailure: card.standing.status === "Failed" && history.some(({ line, key }) =>
+      deathReason(task.id, line)?.split("\n")[0]?.trim() === card.where &&
+      !history.some(({ line: later, questionKey }) => later.kind === "answer" && questionKey === key))
+  }
 }

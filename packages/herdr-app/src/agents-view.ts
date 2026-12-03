@@ -3,6 +3,7 @@ import { type InputState, type ScrollHandle, TextView, h_flex, v_flex } from "gp
 import { openOverlay } from "herdr"
 import { type MergeOutcome, approvalShown } from "./approval-stage"
 import { novaCodeWell, novaDivider } from "./nova-surfaces"
+import type { RunThread } from "./agents-thread"
 import { type Card, type StepTab, approvalOf, goesOn, lastTab, prNumber, recordedStatus, sendBackArgs, stepTabs } from "./agents"
 import { namedModels, opensTurns } from "./run-agent"
 import { type Chosen, primaryOf, runPane } from "./agents-target"
@@ -41,13 +42,13 @@ const note = (t: Palette, id: string, shown: AlertShown): Element => v_flex().p(
 
 const route = (card: Card): string | null => card.delivery ?? card.kind
 
-const header = (t: Palette, card: Card, reviewing: boolean): Element => {
+const header = (t: Palette, card: Card, status: string | null): Element => {
   const where = [card.project, route(card), card.runId].filter((part) => part !== null).join(" · ")
   return v_flex().px(20).pt(14).pb(10).gap(6)
     .child(div().text_size(15).font_semibold().whitespace_normal().child(card.title))
-    .when(!reviewing, (frame) => frame.child(h_flex().gap(8).items_center().min_w_0().text_size(13)
+    .children(status === null ? [] : [h_flex().gap(8).items_center().min_w_0().text_size(13)
       .child(statusDot(t, card.standing.status).tooltip(card.standing.status))
-      .child(div().min_w_0().truncate().child(card.where))))
+      .child(div().min_w_0().truncate().child(status))])
     .child(div().text_size(12).text_color(t.muted).truncate().child(where))
 }
 
@@ -153,7 +154,7 @@ export interface DetailShown {
   readonly merge: MergeOutcome | null
   readonly mergeBlocked: string | null
   readonly step: ShownStep | null
-  readonly thread: ReadonlyArray<Element>
+  readonly thread: RunThread
   readonly back: SendBackShown
   readonly changesProblem: string | null
   readonly turns: Reading<ReadonlyArray<Turn>>
@@ -281,7 +282,7 @@ const liveReview = (card: Card, shown: DetailShown): boolean =>
 const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions): ReadonlyArray<Element> => {
   switch (shown.target?.kind) {
     case "thread":
-      return [v_flex().id("thread").flex_1().min_h_0().overflow_y_scrollbar().p(20).gap(12).text_size(13).children(shown.thread)]
+      return [v_flex().id("thread").flex_1().min_h_0().overflow_y_scrollbar().p(20).gap(12).text_size(13).children(shown.thread.rows)]
     case "approve":
       return [approveTab(t, card, shown, act)]
     case "review":
@@ -306,8 +307,12 @@ const tabBody = (t: Palette, card: Card, shown: DetailShown, act: AgentsActions)
 
 export const detailView = (t: Palette, card: Card | null, act: AgentsActions, shown: DetailShown): Element => {
   if (card === null) return pane(t, [note(t, "no-run-selected", { tone: "neutral", title: "No run selected" })])
+  const primary = primaryOf(shown.target, runPane(card))
+  const status = primary === "review" ? null
+    : primary === "thread" && shown.thread.explainsFailure ? card.standing.status
+    : card.where
   return pane(t, [
-    header(t, card, primaryOf(shown.target, runPane(card)) === "review"),
+    header(t, card, status),
     tabRow(t, card, shown.reading, shown.target, act),
     ...(shown.changesProblem === null ? [] : [v_flex().px(20).pt(12).child(alert(t, "changes-problem", { tone: "warning", title: "No Changes column", body: shown.changesProblem }))]),
     ...tabBody(t, card, shown, act)
