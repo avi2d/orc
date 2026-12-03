@@ -5,7 +5,7 @@ import keys from "../../../../packages/herdr-app/keys.json" with { type: "json" 
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
 import type { SituationId, Stage } from "../manifest"
 import type { SavedReply } from "../routes"
-import { landings, type Theme } from "./captures"
+import { landings, type Landing, type Theme } from "./captures"
 
 export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin => ({
   name: "read-only fixture",
@@ -35,8 +35,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
   }
 })
 
-const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme) => {
-  const landing = landings[id]
+const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Landing) => {
   const children = layout.children.map((child) => {
     if (child.id === "orc-board" && landing.view === "orc-board") {
       return { ...child, children: child.children?.map((pane) => pane.id === "orc-task"
@@ -68,17 +67,16 @@ const installMarker = async (appHome: string): Promise<void> => {
 }
 
 export const buildFixtureApp = async (
-  home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>
+  home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>, landing: Landing = landings[id]
 ): Promise<void> => {
   const appHome = join(home, ".config/herdr-app")
   const bundle = join(home, "bundle")
   await buildMods(bundle, { plugins: [fixtureAdapter(reads)], omit: new Set(["orc-drawer"]) })
   await cp(bundle, appHome, { recursive: true })
   const bindings = { ...keys["layout:orc"] }
-  const landing = landings[id]
   await Promise.all([
     installMarker(appHome),
-    Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme))),
+    Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme, landing))),
     Bun.write(appHome + "/keys.json", JSON.stringify({
       "layout:orc": Object.fromEntries(Object.entries(bindings).filter(([key]) => key !== "cmd-k"))
     })),
