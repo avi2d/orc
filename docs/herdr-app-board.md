@@ -82,6 +82,6 @@ Each table shows when it was read and keeps its last rows during a refresh.
 When a refresh fails, **Refresh failed:** and the reason appear below the read time.
 The last rows stay.
 Resources formats Markdown in report warnings and errors.
-Resources reads the [overview reports](dash-resources.md#print-the-resources-tab-reports).
+Resources reads the [overview reports](dash-resources.md#print-the-resources-reports).
 
 ![Resources with the second machine unreachable](images/herdr-resources-unreachable.png)

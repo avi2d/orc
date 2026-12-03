@@ -69,7 +69,7 @@ The tasks sampler keeps that history.
 
 ### Print the Resources reports
 
-To print the subscription rows that the [Herdr App's Resources view](herdr-app-board.md#read-the-resources-tab) reads, run `orc-dash report subscription-overview`.
+To print the subscription rows that the [Herdr App's Resources view](herdr-app-board.md#read-resources) reads, run `orc-dash report subscription-overview`.
 To print machine resources and the number of running jobs in each machine's `orc` group, run `orc-dash report machine-overview`.
 These commands omit session histories, completed jobs, and [GitHub Actions](https://github.com/features/actions) runs.
 
