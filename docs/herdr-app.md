@@ -27,7 +27,7 @@ To install the layout:
 
 The install command copies the `orc-tabs`, `orc-board`, `orc-task`, `orc-resources`, `orc-agents`, `orc-changes`, `orc-inbox`, `orc-settings`, `orc-drawer`, and `orc-design-system` mods into `~/.config/herdr-app/mods/`.
 It also copies `orc.json`, `orc.svg`, and `orc-design-system.json` to `~/.config/herdr-app/layouts/`.
-It adds `cmd-1`, `cmd-2`, `cmd-3`, `cmd-4`, `cmd-5`, and `cmd-k` under `layout:orc` in `keys.json`.
+It adds `cmd-1` through `cmd-5`, `ctrl-1` through `ctrl-5`, and `cmd-k` under `layout:orc` in `keys.json`.
 Existing bindings stay in place and are reported as skipped.
 The command writes only names beginning with `orc`, leaving Herdr's own mods and layouts untouched.
 
@@ -44,7 +44,7 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
 Click an underlined link in any tab to open it in your browser.
-Each tab shows its shortcut with your platform's modifier, such as `⌘1` on macOS, `Super+1` on Linux, and `Win+1` on Windows.
+Each tab's tooltip shows its shortcut, such as `⌘1` on macOS or `Ctrl+1` on Linux and Windows.
 If a tab has keyboard focus, pressing a tab shortcut moves focus to the tab it opens.
 Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
 

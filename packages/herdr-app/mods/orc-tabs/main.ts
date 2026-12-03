@@ -9,7 +9,7 @@ type WorkspaceView = typeof settingsView | typeof views[number]
 
 const shownView = (): string => activeChild(layout(), viewsStack) ?? views[0].id
 
-const tabModifier = { linux: "Super+", macos: "⌘", windows: "Win+" } satisfies Record<ReturnType<typeof window>["platform"], string>
+const tabModifier = { linux: "Ctrl+", macos: "⌘", windows: "Ctrl+" } satisfies Record<ReturnType<typeof window>["platform"], string>
 
 export default class OrcTabs extends View {
   private readonly focus = new Map<string, FocusHandle>()
@@ -36,7 +36,7 @@ export default class OrcTabs extends View {
     const control = tab(t, `tab-${view.id}`, "icon" in view ? view : view.label, view.id === active, () =>
       run("layout.select", { stack: viewsStack, child: view.id }))
     const key = tabModifier[window().platform] + view.key
-    const shown = "icon" in view ? control.tooltip(`${view.label} (${key})`) : control.gap(8).child(div().child(key))
+    const shown = control.tooltip(`${view.label} (${key})`)
     const handle = this.focus.get(view.id)
     return handle === undefined ? shown : shown.track_focus(handle)
   }

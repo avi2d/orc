@@ -5,6 +5,11 @@
     "cmd-3": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-agents" } },
     "cmd-4": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-inbox" } },
     "cmd-5": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-settings" } },
+    "ctrl-1": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-board" } },
+    "ctrl-2": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-resources" } },
+    "ctrl-3": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-agents" } },
+    "ctrl-4": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-inbox" } },
+    "ctrl-5": { "command": "layout.select", "args": { "stack": "orc-views", "child": "orc-settings" } },
     "cmd-k": "orc-drawer.toggle"
   }
 }

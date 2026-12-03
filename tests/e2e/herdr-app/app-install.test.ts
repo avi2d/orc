@@ -24,6 +24,11 @@ test("installs Settings as an Orc tab without docking the gallery on first launc
       { section: "layout:orc", key: "cmd-3" },
       { section: "layout:orc", key: "cmd-4" },
       { section: "layout:orc", key: "cmd-5" },
+      { section: "layout:orc", key: "ctrl-1" },
+      { section: "layout:orc", key: "ctrl-2" },
+      { section: "layout:orc", key: "ctrl-3" },
+      { section: "layout:orc", key: "ctrl-4" },
+      { section: "layout:orc", key: "ctrl-5" },
       { section: "layout:orc", key: "cmd-k" }
     ])
     expect((await readdir(join(home, "mods"))).sort()).toEqual(mods)
@@ -43,6 +48,11 @@ test("installs Settings as an Orc tab without docking the gallery on first launc
         "cmd-3": { command: "layout.select", args: { stack: "orc-views", child: "orc-agents" } },
         "cmd-4": { command: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } },
         "cmd-5": { command: "layout.select", args: { stack: "orc-views", child: "orc-settings" } },
+        "ctrl-1": { command: "layout.select", args: { stack: "orc-views", child: "orc-board" } },
+        "ctrl-2": { command: "layout.select", args: { stack: "orc-views", child: "orc-resources" } },
+        "ctrl-3": { command: "layout.select", args: { stack: "orc-views", child: "orc-agents" } },
+        "ctrl-4": { command: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } },
+        "ctrl-5": { command: "layout.select", args: { stack: "orc-views", child: "orc-settings" } },
         "cmd-k": "orc-drawer.toggle"
       }
     })
