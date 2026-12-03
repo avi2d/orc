@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import type { AsyncContext, Context, FocusHandle, View } from "gpui-kit"
-import keys from "../../../packages/herdr-app/keys.json"
+import { appKeys } from "../../../packages/herdr-app/src/workspace-shortcuts"
 import type { Thread } from "../../../packages/herdr-app/src/thread"
-import { appLayout, click, clickAt, cx, find, loadAttention, nodes, openTask, ran, renderFrame } from "./gpui-fakes"
+import { appLayout, click, clickAt, cx, dialog, find, loadAttention, nodes, openTask, ran, renderFrame, sharedValues, spawned } from "./gpui-fakes"
 
 const thread = {
   task: "garden-6",
@@ -105,6 +105,8 @@ test("Cmd+3 takes keyboard focus off the mouse-clicked Resources button instead 
   const pointer = cx.focus_handle()
   const view = new OrcTabs()
   const render = () => renderFrame(() => view.render(tabCx))
+  const start = spawned.length
+  const receive = dialog.receive
   try {
     appLayout.current = layoutAt("orc-board")
     initView(view, tabCx)
@@ -118,7 +120,9 @@ test("Cmd+3 takes keyboard focus off the mouse-clicked Resources button instead 
     render()
     expect(resourcesFocus.is_focused()).toBe(true)
 
-    appLayout.current = layoutAt(keys["layout:orc"]["cmd-4"].args.child)
+    const binding = appKeys["layout:orc"]["cmd-3"]
+    if (typeof binding !== "object") throw new Error("Cmd+3 must select a layout view")
+    appLayout.current = layoutAt(binding.args.child)
     const agents = find(render(), "tab-orc-agents")
     expect(resourcesFocus.is_focused()).toBe(true)
     for (const task of deferred.splice(0)) task(tabCx)
@@ -127,6 +131,60 @@ test("Cmd+3 takes keyboard focus off the mouse-clicked Resources button instead 
     expect(made.find(handle => handle === active)?.is_focused()).toBe(true)
   } finally {
     for (const handle of [pointer, ...made]) handle.release()
+    dialog.receive = receive
+    spawned.length = start
     appLayout.current = null
+  }
+})
+
+test("activating Chat by click or shortcut focuses the terminal rather than leaving focus on Turns", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const context: Context = Object.assign(class extends cx {}, {
+    timer: { ...cx.timer, every: () => ({ cancel: () => undefined, is_done: () => false }) }
+  })
+  const previous = appLayout.current
+  const receive = dialog.receive
+  const start = spawned.length
+  const view = new OrcTabs()
+  try {
+    appLayout.current = { id: "orc-views", active: "orc-board", children: [{ id: "orc-chat", active: "orc-chat-turns" }] }
+    sharedValues.set("orc.chat.session", "/scratch/chat.jsonl")
+    initView(view, context)
+    const expected = [
+      { name: "layout.select", args: { stack: "orc-views", child: "orc-chat" } },
+      { name: "layout.select", args: { stack: "orc-chat", child: "orc-chat-raw" } },
+      { name: "pane.focus", args: { terminal: "orc-chat-pane" } }
+    ]
+    const clickStart = ran.length
+    click(find(view.render(cx), "tab-orc-chat"))
+    expect(ran.slice(clickStart)).toEqual(expected)
+    const keyStart = ran.length
+    const binding = appKeys["layout:orc"]["ctrl-1"]
+    if (typeof binding !== "string") throw new Error("Ctrl+1 must invoke the Orc Tabs mod")
+    dialog.receive(binding.slice("orc-tabs.".length))
+    await Promise.resolve()
+    expect(ran.slice(keyStart)).toEqual(expected)
+  } finally {
+    sharedValues.delete("orc.chat.session")
+    appLayout.current = previous
+    dialog.receive = receive
+    spawned.length = start
+  }
+})
+
+test("a chat that finishes starting after the user leaves does not steal focus from Backlog", async () => {
+  const { focusChatIfRaw } = await import("../../../packages/herdr-app/src/chat-focus")
+  const previous = appLayout.current
+  const children = [{ id: "orc-chat", active: "orc-chat-raw" }]
+  const before = ran.length
+  try {
+    appLayout.current = { id: "orc-views", active: "orc-board", children }
+    focusChatIfRaw()
+    expect(ran.slice(before)).toEqual([])
+    appLayout.current = { id: "orc-views", active: "orc-chat", children }
+    focusChatIfRaw()
+    expect(ran.slice(before)).toEqual([{ name: "pane.focus", args: { terminal: "orc-chat-pane" } }])
+  } finally {
+    appLayout.current = previous
   }
 })

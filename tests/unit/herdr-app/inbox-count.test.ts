@@ -69,11 +69,12 @@ test("the Inbox badge refreshes on the Board without counting events, PRs, or ag
   })
   const badge = (): ReadonlyArray<string> => wordsUnder(view.render(cx), "inbox-question-badge")
   setAttentionDocuments()
+  const start = spawned.length
   try {
     appLayout.current = { id: "orc-views", active: "orc-board" }
     view.init(null, context)
     expect(badge()).toEqual([])
-    await spawned.at(-1)
+    await spawned[start]
     expect(badge()).toEqual(["2"])
 
     expect(ticks).toHaveLength(1)
@@ -90,6 +91,7 @@ test("the Inbox badge refreshes on the Board without counting events, PRs, or ag
     await refresh(fixture.items.filter(item => item.task !== "garden-7" && item.task !== "garden-8"))
     expect(badge()).toEqual([])
   } finally {
+    spawned.length = start
     clock.mockRestore()
     appLayout.current = previous
     documents.clear()
@@ -111,14 +113,16 @@ test("the Inbox badge shows 9+ instead of growing with the full count", async ()
       asked: "2026-11-25T07:48:00.000Z", owner: "user", ageSeconds: 720, overdue: true
     }))
   })
+  const start = spawned.length
   try {
     view.init(null, context)
-    await spawned.at(-1)
+    await spawned[start]
     const page = view.render(cx)
     expect(wordsUnder(page, "inbox-question-badge")).toEqual(["9+"])
     expect(find(page, "tab-orc-inbox")?.calls.findLast(call => call.name === "accessibility_label")?.args[0])
       .toBe("Inbox, 12 open questions")
   } finally {
+    spawned.length = start
     documents.clear()
   }
 })

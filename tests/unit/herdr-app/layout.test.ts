@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
+import { appKeys } from "../../../packages/herdr-app/src/workspace-shortcuts"
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -40,14 +41,12 @@ const stackChildren = (node: unknown, stack: string): ReadonlyArray<string> => {
   return children.flatMap((entry) => stackChildren(entry, stack))
 }
 
-test("selects with each layout:orc key a child the orc-views stack holds, so cmd-5 opens the Inbox instead of nothing", async () => {
+test("layout shortcuts point to real stack children and Cmd+3 selects Agents rather than Resources", async () => {
   const root = join(import.meta.dir, "../../../packages/herdr-app")
   const layout: unknown = JSON.parse(await readFile(join(root, "layouts/orc.json"), "utf8"))
-  const keys: unknown = JSON.parse(await readFile(join(root, "keys.json"), "utf8"))
   const children = stackChildren(layout, "orc-views")
-  expect(children).toContain("orc-inbox")
-  const section = isRecord(keys) && isRecord(keys["layout:orc"]) ? keys["layout:orc"] : {}
-  expect(section["cmd-5"]).toEqual({ command: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } })
-  const selected = Object.values(section).flatMap((binding) => isRecord(binding) && isRecord(binding["args"]) ? [binding["args"]["child"]] : [])
-  expect(selected.filter((child) => typeof child !== "string" || !children.includes(child))).toEqual([])
+  const section = appKeys["layout:orc"]
+  expect(section["cmd-3"]).toEqual({ command: "layout.select", args: { stack: "orc-views", child: "orc-agents" } })
+  const selected = Object.values(section).flatMap(binding => typeof binding === "object" ? [binding.args.child] : [])
+  expect(selected.filter(child => !children.includes(child))).toEqual([])
 })

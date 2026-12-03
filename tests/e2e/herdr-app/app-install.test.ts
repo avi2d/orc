@@ -15,13 +15,23 @@ test("installs Chat and Backlog as the first two Orc tabs without docking the ga
     await writeFile(join(home, "keys.json"), "{}")
     const ready = await Effect.runPromise(readyBundledApp(herdrAppSourceDir(), bundled).pipe(Effect.provide(BunServices.layer)))
     const result = await Effect.runPromise(installApp(ready, home).pipe(Effect.provide(BunServices.layer)))
-    const mods = ["orc-agents", "orc-board", "orc-changes", "orc-chat", "orc-design-system", "orc-inbox", "orc-resources", "orc-settings", "orc-tabs", "orc-task"]
+    const mods = ["orc-agents", "orc-board", "orc-changes", "orc-chat", "orc-design-system", "orc-inbox", "orc-keybindings", "orc-resources", "orc-settings", "orc-tabs", "orc-task"]
     expect(result.mods).toEqual(mods)
     expect(result.layouts).toEqual(["orc-design-system.json", "orc.json", "orc.svg"])
     const definitions = ["orc-chat", "orc-board", "orc-resources", "orc-agents", "orc-inbox", "orc-settings"]
-    const shortcuts = ["cmd", "ctrl"].flatMap((modifier) => definitions.map((child, index) =>
-      [`${modifier}-${index + 1}`, { command: "layout.select", args: { stack: "orc-views", child } }] as const))
-    expect(result.added).toEqual(shortcuts.map(([key]) => ({ section: "layout:orc", key })))
+    const select = (child: string) => ({ command: "layout.select", args: { stack: "orc-views", child } })
+    const shortcuts = {
+      "cmd-1": "orc-tabs.chat", "ctrl-1": "orc-tabs.chat",
+      "cmd-2": select("orc-board"), "ctrl-2": select("orc-board"),
+      "cmd-3": select("orc-agents"), "ctrl-3": select("orc-agents"),
+      "cmd-shift-m": select("orc-resources"), "ctrl-shift-m": select("orc-resources"),
+      "cmd-shift-i": select("orc-inbox"), "ctrl-shift-i": select("orc-inbox"),
+      "cmd-shift-,": select("orc-settings"), "ctrl-shift-,": select("orc-settings"),
+      "ctrl-<": select("orc-settings"),
+      "cmd-shift-h": "orc-tabs.keybindings", "ctrl-shift-h": "orc-tabs.keybindings"
+    }
+    expect(result.added.map(({ section, key }) => section + "/" + key).sort())
+      .toEqual(Object.keys(shortcuts).map(key => "layout:orc/" + key).sort())
     expect((await readdir(join(home, "mods"))).sort()).toEqual(mods)
     const layout: unknown = JSON.parse(await readFile(join(home, "layouts", "orc.json"), "utf8"))
     expect(layout).toMatchObject({ active: "orc-chat", children: definitions.map((id) => ({ id })) })
@@ -29,7 +39,7 @@ test("installs Chat and Backlog as the first two Orc tabs without docking the ga
     expect(gallery).toMatchObject({ place: "none" })
     expect((await readdir(join(home, "layouts"))).sort()).toEqual(["orc-design-system.json", "orc.json", "orc.svg"])
     const keys: unknown = JSON.parse(await readFile(join(home, "keys.json"), "utf8"))
-    expect(keys).toEqual({ "layout:orc": Object.fromEntries(shortcuts) })
+    expect(keys).toEqual({ "layout:orc": shortcuts })
   } finally {
     await rm(root, { recursive: true, force: true })
   }

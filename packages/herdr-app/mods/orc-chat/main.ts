@@ -1,6 +1,7 @@
 import { type AsyncContext, type Context, type Element, View, div } from "gpui-kit"
 import { ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { exec, hc, home, layout, props, readTextFile, run, setShared, shared, writeTextFile } from "herdr"
+import { chatSessionKey, chatTerminalId, focusChatIfRaw, rawChat, selectChat } from "../../src/chat-focus"
 import { ChatSession, type ChatProcess } from "../../src/chat-session"
 import { chatTerminal, endPreviousReleaseChat, previousReleaseChatKey } from "../../src/chat-terminal"
 import { fields } from "../../src/guard"
@@ -9,13 +10,10 @@ import { palette } from "../../src/nova-theme"
 import type { Reading } from "../../src/orc-read"
 import { type Turn, sessionTurns } from "../../src/turns"
 import { turnsView } from "../../src/turns-view"
-import { activeChild, viewsStack } from "../../src/views"
+import { activeChild } from "../../src/views"
+import { chatView, viewsStack } from "../../src/workspace-shortcuts"
 
-const chatViews = "orc-chat"
-const rawView = "orc-chat-raw"
 const turnsPane = "orc-chat-turns"
-const terminal = "orc-chat-pane"
-const sessionKey = "orc.chat.session"
 
 type ChatStatus =
   | { readonly kind: "idle" | "starting" }
@@ -48,8 +46,8 @@ export default class OrcChat extends View {
       cx.timer.every(1000, (tick) => this.readTurns(tick))
       return
     }
-    setShared(sessionKey, null)
-    const backend = chatTerminal({ exec, hc, sleep: (ms) => cx.sleep(ms), write: (path, text) => writeTextFile(path, text, null) }, home(), terminal)
+    setShared(chatSessionKey, null)
+    const backend = chatTerminal({ exec, hc, sleep: (ms) => cx.sleep(ms), write: (path, text) => writeTextFile(path, text, null) }, home(), chatTerminalId)
     this.session = new ChatSession({
       ...backend,
       start: async () => {
@@ -79,8 +77,9 @@ export default class OrcChat extends View {
         const chat = await session.open()
         if (chat === null) return
         this.status = { kind: "ready", chat }
-        setShared(sessionKey, chat.session)
-        run("layout.show", { id: terminal })
+        setShared(chatSessionKey, chat.session)
+        run("layout.show", { id: chatTerminalId })
+        focusChatIfRaw()
       } catch (error) {
         this.status = { kind: "failed", reason: error instanceof Error ? error.message : "Cannot start chat" }
       }
@@ -89,7 +88,7 @@ export default class OrcChat extends View {
   }
 
   private isShown(): boolean {
-    return activeChild(layout(), viewsStack) === "orc-chat"
+    return activeChild(layout(), viewsStack) === chatView
   }
 
   private checkStatus(cx: AsyncContext): void {
@@ -112,8 +111,8 @@ export default class OrcChat extends View {
   }
 
   private readTurns(cx: AsyncContext): void {
-    if (this.reading || !this.isShown() || activeChild(layout(), chatViews) !== turnsPane) return
-    const session = shared(sessionKey)
+    if (this.reading || !this.isShown() || activeChild(layout(), chatView) !== turnsPane) return
+    const session = shared(chatSessionKey)
     if (typeof session !== "string") return
     this.reading = true
     cx.spawn((task) => readTextFile(session).then(
@@ -158,11 +157,12 @@ export default class OrcChat extends View {
   }
 
   private bar(t: ReturnType<typeof palette>): Element {
-    const active = activeChild(layout(), chatViews) ?? rawView
-    const choice = (id: string, label: string): Element =>
-      tab(t, id + "-tab", label, id === active, () => run("layout.select", { stack: chatViews, child: id })).h(24).px(10)
+    const active = activeChild(layout(), chatView) ?? rawChat
+    const choice = (id: typeof rawChat | typeof turnsPane, label: string): Element =>
+      tab(t, id + "-tab", label, id === active, () =>
+        id === rawChat ? selectChat() : run("layout.select", { stack: chatView, child: id })).h(24).px(10)
     const bar = h_flex().id("chat-bar").size_full().px(10).gap(8).items_center().bg(t.background).text_size(13)
-      .child(h_flex().gap(4).child(choice(rawView, "Raw")).child(choice(turnsPane, "Turns")))
+      .child(h_flex().gap(4).child(choice(rawChat, "Raw")).child(choice(turnsPane, "Turns")))
     const status = this.status
     if (status.kind === "idle" || status.kind === "starting") return bar.child(div().text_color(t.muted).child("Starting chat…"))
     if (status.kind === "failed" || status.kind === "stopped") {
