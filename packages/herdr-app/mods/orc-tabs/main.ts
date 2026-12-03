@@ -1,4 +1,4 @@
-import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
+import { type AsyncContext, type Context, type Element, type FocusHandle, View } from "gpui-kit"
 import { h_flex } from "gpui-base"
 import { layout, run, window } from "herdr"
 import { tab } from "../../src/nova-orc"
