@@ -2,6 +2,7 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, View, 
 import { ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { run } from "herdr"
 import { openInbox, refreshWhenShown, selectBoardTask, taskSelection } from "../../src/views"
+import { placedText } from "../../src/machine-label"
 import { type BoardTask, type Lane, type LaneView, type QueuedRun, cardBox, cardHeight, clampedLaneView, clickedSelection, kindLabel, laneJump, lanes, panelCommand, queueLine, tasksInLane, titleClip, wheelOffset } from "../../src/board"
 import { type BoardDocuments, readBoard } from "../../src/board-read"
 import { boardQueue } from "../../src/guard-board"
@@ -141,7 +142,7 @@ export default class OrcBoard extends View {
       .children(tasks.map((task, index) => this.card(t, task, waiting[index] ?? null))))
   }
 
-  card(t: Palette, task: BoardTask, waiting: string | null): Element {
+  card(t: Palette, task: BoardTask, waiting: ReturnType<typeof queueLine>): Element {
     const selected = this.selected() === task.id
     return novaHighlight(t.mode, novaCardFrame(t.mode), selected).id(`card-${task.id}`).h(cardHeight(waiting)).p(7).gap(4)
       .rounded(nova.radius.md).flex_shrink_0()
@@ -152,6 +153,6 @@ export default class OrcBoard extends View {
       .child(h_flex().gap(8).items_center().child(div().font_semibold().child(task.id))
         .child(novaBadge(t.mode, kindLabel(task.kind), "outline").h(16).px(6)))
       .child(div().h(titleClip.heightPx).line_height(`${titleClip.lineHeightPx}px`).overflow_hidden().child(task.title))
-      .children(waiting === null ? [] : [div().text_color(t.muted).child(waiting)])
+      .children(waiting === null ? [] : [div().text_color(t.muted).child(placedText(waiting, t.muted))])
   }
 }

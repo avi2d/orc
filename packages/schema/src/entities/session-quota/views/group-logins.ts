@@ -20,8 +20,7 @@ const sharesKey = <M extends Member>(login: ReadonlyArray<M>, member: M): boolea
       known.provider === member.provider && known.keys.some((key) => member.keys.includes(key)),
   );
 
-// Accounts sharing any key are one login, transitively. quota-axi leaves a provider's one account unkeyed, so an account with
-// no key joins the provider's one keyed login, or the other keyless ones when none is keyed, and stands alone beside two.
+// Accounts sharing any key are one login, transitively. A failed read names no key, so an account with no key joins the provider's one keyed login, or the other keyless ones when none is keyed, and stands alone beside two.
 export const groupLogins = <M extends Member>(found: ReadonlyArray<M>): ReadonlyArray<ReadonlyArray<M>> => {
   type Login = ReadonlyArray<M>;
   const keyed = found.reduce<ReadonlyArray<Login>>((known, member) => {

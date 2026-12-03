@@ -1,5 +1,5 @@
 import { DateTime } from "effect";
-import { type Failed, failureOf, type Outcome, unreachable } from "../../../shared/lib";
+import { type Failed, failureOf, type Outcome } from "../../../shared/lib";
 import { withCaptured } from "../sources/capture";
 import { type CountedCall, countedCalls, type Ledger } from "../sources/ledger";
 import { resolveSessions, type Session, sessionLabel, type UnmatchedRuns } from "../sources/live";
@@ -228,7 +228,7 @@ const windowView = (
   const now = DateTime.toEpochMillis(inputs.now);
   const start = startOf(metered, cycleSeconds);
   const resetsAt = DateTime.toEpochMillis(metered.resetsAt);
-  // quota-axi can hand back a window that has already reset, and calls after its reset belong to the next cycle.
+  // A read can hand back a window that has already reset, and calls after its reset belong to the next cycle.
   const end = Math.min(now, resetsAt);
   const hourCutoff = now - hourMillis;
   const spanHours = rateSpanHours(start, resetsAt, now);
@@ -289,11 +289,6 @@ interface AccountContext {
   readonly sessionsById: ReadonlyMap<string, Session>;
 }
 
-const unreadStates = new Set<SourcedProvider["state"]["status"]>(["unavailable", "auth_required", "rate_limited", "error"]);
-
-const unreadBody = ({ provider, state }: SourcedProvider): Failed =>
-  unreachable(`quota-axi reads ${provider} as ${state.status}${state.error === undefined ? "" : `: ${state.error}`}`);
-
 export const accountView = (
   entry: SourcedEntry,
   joined: ReadonlyArray<{ readonly call: CountedCall; readonly join: AccountJoin }>,
@@ -315,7 +310,6 @@ export const accountView = (
     const metered = meteredWindow(window);
     return metered === undefined ? [] : [windowView(metered, calls, inputs, sessionsById, availability)];
   });
-  if (windows.length === 0 && unreadStates.has(entry.state.status)) return { ...head, body: unreadBody(entry) };
   return { ...head, body: { kind: "windows", windows } };
 };
 
@@ -343,7 +337,7 @@ export const sessionQuotaView = (inputs: SessionQuotaInputs): SessionQuotaView =
   const unjoinedCalls = metered.filter(({ joined }) => joined === undefined).length;
   return {
     now: inputs.now,
-    quota: inputs.quota.quotaAxi.kind === "ok" ? undefined : failureOf(inputs.quota.quotaAxi),
+    quota: inputs.quota.subquo.kind === "ok" ? undefined : failureOf(inputs.quota.subquo),
     panes: inputs.panes,
     processes: inputs.processes,
     accounts: entries.map((entry) =>

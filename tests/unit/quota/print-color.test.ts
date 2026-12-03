@@ -4,12 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigProvider, DateTime, Effect, Layer } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
-import { CommandRunner, quotaSourceLayer } from "@avi2dg/orc-schema";
 import { printQuotaFrame } from "@avi2dg/orc-quota";
 import { harvestLogSourceLive } from "@avi2dg/orc-session-quota";
-import { fixture } from "../../lib/fixtures";
 import { escape, stripSgr } from "../../e2e/lib/print-color";
 import { recordedOrcQuotaLayer } from "../../lib/orc-quota";
+import { recordedSubquoSource } from "../../lib/quota-read";
 
 let home = "";
 
@@ -21,22 +20,18 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+const printedAt = DateTime.makeUnsafe("2026-10-13T20:18:16Z");
+
 const printed = (color: boolean): Promise<string> =>
   Effect.runPromise(
     Effect.gen(function* () {
-      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-13T20:18:16Z")));
+      yield* TestClock.setTime(DateTime.toEpochMillis(printedAt));
       yield* printQuotaFrame(84, Number.POSITIVE_INFINITY, color);
       return (yield* TestConsole.logLines).map(String).join("\n");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
-          quotaSourceLayer.pipe(
-            Layer.provide(
-              Layer.succeed(CommandRunner, {
-                run: () => Effect.succeed(fixture("quota-axi/full.json")),
-              }),
-            ),
-          ),
+          recordedSubquoSource(printedAt),
           harvestLogSourceLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ HOME: home })))),
           recordedOrcQuotaLayer(),
           TestConsole.layer,

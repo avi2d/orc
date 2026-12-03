@@ -4,14 +4,14 @@ import { capturedOf, captureRecords, decodeQuota, quotaBlocks } from "@avi2dg/or
 import { plain, quotaLines } from "@avi2dg/orc-quota";
 import { fixture } from "../../lib/fixtures";
 import { noOrcAccounts } from "../../lib/orc-quota";
-import { quotaAxiRead, recordedQuotaRead } from "../../lib/quota-read";
+import { quotaReadOf, recordedQuotaRead } from "../../lib/quota-read";
 
 const now = DateTime.makeUnsafe("2026-10-16T19:28:55.289Z");
 
 const blocks = () => {
   const quota = decodeQuota(fixture("quota-axi/schema-6.json"));
   if (quota.kind !== "ok") throw new Error("the fixtures do not decode");
-  return quotaBlocks(quotaAxiRead({ ...quota, capturedAt: now }), noOrcAccounts(now), now);
+  return quotaBlocks(quotaReadOf({ ...quota, capturedAt: now }), noOrcAccounts(now), now);
 };
 
 const styleOf = (text: string) =>

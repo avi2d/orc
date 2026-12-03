@@ -16,7 +16,7 @@ import {
 import { noOrcAccounts } from "../../lib/orc-quota";
 import { machineView } from "../../lib/machines-fixture";
 import { valueOf } from "../../lib/outcomes";
-import { quotaAxiRead } from "../../lib/quota-read";
+import { quotaReadOf } from "../../lib/quota-read";
 
 type Identity = Pick<AccountView, "accountKey" | "credentialKey" | "joins">;
 
@@ -137,7 +137,7 @@ const quotaAxiView = (quotaJson: string, call: Pick<CountedCall, "harness" | "ro
   const now = DateTime.makeUnsafe(readAt);
   const tokens = { input: 100, output: 0, cacheRead: 0, cacheWrite: 0 };
   return sessionQuotaView({
-    quota: quotaAxiRead({ ...decodeQuota(quotaJson), capturedAt: now }),
+    quota: quotaReadOf({ ...decodeQuota(quotaJson), capturedAt: now }),
     orcQuota: noOrcAccounts(now),
     panes: undefined,
     processes: undefined,

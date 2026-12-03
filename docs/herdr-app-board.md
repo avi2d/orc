@@ -14,7 +14,8 @@ The Board places new tasks in Planned, running tasks in Running, and closed task
 A task appears in Awaiting you when the Inbox lists an item for it, so the lane and the Inbox agree.
 A question the agent owns leaves the task in its own lane.
 Backlog stays empty.
-A queued card names the machine and, when available, how many tasks are ahead.
+A queued card names the machine, with a monitor icon, and, when available, how many tasks are ahead.
+The Machines table and the task's Run row show the same icon beside a machine name.
 
 Select a project to filter the lanes, or select All to show every project.
 Select a lane header to fold or open it.
@@ -59,7 +60,7 @@ For an open PR, select **Merge** and confirm to squash the PR into its base bran
 ![Resources tab with example quota windows for two accounts and two machines](images/herdr-resources.png)
 
 Subscriptions shows each account's quota windows.
-An account with no window shows the reason it has none in place of its windows, such as [quota-axi](https://github.com/kunchenguid/quota-axi) reading it as `auth_required`.
+An account with no window shows the reason it has none in place of its windows, such as subquo reading it as `auth_required`.
 When the reason is another machine's failure, it starts with that machine's name.
 A remote machine whose quota could not be read, or whose reading is more than 5 minutes older than this machine's, shows a line below the table that starts with its name, such as `other-host: quota reading is stale`.
 The Used bar compares usage with elapsed time and turns red when usage is ahead.

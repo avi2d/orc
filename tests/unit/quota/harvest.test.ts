@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ConfigProvider, DateTime, Effect, Layer } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
-import { CommandRunner, quotaSourceLayer } from "@avi2dg/orc-schema";
+import type { QuotaProviderId } from "@avi2dg/orc-schema";
 import { printQuotaFrame } from "@avi2dg/orc-quota";
 import { harvestLogSourceLive } from "@avi2dg/orc-session-quota";
 import { fixture } from "../../lib/fixtures";
 import { claudeLogRelative, readBeforeHarvest, rolloutRelative } from "../../lib/harvest-fixture";
-import { quotaAxiJsonFor } from "../../lib/quota-read";
+import { recordedQuotaSource, reportFor } from "../../lib/quota-read";
 import { recordedOrcQuotaLayer } from "../../lib/orc-quota";
 
 let home = "";
@@ -33,11 +33,11 @@ const recordedNow = DateTime.makeUnsafe("2026-10-13T20:18:16Z");
 
 interface Printed {
   readonly frame: string;
-  readonly quotaAxiAsked: ReadonlyArray<ReadonlyArray<string>>;
+  readonly quotaAsked: ReadonlyArray<ReadonlyArray<QuotaProviderId>>;
 }
 
 const printed = async (quotaJson: string, env: Readonly<Record<string, string>> = {}): Promise<Printed> => {
-  const quotaAxiAsked: Array<ReadonlyArray<string>> = [];
+  const quotaAsked: Array<ReadonlyArray<QuotaProviderId>> = [];
   const frame = await Effect.runPromise(
     Effect.gen(function* () {
       yield* TestClock.setTime(DateTime.toEpochMillis(recordedNow));
@@ -46,15 +46,11 @@ const printed = async (quotaJson: string, env: Readonly<Record<string, string>> 
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
-          quotaSourceLayer.pipe(
-            Layer.provide(
-              Layer.succeed(CommandRunner, {
-                run: (command) => {
-                  quotaAxiAsked.push(command.argv);
-                  return Effect.succeed(quotaAxiJsonFor(command.argv, quotaJson));
-                },
-              }),
-            ),
+          recordedQuotaSource((providers) =>
+            Effect.sync(() => {
+              quotaAsked.push(providers);
+              return reportFor(providers, quotaJson);
+            }),
           ),
           harvestLogSourceLive.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ HOME: home, ...env })))),
           recordedOrcQuotaLayer("second-login-expired"),
@@ -64,21 +60,21 @@ const printed = async (quotaJson: string, env: Readonly<Record<string, string>> 
       ),
     ),
   );
-  return { frame, quotaAxiAsked };
+  return { frame, quotaAsked };
 };
 
 const rowsOf = (frame: string) => frame.split("\n").map((row) => row.trimEnd());
 
 const pinnedFrame = () => rowsOf(fixture("screens/quota-84x13.txt")).join("\n").trimEnd();
 
-const askedEveryone = [["quota-axi", "--full", "--json", "--provider", "claude,codex,opencode-go", "--max-age", "5m"]];
+const askedEveryone: ReadonlyArray<ReadonlyArray<QuotaProviderId>> = [["claude", "codex", "opencode-go"]];
 
 // The fallback skips a provider only while a log reading younger than an hour covers it.
 describe("the printed quota frame over harness logs on disk", () => {
-  test("does not ask quota-axi about Codex while a rollout reading is fresh, and prints the rollout's session 82 and week 75, not quota-axi's 100 and 82", async () => {
+  test("does not ask the quota source about Codex while a rollout reading is fresh, and prints the rollout's session 82 and week 75, not the report's 100 and 82", async () => {
     place(rolloutRelative, fixture("harvest/codex-rollout.jsonl"));
-    const { frame, quotaAxiAsked } = await printed(readBeforeHarvest(fixture("quota-axi/full.json")));
-    expect(quotaAxiAsked).toEqual([["quota-axi", "--full", "--json", "--provider", "claude,opencode-go", "--max-age", "5m"]]);
+    const { frame, quotaAsked } = await printed(readBeforeHarvest(fixture("quota-axi/full.json")));
+    expect(quotaAsked).toEqual([["claude", "opencode-go"]]);
     const rows = rowsOf(frame);
     expect(rows.slice(0, 6)).toEqual([
       "● claude second · max",
@@ -107,22 +103,22 @@ describe("the printed quota frame over harness logs on disk", () => {
     expect(rows).toContainEqual(expect.stringMatching(/^week {4}.* {3}0% {2}✗ exhausted now +2d 20h$/u));
   });
 
-  test("falls back to quota-axi for Codex when the rollout's newest reading is over an hour old", async () => {
+  test("falls back to the quota source for Codex when the rollout's newest reading is over an hour old", async () => {
     place(rolloutRelative, fixture("harvest/codex-rollout.jsonl").replaceAll("2026-10-13T19:40:00.000Z", "2026-10-13T19:15:00.000Z"));
-    const { frame, quotaAxiAsked } = await printed(fixture("quota-axi/full.json"));
-    expect(quotaAxiAsked).toEqual(askedEveryone);
+    const { frame, quotaAsked } = await printed(fixture("quota-axi/full.json"));
+    expect(quotaAsked).toEqual(askedEveryone);
     expect(rowsOf(frame).join("\n").trimEnd()).toBe(pinnedFrame());
   });
 
   // A rollout under HOME's .codex may belong to another login, so Codex reads come from CODEX_HOME.
-  test("reads Codex's rollouts from CODEX_HOME, and falls back to quota-axi when only HOME's .codex holds one", async () => {
+  test("reads Codex's rollouts from CODEX_HOME, and falls back to the quota source when only HOME's .codex holds one", async () => {
     place(rolloutRelative, fixture("harvest/codex-rollout.jsonl"));
     const elsewhere = await printed(fixture("quota-axi/full.json"), { CODEX_HOME: join(home, "work-codex") });
-    expect(elsewhere.quotaAxiAsked).toEqual(askedEveryone);
+    expect(elsewhere.quotaAsked).toEqual(askedEveryone);
     expect(rowsOf(elsewhere.frame).join("\n").trimEnd()).toBe(pinnedFrame());
     place(rolloutRelative.replace(".codex/", "work-codex/"), fixture("harvest/codex-rollout.jsonl"));
     const there = await printed(fixture("quota-axi/full.json"), { CODEX_HOME: join(home, "work-codex") });
-    expect(there.quotaAxiAsked).toEqual([["quota-axi", "--full", "--json", "--provider", "claude,opencode-go", "--max-age", "5m"]]);
+    expect(there.quotaAsked).toEqual([["claude", "opencode-go"]]);
   });
 
   // A token is tied to no config folder, so no Claude Code log can speak for its account.
@@ -133,9 +129,9 @@ describe("the printed quota frame over harness logs on disk", () => {
     expect(rows).toContainEqual(expect.stringMatching(/^week +read 1h 18m ago$/u));
   });
 
-  test("falls back to quota-axi for Codex when no rollout is on disk", async () => {
-    const { frame, quotaAxiAsked } = await printed(fixture("quota-axi/full.json"));
-    expect(quotaAxiAsked).toEqual(askedEveryone);
+  test("falls back to the quota source for Codex when no rollout is on disk", async () => {
+    const { frame, quotaAsked } = await printed(fixture("quota-axi/full.json"));
+    expect(quotaAsked).toEqual(askedEveryone);
     expect(rowsOf(frame).join("\n").trimEnd()).toBe(pinnedFrame());
   });
 });

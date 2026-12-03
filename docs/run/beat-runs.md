@@ -22,14 +22,14 @@ An account needs room above zero and at or above the configured floor.
 Without [dispatch rules](dispatch-rules.md), the beat chooses the account with the most room.
 With routing, the rules choose an account and models for each runnable task.
 A task restricted to a machine waits for a slot there.
-On a machine with `pinnedOnly` set to `true`, only an explicit machine pin makes a task eligible.
-A parked run's origin limits it to its original machine, and that origin also makes it eligible on a `pinnedOnly` machine, so a parked run resumes where it started.
-A new or unparked task without a pin still waits on a `pinnedOnly` machine.
+See [Dispatch configuration](backlog-configuration.md#dispatch-configuration) for how `pinnedOnly` affects new tasks and parked runs.
 New tasks start in priority order, as [Set priority](backlog-tasks.md#set-priority) describes.
 
 ## Starting and closing runs
 
 The beat claims a task before starting it.
+After writing the claim, the beat checks room again and moves the claim if a higher-priority eligible machine has a free slot.
+If the final claim exceeds the machine's slot limit, the beat gives the task back without starting it.
 Its detached start command writes to `~/.orc/backlog/logs/<task-id>.log`.
 Later beats read the result and close the task, park it on unanswered questions, or apply a split proposal.
 See [Parked runs](parked-runs.md) and [A worker split proposal](task-kinds.md#a-worker-split-proposal).

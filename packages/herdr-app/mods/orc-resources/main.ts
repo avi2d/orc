@@ -1,5 +1,6 @@
 import { type AsyncContext, type Element, View, div } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
+import { machineLabel } from "../../src/machine-label"
 import { messageMarkdown } from "../../src/message-view"
 import { type ResourceReading, readingTime, resourceReading } from "../../src/resource-reading"
 import { type Reading } from "../../src/orc-read"
@@ -86,7 +87,7 @@ const machines = (t: Palette, reading: Reading<MachinesSnapshot>): Element => {
     .child(header(t, machineColumns))
     .children(rows.map((row) =>
       h_flex().h(22).gap(16).items_center()
-        .child(column(140, row.name))
+        .child(column(140, machineLabel(row.name, t.muted)))
         .children(machineCells.map(([, key]) => column(cellWidth[key], cellText(t, row[key]))))))
     .children(unreadLines(rows).map((line, index) =>
       messageMarkdown(t, `machine-warning-${index}`, line, t.muted).pt(4)))

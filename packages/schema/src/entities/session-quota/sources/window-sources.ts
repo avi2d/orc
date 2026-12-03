@@ -40,7 +40,7 @@ type Pace = NonNullable<QuotaWindow["pace"]>;
 
 export type WindowShape = Pick<QuotaWindow, "id" | "label" | "kind">;
 
-// quota-axi's published deadband: a reserve within a point of zero reads on pace.
+// A reserve within a point of zero reads on pace.
 const onPaceDeadband = 1;
 
 export const linearPace = (cycleSeconds: number, percentRemaining: number, resetsAt: number, now: number): Pace => {
@@ -54,7 +54,7 @@ export const linearPace = (cycleSeconds: number, percentRemaining: number, reset
 const originOf = (reading: HarvestedReading): HarvestOrigin =>
   reading.harness === "codex" ? { harness: "codex", via: "log" } : { harness: "claude-code", via: reading.via };
 
-// quota-axi derives pace, projections and runway from its own reading, so a harvested window paces itself on its own cycle.
+// A read window carries the pace of its own reading, so a harvested window paces itself on its own cycle.
 export const harvestedWindow = (shape: WindowShape, reading: HarvestedReading, join: AccountJoin, now: number): SourcedWindow => ({
   id: shape.id,
   label: shape.label,
@@ -71,7 +71,7 @@ export const harvestedWindow = (shape: WindowShape, reading: HarvestedReading, j
   },
 });
 
-// A harvested reading is only as fresh as the last call on its account, so it replaces quota-axi's only when it is newer and its cycle is still open.
+// A harvested reading is only as fresh as the last call on its account, so it replaces a subquo reading only when it is newer and its cycle is still open.
 export const sourcedProvider = (
   entry: QuotaProvider,
   reportedAt: DateTime.Utc,

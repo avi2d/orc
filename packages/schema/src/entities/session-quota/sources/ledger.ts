@@ -33,7 +33,7 @@ const bridgeProvider = "claude-bridge";
 
 const bridgeSlackMillis = 5000;
 
-// quota-axi's key for the login in Codex's own home, whose rollouts are the only Codex logs read.
+// The key every quota source gives the login in Codex's own home, whose rollouts are the only Codex logs read.
 export const nativeCodexKey = "codex-home";
 
 const piQuota = (provider: string): QuotaProviderId | undefined => {
