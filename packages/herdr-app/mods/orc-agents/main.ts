@@ -76,6 +76,7 @@ export default class OrcAgents extends View {
   sent: Keyed<string> | null = null
   timeline = new ThreadTimeline()
   answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
+  private answersNeedSync = false
 
   override init(_props: unknown, cx: AsyncContext): void {
     const initial = initialThread(props())
@@ -98,7 +99,10 @@ export default class OrcAgents extends View {
       if (this.turnRows.leftDrawnBand(this.output.turnsScroll) && shown()) tick.notify()
     })
     // Taking an Open run ask notifies, which the App refuses during render.
-    cx.timer.every(150, (tick) => this.openAsked(tick))
+    cx.timer.every(150, (tick) => {
+      this.syncAnswers(tick)
+      this.openAsked(tick)
+    })
   }
 
   refresh(cx: Context): void {
@@ -128,17 +132,24 @@ export default class OrcAgents extends View {
       this.questionsBusy = false
       if (reading.kind === "ok" && reading.value !== this.questions) {
         this.questions = reading.value
-        this.showCards(task, this.list.kind === "ok" ? this.list.reread : null)
+        this.showCards(this.list.kind === "ok" ? this.list.reread : null)
       }
       task.notify()
     }))
   }
 
-  showCards(cx: Context, reread: Reread | null): void {
+  showCards(reread: Reread | null): void {
     if (this.local === null) return
     const documents = agentsDocuments(this.local, this.questions)
     this.list = { kind: "ok", cards: withMerges(documents.cards, this.attempts), reread }
-    this.answers.sync(cx, documents.cards.flatMap(cardAttention))
+    this.answersNeedSync = true
+  }
+
+  private syncAnswers(cx: AsyncContext): void {
+    if (!this.answersNeedSync) return
+    this.answersNeedSync = false
+    // An async read can lose the view scope that native inputs need.
+    this.answers.sync(cx, this.allCards().flatMap(cardAttention))
   }
 
   readAll(cx: Context): Promise<void> {
@@ -149,7 +160,7 @@ export default class OrcAgents extends View {
           this.list = { ...this.list, reread: null }
         } else {
           this.local = reading.value
-          this.showCards(cx, null)
+          this.showCards(null)
         }
       } else if (this.list.kind === "ok") {
         this.list = { ...this.list, reread: reading.kind === "failed" ? { reason: reading.reason, listed: this.listed } : null }
@@ -262,7 +273,7 @@ export default class OrcAgents extends View {
 
   setAttempt(cx: Context, link: string, attempt: MergeAttempt): void {
     this.attempts.set(link, attempt)
-    this.showCards(cx, this.list.kind === "ok" ? this.list.reread : null)
+    this.showCards(this.list.kind === "ok" ? this.list.reread : null)
     cx.notify()
   }
 
