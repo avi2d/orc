@@ -1,7 +1,7 @@
 import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
 import { h_flex } from "gpui-base"
 import { layout, run } from "herdr"
-import { iconButton, tab } from "../../src/nova-orc"
+import { tab } from "../../src/nova-orc"
 import { palette } from "../../src/nova-theme"
 import { activeChild, settingsView, views, viewsStack } from "../../src/views"
 
@@ -46,7 +46,7 @@ export default class OrcTabs extends View {
       .children(views.map(view => this.viewControl(t, view, active)))
     return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
       .child(tabs)
-      .child(iconButton(t, "open-orc-chat", "bot", "Open Orc chat", () => run("orc-drawer.toggle")))
+      .child(tab(t, "open-orc-chat", { label: "Open Orc chat", icon: "message-circle" }, false, () => run("orc-drawer.toggle")).tooltip("Open Orc chat"))
       .child(this.viewControl(t, settingsView, active))
   }
 }

@@ -133,7 +133,7 @@ const hoveredIconTabs = new Set<string>()
 export const tab = (t: Palette, id: string, label: TabLabel, on: boolean, press: Press | null): Element => {
   const name = typeof label === "string" ? label : label.label
   const lit = on || (press !== null && hoveredIconTabs.has(id))
-  const content = typeof label === "string" ? label : novaIcon(label.icon, space(4), novaTabInk(t.mode, lit))
+  const content = typeof label === "string" ? label : novaIcon(label.icon, space(3.5), novaTabInk(t.mode, lit))
   const control = novaTab(t.mode, id, name, on, press, content).h(28).flex_none()
   const shown = on ? control.border_color(controlBoundary(t)) : control
   if (typeof label === "string") return shown.px(12).justify_start()
