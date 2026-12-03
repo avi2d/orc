@@ -25,8 +25,8 @@ export const keybindingsControl = {
 export const iconViews = [
   { ...view("orc-resources", "Resources", "shift-m"), icon: "monitor" },
   inboxView,
-  { ...view("orc-settings", "Settings", "shift-,"), icon: "settings" },
-  keybindingsControl
+  keybindingsControl,
+  { ...view("orc-settings", "Settings", "shift-,"), icon: "settings" }
 ] as const
 
 export const shortcutGroups = [
