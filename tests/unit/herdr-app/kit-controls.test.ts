@@ -83,26 +83,26 @@ test("top-bar shortcuts do not override the selected label ink", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const selected = find(new OrcTabs().render(cx), "tab-orc-board")
   if (selected === null) throw new Error("Missing Board tab")
-  const shortcut = childAt(selected, 1)
-  expect(shortcut.kids).toEqual(["⌘1"])
-  expect(setting(shortcut, "text_color")).toBeUndefined()
+  expect(selected.kids).toEqual(["Board"])
+  expect(setting(selected, "tooltip")).toBe("Board (⌘1)")
 })
 
-test("tab shortcuts use the runtime platform instead of always showing macOS symbols", async () => {
+test("tab shortcuts appear in platform-specific tooltips instead of the visible tab labels", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const previous = appPlatform.current
   try {
     for (const [platform, labels, tooltip] of [
       ["macos", ["⌘1", "⌘2", "⌘3", "⌘4"], "Settings (⌘5)"],
       ["linux", ["Super+1", "Super+2", "Super+3", "Super+4"], "Settings (Super+5)"],
-      ["windows", ["Win+1", "Win+2", "Win+3", "Win+4"], "Settings (Win+5)"]
+      ["windows", ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"], "Settings (Ctrl+5)"]
     ] as const) {
       appPlatform.current = platform
       const page = new OrcTabs().render(cx)
-      for (const [index, id] of ["orc-board", "orc-resources", "orc-agents", "orc-inbox"].entries()) {
+      for (const [index, [id, name]] of [["orc-board", "Board"], ["orc-resources", "Resources"], ["orc-agents", "Agents"], ["orc-inbox", "Inbox"]].entries()) {
         const tab = find(page, `tab-${id}`)
         if (tab === null) throw new Error(`Missing tab ${id}`)
-        expect(childAt(tab, 1).kids).toEqual([labels[index]])
+        expect(tab.kids).toEqual([name])
+        expect(setting(tab, "tooltip")).toBe(`${name} (${labels[index]})`)
       }
       const gear = find(page, "tab-orc-settings")
       if (gear === null) throw new Error("Missing Settings gear")
