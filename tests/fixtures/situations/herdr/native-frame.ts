@@ -5,6 +5,7 @@ import { fixtureEnv } from "../home"
 import { runFrame } from "./frame-result"
 import { coreIsolated } from "./core-isolation"
 import { isSocket, privateCoreSocket, stopChild, withFixtureCore } from "./fixture-core"
+import { waitForNativeCommand } from "./native-command"
 
 const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
@@ -43,9 +44,8 @@ const render = async (
     cwd: home, env, stdin: "ignore", stdout: Bun.file(join(home, log)), stderr: "inherit"
   })
   await writeFile(join(appHome, "update-notes.json"), JSON.stringify({ last_run: version, presented: [] }))
-  if (await launch(["/usr/bin/ditto", sourceBundle, bundle], "copy.log").exited !== 0) {
-    throw new Error("Could not copy the native App into the fixture profile.")
-  }
+  signal.throwIfAborted()
+  await waitForNativeCommand(launch(["/usr/bin/ditto", sourceBundle, bundle], "copy.log"), signal, 30_000, "Copying the native App")
   const show = async (corePid: number): Promise<void> => {
     const running = launch([app], "app.log")
     try {
@@ -60,7 +60,7 @@ const render = async (
       )
       const call = async (...args: ReadonlyArray<string>): Promise<void> => {
         signal.throwIfAborted()
-        if (await launch([app, ...args], "control.log").exited !== 0) throw new Error("The fixture App refused " + args[0] + ".")
+        await waitForNativeCommand(launch([app, ...args], "control.log"), signal, 30_000, "The fixture App command " + args[0])
       }
       await call("do", "layout.switch", "--name", "orc")
       if (capture) {
