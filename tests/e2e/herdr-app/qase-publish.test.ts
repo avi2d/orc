@@ -13,7 +13,7 @@ const requests = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Sch
 const runBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ title: Schema.String })))
 const resultBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
   case_id: Schema.Int, status: Schema.String, attachments: Schema.Array(Schema.String)
-}))))
+})))
 
 const publish = async (options: {
   attempt?: string; status?: "passed" | "failed"; scenario?: string; project?: string;

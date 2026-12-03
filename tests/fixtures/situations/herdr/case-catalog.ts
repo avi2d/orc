@@ -1,12 +1,19 @@
 import { readFile } from "node:fs/promises"
 import { basename, join } from "node:path"
-import { isSituationId, situations } from "../manifest"
-import { decodeCase, decodeReply } from "./case-schema"
+import { isSituationId, situations, type SituationId } from "../manifest"
+import { decodeCase, decodeReply, type NativeCase, type SavedExchange } from "./case-schema"
 
 const catalog = join(import.meta.dir, "../../../e2e/herdr-app/cases")
 const replies = join(import.meta.dir, "../replies")
 
-export const loadCases = async (directory = catalog) => {
+export interface LoadedCase {
+  readonly test: NativeCase
+  readonly situation: SituationId
+  readonly reply: SavedExchange
+  readonly checkpoints: readonly string[]
+}
+
+export const loadCases = async (directory = catalog): Promise<LoadedCase[]> => {
   const ids = new Set<string>()
   const qaseIds = new Set<number>()
   const paths = Array.from(new Bun.Glob("*/*.json").scanSync({ cwd: directory, followSymlinks: false })).sort()

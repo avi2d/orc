@@ -24,6 +24,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 "$HERDR_LAB_HELPER" provision "$HERDR_LAB_SESSION"
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then printf 'Native case: AGT-002 (ORC-1)\n' >> "$GITHUB_STEP_SUMMARY"; fi
 
 run_case() {
   bun --no-env-file "$repo/tests/fixtures/situations/herdr/cli.ts" case AGT-002 "$@"

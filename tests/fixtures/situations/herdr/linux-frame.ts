@@ -62,7 +62,8 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
   }
 }
 
-const [home, session, theme, mode] = process.argv.slice(2)
+const args: (string | undefined)[] = process.argv.slice(2)
+const [home, session, theme, mode] = args
 if (!home || !session || (theme !== "graphite" && theme !== "paper") || (mode !== undefined && mode !== "case")) {
   throw new Error("The Linux fixture runner needs its lab and fixture paths.")
 }

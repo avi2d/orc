@@ -185,23 +185,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Install the native App test tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap fontconfig fonts-dejavu-core libegl1 libxkbcommon-x11-0 mesa-vulkan-drivers perl python3-pil tesseract-ocr tesseract-ocr-eng x11-utils xdotool xvfb
-          mkdir -p "$RUNNER_TEMP/herdr-tools"
-          herdr="$RUNNER_TEMP/herdr-tools/herdr"
-          helper="$RUNNER_TEMP/herdr-tools/fm-herdr-lab.sh"
-          curl --proto '=https' -fsSLo "$herdr" https://github.com/herdrdev/herdr/releases/download/v0.7.3/herdr-linux-x86_64
-          curl --proto '=https' -fsSLo "$helper" https://raw.githubusercontent.com/avi2d/firstmate-lean/cdaf33307f0269276d444ad770bd616ef63cf584/bin/fm-herdr-lab.sh
-          printf '%s  %s\n' 043ef43ecbabda28465dcff1eec3184518150d567b8b8f20cda9c6c88770641d "$herdr" f76b94aeb2e2d005550a2b5fa3c924292276347b049d3ebbdf24cbaf4c3522de "$helper" | sha256sum -c
-          chmod u+x "$herdr" "$helper"
-          printf '%s\n' "$RUNNER_TEMP/herdr-tools" >> "$GITHUB_PATH"
-          printf 'HERDR_LAB_HELPER=%s\n' "$helper" >> "$GITHUB_ENV"
+        run: bash tests/e2e/herdr-app/install-tools.sh
       - name: Run AGT-002 in Graphite and Paper
         id: native
-        run: |
-          echo 'Native case: AGT-002 (ORC-1)' >> "$GITHUB_STEP_SUMMARY"
-          bash tests/e2e/herdr-app/prove-case.sh "$RUNNER_TEMP/herdr-evidence"
+        run: bash tests/e2e/herdr-app/prove-case.sh "$RUNNER_TEMP/herdr-evidence"
       - if: ${{ !cancelled() }}
         id: evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -219,8 +206,7 @@ jobs:
       PUBLISH: ${{ github.repository == 'avi2d/orc' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fm/orc-489-first-native-herdr')) }}
     steps:
       - if: env.PUBLISH != 'true'
-        run: |
-          echo 'Skipped Qase reporting: credentials are not available for this workflow ref.' | tee -a "$GITHUB_STEP_SUMMARY"
+        run: echo 'Skipped Qase reporting. Credentials are not available for this workflow ref.'
       - if: env.PUBLISH == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -238,7 +224,7 @@ jobs:
         env:
           QASE_TESTOPS_API_TOKEN: ${{ secrets.QASE_TESTOPS_API_TOKEN }}
           QASE_TESTOPS_PROJECT: ${{ vars.QASE_TESTOPS_PROJECT }}
-        run: bun --no-env-file tests/e2e/herdr-app/publish-qase.ts "$RUNNER_TEMP/herdr-evidence" "$(git rev-parse HEAD)"
+        run: bun --no-env-file tests/e2e/herdr-app/publish-qase.ts "$RUNNER_TEMP/herdr-evidence" "${{ github.event.pull_request.head.sha || github.sha }}"
 
   compiled-macos:
     needs: changes

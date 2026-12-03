@@ -73,12 +73,30 @@ const matches = (expect: Assertion, read: ReturnType<typeof readImage>, reply: S
   }
 }
 
-const main = async (): Promise<void> => {
+const scratchApp = () => {
   const [casePath, replyPath] = process.argv.slice(2)
   const { SCRATCH_APP_BIN: app, SCRATCH_APP_PID: pid, SCRATCH_APP_OUTPUT: out, SCRATCH_APP_THEME: theme, HERDR_APP_HOME: home } = process.env
   if (!casePath || !replyPath || !app || !pid || !out || !home || (theme !== "graphite" && theme !== "paper")) {
     throw new Error("Run the native driver inside the verified scratch App.")
   }
+  return { casePath, replyPath, app, pid, out, home, theme }
+}
+
+const settle = async (step: NativeCase["steps"][number], screenshot: string, capture: () => void, reply: SavedExchange) => {
+  const deadline = Date.now() + 6_000
+  let failed: Assertion | undefined
+  do {
+    capture()
+    const read = readImage(screenshot)
+    failed = step.expect.find((assertion) => !matches(assertion, read, reply))
+    if (failed === undefined) break
+    await Bun.sleep(120)
+  } while (Date.now() < deadline)
+  return failed
+}
+
+const main = async (): Promise<void> => {
+  const { casePath, replyPath, app, pid, out, home, theme } = scratchApp()
   const test = decodeCase(await readFile(casePath, "utf8"))
   const reply = decodeReply(await readFile(replyPath, "utf8"))
   const ready = Bun.file(join(home, "fixture-ready"))
@@ -105,15 +123,7 @@ const main = async (): Promise<void> => {
     const [x, y] = point(step.action)
     command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
     command(["xdotool", "mousemove", "--window", window, "1100", "600"])
-    const deadline = Date.now() + 6_000
-    let failed: Assertion | undefined
-    do {
-      capture()
-      const read = readImage(screenshot)
-      failed = step.expect.find((assertion) => !matches(assertion, read, reply))
-      if (failed === undefined) break
-      await Bun.sleep(120)
-    } while (Date.now() < deadline)
+    const failed = await settle(step, screenshot, capture, reply)
     if (failed !== undefined) {
       await copyFile(screenshot, join(out, "failure.png"))
       await Bun.write(join(out, "assertion.json"), JSON.stringify({ step: index + 1, assertion: failed.kind }))

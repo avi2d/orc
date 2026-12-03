@@ -157,7 +157,7 @@ It checks that the case runner fails when asked to find the question before the 
 
 The CI run saves the primary captures in the `herdr-app-orc-1` artifact, even if the case fails.
 Open the Qase run from the publishing job summary to see the result for ORC-1 and its screenshots.
-Each GitHub workflow attempt creates a separate Qase run.
+Each [GitHub workflow](https://github.com/avi2d/orc/actions/workflows/ci.yml) attempt creates a separate Qase run.
 Only pushes to `main` in this repository and pull requests from its `fm/orc-489-first-native-herdr` branch publish to Qase.
 Without `QASE_TESTOPS_API_TOKEN`, the publishing job logs a skip.
 The job never changes the Qase case.

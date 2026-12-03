@@ -6,13 +6,12 @@ import { situations, type SituationId } from "../manifest"
 import { withFixtureHome } from "../home"
 import { readFixture } from "../read"
 import { buildFixtureApp } from "./app-build"
-import { loadCases } from "./case-catalog"
+import { loadCases, type LoadedCase } from "./case-catalog"
 import { decodeAssertionFailure, decodeVersions, evidenceName, type CaseResult, type Outcome, type ThemeResult } from "./case-result"
 import type { NativeCase, SavedExchange } from "./case-schema"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
 
-type LoadedCase = Awaited<ReturnType<typeof loadCases>>[number]
 const frame = join(import.meta.dir, "linux-frame.ts")
 
 const driver = async () => {
@@ -20,8 +19,9 @@ const driver = async () => {
     entrypoints: [join(import.meta.dir, "case-driver.ts")],
     format: "esm", target: "bun", minify: true
   })
-  if (!built.success || built.outputs[0] === undefined) throw new Error("Could not build the native case driver.")
-  return built.outputs[0]
+  const output = built.outputs.at(0)
+  if (!built.success || output === undefined) throw new Error("Could not build the native case driver.")
+  return output
 }
 
 const setup = async (home: string, test: NativeCase, situation: SituationId, reply: SavedExchange, theme: Theme, script: Blob) => {
@@ -98,5 +98,5 @@ export const playCase = async (id: string, flags: readonly string[]): Promise<vo
   }
   const result = { caseId: id, qaseId: loaded.test.qaseId, themes: readings } satisfies CaseResult
   await Bun.write(join(output, "result.json"), JSON.stringify(result, null, 2) + "\n")
-  if (readings.some(({ result }) => result.outcome !== "passed")) process.exitCode = 1
+  if (readings.some(({ result: { outcome } }) => outcome !== "passed")) process.exitCode = 1
 }
