@@ -15,7 +15,7 @@ type WorkspaceView = typeof tabViews[number] | typeof iconViews[number]
 const shownView = (): string => activeChild(layout(), viewsStack) ?? tabViews[0].id
 
 const openKeybindings = (): void => {
-  openOverlay({ mod: keybindingsControl.id, kind: "dialog", width: 380, height: 340 })
+  openOverlay({ mod: keybindingsControl.id, kind: "dialog", width: 380, height: 322 })
 }
 
 const badgeLimit = 9
