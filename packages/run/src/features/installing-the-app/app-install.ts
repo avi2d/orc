@@ -37,18 +37,21 @@ interface SkippedKey extends KeyEntry {
   readonly kept: unknown
 }
 
-export interface KeysMerge {
-  readonly keys: Readonly<Record<string, unknown>>
+interface KeyChanges {
   readonly added: ReadonlyArray<KeyEntry>
+  readonly updated: ReadonlyArray<KeyEntry>
+  readonly removed: ReadonlyArray<KeyEntry>
   readonly skipped: ReadonlyArray<SkippedKey>
 }
 
-export interface AppInstall {
+export interface KeysMerge extends KeyChanges {
+  readonly keys: Readonly<Record<string, unknown>>
+}
+
+export interface AppInstall extends KeyChanges {
   readonly home: string
   readonly mods: ReadonlyArray<string>
   readonly layouts: ReadonlyArray<string>
-  readonly added: ReadonlyArray<KeyEntry>
-  readonly skipped: ReadonlyArray<SkippedKey>
 }
 
 const isOrcName = (name: string): boolean => name.startsWith("orc")
@@ -60,6 +63,13 @@ const sectionOf = (keys: Readonly<Record<string, unknown>>, section: string): Ef
       Effect.mapError(() => new AppInstallError({ detail: `keys.json holds ${section} as no object of keys, so fix it by hand first` }))
     )
 
+const orcLayout = "layout:orc"
+const previousViews = ["orc-board", "orc-resources", "orc-agents", "orc-inbox", "orc-settings"]
+const previousTabBindings = new Map(previousViews.flatMap((child, index) => ["cmd", "ctrl"].map((modifier) =>
+  [`${modifier}-${index + 1}`, { command: "layout.select", args: { stack: "orc-views", child } }] as const)))
+
+const sameBinding = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
+
 export const mergeKeys = (
   mine: Readonly<Record<string, unknown>>,
   ours: Keys
@@ -67,20 +77,32 @@ export const mergeKeys = (
   Effect.gen(function*() {
     const keys: Record<string, unknown> = { ...mine }
     const added: Array<KeyEntry> = []
+    const updated: Array<KeyEntry> = []
+    const removed: Array<KeyEntry> = []
     const skipped: Array<SkippedKey> = []
     for (const [section, bindings] of Object.entries(ours)) {
       const merged: Record<string, unknown> = { ...(yield* sectionOf(mine, section)) }
       for (const [key, action] of Object.entries(bindings)) {
-        if (merged[key] === undefined) {
+        const current = merged[key]
+        if (current === undefined) {
           merged[key] = action
           added.push({ section, key })
-        } else if (JSON.stringify(merged[key]) !== JSON.stringify(action)) {
-          skipped.push({ section, key, kept: merged[key] })
+        } else if (!sameBinding(current, action)) {
+          if (section === orcLayout && sameBinding(current, previousTabBindings.get(key))) {
+            merged[key] = action
+            updated.push({ section, key })
+          } else {
+            skipped.push({ section, key, kept: current })
+          }
         }
+      }
+      if (section === orcLayout && bindings["cmd-k"] === undefined && merged["cmd-k"] === "orc-drawer.toggle") {
+        delete merged["cmd-k"]
+        removed.push({ section, key: "cmd-k" })
       }
       keys[section] = merged
     }
-    return { keys, added, skipped }
+    return { keys, added, updated, removed, skipped }
   })
 
 const fail = (detail: string) => (cause: PlatformError) => new AppInstallError({ detail: `${detail}: ${cause.message}` })
@@ -158,16 +180,19 @@ export const installApp = (source: string, home: string): Effect.Effect<AppInsta
     for (const layout of layouts) {
       yield* replace(fs, path.join(source, "layouts", layout), path.join(home, "layouts", layout))
     }
-    if (merge.added.length > 0) {
-      yield* fs.writeFileString(keysFile, JSON.stringify(merge.keys, null, 2) + "\n").pipe(Effect.mapError(fail(`cannot write ${keysFile}`)))
+    const { keys, ...changes } = merge
+    if (changes.added.length + changes.updated.length + changes.removed.length > 0) {
+      yield* fs.writeFileString(keysFile, JSON.stringify(keys, null, 2) + "\n").pipe(Effect.mapError(fail(`cannot write ${keysFile}`)))
     }
-    return { home, mods, layouts, added: merge.added, skipped: merge.skipped }
+    return { home, mods, layouts, ...changes }
   })
 
 export const formatAppInstall = (install: AppInstall): string => [
   `orc app install: copied the mods ${install.mods.join(", ")} into ${install.home}/mods`,
   `orc app install: copied ${install.layouts.join(", ")} into ${install.home}/layouts`,
   ...install.added.map((entry) => `orc app install: added ${entry.key} to ${entry.section} in keys.json`),
+  ...install.updated.map((entry) => `orc app install: updated ${entry.key} in ${entry.section} in keys.json`),
+  ...install.removed.map((entry) => `orc app install: removed ${entry.key} from ${entry.section} in keys.json`),
   ...install.skipped.map((entry) => `orc app install: skipped ${entry.key} in ${entry.section}, which keys.json already sets to ${JSON.stringify(entry.kept)}`),
   `orc app install: show it with herdr-app do layout.switch '{"name":"orc"}', and your layout.switch key brings back your own layout`
 ].join("\n")

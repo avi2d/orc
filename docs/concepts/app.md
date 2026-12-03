@@ -10,7 +10,7 @@ The screens read Orc's work data through commands and reports.
 
 ![The app and the dashboard: two screens over the same commands](../diagrams/app.svg)
 
-## The Board tab
+## The Backlog tab
 
 The Board shows the backlog as cards in five lanes: Backlog, Planned, Awaiting you, Running and Done.
 Awaiting you gathers the tasks that have an item in the Inbox, so the lane and the Inbox agree.
@@ -37,9 +37,10 @@ The Resources tab shows each account's quota windows and each machine's cores, l
 
 ![Resources tab with example quota windows for two accounts and two machines](../images/herdr-resources.png)
 
-## The chat drawer
+## The Chat tab
 
-Pressing `cmd-k` on any tab opens a drawer that runs `orc chat`.
+The first tab runs `orc chat` in the page.
+The chat keeps running when you switch tabs.
 It is the same chat as in a terminal, with the same eighteen tools.
 
 ## The terminal dashboard

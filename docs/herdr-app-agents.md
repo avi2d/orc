@@ -3,8 +3,8 @@ kind: how-to
 ---
 # Follow runs and chat in the Herdr App
 
-Select **Agents** or press `cmd-3` in the [Herdr App](https://herdr.dev) to follow a run.
-Press `cmd-k` to open or close the chat drawer.
+Select **Agents** in the [Herdr App](https://herdr.dev) to follow a run.
+Select **Chat** to talk to Orc.
 
 ## Follow a run in the Agents tab
 
@@ -122,10 +122,10 @@ The column is absent when no files changed or the worktree is unavailable.
 
 ## Chat with orc
 
-Press `cmd-k` to open the drawer.
-Select its terminal before typing to `orc chat`.
-In Raw view, Escape interrupts Pi rather than closing the drawer.
-Select ✕ to close it, or switch to Turns and press Escape.
+Select **Chat**, the first tab, to open the chat in the page.
+Select the **Raw** terminal to type to `orc chat`.
+In **Raw**, Escape interrupts Pi.
+Switching to another tab keeps the chat running.
 
 Turns is read only and shows each model reply, its tokens, and its tool calls.
 A reply and the model's thinking draw their Markdown the same way as a Thread message.
@@ -133,8 +133,7 @@ Select Thinking for the model's thinking, or select a finished tool call for its
 
 ### When the chat stops and resumes
 
-Closing the drawer stops the chat and Pi but keeps the session file in `~/.orc/chat/`.
-Deleting the session file, or quitting the App, also stops the chat.
-Opening the drawer, or switching views after the terminal exits, starts the chat again on the newest session file in `~/.orc/chat/`.
-It starts a new session file only when that folder holds none.
-When the App loads the drawer, it ends a chat that an earlier Orc release's drawer left running.
+Quitting the App stops the chat and Pi but keeps the session file in `~/.orc/chat/`.
+Deleting the session file also stops the chat.
+If the chat stops, select **Resume chat** to start it again.
+The chat uses the newest session file in `~/.orc/chat/` and starts a new one only if the folder has none.

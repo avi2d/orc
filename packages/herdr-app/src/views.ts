@@ -14,13 +14,14 @@ export interface OpenAsk {
 export const openAsk = (value: unknown): OpenAsk | null =>
   isRecord(value) && typeof value["run"] === "string" && typeof value["at"] === "number" ? { run: value["run"], at: value["at"] } : null
 
-export const settingsView = { id: "orc-settings", label: "Settings", key: "5", icon: "settings" } as const
+export const settingsView = { id: "orc-settings", label: "Settings", key: "6", icon: "settings" } as const
 
 export const views = [
-  { id: "orc-board", label: "Board", key: "1" },
-  { id: "orc-resources", label: "Resources", key: "2" },
-  { id: "orc-agents", label: "Agents", key: "3" },
-  { id: "orc-inbox", label: "Inbox", key: "4" }
+  { id: "orc-chat", label: "Chat", key: "1" },
+  { id: "orc-board", label: "Backlog", key: "2" },
+  { id: "orc-resources", label: "Resources", key: "3" },
+  { id: "orc-agents", label: "Agents", key: "4" },
+  { id: "orc-inbox", label: "Inbox", key: "5" }
 ] as const
 
 const inboxSelect = { command: "layout.select", args: { stack: viewsStack, child: "orc-inbox" } } as const

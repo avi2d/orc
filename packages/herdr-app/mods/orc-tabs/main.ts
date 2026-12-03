@@ -1,4 +1,4 @@
-import { type AsyncContext, type Context, type Element, type FocusHandle, View, div } from "gpui-kit"
+import { type AsyncContext, type Context, type Element, type FocusHandle, View } from "gpui-kit"
 import { h_flex } from "gpui-base"
 import { layout, run, window } from "herdr"
 import { tab } from "../../src/nova-orc"
@@ -9,7 +9,7 @@ type WorkspaceView = typeof settingsView | typeof views[number]
 
 const shownView = (): string => activeChild(layout(), viewsStack) ?? views[0].id
 
-const tabModifier = { linux: "Super+", macos: "⌘", windows: "Win+" } satisfies Record<ReturnType<typeof window>["platform"], string>
+const tabModifier = { linux: "Ctrl+", macos: "⌘", windows: "Ctrl+" } satisfies Record<ReturnType<typeof window>["platform"], string>
 
 export default class OrcTabs extends View {
   private readonly focus = new Map<string, FocusHandle>()
@@ -36,7 +36,7 @@ export default class OrcTabs extends View {
     const control = tab(t, `tab-${view.id}`, "icon" in view ? view : view.label, view.id === active, () =>
       run("layout.select", { stack: viewsStack, child: view.id }))
     const key = tabModifier[window().platform] + view.key
-    const shown = "icon" in view ? control.tooltip(`${view.label} (${key})`) : control.gap(8).child(div().child(key))
+    const shown = control.tooltip(`${view.label} (${key})`)
     const handle = this.focus.get(view.id)
     return handle === undefined ? shown : shown.track_focus(handle)
   }
@@ -49,7 +49,6 @@ export default class OrcTabs extends View {
       .children(views.map(view => this.viewControl(t, view, active)))
     return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
       .child(tabs)
-      .child(tab(t, "open-orc-chat", { label: "Open Orc chat", icon: "message-circle" }, false, () => run("orc-drawer.toggle")).tooltip("Open Orc chat"))
       .child(this.viewControl(t, settingsView, active))
   }
 }

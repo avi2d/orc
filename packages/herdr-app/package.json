@@ -10,7 +10,7 @@
     "./orc-resources": "./mods/orc-resources/main.ts",
     "./orc-agents": "./mods/orc-agents/main.ts",
     "./orc-task": "./mods/orc-task/main.ts",
-    "./orc-drawer": "./mods/orc-drawer/main.ts",
+    "./orc-chat": "./mods/orc-chat/main.ts",
     "./orc-changes": "./mods/orc-changes/main.ts",
     "./orc-design-system": "./mods/orc-design-system/main.ts",
     "./orc-inbox": "./mods/orc-inbox/main.ts"

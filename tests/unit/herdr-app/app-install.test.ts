@@ -17,46 +17,43 @@ test("adds missing keys without replacing a person's binding", async () => {
   expect(result.skipped).toEqual([{ section: "layout:orc", key: "cmd-2", kept: "tab.next" }])
 })
 
-test("keeps a ⌘K the person already bound instead of the chat drawer's", async () => {
+test("upgrading realigns shipped shortcuts but does not overwrite personal bindings", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-app-test-"))
   try {
     const source = join(root, "source")
     const home = join(root, "home")
-    await mkdir(join(source, "mods", "orc-drawer"), { recursive: true })
+    await mkdir(join(source, "mods", "orc-chat"), { recursive: true })
     await mkdir(join(source, "layouts"), { recursive: true })
     await mkdir(home, { recursive: true })
-    await writeFile(join(source, "mods", "orc-drawer", "main.js"), "orc")
+    await writeFile(join(source, "mods", "orc-chat", "main.js"), "orc")
     await writeFile(join(source, "layouts", "orc.json"), "{}")
     await copyFile(join(import.meta.dir, "../../../packages/herdr-app/keys.json"), join(source, "keys.json"))
-    await writeFile(join(home, "keys.json"), JSON.stringify({ "layout:orc": { "cmd-k": "app.palette" } }))
-    const install = await Effect.runPromise(installApp(source, home).pipe(Effect.provide(BunServices.layer)))
-    const installed: unknown = JSON.parse(await readFile(join(home, "keys.json"), "utf8"))
-    const section: unknown = isRecord(installed) ? installed["layout:orc"] : undefined
-    expect(isRecord(section) ? section["cmd-k"] : undefined).toBe("app.palette")
-    expect(install.skipped).toContainEqual({ section: "layout:orc", key: "cmd-k", kept: "app.palette" })
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
-})
-
-test("binds cmd-4 to the Inbox instead of leaving it without a key", async () => {
-  const root = await mkdtemp(join(tmpdir(), "orc-app-test-"))
-  try {
-    const source = join(root, "source")
-    const home = join(root, "home")
-    await mkdir(join(source, "mods", "orc-inbox"), { recursive: true })
-    await mkdir(join(source, "layouts"), { recursive: true })
-    await mkdir(home, { recursive: true })
-    await writeFile(join(source, "mods", "orc-inbox", "main.js"), "orc")
-    await writeFile(join(source, "layouts", "orc.json"), "{}")
-    await copyFile(join(import.meta.dir, "../../../packages/herdr-app/keys.json"), join(source, "keys.json"))
-    await writeFile(join(home, "keys.json"), "{}")
-    const install = await Effect.runPromise(installApp(source, home).pipe(Effect.provide(BunServices.layer)))
-    const installed: unknown = JSON.parse(await readFile(join(home, "keys.json"), "utf8"))
-    const section: unknown = isRecord(installed) ? installed["layout:orc"] : undefined
-    expect(isRecord(section) ? section["cmd-4"] : undefined).toEqual({ command: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } })
-    expect(install.added).toContainEqual({ section: "layout:orc", key: "cmd-4" })
-    expect(install.mods).toEqual(["orc-inbox"])
+    const keysFile = join(home, "keys.json")
+    const select = (child: string) => ({ command: "layout.select", args: { stack: "orc-views", child } })
+    const legacy = {
+      "cmd-1": select("orc-board"), "cmd-2": select("orc-resources"), "cmd-3": "app.palette",
+      "cmd-4": select("orc-inbox"), "cmd-5": select("orc-settings"), "cmd-k": "orc-drawer.toggle",
+      "ctrl-1": select("orc-board"), "ctrl-2": select("orc-resources")
+    }
+    await writeFile(keysFile, JSON.stringify({ "layout:orc": legacy }))
+    const install = () => Effect.runPromise(installApp(source, home).pipe(Effect.provide(BunServices.layer)))
+    const first = await install()
+    expect(first.removed).toEqual([{ section: "layout:orc", key: "cmd-k" }])
+    expect(first.skipped).toEqual([{ section: "layout:orc", key: "cmd-3", kept: "app.palette" }])
+    const updated: unknown = JSON.parse(await readFile(keysFile, "utf8"))
+    const section = isRecord(updated) ? updated["layout:orc"] : undefined
+    expect(section).toEqual({
+      "cmd-1": select("orc-chat"), "cmd-2": select("orc-board"), "cmd-3": "app.palette",
+      "cmd-4": select("orc-agents"), "cmd-5": select("orc-inbox"), "cmd-6": select("orc-settings"),
+      "ctrl-1": select("orc-chat"), "ctrl-2": select("orc-board"), "ctrl-3": select("orc-resources"),
+      "ctrl-4": select("orc-agents"), "ctrl-5": select("orc-inbox"), "ctrl-6": select("orc-settings")
+    })
+    if (!isRecord(section)) throw new Error("Missing Orc bindings")
+    await writeFile(keysFile, JSON.stringify({ "layout:orc": { ...section, "cmd-k": "app.palette" } }))
+    const second = await install()
+    expect(second).toMatchObject({ added: [], updated: [], removed: [] })
+    const reinstalled: unknown = JSON.parse(await readFile(keysFile, "utf8"))
+    expect(reinstalled).toEqual({ "layout:orc": { ...section, "cmd-k": "app.palette" } })
   } finally {
     await rm(root, { recursive: true, force: true })
   }

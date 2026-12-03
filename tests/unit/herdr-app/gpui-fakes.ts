@@ -328,6 +328,7 @@ const reply = (line: string): Promise<ExecReply> => {
 }
 
 export const appSettings: Record<string, unknown> = { theme: "Graphite" }
+export const appPlatform: { current: "macos" | "linux" | "windows" } = { current: "macos" }
 export const resolvedTheme: { name: string | null } = { name: null }
 
 const graphite = {
@@ -359,7 +360,7 @@ void mock.module("herdr", () => ({
   run: (name: string, args: unknown) => ran.push({ name, args }),
   appHome: () => "/scratch/herdr-app",
   props: () => undefined,
-  window: () => ({ platform: "macos", titlebar: "system", buttons: true, maximized: false, fullscreen: false, active: true }),
+  window: () => ({ platform: appPlatform.current, titlebar: "system", buttons: true, maximized: false, fullscreen: false, active: true }),
   readTextFile: (file: string) => Promise.resolve(sessionFiles.get(file) ?? null),
   writeTextFile: (file: string, body: string) => { sessionFiles.set(file, body); return Promise.resolve(null) },
   exec: (command: string, args: ReadonlyArray<string>) => {

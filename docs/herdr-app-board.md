@@ -1,12 +1,12 @@
 ---
 kind: reference
 ---
-# Read the Board and Resources tabs
+# Read the Backlog and Resources tabs
 
-Select **Board** or press `cmd-1` to inspect backlog tasks.
-Select **Resources** or press `cmd-2` to see quota and machine capacity.
+Select **Backlog** to inspect tasks on the board.
+Select **Resources** to see quota and machine capacity.
 
-## Read the Board tab
+## Read the Backlog tab
 
 ![Board showing example garden tasks in five lanes](images/herdr-board.png)
 
@@ -28,7 +28,7 @@ Click inside a lane before using the arrow keys, Page Up, Page Down, Home, or En
 ![Task panel showing a held example task with one answered and one open question](images/herdr-task-held.png)
 
 Select a card to open its task panel.
-Select the card again, press Escape with the Board focused, or use the **Close task** icon to close the panel.
+Select the card again, press Escape with the board focused, or use the **Close task** icon to close the panel.
 Each newly opened task starts on **Description**.
 Switching between the task panel's tabs does not reset the panel.
 While the panel loads that task, it shows **Reading the task** instead of details or errors from your previous selection.

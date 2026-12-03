@@ -89,7 +89,7 @@ export const parts: readonly MapPart[] = [
     inside: "app",
     title: "The Herdr App",
     short: "Board, Agents, Resources and a chat",
-    details: { points: ["Board: the backlog as cards in five lanes", "Agents: the runs, step by step", "Resources: quota and machines", "a chat drawer on every tab"] }
+    details: { points: ["Backlog: tasks as cards in five lanes", "Agents: the runs, step by step", "Resources: quota and machines", "Chat: a session that keeps running when you switch tabs"] }
   },
   { id: "app-dash", mono: true, inside: "app", title: "orc-dash", short: "The same facts in a terminal", details: { text: "The same facts as panels in a terminal. The chat's alerts come from its alert stream." } },
 

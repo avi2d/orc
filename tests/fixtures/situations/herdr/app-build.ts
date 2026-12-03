@@ -17,7 +17,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
       contents: `
         import { setShared } from "${host}"
         import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
-        export { appHome, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
+        export { appHome, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
         export async function exec(command, args = [], options) {
           const reply = savedReply(reads, command, args)
@@ -38,6 +38,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>): Bun.BunPlugin 
 const fixtureLayout = (id: SituationId, stage: Stage, theme: Theme) => {
   const landing = landings[id]
   const children = layout.children.map((child) => {
+    if (child.id === "orc-chat") return { id: child.id, type: "block", content: { mod: "orc-chat", props: { view: "unavailable" } } }
     if (child.id === "orc-board" && landing.view === "orc-board") {
       return { ...child, children: child.children?.map((pane) => pane.id === "orc-task"
         ? { ...pane, content: { ...pane.content, props: { initialThreadTask: landing.task } } }
@@ -72,16 +73,13 @@ export const buildFixtureApp = async (
 ): Promise<void> => {
   const appHome = join(home, ".config/herdr-app")
   const bundle = join(home, "bundle")
-  await buildMods(bundle, { plugins: [fixtureAdapter(reads)], omit: new Set(["orc-drawer"]) })
+  await buildMods(bundle, { plugins: [fixtureAdapter(reads)] })
   await cp(bundle, appHome, { recursive: true })
-  const bindings = { ...keys["layout:orc"] }
   const landing = landings[id]
   await Promise.all([
     installMarker(appHome),
     Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme))),
-    Bun.write(appHome + "/keys.json", JSON.stringify({
-      "layout:orc": Object.fromEntries(Object.entries(bindings).filter(([key]) => key !== "cmd-k"))
-    })),
+    Bun.write(appHome + "/keys.json", JSON.stringify(keys)),
     Bun.write(appHome + "/shared.json", JSON.stringify({
       "frame.welcomed": "finished",
       ...(landing.view === "orc-board" ? { "orc.board.selected": landing.task } : {})
