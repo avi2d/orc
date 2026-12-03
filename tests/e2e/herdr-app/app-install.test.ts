@@ -6,7 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { herdrAppSourceDir, installApp, readyBundledApp } from "../../../packages/run/src/features/installing-the-app/index"
 
-test("installs Settings as an Orc tab without docking the gallery on first launch", async () => {
+test("installs Chat and Backlog as the first two Orc tabs without docking the gallery", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-app-test-"))
   try {
     const bundled = join(root, "dist", "herdr-app")
@@ -15,47 +15,21 @@ test("installs Settings as an Orc tab without docking the gallery on first launc
     await writeFile(join(home, "keys.json"), "{}")
     const ready = await Effect.runPromise(readyBundledApp(herdrAppSourceDir(), bundled).pipe(Effect.provide(BunServices.layer)))
     const result = await Effect.runPromise(installApp(ready, home).pipe(Effect.provide(BunServices.layer)))
-    const mods = ["orc-agents", "orc-board", "orc-changes", "orc-design-system", "orc-drawer", "orc-inbox", "orc-resources", "orc-settings", "orc-tabs", "orc-task"]
+    const mods = ["orc-agents", "orc-board", "orc-changes", "orc-chat", "orc-design-system", "orc-inbox", "orc-resources", "orc-settings", "orc-tabs", "orc-task"]
     expect(result.mods).toEqual(mods)
     expect(result.layouts).toEqual(["orc-design-system.json", "orc.json", "orc.svg"])
-    expect(result.added).toEqual([
-      { section: "layout:orc", key: "cmd-1" },
-      { section: "layout:orc", key: "cmd-2" },
-      { section: "layout:orc", key: "cmd-3" },
-      { section: "layout:orc", key: "cmd-4" },
-      { section: "layout:orc", key: "cmd-5" },
-      { section: "layout:orc", key: "ctrl-1" },
-      { section: "layout:orc", key: "ctrl-2" },
-      { section: "layout:orc", key: "ctrl-3" },
-      { section: "layout:orc", key: "ctrl-4" },
-      { section: "layout:orc", key: "ctrl-5" },
-      { section: "layout:orc", key: "cmd-k" }
-    ])
+    const definitions = ["orc-chat", "orc-board", "orc-resources", "orc-agents", "orc-inbox", "orc-settings"]
+    const shortcuts = ["cmd", "ctrl"].flatMap((modifier) => definitions.map((child, index) =>
+      [`${modifier}-${index + 1}`, { command: "layout.select", args: { stack: "orc-views", child } }] as const))
+    expect(result.added).toEqual(shortcuts.map(([key]) => ({ section: "layout:orc", key })))
     expect((await readdir(join(home, "mods"))).sort()).toEqual(mods)
     const layout: unknown = JSON.parse(await readFile(join(home, "layouts", "orc.json"), "utf8"))
-    expect(layout).toMatchObject({
-      active: "orc-board",
-      children: expect.arrayContaining([{ id: "orc-settings", type: "block", content: { mod: "orc-settings" } }])
-    })
+    expect(layout).toMatchObject({ active: "orc-chat", children: definitions.map((id) => ({ id })) })
     const gallery: unknown = JSON.parse(await readFile(join(home, "mods", "orc-design-system", "mod.json"), "utf8"))
     expect(gallery).toMatchObject({ place: "none" })
     expect((await readdir(join(home, "layouts"))).sort()).toEqual(["orc-design-system.json", "orc.json", "orc.svg"])
     const keys: unknown = JSON.parse(await readFile(join(home, "keys.json"), "utf8"))
-    expect(keys).toEqual({
-      "layout:orc": {
-        "cmd-1": { command: "layout.select", args: { stack: "orc-views", child: "orc-board" } },
-        "cmd-2": { command: "layout.select", args: { stack: "orc-views", child: "orc-resources" } },
-        "cmd-3": { command: "layout.select", args: { stack: "orc-views", child: "orc-agents" } },
-        "cmd-4": { command: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } },
-        "cmd-5": { command: "layout.select", args: { stack: "orc-views", child: "orc-settings" } },
-        "ctrl-1": { command: "layout.select", args: { stack: "orc-views", child: "orc-board" } },
-        "ctrl-2": { command: "layout.select", args: { stack: "orc-views", child: "orc-resources" } },
-        "ctrl-3": { command: "layout.select", args: { stack: "orc-views", child: "orc-agents" } },
-        "ctrl-4": { command: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } },
-        "ctrl-5": { command: "layout.select", args: { stack: "orc-views", child: "orc-settings" } },
-        "cmd-k": "orc-drawer.toggle"
-      }
-    })
+    expect(keys).toEqual({ "layout:orc": Object.fromEntries(shortcuts) })
   } finally {
     await rm(root, { recursive: true, force: true })
   }

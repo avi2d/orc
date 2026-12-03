@@ -28,20 +28,20 @@ test("a stalled remote question request does not hold back local steps and log r
   }
 })
 
-const cmd4 = { name: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } }
+const openInbox = { name: "layout.select", args: { stack: "orc-views", child: "orc-inbox" } }
 
 const task: BoardTask = {
   id: "orc-1", title: "A task", project: "orc", kind: "ship", created: "2026-01-01", status: "new", prState: null
 }
 
-test("the Awaiting you lane count on the Board opens the Inbox as cmd-4 does instead of folding the lane", async () => {
+test("the Awaiting you lane count on the Board opens the Inbox as the Inbox shortcut does instead of folding the lane", async () => {
   const { default: OrcBoard } = await import("../../../packages/herdr-app/mods/orc-board/main")
   const board = new OrcBoard()
   board.reading = { kind: "ok", value: { backlog: { tasks: [task], projects: [] }, awaiting: new Set([task.id]) } }
   ran.length = 0
   stopped.length = 0
   click(find(board.render(), "inbox-count"))
-  expect(ran.filter((call) => call.name === "layout.select")).toEqual([cmd4])
+  expect(ran.filter((call) => call.name === "layout.select")).toEqual([openInbox])
   expect(stopped.length).toBe(1)
 })
 

@@ -60,19 +60,27 @@ describe("the subquo quota source", () => {
     expect(codex).toMatchObject({ kind: "unreachable", reason: "subquo reading for codex expired" });
   });
 
-  test("keys each provider's one unmapped login by the key its harness logs under, not by subquo's account ID", () => {
+  test("carries the peer's account key for every default login without losing OpenCode Go's subquo key", () => {
     const result = read(Effect.sync(() => snapshotAt(Date.now())));
     if (result.reading.kind !== "ok") throw new Error("expected a quota report");
     expect(result.reading.value.providers.map((entry) => [entry.provider, "kind" in entry ? undefined : entry.accountKeys])).toEqual([
       ["claude", ["default"]],
       ["codex", ["codex-home"]],
-      ["opencode-go", ["opencode-go"]],
+      ["opencode-go", ["opencode-go", "default"]],
     ]);
   });
 
   test("titles an unmapped login whose subquo ID is its provider's name by the provider alone, not the name twice", () => {
     const result = read(Effect.sync(() => snapshotAt(Date.now())));
     expect(quotaBlocks(quotaReadOf(result.reading), noOrcAccounts(DateTime.nowUnsafe()), DateTime.nowUnsafe()).map((block) => block.title)).toEqual(["claude", "codex", "opencode-go"]);
+  });
+
+  test("does not give OpenCode Go the default key when another login claims it", () => {
+    const result = read(Effect.sync(() => snapshotAt(Date.now())), [{ provider: "opencode-go", accountKey: "default", subquoId: "other" }]);
+    if (result.reading.kind !== "ok") throw new Error("expected a quota report");
+    expect(result.reading.value.providers.filter((entry) => entry.provider === "opencode-go").map((entry) => entry.accountKeys)).toEqual([
+      ["opencode-go"], ["default"],
+    ]);
   });
 
   test("keys a mapped login by its mapping, not by the native key", () => {

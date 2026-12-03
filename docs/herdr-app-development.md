@@ -225,7 +225,7 @@ The light and dark values come from [shadcn Nova](https://ui.shadcn.com/docs/the
 | `background` | The workspace canvas, including the toolbar, board lanes, docked panes, rails, and gallery page. Use Nova dividers to separate adjacent regions. |
 | `card` | A bordered group of related content on the canvas, such as a task, turn, alert, or gallery specimen. |
 | `muted` | A quiet inset within a surface, such as tool output, an avatar fallback, or a progress track. |
-| `popover` | A surface that floats over the workspace, such as a menu, popover, or dialog. The docked Orc chat drawer is part of the canvas. |
+| `popover` | A surface that floats over the workspace, such as a menu, popover, or dialog. |
 | `accent` | The highlight for a hovered or selected control or row, not a resting pane. |
 
 Use the matching foreground token for each surface.

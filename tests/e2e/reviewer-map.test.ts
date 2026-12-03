@@ -1,30 +1,65 @@
-import { describe, expect, test } from "bun:test"
-import { writeFile } from "node:fs/promises"
+import { afterAll, describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Array as Arr, Effect } from "effect"
+import { recordRun } from "../../packages/run/src/entities/run-history/index"
+import { finishChecked } from "../../packages/run/src/features/running-a-task/review-loop"
+import { failedReport, type HistoryRun } from "../../packages/run/src/features/running-a-task/run-record"
 import { mapReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
 import type { ReviewerPick, ReviewTurns } from "../../packages/run/src/features/running-a-task/run-ops"
 import { providerOfModel, type ProviderRoom, type ReviewerMap } from "../../packages/run/src/shared/config/index"
+import { freshPlan, historyFor, openDb, runLoopCheckpoints } from "../lib/run-loop-helpers"
 import type { FakeAgent } from "../lib/fake-ops"
-import { cleanFinish, git, readyToCheck, recordingKinds, reviewer, runDirectPrStep, runOrcDeliveryStep, sandboxResult, sessionEnding, withHome, withOrigin, withPushedBase, withRepo } from "./run-helpers"
+import { addOrigin, cleanFinish, git, pushBase, readyToCheck, recordingKinds, reviewer, runDirectPrStep, runOrcDeliveryStep, sandboxResult, seedRepo, sessionEnding, withHome, withOrigin, withRepo } from "./run-helpers"
 
-const withReadyBranch = (use: (ready: { readonly dir: string; readonly home: string; readonly sha: string; readonly kinds: Array<string>; readonly worktreeDir: string }) => Promise<void>): Promise<void> =>
-  withRepo((dir) =>
-    withHome((home) =>
-      withPushedBase(dir, async (origin) => {
-        const sha = await readyToCheck(dir, home)
-        const worktreeDir = join(home, "worktree")
-        const baseBranch = git(dir, ["branch", "--show-current"])
-        git(dir, ["clone", "-q", "--shared", "-b", "orc/test", dir, worktreeDir])
-        git(worktreeDir, ["config", "user.name", "orc test"])
-        git(worktreeDir, ["config", "user.email", "orc@test.invalid"])
-        git(worktreeDir, ["remote", "set-url", "origin", origin])
-        git(worktreeDir, ["remote", "set-head", "origin", baseBranch])
-        await writeFile(join(worktreeDir, ".no-mistakes.yaml"), "commands:\n  lint: bun run lint\n")
-        await use({ dir, home, sha, kinds: [], worktreeDir })
-      })
-    )
-  )
+const readyBranchAt = (root: string) => {
+  const home = join(root, "home")
+  return { dir: join(root, "repo"), origin: join(root, "origin"), home, worktreeDir: join(home, "worktree") }
+}
+
+const readyBranchTemplate = await (async () => {
+  const root = await mkdtemp(join(tmpdir(), "orc-ready-template-"))
+  const { dir, origin, home, worktreeDir } = readyBranchAt(root)
+  await Promise.all([mkdir(dir), mkdir(origin), mkdir(home)])
+  await seedRepo(dir)
+  addOrigin(dir, origin)
+  const baseBranch = pushBase(dir)
+  const sha = await readyToCheck(dir, home)
+  git(dir, ["clone", "-q", "--shared", "-b", "orc/test", dir, worktreeDir])
+  git(worktreeDir, ["config", "user.name", "orc test"])
+  git(worktreeDir, ["config", "user.email", "orc@test.invalid"])
+  git(worktreeDir, ["remote", "set-url", "origin", origin])
+  git(worktreeDir, ["remote", "set-head", "origin", baseBranch])
+  await writeFile(join(worktreeDir, ".no-mistakes.yaml"), "commands:\n  lint: bun run lint\n")
+  return { root, sha }
+})()
+
+afterAll(() => rm(readyBranchTemplate.root, { recursive: true, force: true }))
+
+// One cp process copies the tree faster than fs.cp, which copies file by file.
+const copyTree = (from: string, to: string): void => {
+  const copied = Bun.spawnSync(["cp", "-a", from + "/.", to])
+  if (copied.exitCode !== 0) throw new Error("the ready branch copy failed: " + copied.stderr.toString())
+}
+
+// Git keeps the remote URLs and the shared object store as absolute paths, so a copy points at the template until these are rewritten.
+const filesNamingTheRoot = ["repo/.git/config", "home/worktree/.git/config", "home/worktree/.git/objects/info/alternates"]
+
+const withReadyBranch = async (use: (ready: { readonly dir: string; readonly home: string; readonly sha: string; readonly kinds: Array<string>; readonly worktreeDir: string }) => Promise<void>): Promise<void> => {
+  const root = await mkdtemp(join(tmpdir(), "orc-ready-branch-"))
+  try {
+    copyTree(readyBranchTemplate.root, root)
+    await Promise.all(filesNamingTheRoot.map(async (file) => {
+      const path = join(root, file)
+      await writeFile(path, (await readFile(path, "utf8")).replaceAll(readyBranchTemplate.root, root))
+    }))
+    const { dir, home, worktreeDir } = readyBranchAt(root)
+    await use({ dir, home, sha: readyBranchTemplate.sha, kinds: [], worktreeDir })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
 
 const withDirectBranch = (use: (ready: { readonly dir: string; readonly home: string; readonly sha: string }) => Promise<void>): Promise<void> =>
   withRepo((dir) =>
@@ -228,14 +263,30 @@ describe("each change gets two reviews from the approved reviewer map, each in i
   })
 
   test("waits before review 1 runs when review 2 has no model left, instead of spending review 1", async () => {
-    await withReadyBranch(async ({ dir, home, sha, kinds, worktreeDir }) => {
+    await withHome(async (home) => {
+      const writer = "opencode-go/muse-spark-1.3-contributor"
       const rooms = { ...allProvidersRoom, "opencode-go": exhausted }
-      const outcome = await runOrcDeliveryStep(dir, home, recordingKinds(sandboxResult(sha), kinds), lintPasses, mapTurns(approvedMap, rooms),
-        { worktreeDir, implementerModel: "opencode-go/muse-spark-1.3-contributor", fixerModel: "opencode-go/muse-spark-1.3-contributor" })
-      expect(kinds).toEqual(["implementer"])
-      expect(outcome.report.waitingForReviewer).toBe(true)
-      expect(outcome.report.endReason).toContain("review 2 (same family)")
-      expect(outcome.report.endReason).toContain("opencode-go/muse-spark-1.3-contributor (2% left, floor 10%)")
+      const seed = await Effect.runPromise(historyFor("review-wait", home, home, "2026-10-19T10:00:00.000Z", "git"))
+      const run = {
+        ...seed, agent: { ...seed.agent, model: writer },
+        delivery: { kind: "orc", maxFixRounds: 1, opener: seed.delivery.opener, reviewers: mapTurns(approvedMap, rooms) }
+      } satisfies HistoryRun
+      await mkdir(run.runDir, { recursive: true })
+      const db = await openDb(home)
+      try {
+        await Effect.runPromise(recordRun(db, { id: run.runId, project: home, branch: run.branch, taskFile: run.taskPath, status: "running", started: run.started }))
+        const unexpectedTurn = () => Effect.die(new Error("no agent or check should run while waiting for review 2"))
+        const report = await Effect.runPromise(finishChecked({
+          run, ops: { runAgent: unexpectedTurn, execCheck: unexpectedTurn }, checkpoints: { ...runLoopCheckpoints(db, run), reviewStart: unexpectedTurn }, plan: freshPlan,
+          base: { ...failedReport(run, ""), prLink: null, implementPassed: true, markerVerified: true },
+          rounds: [], fixes: [], commits: [], fixReview: unexpectedTurn, readChecks: unexpectedTurn
+        }))
+        expect(report.waitingForReviewer).toBe(true)
+        expect(report.endReason).toContain("review 2 (same family)")
+        expect(report.endReason).toContain(writer + " (2% left, floor 10%)")
+      } finally {
+        db.close()
+      }
     })
   })
 

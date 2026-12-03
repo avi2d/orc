@@ -1,4 +1,4 @@
-import type { DrawerChat, DrawerTerminal } from "./drawer-controller"
+import type { ChatProcess, ChatTerminal } from "./chat-session"
 import { fields, guardJson, ok, string } from "./guard"
 
 interface Result {
@@ -47,7 +47,7 @@ const removeAfterExit = (host: TerminalHost, address: string): Promise<void> =>
     .then((state) => running(state) ? host.hc(["kill", address, "--json"]).then(output).then(() => awaitExit(host, address)) : state)
     .then((state) => {
       if (state === null) return
-      if (running(state)) throw new Error("Drawer terminal did not exit: " + address)
+      if (running(state)) throw new Error("Chat terminal did not exit: " + address)
       return host.hc(["rm", address, "--json"]).then((result) => { output(result) })
     })
 
@@ -83,7 +83,7 @@ const appProcess = (result: Result): string => {
   return pid
 }
 
-export const drawerTerminal = (host: TerminalHost, home: string): DrawerTerminal => {
+export const chatTerminal = (host: TerminalHost, home: string, name: string): ChatTerminal => {
   const folder = [home, ".orc", "chat"].join("/")
   let launched = 0
   const release = (lease: string) => host.exec("rm", ["-f", lease]).then(output)
@@ -93,8 +93,8 @@ export const drawerTerminal = (host: TerminalHost, home: string): DrawerTerminal
     const created = [folder, "drawer-" + String(Date.now()) + ".jsonl"].join("/")
     return host.write(created, "").then(() => created)
   })
-  const launch = (session: string, lease: string): Promise<DrawerChat> => {
-    const args = ["run", "--bg", "--json", "--no-parent", "--cwd", home, "--", "env", "ORC_CHAT_DRAWER_LEASE=" + lease, "orc", "chat", "--session", session]
+  const launch = (session: string, lease: string): Promise<ChatProcess> => {
+    const args = ["run", "--bg", "--json", "--no-parent", "--name", name, "--cwd", home, "--", "env", "ORC_CHAT_DRAWER_LEASE=" + lease, "orc", "chat", "--session", session]
     return host.hc(args).then(output).then((text) => {
       const address = guardJson(text, (value, at) => {
         const record = fields(value, at)
@@ -105,7 +105,7 @@ export const drawerTerminal = (host: TerminalHost, home: string): DrawerTerminal
     })
   }
   return {
-    start(): Promise<DrawerChat> {
+    start(): Promise<ChatProcess> {
       return host.exec("mkdir", ["-p", folder]).then(output)
         .then(savedOrNew)
         .then((session) => host.exec("sh", ["-c", "echo $PPID"]).then(appProcess).then((owner) => {
@@ -115,7 +115,7 @@ export const drawerTerminal = (host: TerminalHost, home: string): DrawerTerminal
             .catch((error: unknown) => release(lease).then(() => { throw error }))
         }))
     },
-    stop: (chat: DrawerChat): Promise<void> => release(chat.lease).then(() => removeAfterExit(host, chat.address)),
-    live: (chat: DrawerChat): Promise<boolean> => terminalLive(host.hc, chat.address)
+    stop: (chat: ChatProcess): Promise<void> => release(chat.lease).then(() => removeAfterExit(host, chat.address)),
+    live: (chat: ChatProcess): Promise<boolean> => terminalLive(host.hc, chat.address)
   }
 }

@@ -13,7 +13,6 @@ type WorkspaceView = typeof tabViews[number] | typeof iconViews[number]
 const shownView = (): string => activeChild(layout(), viewsStack) ?? tabViews[0].id
 
 const tabModifier = { linux: "Ctrl+", macos: "⌘", windows: "Ctrl+" } satisfies Record<ReturnType<typeof window>["platform"], string>
-const commandModifier = { linux: "Super+", macos: "⌘", windows: "Win+" } satisfies Record<ReturnType<typeof window>["platform"], string>
 
 const badgeLimit = 9
 
@@ -70,8 +69,6 @@ export default class OrcTabs extends View {
       .children(tabViews.map(view => this.viewControl(t, view, active)))
     return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
       .child(tabs)
-      .child(tab(t, "open-orc-chat", { label: "Open Orc chat", icon: "message-circle" }, false, () => run("orc-drawer.toggle"))
-        .tooltip(`Open Orc chat (${commandModifier[window().platform]}K)`))
       .children(iconViews.map(view => this.viewControl(t, view, active)))
   }
 }

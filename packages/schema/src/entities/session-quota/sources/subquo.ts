@@ -81,28 +81,21 @@ export type SubquoMapping = NonNullable<DashConfig["subquoAccounts"]>[number];
 type SubquoObservation = typeof Observation.Type;
 type SubquoAccount = (typeof Snapshot.Type)["accounts"][number];
 
-interface MatchedSubquo {
-  readonly mapping: SubquoMapping;
-  readonly observation: SubquoObservation;
-}
+type AccountKeys = readonly [primary: string, ...aliases: Array<string>];
 
-const matchSubquo = (snapshot: typeof Snapshot.Type, mappings: ReadonlyArray<SubquoMapping>): ReadonlyArray<MatchedSubquo> => {
-  const accounts = snapshot.accounts;
-  return mappings.flatMap((mapping) => {
-    const entry = accounts.find((account) => account.id === mapping.subquoId);
-    return entry?.provider === mapping.provider ? [{ mapping, observation: entry.observation }] : [];
-  });
-};
+const mappingOf = (account: SubquoAccount, mappings: ReadonlyArray<SubquoMapping>) =>
+  mappings.find((mapping) => mapping.provider === account.provider && mapping.subquoId === account.id);
 
-const isMapped = (account: SubquoAccount, mappings: ReadonlyArray<SubquoMapping>): boolean =>
-  mappings.some((mapping) => mapping.provider === account.provider && mapping.subquoId === account.id);
-
-// The logs, the captures and the calls key a harness's own login natively, so the one unmapped login takes that key unless a mapping holds it.
-const unmappedKey = (account: SubquoAccount, accounts: ReadonlyArray<SubquoAccount>, mappings: ReadonlyArray<SubquoMapping>): string => {
+const accountKeysOf = (account: SubquoAccount, accounts: ReadonlyArray<SubquoAccount>, mappings: ReadonlyArray<SubquoMapping>): AccountKeys => {
+  const mapped = mappingOf(account, mappings);
+  if (mapped !== undefined) return [mapped.accountKey];
   const native = nativeKeys[account.provider];
-  const unmapped = accounts.filter((other) => other.provider === account.provider && !isMapped(other, mappings));
-  const claimed = mappings.some((mapping) => mapping.provider === account.provider && mapping.accountKey === native);
-  return native !== undefined && unmapped.length === 1 && !claimed ? native : account.id;
+  const peerKey = native ?? "default";
+  const claimed = mappings.some((mapping) => mapping.provider === account.provider && mapping.accountKey === peerKey);
+  const ambiguous = accounts.some((other) => other.id !== account.id && other.provider === account.provider && mappingOf(other, mappings) === undefined);
+  if (claimed || ambiguous) return [account.id];
+  if (native !== undefined) return [native];
+  return account.id === account.provider ? [account.id, peerKey] : [account.id];
 };
 
 // A log read names a harness's own login by its accountKeys alone, so a subquo read of that login carries no accountKey either.
@@ -148,13 +141,13 @@ const windowShape = (id: string, subquoId: string): WindowShape => {
 };
 
 const standaloneSubquo = (
-  snapshot: typeof Snapshot.Type,
-  mappings: ReadonlyArray<SubquoMapping>,
+  { provider, observation }: SubquoAccount,
+  accountKeys: AccountKeys,
   now: DateTime.Utc,
-): ReadonlyArray<QuotaProvider> => matchSubquo(snapshot, mappings).flatMap(({ mapping, observation }) => {
-  if (!freshAt(observation, now)) return [];
+): QuotaProvider | undefined => {
+  if (!freshAt(observation, now)) return undefined;
   const windows = observation.windows.flatMap((window): ReadonlyArray<QuotaWindow> => {
-    const id = quotaWindowId(mapping.provider, window.id, window.scope ?? "all");
+    const id = quotaWindowId(provider, window.id, window.scope ?? "all");
     if (id === undefined || window.percentLeft === null || window.resetsAt === null) return [];
     const shape = windowShape(id, window.id);
     return [{
@@ -166,15 +159,16 @@ const standaloneSubquo = (
       subquoReadAt: observation.observedAt,
     }];
   });
-  if (windows.length === 0) return [];
-  return [{
-    provider: mapping.provider,
-    ...(ownKey(mapping.provider, mapping.accountKey) === undefined ? {} : { accountKey: mapping.accountKey }),
-    accountKeys: [mapping.accountKey],
+  if (windows.length === 0) return undefined;
+  const [key] = accountKeys;
+  return {
+    provider,
+    ...(ownKey(provider, key) === undefined ? {} : { accountKey: key }),
+    accountKeys,
     windows,
     state: { status: "fresh", stale: false, refreshedAt: observation.observedAt },
-  }];
-});
+  };
+};
 
 export const quotaSourceLayerWithMappings = <E, R>(
   mappings: Effect.Effect<ReadonlyArray<SubquoMapping>, E, R>,
@@ -194,14 +188,13 @@ export const quotaSourceLayerWithMappings = <E, R>(
         const now = yield* DateTime.now;
         const accounts = snapshot.value.accounts.filter((account) => providers.includes(account.provider));
         const entries = accounts.map((account) => {
-          const mapping = configured.find((item) => item.provider === account.provider && item.subquoId === account.id)
-            ?? { provider: account.provider, accountKey: unmappedKey(account, accounts, configured), subquoId: account.id };
-          const found = standaloneSubquo(snapshot.value, [mapping], now).at(0);
+          const accountKeys = accountKeysOf(account, accounts, configured);
+          const found = standaloneSubquo(account, accountKeys, now);
           if (found !== undefined) return found;
           return {
             provider: account.provider,
-            accountKey: ownKey(account.provider, mapping.accountKey),
-            accountKeys: [mapping.accountKey],
+            accountKey: ownKey(account.provider, accountKeys[0]),
+            accountKeys,
             kind: "unreachable" as const,
             reason: subquoFailure(account.id, account.observation, now),
           };

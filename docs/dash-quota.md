@@ -35,6 +35,8 @@ When a provider has one unmapped account, that account takes the key its harness
 Readings from Claude Code and Codex logs then join that account, and its block is titled with the provider alone.
 If a `subquoAccounts` entry gives that key to another account, the unmapped account keeps its subquo account ID.
 An OpenCode Go block whose account key is `opencode-go` is titled with the provider alone too.
+If `opencode-go` is the only unmapped OpenCode Go account and no mapping claims `default`, its report also carries `default`.
+That key joins its windows to readings from a machine that uses [quota-axi](https://github.com/kunchenguid/quota-axi).
 To use a different key, add an entry to `subquoAccounts` in the dashboard config:
 
 ```json

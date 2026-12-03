@@ -2,9 +2,25 @@
   "id": "orc-views",
   "type": "stack",
   "preview": "layouts/orc.svg",
-  "active": "orc-board",
+  "active": "orc-chat",
   "header": { "content": { "mod": "orc-tabs" }, "height": 40 },
   "children": [
+    {
+      "id": "orc-chat",
+      "type": "stack",
+      "active": "orc-chat-raw",
+      "header": { "content": { "mod": "orc-chat" }, "height": 32 },
+      "children": [
+        {
+          "id": "orc-chat-raw",
+          "type": "column",
+          "children": [
+            { "id": "orc-chat-pane", "type": "block", "hidden": true, "content": { "terminal": "orc-chat-pane" } }
+          ]
+        },
+        { "id": "orc-chat-turns", "type": "block", "content": { "mod": "orc-chat", "props": { "view": "turns" } } }
+      ]
+    },
     {
       "id": "orc-board",
       "type": "row",
@@ -24,8 +40,5 @@
     },
     { "id": "orc-inbox", "type": "block", "content": { "mod": "orc-inbox" } },
     { "id": "orc-settings", "type": "block", "content": { "mod": "orc-settings" } }
-  ],
-  "floating": [
-    { "id": "orc-drawer", "edge": "top", "align": "center", "content": { "mod": "orc-drawer" } }
   ]
 }
