@@ -4,7 +4,7 @@ import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Parked, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { BacklogError, backlogPaths, grabbedTaskId, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab } from "./backlog-write"
+import { BacklogError, backlogPaths, grabbedTaskId, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab, tryGrabIn } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
 export { TaskId }
@@ -46,7 +46,6 @@ const readFolder = (
     return records.filter((record) => record !== null)
   })
 
-// A close links the closed copy before it removes the taken one, so for a moment both are listed and the closed copy wins.
 const readTasks = (
   root: string,
   named?: string
@@ -190,18 +189,9 @@ export const writeTaken = (root: string, record: TaskRecord): Effect.Effect<void
 
 export const publishClosed = (root: string, record: TaskRecord): Effect.Effect<boolean, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    const fs = yield* FileSystem.FileSystem
-    const paths = backlogPaths(root)
-    if (!(yield* publishOnce(paths.folder("closed"), record.spec.id + ".md", renderTaskFile(record)))) {
-      return false
-    }
-    const taken = paths.taskFile("taken", record.spec.id)
-    yield* fs.remove(taken).pipe(
-      Effect.catchReason("PlatformError", "NotFound", () => Effect.void),
-      Effect.mapError(platformFailure("remove " + taken))
-    )
-    return true
-  })
+    const grab = yield* tryGrabIn(root, "taken", record.spec.id)
+    return grab !== null && (yield* grab.publishTo("closed", renderTaskFile(record)))
+  }).pipe(Effect.uninterruptible)
 
 export const answeredOnly = (parked: Parked | null): Parked | null => {
   const answered = parked?.questions.filter((question) => question.answer !== null) ?? []
@@ -240,7 +230,7 @@ const settleStarted = (
   settle: (fresh: StartedRecord) => TaskRecord
 ): Effect.Effect<TaskRecord, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    const { fs, paths, file, grabbed, putBack, read } = yield* takenGrab(root, id, missedClose(root, id))
+    const { fs, paths, file, putBack, read, publishTo } = yield* takenGrab(root, id, missedClose(root, id))
     const text = yield* read.pipe(Effect.catch((error) => putBack.pipe(Effect.andThen(Effect.fail(error)))))
     const fresh = yield* parseTaskFile(file, "taken", text).pipe(
       Effect.catch((error) => putBack.pipe(Effect.andThen(Effect.fail(error))))
@@ -250,14 +240,9 @@ const settleStarted = (
       return yield* new BacklogError({ detail: id + " is " + fresh.state.kind + ", and only a started task closes" })
     }
     const settled = settle({ ...fresh, state: fresh.state })
-    const published = yield* publishOnce(paths.folder(folder), id + ".md", renderTaskFile(settled)).pipe(
-      Effect.catch((error) => putBack.pipe(Effect.andThen(Effect.fail(error))))
-    )
-    if (!published) {
-      yield* fs.remove(grabbed).pipe(Effect.mapError(platformFailure("remove " + grabbed)))
+    if (!(yield* publishTo(folder, renderTaskFile(settled)))) {
       return yield* new BacklogError({ detail: id + " was " + (folder === "closed" ? "closed" : "given back") + " by another command" })
     }
-    yield* fs.remove(grabbed).pipe(Effect.mapError(platformFailure("remove " + grabbed)))
     yield* fs.remove(paths.unreadFile(id), { force: true }).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(undefined)))
     yield* fs.remove(paths.unreachedFile(id), { force: true }).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(undefined)))
     return settled

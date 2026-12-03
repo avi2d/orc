@@ -9,31 +9,33 @@ The quota panel shows account limits.
 
 To run the live quota panel, run `orc-dash panel quota`.
 
-The panel reads `quota-axi` on the machine it runs on and paints again every 30 seconds.
+The panel reads `subquo read --json` on the machine it runs on and paints again every 30 seconds.
+Install subquo on the dashboard's PATH and configure its accounts.
+The panel runs subquo from that PATH, not the copy installed with Orc's [npm](https://www.npmjs.com) package.
+Each account gets its own block, titled with its provider and its account key.
 Two [Claude](https://claude.com) accounts share the Claude brand clay, and [Codex](https://github.com/openai/codex) and [OpenCode Go](https://opencode.ai) keep their own colours.
-Each account gets its own block, titled with its account key.
-A Claude block uses an Orc account name when exactly one account from `orc quota --json` matches a [quota-axi](https://github.com/kunchenguid/quota-axi) account key for that row.
+A Claude block uses an Orc account name when exactly one account from `orc quota --json` matches the account key for that row.
 If no key matches, the sole Claude row uses the sole Orc account name unless a configured Claude account owns that name.
-Otherwise an unmatched row keeps its account key, or uses `claude` for the default key.
-A provider `quota-axi` reports as not set up gets no block, so the panel shows only the Claude, Codex and OpenCode Go accounts you use.
-When no provider is set up, the panel shows `no provider is set up in quota-axi`.
-An exhaustion projection made early in a window reads muted and marked `early` instead of as a warning.
+A provider absent from the snapshot gets no block.
+When no provider is set up, the panel shows `no provider is set up in subquo`.
 Press `q` or Control C to quit.
 
-
-The panel reads available Codex and [Claude Code](https://claude.com/product/claude-code) quota from local logs and asks `quota-axi` for missing readings.
+The panel reads available Codex and [Claude Code](https://claude.com/product/claude-code) quota from local logs and asks subquo for missing readings.
 A reading at least an hour old shows its age instead of a percentage and countdown.
-OpenCode Go uses `quota-axi` unless a subquo account is mapped.
 When `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_SECURESTORAGE_CONFIG_DIR` selects a Claude account, the panel cannot tie log readings to it and does not use them.
-A fresh Codex rollout suppresses `quota-axi` reads for Codex, so another Codex login appears only after that rollout is an hour old.
+A fresh Codex rollout suppresses the subquo read for Codex, so another Codex login appears only after that rollout is an hour old.
 See [Capture usage as it happens](session-quota/capture.md) for Claude statusline readings.
 
 To print one frame, run `orc-dash panel quota --print`.
 
-### Map accounts to subquo
+### Map account keys
 
-The panel can read a saved `subquo.v1` snapshot for accounts named in `subquoAccounts` in the dashboard config.
-Each entry names the quota-axi provider, its account key, and the corresponding subquo account ID:
+By default, the panel uses each subquo account ID as its account key.
+When a provider has one unmapped account, that account takes the key its harness logs under: `default` for Claude and `codex-home` for Codex.
+Readings from Claude Code and Codex logs then join that account, and its block is titled with the provider alone.
+If a `subquoAccounts` entry gives that key to another account, the unmapped account keeps its subquo account ID.
+An OpenCode Go block whose account key is `opencode-go` is titled with the provider alone too.
+To use a different key, add an entry to `subquoAccounts` in the dashboard config:
 
 ```json
 {
@@ -43,16 +45,9 @@ Each entry names the quota-axi provider, its account key, and the corresponding 
 }
 ```
 
-The panel runs `subquo read --json` from its PATH.
-The subquo copy installed with Orc's [npm](https://www.npmjs.com) package is not used here, so install subquo where the dashboard's PATH finds it.
-A fresh subquo reading replaces the matching five-hour and weekly windows.
-For OpenCode Go, it also replaces matching rolling and monthly windows.
-A replaced window takes its pace from the subquo reading over the window's cycle, not from quota-axi.
-A missing, stale, expired, or mismatched reading leaves the quota-axi window in place.
-Windows subquo does not name, or marks `not_returned`, also keep their quota-axi readings.
-The panel does not infer a mapping from account names.
 Each subquo account ID, and each provider and account key pair, may appear once, or the config is refused.
-When the config is refused, the panel logs the refusal and reads quota-axi alone.
+A missing mapped account, an unavailable or stale reading, and a failed subquo command are shown as errors.
+Windows that subquo does not return are not shown.
 
 ### Show the dispatch accounts
 
@@ -90,7 +85,7 @@ The command refuses two accounts on one folder, and a folder that is not a plain
 It also refuses `~/.claude`, since every session with no folder of its own shares that login.
 An account's block shows the windows the statusline or the bridge read under that folder.
 It says `no statusline reading in the last hour` when the last hour holds no reading.
-The block never shows a reading taken under another folder, and the panel does not ask `quota-axi` about it.
+The block never shows a reading taken under another folder, and the panel does not ask subquo about it.
 
 To feed an account's block, give the `settings.json` in that account's folder a statusline that runs the capture writer:
 

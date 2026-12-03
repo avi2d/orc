@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test"
 import { parseSettings } from "../../../packages/herdr-app/src/settings-data"
-import { appSettings, click, clipboardWrites, cx, documents, execReplies, find, nodes, openTask, parentOf, press, ran, sharedValues, spawned, visibleBorderEdges, type ExecReply } from "./gpui-fakes"
+import { appSettings, click, clipboardWrites, cx, documents, execReplies, find, openTask, parentOf, press, ran, sharedValues, shown, spawned, visibleBorderEdges, type ExecReply } from "./gpui-fakes"
 
 const command = "orc app settings --json"
 const home = "/scratch/orc"
@@ -29,9 +29,6 @@ const document = {
   },
   relatedFiles: { ownerRules: home + "/orchestrator.md", personalAgentOverrides: home + "/agents", checkoutAgentOverrides: ".workspace/agent-overrides" }
 }
-
-const shown = (element: object | string): string =>
-  typeof element === "string" ? element : (nodes.get(element)?.kids ?? []).map(shown).join(" ")
 
 const refresh = async (view: { render(): object }): Promise<void> => {
   const before = spawned.length

@@ -9,7 +9,7 @@ import {
   type WindowView,
 } from "@avi2dg/orc-schema";
 import { noOrcAccounts } from "./orc-quota";
-import { quotaAxiRead } from "./quota-read";
+import { quotaReadOf } from "./quota-read";
 
 export const hour = 3_600_000;
 
@@ -157,7 +157,7 @@ export const viewOf = (scenario: Scenario, sessions: ReadonlyArray<Session>, cal
   const quota = decodeQuota(quotaReport(scenario));
   const now = DateTime.makeUnsafe(scenario.now);
   return sessionQuotaView({
-    quota: quotaAxiRead({ ...quota, capturedAt: now }),
+    quota: quotaReadOf({ ...quota, capturedAt: now }),
     orcQuota: noOrcAccounts(now),
     panes: undefined,
     processes: undefined,

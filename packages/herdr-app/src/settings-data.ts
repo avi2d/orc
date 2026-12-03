@@ -1,4 +1,4 @@
-import { absentOrString, arrayOf, child, fields, guardJson, literal, nullableString, ok, oneOf, string, type Guard, type Guarded } from "./guard"
+import { absentOrString, arrayOf, child, fields, guardJson, literal, namedFields, nullableString, ok, oneOf, refused, string, type Guard, type Guarded } from "./guard"
 
 const fileProblems = ["missing", "unreadable", "invalid"] as const
 
@@ -70,16 +70,48 @@ const snapshot: Guard<BeatSnapshot> = (value, at) => {
   return waits.kind === "refused" ? waits : ok({ at: stamp.value, waits: waits.value })
 }
 
-const waitFile: Guard<FileReading<BeatSnapshot>> = (value, at) => {
+const fileReading = <A>(readValue: Guard<A>): Guard<FileReading<A>> => (value, at) => {
   const status = file(value, at)
   if (status.kind === "refused") return status
   const { path, status: label } = status.value
   if (label !== "read") return ok({ status: label, path })
   const object = fields(value, at)
   if (object.kind === "refused") return object
-  const reading = snapshot(object.value["value"], child(at, "value"))
+  const reading = readValue(object.value["value"], child(at, "value"))
   return reading.kind === "refused" ? reading : ok({ status: "read", path, value: reading.value })
 }
+
+const machine = (value: unknown, at: string) => {
+  const named = namedFields(value, at)
+  if (named.kind === "refused") return named
+  const { name, record } = named.value
+  const slots = record["slots"]
+  if (typeof slots !== "number" || !Number.isInteger(slots) || slots < 0) {
+    return refused(child(at, "slots"), "a nonnegative whole number", slots)
+  }
+  const priority = record["priority"]
+  if (priority !== null && (typeof priority !== "number" || !Number.isInteger(priority) || priority < 1)) {
+    return refused(child(at, "priority"), "a positive whole number or null", priority)
+  }
+  const loadLimit = record["loadLimit"]
+  if (loadLimit !== null && (typeof loadLimit !== "number" || !Number.isFinite(loadLimit) || loadLimit <= 0)) {
+    return refused(child(at, "loadLimit"), "a positive number or null", loadLimit)
+  }
+  const pinAt = child(at, "pinnedOnly")
+  const pin = fields(record["pinnedOnly"], pinAt)
+  if (pin.kind === "refused") return pin
+  const pinnedOnly = pin.value["value"]
+  if (typeof pinnedOnly !== "boolean") return refused(child(pinAt, "value"), "a boolean", pinnedOnly)
+  return ok({ name, slots, priority, loadLimit, pinnedOnly })
+}
+
+const machineList = (value: unknown, at: string) => {
+  const object = fields(value, at)
+  return object.kind === "refused" ? object : arrayOf(object.value, "machines", at, machine)
+}
+
+const dispatchFile = fileReading(machineList)
+const waitFile = fileReading(snapshot)
 
 const relatedFiles = (value: unknown, at: string) => {
   const object = fields(value, at)
@@ -103,7 +135,7 @@ const readDocument = (value: unknown, at: string) => {
   if (home.kind === "refused") return home
   const config = file(record["config"], child(at, "config"))
   if (config.kind === "refused") return config
-  const dispatch = file(record["dispatch"], child(at, "dispatch"))
+  const dispatch = dispatchFile(record["dispatch"], child(at, "dispatch"))
   if (dispatch.kind === "refused") return dispatch
   const projectFile = projects(record["projects"], child(at, "projects"))
   if (projectFile.kind === "refused") return projectFile

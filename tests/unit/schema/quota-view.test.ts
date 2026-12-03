@@ -8,7 +8,7 @@ import {
 } from "@avi2dg/orc-schema";
 import { fixture } from "../../lib/fixtures";
 import { orcQuotaOf } from "../../lib/orc-quota";
-import { quotaAxiRead } from "../../lib/quota-read";
+import { quotaReadOf } from "../../lib/quota-read";
 
 // The frame time the pinned screen was recorded at, one second after the report.
 const now = DateTime.makeUnsafe("2026-10-13T20:18:16Z");
@@ -52,13 +52,13 @@ const notSetUp = (provider: string): string => {
 
 describe("quotaBlocks, against the recorded quota-axi and orc quota reports", () => {
   test("names one block per account: live claude, orc quota's account, codex and opencode-go", () => {
-    const blocks = quotaBlocks(quotaAxiRead(quotaReading(quota())), accounts(), now);
+    const blocks = quotaBlocks(quotaReadOf(quotaReading(quota())), accounts(), now);
     expect(blocks.map((block) => block.title)).toEqual(["claude second", "account second", "codex", "opencode-go"]);
     expect(blocks.map((block) => block.provider)).toEqual(["claude", "claude", "codex", "opencode-go"]);
   });
 
   test("the live claude block carries quota-axi's windows and plan and the account block orc quota's reason", () => {
-    const blocks = quotaBlocks(quotaAxiRead(quotaReading(quota())), accounts(), now);
+    const blocks = quotaBlocks(quotaReadOf(quotaReading(quota())), accounts(), now);
     const [live, account] = blocks;
     if (live.body.kind !== "live") throw new Error("expected a live claude block");
     expect(live.body.plan).toBe("max");
@@ -66,19 +66,19 @@ describe("quotaBlocks, against the recorded quota-axi and orc quota reports", ()
     expect(account.body).toEqual({ kind: "unusable", reason: "its login expired" });
   });
 
-  test("a provider quota-axi left out of its report reads absent, not live", () => {
-    const blocks = quotaBlocks(quotaAxiRead(quotaReading(without("codex"))), accounts(), now);
-    expect(blocks.find((block) => block.title === "codex")?.body).toEqual({ kind: "absent" });
+  test("a provider left out of the report gets no block, not one claiming it is missing", () => {
+    const blocks = quotaBlocks(quotaReadOf(quotaReading(without("codex"))), accounts(), now);
+    expect(blocks.map((block) => block.title)).toEqual(["claude second", "account second", "opencode-go"]);
   });
 
   test("a provider quota-axi reports not set up gets no block", () => {
-    const blocks = quotaBlocks(quotaAxiRead(quotaReading(notSetUp("codex"))), accounts(), now);
+    const blocks = quotaBlocks(quotaReadOf(quotaReading(notSetUp("codex"))), accounts(), now);
     expect(blocks.map((block) => block.title)).toEqual(["claude second", "account second", "opencode-go"]);
   });
 
   test("an unreachable quota-axi reaches every live block with its reason", () => {
     const failed: Reading<QuotaReport> = { kind: "unreachable", reason: "quota-axi did not start", capturedAt: now };
-    const blocks = quotaBlocks(quotaAxiRead(failed), accounts(), now);
+    const blocks = quotaBlocks(quotaReadOf(failed), accounts(), now);
     expect(blocks.filter((block) => block.title !== "account second").map((block) => block.body)).toEqual([
       { kind: "unreachable", reason: "quota-axi did not start" },
       { kind: "unreachable", reason: "quota-axi did not start" },
@@ -89,7 +89,7 @@ describe("quotaBlocks, against the recorded quota-axi and orc quota reports", ()
   test("a schema-6 report names one live block per account, leaving the default filler out", () => {
     const decoded = decodeQuota(fixture("quota-axi/schema-6.json"));
     if (decoded.kind !== "ok") throw new Error("expected ok, got " + JSON.stringify(decoded));
-    const blocks = quotaBlocks(quotaAxiRead({ ...decoded, capturedAt: now }), accounts(), now);
+    const blocks = quotaBlocks(quotaReadOf({ ...decoded, capturedAt: now }), accounts(), now);
     expect(blocks.map((block) => block.title)).toEqual([
       "claude second",
       "account second",
@@ -103,7 +103,7 @@ describe("quotaBlocks, against the recorded quota-axi and orc quota reports", ()
   test("each account block carries its own row's windows", () => {
     const decoded = decodeQuota(fixture("quota-axi/schema-6.json"));
     if (decoded.kind !== "ok") throw new Error("expected ok, got " + JSON.stringify(decoded));
-    const blocks = quotaBlocks(quotaAxiRead({ ...decoded, capturedAt: now }), accounts(), now);
+    const blocks = quotaBlocks(quotaReadOf({ ...decoded, capturedAt: now }), accounts(), now);
     const fiveHour = (title: string): number => {
       const block = blocks.find((candidate) => candidate.title === title);
       if (block?.body.kind !== "live") throw new Error("expected a live block for " + title);
@@ -134,7 +134,7 @@ describe("quotaBlocks, against the recorded quota-axi and orc quota reports", ()
     delete second.windows[0]["percentRemaining"];
     const decoded = decodeQuota(JSON.stringify(parsed));
     if (decoded.kind !== "ok") throw new Error("expected ok, got " + JSON.stringify(decoded));
-    const blocks = quotaBlocks(quotaAxiRead({ ...decoded, capturedAt: now }), accounts(), now);
+    const blocks = quotaBlocks(quotaReadOf({ ...decoded, capturedAt: now }), accounts(), now);
     const broken = blocks.find((block) => block.title === "codex openai-codex");
     const sibling = blocks.find((block) => block.title === "codex codex-home");
     if (broken?.body.kind !== "invalid") throw new Error("expected an invalid openai-codex block");

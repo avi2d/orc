@@ -1,6 +1,7 @@
 import type { Context, Element } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
 import { run } from "herdr"
+import { machineLabel } from "./machine-label"
 import { novaControl } from "./nova-button"
 import { iconButton } from "./nova-orc"
 import { novaAlert, novaBadge, novaCardFrame, novaDivider, novaEmpty, novaText } from "./nova-surfaces"
@@ -146,6 +147,36 @@ const lastReport = (t: Palette, at: string | null): Element => {
   return h_flex().gap(8).items_center().flex_wrap()
     .child(novaText(`Last report ${relativeAge(age)}`, "base", "semibold").tooltip(exact))
     .child(novaBadge(t.mode, age >= recentReportWindow ? "No recent report" : "Recent report", "outline"))
+}
+
+type MachineList = Extract<SettingsDocument["dispatch"], { status: "read" }>["value"]
+type DispatchMachine = MachineList[number]
+
+const machineRow = (t: Palette, { name, priority, slots, loadLimit, pinnedOnly }: DispatchMachine): Element => {
+  const details = h_flex().gap(8).items_center().flex_wrap()
+    .child(novaText(slots === 1 ? "1 slot" : `${slots} slots`, "sm").text_color(t.muted))
+  if (loadLimit !== null) details.child(novaBadge(t.mode, `Load limit ${loadLimit}`, "outline"))
+  if (pinnedOnly) details.child(novaBadge(t.mode, "Pinned or parked tasks only", "outline"))
+  const priorityLabel = priority === null ? "No priority" : `Priority ${priority}`
+  return v_flex().min_w_0().gap(6).px(12).py(8)
+    .child(h_flex().gap(8).items_center().flex_wrap()
+      .child(machineLabel(name, t.muted).max_w_full())
+      .child(novaBadge(t.mode, priorityLabel, "outline")))
+    .child(details)
+}
+
+export const settingsDispatch = (t: Palette, { dispatch }: SettingsDocument): Element => {
+  switch (dispatch.status) {
+    case "missing": return novaEmpty(t.mode, "No dispatch rules", "Add task dispatch rules, then refresh Settings.")
+    case "unreadable": return novaAlert(t.mode, "Could not read the dispatch rules", "Check access to Task dispatch rules under Files, then refresh.")
+    case "invalid": return novaAlert(t.mode, "Task dispatch rules are invalid", "Check Task dispatch rules under Files, then refresh.")
+    case "read": return dispatch.value.length === 0
+      ? novaEmpty(t.mode, "No machines configured", "Add a machine to the task dispatch rules, then refresh Settings.")
+      : novaCardFrame(t.mode).w_full().children(dispatch.value.map((machine, index) => {
+        const row = machineRow(t, machine)
+        return index === 0 ? row : novaDivider(t.mode, row, "top")
+      }))
+  }
 }
 
 export const settingsBeat = (t: Palette, { waits }: SettingsDocument): Element => {

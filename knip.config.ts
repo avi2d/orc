@@ -18,6 +18,10 @@ const rootEntry = [
   "docs/.vitepress/theme/index.ts",
   "docs/map/client.ts",
   "scripts/docs-commands.ts",
+  "tests/fixtures/situations/herdr/marker.ts",
+  "tests/fixtures/situations/herdr/linux-frame.ts",
+  "tests/fixtures/situations/herdr/native-frame.ts",
+  "tests/fixtures/situations/read-clock.ts",
 ];
 
 export default defineConfig({

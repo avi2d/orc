@@ -30,7 +30,7 @@ type Outlook =
 const fine: Outlook = { kind: "fine" };
 const usedUp: Outlook = { kind: "used-up" };
 
-// quota-axi projects a runway only from its own reading, so a window read from a harness log speaks only by its pace.
+// Only a quota-axi report projects a runway, and only from its own reading, so every other window speaks by its pace.
 const outlookOf = (window: SourcedWindow, exhaustion: ReadonlyArray<QuotaAvailability>, now: DateTime.Utc): Outlook => {
   const stale = staleSourceAgeSeconds(window.source, now);
   if (stale !== undefined) return { kind: "stale", ageSeconds: stale };
@@ -144,7 +144,7 @@ const checkedAgo = (checkedAt: DateTime.Utc, now: DateTime.Utc): string => {
   return `checked ${ageSeconds > 0 ? countdown(ageSeconds) : "<1m"} ago`;
 };
 
-// quota-axi answers a refused check with its last reading marked stale, so that reading's age is all there is to say.
+// A stale state holds the last reading taken before a refused check, so that reading's age is all there is to say.
 const liveStateWords = (block: QuotaBlock, now: DateTime.Utc) =>
   block.body.kind === "live" &&
   block.provider === "claude" &&
@@ -180,8 +180,6 @@ const emptyBody = (body: QuotaBlockBody, width: number): Block => {
       return accountReasonLines(body, width);
     case "live":
       return body.windows.length === 0 ? [[span(`${indent}no limits reported`, "muted")]] : [];
-    case "absent":
-      return [[span(`${indent}no reading`, "muted")]];
     case "unread":
       return [[span(`${indent}no statusline reading in the last hour`, "muted")]];
     case "unreachable":
@@ -321,8 +319,8 @@ const reserveCell = (row: QuotaRow): Line => {
     : [span(padEnd(`${-points} over`, reserveWidth), "warning", { bold: true })];
 };
 
-// quota-axi drops every provider the user has not set up, so an empty report is a real reading, not a pending one.
-export const noProviderLines: Block = [[span("no provider is set up in quota-axi", "muted")]];
+// A provider with no subquo account and no log reading gets no block, so an empty report is a real reading, not a pending one.
+export const noProviderLines: Block = [[span("no provider is set up in subquo", "muted")]];
 
 export const reserveQuotaSection = (blocks: ReadonlyArray<QuotaBlock>, width: number, now: DateTime.Utc, accountsShown: number): Block => {
   if (blocks.length === 0) return noProviderLines;

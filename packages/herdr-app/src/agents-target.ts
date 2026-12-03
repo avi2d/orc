@@ -1,4 +1,5 @@
 import { type Card, approvalOf, lastTab, recordedStatus } from "./agents"
+import { fields } from "./guard"
 import type { ShownStep } from "./guard-show"
 
 export type RunPane = "ship" | "report" | "legacy"
@@ -7,6 +8,12 @@ type Primary = "thread" | "agent" | "review" | "report" | "approve"
 export type Chosen =
   | { readonly kind: Primary | "review-turns" }
   | { readonly kind: "step" | "review-turn"; readonly id: number }
+
+export const initialThread = (props: unknown): { readonly selectedKey: string | null; readonly chosen: Chosen | null } => {
+  const parsed = fields(props, "props")
+  const run = parsed.kind === "ok" ? parsed.value["initialThreadRun"] : null
+  return typeof run === "string" ? { selectedKey: run, chosen: { kind: "thread" } } : { selectedKey: null, chosen: null }
+}
 
 export const runPane = ({ kind, runId, delivery }: Pick<Card, "kind" | "runId" | "delivery">): RunPane =>
   runId === null ? "legacy" : kind === "ship" || (kind === null && delivery !== null) ? "ship"

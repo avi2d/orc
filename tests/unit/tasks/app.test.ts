@@ -18,7 +18,6 @@ import {
   macProcessesSourceLayer,
   orcMachinesLayer,
   pueueMachinesLayer,
-  quotaSourceLayer,
   orcQuotaSourceLayer,
   remoteTaskHistoryLayer,
   remoteTaskLiveLayer,
@@ -35,7 +34,8 @@ import { fixture } from "../../lib/fixtures";
 import { queueAnswers } from "../../lib/queues-fixture";
 import { fixtureHomeEnvironment } from "../../lib/session-fixture";
 import { orcQuotaText, recordedOrcQuota } from "../../lib/orc-quota";
-import { lateQuotaOrTasks, lateRead, startOrderProbe, startedBesideOthers } from "../../lib/late-quota-tasks";
+import { isTasksRead, lateRead, startOrderProbe, startedBesideOthers } from "../../lib/late-quota-tasks";
+import { recordedQuota, recordedQuotaSource } from "../../lib/quota-read";
 
 const tasksCommand = "tasks-report --json";
 
@@ -96,15 +96,18 @@ const recordedAnswers: ReadonlyArray<readonly [string, string]> = [
 ];
 
 const recordedRun = (command: Command): Effect.Effect<string> => {
-  if (command.argv[0] === "quota-axi") return Effect.succeed(fixture("quota-axi/full.json"));
   if (command.argv.join(" ") === "orc quota --json") return Effect.succeed(orcQuotaText(recordedOrcQuota));
   if (command.argv[2] === remoteTasksCommand) return Effect.sync(southTasksNow);
   if (command.argv.join(" ").startsWith(`sh -c ${tasksCommand}`)) return Effect.sync(eastTasksNow);
   return Effect.succeed(recordedAnswers.find(([asked]) => command.argv.join(" ").startsWith(asked))?.[1] ?? "");
 };
 
-const sourcesAnswering = (run: (command: Command) => Effect.Effect<string>, append: TaskSamples["append"] = () => Effect.void) => Layer.mergeAll(
-  quotaSourceLayer,
+const sourcesAnswering = (
+  run: (command: Command) => Effect.Effect<string>,
+  append: TaskSamples["append"] = () => Effect.void,
+  quota: Effect.Effect<string> = recordedQuota,
+) => Layer.mergeAll(
+  recordedQuotaSource(() => quota),
   orcQuotaSourceLayer,
   macHostSourceLayer,
   macProcessesSourceLayer,
@@ -252,10 +255,10 @@ describe("the live tasks screen", () => {
 });
 
 describe("the sampler", () => {
-  const firstRound = (run: (command: Command) => Effect.Effect<string>) =>
+  const firstRound = (run: (command: Command) => Effect.Effect<string>, quota: Effect.Effect<string> = recordedQuota) =>
     Effect.gen(function* () {
       const sample = yield* Deferred.make<ReadonlyArray<TaskSampleRecord>>();
-      const sources = sourcesAnswering(run, (records) => Effect.asVoid(Deferred.succeed(sample, records)));
+      const sources = sourcesAnswering(run, (records) => Effect.asVoid(Deferred.succeed(sample, records)), quota);
       const fiber = yield* Effect.forkChild(runSampler.pipe(Effect.provide(sources)));
       return yield* Effect.raceFirst(Deferred.await(sample), Fiber.join(fiber).pipe(Effect.andThen(Effect.die("the sampler exited before writing a sample"))));
     });
@@ -265,9 +268,8 @@ describe("the sampler", () => {
       Effect.gen(function* () {
         yield* TestClock.setTime(Date.now());
         const quotaStarted = yield* Deferred.make<void>();
-        const quotaHangs = (command: Command) =>
-          command.argv[0] === "quota-axi" ? Deferred.succeed(quotaStarted, undefined).pipe(Effect.andThen(Effect.never)) : recordedRun(command);
-        const sampling = yield* Effect.forkChild(firstRound(quotaHangs));
+        const quotaHangs = Deferred.succeed(quotaStarted, undefined).pipe(Effect.andThen(Effect.never));
+        const sampling = yield* Effect.forkChild(firstRound(recordedRun, quotaHangs));
         yield* Deferred.await(quotaStarted);
         yield* TestClock.adjust("1 second");
         return yield* Fiber.join(sampling);
@@ -294,8 +296,10 @@ describe("the tasks --print frame", () => {
     "reads the session quota beside the tasks report",
     async () => {
       const probe = startOrderProbe();
-      const lateQuotaAndTasks = sourcesAnswering((command) =>
-        lateQuotaOrTasks(command.argv, tasksCommand) ? lateRead(command.argv, recordedRun(command), probe) : recordedRun(command),
+      const lateQuotaAndTasks = sourcesAnswering(
+        (command) => (isTasksRead(command.argv, tasksCommand) ? lateRead("tasks", recordedRun(command), probe) : recordedRun(command)),
+        undefined,
+        lateRead("quota", recordedQuota, probe),
       );
       await Effect.runPromise(printTasksFrame(84, 30).pipe(Effect.provide(Layer.merge(lateQuotaAndTasks, TestConsole.layer))));
       expect(startedBesideOthers(probe.events)).toBe(true);

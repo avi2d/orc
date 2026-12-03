@@ -56,12 +56,16 @@ const displayAnswers = (cards: readonly ThreadCard[]): readonly ThreadCard[] => 
 }
 
 export class ThreadTimeline {
-  private readonly expanded = new Set<string>()
+  private readonly toggled = new Set<string>()
+  private readonly options: { readonly expandAnswers: boolean }
 
-  private disclosure(t: Palette, id: string, title: string, body: () => Element): Element {
-    return trace(t, id, title, this.expanded.has(id), cx => {
-      if (this.expanded.has(id)) this.expanded.delete(id)
-      else this.expanded.add(id)
+  constructor(options: { readonly expandAnswers: boolean } = { expandAnswers: false }) {
+    this.options = options
+  }
+
+  private disclosure(t: Palette, id: string, title: string, body: () => Element, initiallyOpen = false): Element {
+    return trace(t, id, title, initiallyOpen !== this.toggled.has(id), cx => {
+      if (!this.toggled.delete(id)) this.toggled.add(id)
       cx.notify()
     }, body)
   }
@@ -76,7 +80,8 @@ export class ThreadTimeline {
       const source = line.kind === "answer" && card.questionKey !== null ? questions.get(card.questionKey) : undefined
       const body = source === undefined ? this.entry(t, id, card, actions) : this.disclosure(t, id,
         `${line.who === "user" ? "You chose" : "Chose"}: ${line.text}`,
-        () => questionnaire(t, id, original(t, id, source, "review"), { mode: "review", selected: selectedAnswer(source, line.text) }))
+        () => questionnaire(t, id, original(t, id, source, "review"), { mode: "review", selected: selectedAnswer(source, line.text) }),
+        this.options.expandAnswers)
       return threadRow(t, whoLabel(line), line.who === "user" ? "user-round" : "bot", body)
     })
     const decisions = threadDecided(t, { task, entries: cards.map(card => card.line) })

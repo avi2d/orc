@@ -1,8 +1,6 @@
-import { Context, DateTime, Duration, Effect, Layer, Schema } from "effect";
-import { CommandRunner } from "../../../shared/lib";
+import { Context, DateTime, Effect, Schema } from "effect";
 import { type Decoded, decodeJson, decodeValue, decoded, flatMapDecoded, rejected } from "../../../shared/lib";
 import type { Failed, Reading } from "../../../shared/lib";
-import { runDecoded, stamped } from "../../../shared/lib";
 
 const Instant = Schema.DateTimeUtcFromString;
 const Confidence = Schema.Literals(["early", "established"]);
@@ -40,7 +38,7 @@ const windowFields = {
   pace: Schema.optionalKey(Pace),
 };
 
-// quota-axi omits percentRemaining only on a window that is a share of a parent, so a window with neither is a format change.
+// A report omits percentRemaining only on a window that is a share of a parent, so a window with neither is a format change.
 export const QuotaWindow = Schema.Union([
   Schema.Struct({ ...windowFields, percentRemaining: Schema.Finite }),
   Schema.Struct({ ...windowFields, shareOf: Schema.String }),
@@ -93,29 +91,26 @@ export type QuotaWindow = typeof QuotaWindow.Type & { readonly subquoReadAt?: Da
 export type QuotaAvailability = typeof QuotaAvailability.Type;
 export type QuotaProvider = Omit<typeof ShownProvider.Type, "windows"> & { readonly windows: ReadonlyArray<QuotaWindow> };
 
-export type FailedQuotaEntry = { readonly provider: typeof ShownProviderId.Type; readonly accountKey: string | undefined } & Failed;
+export type FailedQuotaEntry = {
+  readonly provider: typeof ShownProviderId.Type;
+  readonly accountKey: string | undefined;
+  readonly accountKeys?: ReadonlyArray<string>;
+} & Failed;
 
 export type QuotaProviderEntry = QuotaProvider | FailedQuotaEntry;
 
 export interface QuotaReport {
   readonly generatedAt: typeof Envelope.Type.generatedAt;
   readonly providers: ReadonlyArray<QuotaProviderEntry>;
-  readonly notSetUp: ReadonlyArray<QuotaProviderId>;
 }
 
-type ShownEntries = Pick<QuotaReport, "providers" | "notSetUp">;
-
-const decodeShown = (raw: ReadonlyArray<unknown>): Decoded<ShownEntries> => {
+const decodeShown = (raw: ReadonlyArray<unknown>): Decoded<ReadonlyArray<QuotaProviderEntry>> => {
   const shown: Array<QuotaProviderEntry> = [];
-  const notSetUp: Array<QuotaProviderId> = [];
   for (const [index, entry] of raw.entries()) {
     const id = decodeValue(ProviderEntry)(entry);
     if (id.kind === "invalid") return rejected(`providers[${index}]: ${id.issue}`);
     if (!isShownProviderId(id.value.provider)) continue;
-    if (id.value.notSetUp === true) {
-      notSetUp.push(id.value.provider);
-      continue;
-    }
+    if (id.value.notSetUp === true) continue;
     const provider = decodeValue(ShownProvider)(entry);
     if (provider.kind === "ok") {
       shown.push(provider.value);
@@ -128,38 +123,15 @@ const decodeShown = (raw: ReadonlyArray<unknown>): Decoded<ShownEntries> => {
       });
     }
   }
-  return decoded({ providers: shown, notSetUp });
+  return decoded(shown);
 };
 
 export const decodeQuota = (stdout: string): Decoded<QuotaReport> =>
   flatMapDecoded(decodeJson(Envelope)(stdout), ({ generatedAt, providers }) =>
-    flatMapDecoded(decodeShown(providers), (shown) => decoded({ generatedAt, ...shown })),
+    flatMapDecoded(decodeShown(providers), (shown) => decoded({ generatedAt, providers: shown })),
   );
-
-// quota-axi takes one --max-age for the whole read, so the other providers asked beside Claude are reused as long.
-const claudeReuse = ["--max-age", "5m"] as const;
-
-const quotaCommand = (providers: ReadonlyArray<QuotaProviderId>) =>
-  ({
-    argv: ["quota-axi", "--full", "--json", "--provider", providers.join(","), ...(providers.includes("claude") ? claudeReuse : [])],
-    // quota-axi exits 1 when every provider failed, and still prints the whole report.
-    exitCodes: [0, 1],
-    timeout: Duration.seconds(25),
-  }) as const;
 
 export class QuotaSource extends Context.Service<
   QuotaSource,
   { readonly read: (providers: ReadonlyArray<QuotaProviderId>) => Effect.Effect<Reading<QuotaReport>> }
 >()("orc-dash/QuotaSource") {}
-
-export const readQuotaAxi = (providers: ReadonlyArray<QuotaProviderId>): Effect.Effect<Reading<QuotaReport>, never, CommandRunner> => stamped(runDecoded(quotaCommand(providers), decodeQuota));
-
-export const quotaSourceLayer = Layer.effect(
-  QuotaSource,
-  Effect.gen(function* () {
-    const runner = yield* CommandRunner;
-    return {
-      read: (providers: ReadonlyArray<QuotaProviderId>) => Effect.provideService(readQuotaAxi(providers), CommandRunner, runner),
-    };
-  }),
-);

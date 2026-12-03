@@ -4,7 +4,7 @@ import type { OpenQuestion } from "../review-gate/index"
 import { openReviewQuestions } from "../attention/index"
 import { changedParkedAnswer, matchesParkedReplacement } from "./parked-replacement"
 import { repeatHold, repeatsResume } from "./repeat-hold"
-import { answerDecision, choicesOf, findTask, type Rewrite, rewriteNew, rewriteTaken, taskBranch, BacklogError, platformFailure, publishOnce, takenGrab, type Hold, type HoldQuestion, nextHold, isHeld, isDeciderAnswer, openQuestions, type Parked, type OwnerAnswer, type DeciderAnswer, type ParkedAnswer, type ParkedQuestion, parseTaskFile, type TaskFileError, type TaskRecord, renderTaskFile } from "../backlog/index"
+import { answerDecision, choicesOf, findTask, type Rewrite, rewriteNew, rewriteTaken, taskBranch, BacklogError, takenGrab, type Hold, type HoldQuestion, nextHold, isHeld, isDeciderAnswer, openQuestions, type Parked, type OwnerAnswer, type DeciderAnswer, type ParkedAnswer, type ParkedQuestion, parseTaskFile, type TaskFileError, type TaskRecord, renderTaskFile } from "../backlog/index"
 
 // An answer handed to an asking that ended went into the run, so only one never handed out or handed to this asking still answers it.
 const answersAsking = (answer: ParkedAnswer, asking: string | null): boolean => answer.relayedTo === null || answer.relayedTo === asking
@@ -107,14 +107,13 @@ export const answersFor = (record: TaskRecord, asking: LiveAsking): ReadonlyArra
       : []
   ))
 
-// rename(2) takes the taken file at most once, so of two beats parking one run exactly one moves it back to new.
 const parkInNew = (
   root: string,
   id: string,
   update: (record: TaskRecord, machine: string) => Effect.Effect<TaskRecord, BacklogError, FileSystem.FileSystem>
 ): Effect.Effect<TaskRecord, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    const { fs, paths, file, grabbed, putBack, read } = yield* takenGrab(root, id, Effect.fail(new BacklogError({ detail: id + " was parked or closed by another command" })))
+    const { file, putBack, read, publishTo } = yield* takenGrab(root, id, Effect.fail(new BacklogError({ detail: id + " was parked or closed by another command" })))
     const park = Effect.gen(function*() {
       const text = yield* read
       const record = yield* parseTaskFile(file, "taken", text)
@@ -122,14 +121,12 @@ const parkInNew = (
         return yield* new BacklogError({ detail: id + " is " + record.state.kind + ", and only a started task parks" })
       }
       const updated = yield* update(record, record.state.claim.machine)
-      const parked: TaskRecord = { ...updated, state: { kind: "new" } }
-      if (!(yield* publishOnce(paths.folder("new"), id + ".md", renderTaskFile(parked)))) {
-        return yield* new BacklogError({ detail: "new/ already holds " + id })
-      }
-      return parked
+      return { ...updated, state: { kind: "new" } } satisfies TaskRecord
     })
     const parked = yield* park.pipe(Effect.catch((error) => putBack.pipe(Effect.andThen(Effect.fail(error)))))
-    yield* fs.remove(grabbed).pipe(Effect.mapError(platformFailure("remove " + grabbed)))
+    if (!(yield* publishTo("new", renderTaskFile(parked)))) {
+      return yield* new BacklogError({ detail: "new/ already holds " + id })
+    }
     return parked
   }).pipe(Effect.uninterruptible)
 

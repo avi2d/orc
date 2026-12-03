@@ -1,0 +1,87 @@
+import { writeFile } from "node:fs/promises"
+import { userInfo } from "node:os"
+import { dirname, join } from "node:path"
+import { fixtureEnv } from "../home"
+import { runFrame } from "./frame-result"
+import { coreIsolated } from "./core-isolation"
+import { isSocket, privateCoreSocket, stopChild, withFixtureCore } from "./fixture-core"
+
+const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+const waitFor = async (
+  ready: () => Promise<boolean>, child: Pick<Bun.Subprocess, "exitCode">, signal: AbortSignal, failure: string
+): Promise<void> => {
+  const deadline = Date.now() + 30_000
+  while (!signal.aborted && child.exitCode === null && Date.now() < deadline) {
+    if (await ready()) return
+    await Bun.sleep(100)
+  }
+  throw new Error(failure)
+}
+
+const render = async (
+  home: string, sourceBundle: string, core: string, version: string, session: string, capture: boolean, signal: AbortSignal
+): Promise<void> => {
+  const bundle = join(home, "Herdr.app")
+  const app = join(bundle, "Contents/MacOS/Herdr")
+  const appHome = join(home, ".config/herdr-app")
+  const coreSocket = join(home, "core.sock")
+  const appSocket = join(appHome, "herdr-app.sock")
+  const loginHome = userInfo().homedir
+  const env = {
+    ...fixtureEnv(home),
+    HOME: loginHome,
+    PATH: systemPath,
+    SHELL: "/bin/sh",
+    HC_SESSION: session + "-fixture-" + process.pid,
+    HC_SOCKET: coreSocket,
+    HERDR_CORE_DIRS: dirname(core),
+    HERDR_TELEMETRY: "off",
+    HERDR_RELEASES_URL: "file://" + join(home, "no-releases")
+  }
+  const launch = (args: ReadonlyArray<string>, log: string) => Bun.spawn([...args], {
+    cwd: home, env, stdin: "ignore", stdout: Bun.file(join(home, log)), stderr: "inherit"
+  })
+  await writeFile(join(appHome, "update-notes.json"), JSON.stringify({ last_run: version, presented: [] }))
+  if (await launch(["/usr/bin/ditto", sourceBundle, bundle], "copy.log").exited !== 0) {
+    throw new Error("Could not copy the native App into the fixture profile.")
+  }
+  const show = async (corePid: number): Promise<void> => {
+    const running = launch([app], "app.log")
+    try {
+      await waitFor(() => isSocket(appSocket), running, signal, "The fixture App did not start on its private socket.")
+      const holder = Bun.spawnSync(["/usr/sbin/lsof", "-a", "-p", String(running.pid), "-t", appSocket], { env })
+      if (holder.exitCode !== 0 || holder.stdout.toString().trim() !== String(running.pid)) {
+        throw new Error("The fixture App does not own its private socket.")
+      }
+      await waitFor(
+        async () => coreIsolated(running.pid, corePid, coreSocket, join(loginHome, ".local/state/herdr-core")),
+        running, signal, "The fixture App did not connect to its private core."
+      )
+      const call = async (...args: ReadonlyArray<string>): Promise<void> => {
+        signal.throwIfAborted()
+        if (await launch([app, ...args], "control.log").exited !== 0) throw new Error("The fixture App refused " + args[0] + ".")
+      }
+      await call("do", "layout.switch", "--name", "orc")
+      if (capture) {
+        const ready = Bun.file(join(appHome, "fixture-ready"))
+        await waitFor(() => ready.exists(), running, signal, "The App did not confirm the requested theme and fixture reads.")
+        await call("shot", join(home, "shot.png"))
+      } else {
+        while (running.exitCode === null && !signal.aborted) await Bun.sleep(200)
+        signal.throwIfAborted()
+        if (running.exitCode !== 0) throw new Error("The fixture App exited unsuccessfully.")
+      }
+    } finally {
+      await stopChild(running)
+    }
+  }
+  await withFixtureCore(() => launch([core, "serve"], "core.log"), privateCoreSocket(coreSocket, core), signal, show)
+}
+
+const [home, bundle, core, version, session, mode] = process.argv.slice(2)
+if (!home || !bundle || !core || !version || !session || (mode !== "open" && mode !== "capture")) {
+  throw new Error("The native fixture runner needs its lab and fixture paths.")
+}
+
+await runFrame(home, session, (signal) => render(home, bundle, core, version, session, mode === "capture", signal))

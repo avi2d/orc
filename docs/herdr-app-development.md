@@ -5,7 +5,7 @@ kind: how-to
 
 Use a scratch App to check a mod without driving your own [Herdr App](https://herdr.dev).
 
-## Start a scratch App
+## Start a scratch App on macOS
 
 1. Create an empty scratch home and its App configuration.
    Run `mkdir -p /tmp/scratch-home/.config/herdr-app && echo '{}' > /tmp/scratch-home/.config/herdr-app/keys.json`.
@@ -20,6 +20,110 @@ Use `"$SCRATCH_APP_BIN" do <command>` to drive the App or `"$SCRATCH_APP_BIN" sh
 Set `HERDR_APP_BUNDLE` if the App is not at `/Applications/Herdr.app`.
 If herdr-core is outside the usual locations, set `HERDR_CORE_DIRS` to its folder.
 The script stops if it cannot find herdr-core or its sockets.
+
+## Open a saved Orc situation
+
+Run `bun run fixtures -- list` to see the cases and their default stages.
+Opening and capturing both need a running lab session.
+[Provision the lab session](#provision-the-lab-session) first.
+On macOS, install the native Herdr App and `herdr-core` to open or capture a fixture.
+On x86-64 Linux or WSL2, install the [scratch App dependencies](#test-the-scratch-app-on-linux-or-wsl2) to capture a fixture.
+Linux cannot open a fixture, only capture it.
+
+Run `bun run fixtures -- open thread-late --theme graphite` to see the answer recorded after the run stopped.
+Add `--stage before` to see the same run before the answer.
+Quit the fixture App to discard the copy.
+After quitting the fixture App, [tear down the lab session](#provision-the-lab-session).
+
+Run `bun run fixtures -- capture thread-late --themes graphite,paper --output <directory>` to save both themes to an existing directory.
+If you omit `--output`, the command prints the paths in a new temporary directory.
+Each PNG has a JSON file with the case, stage, theme, landing view, viewport, and App and Orc versions.
+
+## Provision the lab session
+
+The Herdr lab helper is [`bin/fm-herdr-lab.sh`](https://github.com/avi2d/firstmate-lean/blob/main/bin/fm-herdr-lab.sh) in the firstmate-lean repository, outside this repository.
+Run `fm-herdr-lab.sh --help` for all its commands.
+
+1. Export `HERDR_LAB_HELPER` with the absolute path of your copy of `fm-herdr-lab.sh`.
+1. Run `export HERDR_LAB_SESSION="$("$HERDR_LAB_HELPER" name orc-fixture)"` to generate a non-default session name that starts with `fm-lab-`.
+1. Run `"$HERDR_LAB_HELPER" provision "$HERDR_LAB_SESSION"`.
+   It leaves `<session>.fleet-state.json` in `FM_HERDR_LAB_STATE_DIR`, or in `fm-herdr-lab-<uid>` under `TMPDIR` when that is unset.
+   If you set `FM_HERDR_LAB_STATE_DIR`, export the same value for the launcher.
+1. Run `"$HERDR_LAB_HELPER" run "$HERDR_LAB_SESSION" session list --json` and confirm that the session is running and non-default.
+1. When you are done, run `"$HERDR_LAB_HELPER" teardown "$HERDR_LAB_SESSION"`.
+
+## How the fixture launcher isolates the App
+
+The launcher creates the fixture profile under `TMPDIR`, or under `/tmp` if the App socket path would be too long.
+It starts the App and its private `herdr-core` from a pane in the named lab session.
+On Linux, the pane runs the scratch launcher with the read-only fixture profile in a Bubblewrap sandbox.
+On macOS, if `herdr-core serve` exits cleanly and a different process takes its private socket, the launcher waits for that socket, checks that the process is the fixture `herdr-core`, and stops it when the App quits.
+On macOS, the App keeps the login `HOME` for Keychain, with separate Orc, App, and XDG directories.
+The launcher copies the macOS App bundle because startup can apply a staged update beside it.
+The launcher serves only the reads listed for the case and uses the saved fixture date for Inbox ages.
+It refuses writes, including answers, and never falls back to an installed `orc`.
+The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
+The `herdr/` subdirectory maps those cases to App views.
+
+## Test the scratch App on Linux or WSL2
+
+Use an x86-64 Linux checkout with [Bun](https://bun.com) and the Orc dependencies installed.
+Install Bubblewrap, Xvfb, `xdpyinfo`, Mesa's lavapipe Vulkan driver, `curl`, `jq`, `file`, and Python 3.
+Bubblewrap needs permission to create user, network, IPC, and PID namespaces.
+On Windows, run the launcher from WSL2, not PowerShell.
+
+### Capture views
+
+From the checkout root, run:
+
+```sh
+packages/herdr-app/scripts/with-scratch-app-linux.sh --output /tmp/orc-captures
+```
+
+Choose a new output directory with an existing parent.
+By default, the launcher saves Board, Agents, Inbox, and Settings in Graphite and Paper.
+Each run downloads and checks the pinned Herdr App and core archives, then installs Orc from the checkout into a fresh home.
+The App runs offline on a private Xvfb display.
+The launcher exits with an error if the before and after Herdr session-directory or listening-socket inventories differ.
+
+To capture the Alerts section in Paper at 960 × 840, run:
+
+```sh
+packages/herdr-app/scripts/with-scratch-app-linux.sh \
+  --output /tmp/orc-alerts --tab settings --section alerts --theme paper --size 960x840
+```
+
+Use `--tab board`, `--tab resources`, `--tab agents`, or `--tab inbox` to capture a single tab.
+Use `--fixture tests/fixtures/herdr-checks` to read another fixture and `--selected-task garden-6` to open a Board task.
+The launcher copies fixture data and leaves the source untouched.
+
+### Run your own checks
+
+Put the command and its arguments after `--`:
+
+```sh
+packages/herdr-app/scripts/with-scratch-app-linux.sh --output /tmp/orc-gallery -- bash -s <<'SH'
+"$SCRATCH_APP_BIN" do layout.switch --name orc-design-system
+sleep 3
+"$SCRATCH_APP_BIN" status
+"$SCRATCH_APP_BIN" shot "$SCRATCH_APP_OUTPUT/gallery.png"
+SH
+```
+
+Command mode starts one App in Graphite.
+Pass `--theme paper` to use Paper.
+The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, `SCRATCH_APP_OUTPUT`, and `SCRATCH_APP_VERSION`.
+Write captures and other result files directly into `SCRATCH_APP_OUTPUT`.
+The launcher copies those files to `--output`.
+Commands run inside the same sandbox after the launcher verifies App and core socket ownership.
+The sandbox has no access to your checkout or home.
+To run a checkout script, pass its contents with `-- bash -s < path/to/check.sh`.
+The launcher closes the App when the command finishes and returns the command's failure status if it fails.
+Command mode has a 600-second sandbox limit, including installation and App startup inside the sandbox.
+Use `--timeout SECONDS` or set `SCRATCH_APP_TIMEOUT` to choose a whole number from 1 to 1800 seconds.
+The flag overrides the environment variable.
+Fixed captures keep their 120-second limit and ignore the command timeout setting.
+If the limit is hit, the launcher reports the timeout, copies completed output files, and exits with an error.
 
 ## Read Settings data
 
@@ -53,16 +157,33 @@ Neither command executes configured commands or writes files.
 
 ## Recapture the Board screenshots
 
-With the layout installed in a scratch home, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-board <output-png>`.
-Add `orc-resources`, `orc-agents` or `orc-inbox` as a third argument to capture another tab.
-To show a selected Board task, pass `orc-board` and its task id, such as `garden-6`.
+Run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-board <output-png>`.
+Add `orc-resources`, `orc-agents`, or `orc-inbox` as a third argument to capture another tab.
+To show a selected Board task, pass `orc-board` and its task ID, such as `garden-6`.
 
-The script copies the fixture into the scratch home and reads orc from there.
-A file under `replies/` in the fixture stands in for one orc command, named by its arguments joined with `_`.
-Every other command runs the installed orc.
+The script copies the fixture into the scratch home and reads Orc data from there.
+A file under `replies/` in the fixture stands in for one Orc command, named by its arguments joined with `_`.
+Every other command runs the installed Orc.
 
-- For the Inbox screenshot, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-inbox docs/images/herdr-inbox.png orc-inbox`.
-- For the Checks screenshot, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-checks docs/images/herdr-agents-checks.png orc-agents`.
+### Save a Linux check
+
+Run the capture script from the checkout without setting a scratch home.
+Write the PNG to a scratch path, not to `docs/images/`.
+
+```sh
+packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-inbox /tmp/orc-inbox.png orc-inbox
+```
+
+The script runs the Linux launcher in Graphite and copies the PNG to your path.
+It keeps the launcher's logs and fleet inventories in a temporary directory, which the launcher prints as `Output files and logs`.
+
+### Refresh the published PNGs on macOS
+
+The PNGs in `docs/images/` are captured on macOS.
+Install the layout in a scratch home before running either command.
+
+- For Inbox, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-inbox docs/images/herdr-inbox.png orc-inbox`.
+- For Checks, run `packages/herdr-app/scripts/capture-board.sh tests/fixtures/herdr-checks docs/images/herdr-agents-checks.png orc-agents`.
 
 ## Check the design system gallery
 

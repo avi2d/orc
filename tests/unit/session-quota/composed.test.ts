@@ -170,7 +170,7 @@ describe("the composed session panel's notes", () => {
 
   test("shows the remote's accounts and flag when this machine's quota reading fails, and warns that calls on quota-axi's accounts are not counted", () => {
     const text = textOf(localQuotaFailed(), 120);
-    expect(text).toContain("! north: no quota-axi reading, so calls on the accounts it reads are not counted");
+    expect(text).toContain("! north: no subquo reading, so calls on the accounts it reads are not counted");
     expect(text).toContain("● claude work");
     expect(text).toMatch(/^⚑ south /mu);
     expect(flagLines(localQuotaFailed(), 120, 10).map(plain).filter((line) => line.startsWith("⚑ south"))).toHaveLength(1);

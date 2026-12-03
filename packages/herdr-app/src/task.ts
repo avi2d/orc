@@ -1,3 +1,4 @@
+import type { MachineText } from "./machine-text"
 import type { BoardTask } from "./board"
 
 export interface Answer {
@@ -91,21 +92,22 @@ export const descriptionOf = (body: string): string => {
 const infoLabels = ["Account", "Run", "Branch", "Waits for reviewer", "PR", "Depends on", "Created", "Started", "Closed", "Priority", "Assets"] as const
 type InfoLabel = typeof infoLabels[number]
 
-export interface InfoRow {
-  readonly label: InfoLabel
-  readonly value: string
-}
+type TextInfoRow<Label extends InfoLabel> = Label extends unknown ? { readonly label: Label; readonly value: string } : never
+
+export type InfoRow =
+  | { readonly label: "Run"; readonly value: MachineText | string }
+  | TextInfoRow<Exclude<InfoLabel, "Run">>
 
 const accountOf = (state: TaskState): string | null => state.status === "new" ? null : state.account
 
 const startedOf = (state: TaskState): string | null =>
   state.status === "started" || state.status === "closed" ? state.started : null
 
-const runValue = (runs: ReadonlyArray<TaskRun>): string | null => {
+const runValue = (runs: ReadonlyArray<TaskRun>): MachineText | string => {
   const latest = runs.at(0)
-  if (latest === undefined) return null
-  const placed = latest.machine === null ? latest.id : `${latest.id} on ${latest.machine}`
-  return runs.length === 1 ? placed : `${placed} (${runs.length - 1} earlier)`
+  if (latest === undefined) return empty
+  const suffix = runs.length === 1 ? "" : ` (${runs.length - 1} earlier)`
+  return latest.machine === null ? latest.id + suffix : { prefix: `${latest.id} on`, machine: latest.machine, suffix }
 }
 
 export const mergeablePr = (task: TaskDetail | undefined): string | null =>
@@ -117,10 +119,9 @@ const prValue = (task: TaskDetail): string | null => {
   return task.prState === null ? pr : `${pr} (${task.prState})`
 }
 
-const infoValue = (task: TaskDetail, runs: ReadonlyArray<TaskRun>, label: InfoLabel): string | null => {
+const infoValue = (task: TaskDetail, runs: ReadonlyArray<TaskRun>, label: Exclude<InfoLabel, "Run">): string | null => {
   switch (label) {
     case "Account": return accountOf(task.state)
-    case "Run": return runValue(runs)
     case "Branch": return runs.at(0)?.branch ?? task.parked?.branch ?? null
     case "Waits for reviewer": return task.state.status === "new" ? task.parked?.waitsForReviewer ?? null : null
     case "PR": return prValue(task)
@@ -137,7 +138,8 @@ const infoValue = (task: TaskDetail, runs: ReadonlyArray<TaskRun>, label: InfoLa
 }
 
 export const infoRows = (task: TaskDetail, runs: ReadonlyArray<TaskRun>): ReadonlyArray<InfoRow> =>
-  infoLabels.map((label) => {
+  infoLabels.map((label): InfoRow => {
+    if (label === "Run") return { label, value: runValue(runs) }
     const value = infoValue(task, runs, label)
     return { label, value: value === null || value === "" ? empty : value }
   })

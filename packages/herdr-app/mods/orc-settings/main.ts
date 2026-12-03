@@ -7,10 +7,10 @@ import { novaSelectMenu } from "../../src/nova-select"
 import { novaAlert, novaDivider, novaText } from "../../src/nova-surfaces"
 import { palette } from "../../src/nova-theme"
 import { parseSettings, type SettingsDocument } from "../../src/settings-data"
-import { settingsBeat, settingsFiles } from "../../src/settings-view"
+import { settingsBeat, settingsDispatch, settingsFiles } from "../../src/settings-view"
 import { refreshWhenShown, reloadNow, type ShownRefresh } from "../../src/views"
 
-const sections = ["Files", "Beat status"] as const
+const sections = ["Files", "Beat status", "Dispatch"] as const
 type Section = typeof sections[number]
 type Palette = ReturnType<typeof palette>
 type Reading =
@@ -81,9 +81,11 @@ export default class OrcSettings extends View {
       case "failed": return reading.kind === "format"
         ? novaAlert(t.mode, "This App cannot read the Settings data", "Update Orc to the version that installed this layout, then refresh.")
         : novaAlert(t.mode, "Could not read local Orc settings", "Check that Orc is installed and on Herdr’s PATH, then refresh.")
-      case "ready": return this.section === "Files"
-        ? settingsFiles(t, reading.document, this.copiedPath, (path, cx) => this.copy(path, cx))
-        : settingsBeat(t, reading.document)
+      case "ready": switch (this.section) {
+        case "Files": return settingsFiles(t, reading.document, this.copiedPath, (path, cx) => this.copy(path, cx))
+        case "Beat status": return settingsBeat(t, reading.document)
+        case "Dispatch": return settingsDispatch(t, reading.document)
+      }
     }
   }
 

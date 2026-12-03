@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createLiveTestRenderer } from "../../lib/live-screen";
 import { Effect, Fiber, Layer } from "effect";
-import { CommandRunner, HarvestLogSource, homeLogRoots, nothingCaptured, quotaSourceLayer } from "@avi2dg/orc-schema";
+import { HarvestLogSource, homeLogRoots, nothingCaptured } from "@avi2dg/orc-schema";
 import { livePanel } from "@avi2dg/orc-quota";
 import { fixture } from "../../lib/fixtures";
 import { recordedOrcQuotaLayer } from "../../lib/orc-quota";
+import { recordedQuotaSource } from "../../lib/quota-read";
 
 const noLogs = Layer.succeed(HarvestLogSource, { read: () => Effect.succeed({ home: "/home/tester", roots: homeLogRoots("/home/tester"), files: [], captured: nothingCaptured }) });
 
@@ -24,12 +25,7 @@ const freshFixture = (relative: string): string => {
   return JSON.stringify(shift(JSON.parse(fixture(relative))));
 };
 
-const recordedSources = quotaSourceLayer.pipe(
-  Layer.provide(
-    Layer.succeed(CommandRunner, {
-      run: () => Effect.succeed(freshFixture("quota-axi/full.json")),
-    }),
-  ),
+const recordedSources = recordedQuotaSource(() => Effect.sync(() => freshFixture("quota-axi/full.json"))).pipe(
   Layer.merge(noLogs),
   Layer.merge(recordedOrcQuotaLayer()),
 );

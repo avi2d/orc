@@ -39,31 +39,51 @@ The command writes only names beginning with `orc`, leaving Herdr's own mods and
 | Resources | `cmd-2` | Each subscription's quota windows, and each machine's cores, load, memory, disk and running orc runs |
 | Agents | `cmd-3` | Runs and queued tasks, and the selected run's thread, step output, changes, and review or report |
 | Inbox | `cmd-4` | Every open question, decision, hold, event and PR that Orc assigns to you, across all tasks |
-| Settings | `cmd-5` | The local Orc files and the last beat wait snapshot |
+| Settings | `cmd-5` | Local Orc files, beat waits, and configured machine order |
 
 The Resources tab refreshes in the background, and the other tabs refresh while visible.
 Each tab shows a reason when a command fails.
 Click an underlined link in any tab to open it in your browser.
+Each tab shows its shortcut with your platform's modifier, such as `⌘1` on macOS, `Super+1` on Linux, and `Win+1` on Windows.
 If a tab has keyboard focus, pressing a tab shortcut moves focus to the tab it opens.
 Drag over prose in a Thread, an Event card, or Inbox details, then press your platform's copy shortcut.
 
-## Check local settings and beat waits
+## Check local settings
 
 Select the **Settings** gear at the right of the tab bar, or press `cmd-5`.
-Choose **Files** in the Settings sidebar to see the paths and status of local Orc files, including files Orc could not find.
+Choose a section in the Settings sidebar.
 In a narrow window, use the **Settings section** menu instead.
+Use **Refresh** after a change on disk.
+Settings does not change any file.
+
+### Files
+
+Choose **Files** to see the paths and status of local Orc files, including files Orc could not find.
 Each row says what Orc uses the file for.
 **Related files** lists instruction paths without checking their contents.
 **Project agent instructions** shows the path relative to the checkout as supplied by Orc.
 Select the copy icon after a path to copy the full path as supplied, without opening the file.
+
+### Beat status
+
 Choose **Beat status** to see when the scheduler last wrote its wait report and which tasks it left waiting.
 If the last report is at least 15 minutes old, the page shows **No recent report**.
 The report time does not tell you whether your schedule is still active.
 Tasks with the same explanation appear together.
 Each task shows its title and ID, or just its ID if the title is unavailable.
 Select a task to open its [task panel on the Board](herdr-app-board.md#read-a-task).
-Use **Refresh** after a change on disk.
-Settings does not change any file.
+
+### Dispatch
+
+Choose **Dispatch** to see machines in the configured order reported by `orc app settings --json`.
+Dispatch needs an Orc CLI that reports machine priorities.
+Each machine name shows a monitor icon.
+Each row shows a badge such as "Priority 1", or "No priority" when the machine has no configured priority.
+The list does not predict where the beat will start a task.
+Slot counts show configured limits, not live use.
+Rows show the load limit when set.
+Orc labels a machine "Pinned or parked tasks only" when `pinnedOnly` is on in the [dispatch configuration](run/backlog-configuration.md#dispatch-configuration).
+A run parked on that machine can resume there even if the task has no pin.
 
 ## Open the design system gallery
 

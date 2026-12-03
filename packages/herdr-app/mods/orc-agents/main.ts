@@ -2,7 +2,7 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { InputState, h_flex } from "gpui-base"
 import { ReviewControls } from "../../src/review-controls"
 import { watchFieldFocus } from "../../src/nova-orc"
-import { layout, run, setShared, shared } from "herdr"
+import { layout, props, run, setShared, shared } from "herdr"
 import { type Card, type CardStatus, type Filter, approvalOf, cardAttention, filterCards, goesOn, openedFilter, recordedStatus, unfoldedCards } from "../../src/agents"
 import { type RunFacts, runFacts } from "../../src/run-agent"
 import { type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents, sameLocalAgents } from "../../src/agents-read"
@@ -22,7 +22,7 @@ import { TurnRows } from "../../src/turns-view"
 import { StepOutput } from "../../src/step-output"
 import { thread } from "../../src/task-guard"
 import type { Thread } from "../../src/thread"
-import { type Chosen, agentStep, targetOf } from "../../src/agents-target"
+import { type Chosen, agentStep, initialThread, targetOf } from "../../src/agents-target"
 import { type RunPanel, readRunPanel, runPanelReading } from "../../src/run-panel"
 import { threadShown } from "../../src/agents-thread"
 import { activeChild, agentsOpenKey, openAsk, viewsStack } from "../../src/views"
@@ -74,10 +74,13 @@ export default class OrcAgents extends View {
   listed = new Date().toISOString()
   review = InputState.new({ placeholder: "What to change before this PR merges" })
   sent: Keyed<string> | null = null
-  readonly timeline = new ThreadTimeline()
+  timeline = new ThreadTimeline()
   answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
 
   override init(_props: unknown, cx: AsyncContext): void {
+    const initial = initialThread(props())
+    Object.assign(this, initial)
+    this.timeline = new ThreadTimeline({ expandAnswers: initial.selectedKey !== null })
     watchFieldFocus(this.find)
     watchFieldFocus(this.review)
     this.review.on("submit", (_event, submitted) => this.sendBack(submitted))
@@ -145,12 +148,8 @@ export default class OrcAgents extends View {
         if (this.list.kind === "ok" && sameLocalAgents(this.local, reading.value)) {
           this.list = { ...this.list, reread: null }
         } else {
-          // Parsing a changed backlog fills most of a frame, so the cards are built after the next frame draws.
-          return cx.sleep(0).then(() => {
-            this.local = reading.value
-            this.showCards(cx, null)
-            return this.readSelected(cx)
-          })
+          this.local = reading.value
+          this.showCards(cx, null)
         }
       } else if (this.list.kind === "ok") {
         this.list = { ...this.list, reread: reading.kind === "failed" ? { reason: reading.reason, listed: this.listed } : null }
