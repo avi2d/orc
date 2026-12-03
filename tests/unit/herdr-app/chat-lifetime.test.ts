@@ -241,6 +241,7 @@ test("a lease left by a Herdr App that has quit does not spawn Pi", async () => 
 let app = fakeHerdr()
 let sharedValues = new Map<string, unknown>()
 let active = "orc-chat"
+let pruned = false
 const actions: Array<{ name: string; args: unknown }> = []
 const pending: Array<Promise<unknown>> = []
 const ticks: Array<(cx: AsyncContext) => void> = []
@@ -259,7 +260,9 @@ void mock.module("herdr", () => ({
     return null
   },
   props: () => undefined,
-  layout: () => ({ id: "orc-views", active }),
+  layout: () => ({ id: "orc-views", active, children: [{ id: "orc-chat", type: "stack", children: [
+    { id: "orc-chat-raw", type: "column", children: pruned ? [] : [{ id: "orc-chat-pane", type: "block", hidden: true, content: { terminal: "orc-chat-pane" } }] }
+  ] }] }),
   readTextFile: () => Promise.resolve(null),
   run: (name: string, args: unknown) => { actions.push({ name, args }); return null },
   settings: () => ({}),
@@ -327,6 +330,25 @@ test("opening Chat attaches its terminal to the page instead of an overlay", asy
   const launch = app.launches[0] ?? []
   expect(launch[launch.indexOf("--name") + 1]).toBe("orc-chat-pane")
   expect(actions).toEqual([{ name: "layout.show", args: { id: "orc-chat-pane" } }])
+})
+
+test("a restored Raw page with no terminal block attaches the new chat instead of showing a missing node", async () => {
+  pruned = true
+  try {
+    const view = await openChat()
+    expect(actions).toContainEqual({
+      name: "layout.set",
+      args: { layout: expect.objectContaining({ children: [expect.objectContaining({
+        id: "orc-chat", children: [expect.objectContaining({
+          id: "orc-chat-raw", children: [expect.objectContaining({ type: "block", content: { terminal: expect.any(String) } })]
+        })]
+      })] }) }
+    })
+    expect(actions).not.toContainEqual({ name: "layout.show", args: { id: "orc-chat-pane" } })
+    await view.close(cx)
+  } finally {
+    pruned = false
+  }
 })
 
 test("switching to Backlog and back does not stop or relaunch the running chat", async () => {
