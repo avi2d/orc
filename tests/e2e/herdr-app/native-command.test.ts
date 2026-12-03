@@ -8,7 +8,7 @@ test("stops a stuck native command instead of waiting forever", async () => {
   try {
     const error = await failure(waitForNativeCommand(child, new AbortController().signal, 50, "Copying the native App"))
     expect(error).toEqual(new Error("Copying the native App timed out."))
-    expect(child.exitCode).not.toBeNull()
+    expect(child.signalCode).toBe("SIGTERM")
   } finally {
     if (child.exitCode === null) child.kill("SIGKILL")
     await child.exited
@@ -22,7 +22,7 @@ test("stops a native command when capture is interrupted", async () => {
     const result = waitForNativeCommand(child, cancellation.signal, 5_000, "The fixture App command shot")
     cancellation.abort(new Error("Fixture launch interrupted."))
     expect(await failure(result)).toEqual(new Error("Fixture launch interrupted."))
-    expect(child.exitCode).not.toBeNull()
+    expect(child.signalCode).toBe("SIGTERM")
   } finally {
     if (child.exitCode === null) child.kill("SIGKILL")
     await child.exited
