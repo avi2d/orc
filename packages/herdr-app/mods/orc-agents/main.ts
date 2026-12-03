@@ -13,7 +13,6 @@ import { type MergeAttempt, confirmationKey, mergeCommand, mergeShown, mergedNot
 import { type RunChanges, changesKey } from "../../src/changes"
 import { readChanges } from "../../src/changes-read"
 import { show, type Show, type ShownStep } from "../../src/guard-show"
-import { ThreadTimeline } from "../../src/thread-timeline"
 import { InboxAnswers, threadBoxes } from "../../src/inbox-view"
 import { type Reading, readJson } from "../../src/orc-read"
 import { readRunFacts } from "../../src/run-facts-read"
@@ -24,7 +23,7 @@ import { thread } from "../../src/task-guard"
 import type { Thread } from "../../src/thread"
 import { type Chosen, agentStep, initialThread, targetOf } from "../../src/agents-target"
 import { type RunPanel, readRunPanel, runPanelReading } from "../../src/run-panel"
-import { threadShown } from "../../src/agents-thread"
+import { runTimeline, threadShown } from "../../src/agents-thread"
 import { activeChild, agentsOpenKey, openAsk, viewsStack } from "../../src/views"
 
 type Palette = ReturnType<typeof palette>
@@ -74,14 +73,14 @@ export default class OrcAgents extends View {
   listed = new Date().toISOString()
   review = InputState.new({ placeholder: "What to change before this PR merges" })
   sent: Keyed<string> | null = null
-  timeline = new ThreadTimeline()
+  timeline = runTimeline(false)
   answers = new InboxAnswers((cx) => this.refresh(cx), threadBoxes)
   private answersNeedSync = false
 
   override init(_props: unknown, cx: AsyncContext): void {
     const initial = initialThread(props())
     Object.assign(this, initial)
-    this.timeline = new ThreadTimeline({ expandAnswers: initial.selectedKey !== null })
+    this.timeline = runTimeline(initial.selectedKey !== null)
     watchFieldFocus(this.find)
     watchFieldFocus(this.review)
     this.review.on("submit", (_event, submitted) => this.sendBack(submitted))
