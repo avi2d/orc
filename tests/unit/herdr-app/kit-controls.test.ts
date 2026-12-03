@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import keys from "../../../packages/herdr-app/keys.json"
 import { resolvePalette } from "../../../packages/herdr-app/src/nova-theme-values"
-import { type Node, appLayout, appSettings, click, cx, emitInput, find, node, nodes, ran } from "./gpui-fakes"
+import { type Node, appLayout, appPlatform, appSettings, click, cx, emitInput, find, node, nodes, ran } from "./gpui-fakes"
 
 const nodeOf = (element: object): Node => {
   const drawn = nodes.get(element)
@@ -86,6 +86,31 @@ test("top-bar shortcuts do not override the selected label ink", async () => {
   const shortcut = childAt(selected, 1)
   expect(shortcut.kids).toEqual(["⌘1"])
   expect(setting(shortcut, "text_color")).toBeUndefined()
+})
+
+test("tab shortcuts use the runtime platform instead of always showing macOS symbols", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const previous = appPlatform.current
+  try {
+    for (const [platform, labels, tooltip] of [
+      ["macos", ["⌘1", "⌘2", "⌘3", "⌘4"], "Settings (⌘5)"],
+      ["linux", ["Super+1", "Super+2", "Super+3", "Super+4"], "Settings (Super+5)"],
+      ["windows", ["Win+1", "Win+2", "Win+3", "Win+4"], "Settings (Win+5)"]
+    ] as const) {
+      appPlatform.current = platform
+      const page = new OrcTabs().render(cx)
+      for (const [index, id] of ["orc-board", "orc-resources", "orc-agents", "orc-inbox"].entries()) {
+        const tab = find(page, `tab-${id}`)
+        if (tab === null) throw new Error(`Missing tab ${id}`)
+        expect(childAt(tab, 1).kids).toEqual([labels[index]])
+      }
+      const gear = find(page, "tab-orc-settings")
+      if (gear === null) throw new Error("Missing Settings gear")
+      expect(setting(gear, "tooltip")).toBe(tooltip)
+    }
+  } finally {
+    appPlatform.current = previous
+  }
 })
 
 test("Settings opens from a left-edge gear instead of a text tab in the scroller", async () => {

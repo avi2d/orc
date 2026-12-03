@@ -9,7 +9,7 @@ type WorkspaceView = typeof settingsView | typeof views[number]
 
 const shownView = (): string => activeChild(layout(), viewsStack) ?? views[0].id
 
-const tabModifier = { linux: "Super+", macos: "⌘", windows: "Win+" } satisfies Record<ReturnType<typeof window>["platform"], string>
+const tabModifier = { linux: "⌘", macos: "⌘", windows: "Win+" } satisfies Record<ReturnType<typeof window>["platform"], string>
 
 export default class OrcTabs extends View {
   private readonly focus = new Map<string, FocusHandle>()
