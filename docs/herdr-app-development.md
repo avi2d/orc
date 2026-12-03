@@ -60,6 +60,7 @@ On Linux, the pane runs the scratch launcher with the read-only fixture profile 
 On macOS, if `herdr-core serve` exits cleanly and a different process takes its private socket, the launcher waits for that socket, checks that the process is the fixture `herdr-core`, and stops it when the App quits.
 On macOS, the App keeps the login `HOME` for Keychain, with separate Orc, App, and XDG directories.
 The launcher copies the macOS App bundle because startup can apply a staged update beside it.
+On macOS, the bundle copy and each App control command, such as the layout switch and the screenshot, stop after 30 seconds, or when the capture is cancelled, and the capture fails.
 The launcher serves only the reads listed for the case and uses the saved fixture date for Inbox ages.
 It refuses writes, including answers, and never falls back to an installed `orc`.
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
@@ -187,7 +188,7 @@ Install the layout in a scratch home before running either command.
 
 ## Check the design system gallery
 
-Open the Orc layout in your test App and select **Design system** in the top bar, or run `"$SCRATCH_APP_BIN" do layout.switch --name orc-design-system`.
+Open **Settings** in the Orc layout and select **Design system**, or run `"$SCRATCH_APP_BIN" do layout.switch --name orc-design-system`.
 The gallery fills the App as its own `orc-design-system` layout.
 It reads host theme values and uses sample data for all actions.
 To return, select **Back to Orc**, press Escape, or run `"$SCRATCH_APP_BIN" do layout.switch --name orc`.

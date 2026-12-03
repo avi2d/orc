@@ -55,6 +55,26 @@ test("Settings does not reject valid Files or waits when the unused category is 
   expect(JSON.stringify(read)).not.toContain(sensitive)
 })
 
+test("Settings does not repeat the selected section or show a Settings header", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  const page = shown(view.render())
+  expect(page).not.toContain("Settings sections")
+  expect(page.split(" ").filter((word) => word === "Settings")).toHaveLength(0)
+  expect(page.split(" ").filter((word) => word === "Files")).toHaveLength(1)
+})
+
+test("Design system uses the same button treatment as Refresh instead of a ghost button", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const page = new OrcSettings().render()
+  const design = find(page, "open-orc-design-system")
+  const refreshAction = find(page, "settings-refresh")
+  if (design === null || refreshAction === null) throw new Error("Missing Settings action")
+  for (const name of ["h", "bg", "border_color"]) {
+    expect(design.calls.findLast((call) => call.name === name)?.args).toEqual(refreshAction.calls.findLast((call) => call.name === name)?.args)
+  }
+})
+
 test("Settings refuses a new wire version", () => {
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
 })
@@ -88,6 +108,26 @@ test("Files shows and copies every supplied path without forcing the checkout pa
       expect(clipboardWrites.slice(before)).toEqual([path])
     }
   } finally {
+    documents.delete(command)
+  }
+})
+
+test("Files opens an absolute file path without choosing a checkout for project instructions", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const view = new OrcSettings()
+  const opened = spyOn(cx, "open_url").mockImplementation(() => undefined)
+  documents.set(command, document)
+  try {
+    await refresh(view)
+    const page = view.render()
+    expect(find(page, "open-checkout")).toBeNull()
+    expect(find(page, "open-dispatch")?.calls).not.toContainEqual({ name: "on_click", args: [expect.any(Function)] })
+    click(find(page, "open-config"))
+    expect(opened).toHaveBeenCalledWith("file:///scratch/orc/config.json")
+    expect(find(page, "open-rules")).not.toBeNull()
+    expect(find(page, "open-personal")).not.toBeNull()
+  } finally {
+    opened.mockRestore()
     documents.delete(command)
   }
 })

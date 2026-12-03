@@ -40,6 +40,19 @@ const rejection = (pending: Promise<string>): Promise<string> =>
   pending.then((text) => "resolved with " + text, (error: unknown) => error instanceof Error ? error.message : String(error))
 
 describe("orc chat", () => {
+  test("source chat gives Pi an extension Node can load instead of Bun-only Markdown imports", async () => {
+    await withFixture(orchestratorConfig, 0, async (fixture) => {
+      await writeFile(join(fixture.dir, "bin", "pi"), [
+        "#!/bin/sh",
+        'while [ "$1" != "--extension" ]; do shift; done',
+        'exec node --input-type=module -e "await import(process.argv[1])" "$2"'
+      ].join("\n"))
+      const source = new URL("../../packages/run/src/bin.ts", import.meta.url).pathname
+      const child = Bun.spawn([process.execPath, source, "chat"], { cwd: fixture.dir, env: { ...process.env, ...fixture.env }, stdout: "pipe", stderr: "pipe" })
+      expect(await child.exited).toBe(0)
+    })
+  }, 60_000)
+
   test("starts pi on models.orchestrator with only the chat tools, not on Pi's default model and tools", async () => {
     await withFixture(orchestratorConfig, 0, async (fixture) => {
       const result = await runOrc(fixture, ["chat"])

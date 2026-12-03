@@ -39,5 +39,6 @@ export const fitsNativeSockets = (home: string): boolean =>
 
 export const openNative = (home: string, tools: NativeTools, lab: FixtureLab, capture: boolean): Promise<void> =>
   runInLab(lab, home, [
-    process.execPath, "--no-env-file", frame, home, tools.bundle, tools.core, tools.version, lab.session, capture ? "capture" : "open"
+    process.execPath, "--no-env-file", frame, home, tools.bundle, tools.core, tools.version, lab.session, capture ? "capture" : "open",
+    process.env["XDG_STATE_HOME"] ?? ""
   ], capture)

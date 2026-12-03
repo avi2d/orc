@@ -3,7 +3,7 @@ import { coreIsolated } from "../../fixtures/situations/herdr/core-isolation"
 import { withFixtureCore } from "../../fixtures/situations/herdr/fixture-core"
 
 const coreSocket = "/fixture/core.sock"
-const liveCore = "/login/.local/state/herdr-core"
+const liveCore = { loginHome: "/login", stateHome: undefined }
 const processes = "100 1\n220 210\n210 200\n200 100\n300 100\n999 1\n"
 const listener = "p300\nf8\nd0x300\nn/fixture/core.sock\n"
 
@@ -32,6 +32,12 @@ test("rejects live-core paths on both the GUI and its descendants even with a pr
   }
 })
 
+test("rejects a custom XDG_STATE_HOME live core even with a private connection", () => {
+  expect(() => coreIsolated(200, 300, coreSocket, { loginHome: "/login", stateHome: "/custom/state" }, (args) =>
+    args[0] === "/bin/ps" ? processes : listener + "p210\nf5\nd0x210\nn->0x300\np220\nf6\nd0x600\nn/custom/state/herdr-core/default/default.sock\n"
+  )).toThrow("live core")
+})
+
 test("refuses an unrelated or unknown peer instead of treating a private listener as connection proof", () => {
   for (const connector of [
     "p210\nf5\nd0x210\nn->0x999\n",
@@ -52,6 +58,7 @@ test("waits after serve exits zero and stops the detached socket owner instead o
   const serving = {
     pid: 101,
     exitCode: 0,
+    signalCode: null,
     exited: Promise.resolve(0),
     kill: () => { throw new Error("Cannot stop an exited serve command.") }
   }
