@@ -3,6 +3,7 @@ import { ScrollHandle, h_flex, v_flex } from "gpui-base"
 import { exec, hc, home, layout, props, readTextFile, run, setShared, shared, writeTextFile } from "herdr"
 import { ChatSession, type ChatProcess } from "../../src/chat-session"
 import { chatTerminal, endPreviousReleaseChat, previousReleaseChatKey } from "../../src/chat-terminal"
+import { fields } from "../../src/guard"
 import { button, tab } from "../../src/nova-orc"
 import { palette } from "../../src/nova-theme"
 import type { Reading } from "../../src/orc-read"
@@ -35,7 +36,8 @@ export default class OrcChat extends View {
   private readonly scroll = ScrollHandle.new()
 
   override init(_props: unknown, cx: AsyncContext): void {
-    const view: unknown = props()?.view
+    const config = fields(props(), "")
+    const view = config.kind === "ok" ? config.value["view"] : undefined
     if (view === "unavailable") {
       this.role = "unavailable"
       return

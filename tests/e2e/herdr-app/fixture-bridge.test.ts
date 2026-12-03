@@ -34,6 +34,7 @@ test("bundled fixture calls never fall through to the host or touch a file outsi
           contents: `
             const file = ${JSON.stringify(sentinel)}
             export const appHome = () => undefined
+            export const home = () => undefined
             export const layout = () => undefined
             export const nextCommand = () => undefined
             export const notify = () => undefined

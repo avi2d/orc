@@ -120,8 +120,8 @@ const chat = (saved: ReadonlyArray<string> = [], sleep: (ms: number) => Promise<
 
 const launchOf = (args: ReadonlyArray<string> | undefined) => {
   const all = args ?? []
-  const [env, binding = "", orc, chat, flag, session = ""] = all.slice(all.indexOf("--") + 1)
-  expect([env, orc, chat, flag]).toEqual(["env", "orc", "chat", "--session"])
+  const [env, binding = "", orc, subcommand, flag, session = ""] = all.slice(all.indexOf("--") + 1)
+  expect([env, orc, subcommand, flag]).toEqual(["env", "orc", "chat", "--session"])
   const key = "ORC_CHAT_DRAWER_LEASE="
   expect(binding.startsWith(key)).toBe(true)
   return { session, lease: binding.slice(key.length), cwd: all[all.indexOf("--cwd") + 1] }

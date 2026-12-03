@@ -70,6 +70,13 @@ const previousTabBindings = new Map(previousViews.flatMap((child, index) => ["cm
 
 const sameBinding = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
 
+const dropDrawerShortcut = (section: string, shipped: Readonly<Record<string, unknown>>, bindings: Record<string, unknown>): KeyEntry | null => {
+  const key = "cmd-k"
+  if (section !== orcLayout || shipped[key] !== undefined || bindings[key] !== "orc-drawer.toggle") return null
+  delete bindings[key]
+  return { section, key }
+}
+
 export const mergeKeys = (
   mine: Readonly<Record<string, unknown>>,
   ours: Keys
@@ -96,10 +103,8 @@ export const mergeKeys = (
           }
         }
       }
-      if (section === orcLayout && bindings["cmd-k"] === undefined && merged["cmd-k"] === "orc-drawer.toggle") {
-        delete merged["cmd-k"]
-        removed.push({ section, key: "cmd-k" })
-      }
+      const retired = dropDrawerShortcut(section, bindings, merged)
+      if (retired !== null) removed.push(retired)
       keys[section] = merged
     }
     return { keys, added, updated, removed, skipped }

@@ -38,14 +38,18 @@ export class ChatSession {
     }
   }
 
+  private isDisposed(): boolean {
+    return this.disposed
+  }
+
   private async openOrResume(): Promise<ChatProcess | null> {
     const chat = this.chat
-    if (chat !== null && await this.terminal.live(chat)) return this.disposed ? null : chat
-    if (this.disposed) return null
+    if (chat !== null && await this.terminal.live(chat)) return this.isDisposed() ? null : chat
+    if (this.isDisposed()) return null
     await this.stop()
-    if (this.disposed) return null
+    if (this.isDisposed()) return null
     const started = await this.terminal.start()
-    if (this.disposed) {
+    if (this.isDisposed()) {
       await this.terminal.stop(started)
       return null
     }
