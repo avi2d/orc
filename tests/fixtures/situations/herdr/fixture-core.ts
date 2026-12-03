@@ -3,13 +3,37 @@ import { readOpenFiles } from "./core-isolation"
 
 type Child = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">
 
+type Watched = Pick<Child, "exitCode" | "signalCode">
+
 export const coreStartupTimeout = 30_000
 
+const isRunning = (child: Watched): boolean => child.exitCode === null && child.signalCode === null
+
+const failure = (child: Watched, message: string): Error =>
+  new Error(child.signalCode === null ? message : `${message} Signal: ${child.signalCode}.`)
+
 export const stopChild = async (child: Child): Promise<void> => {
-  if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM")
+  if (isRunning(child)) child.kill("SIGTERM")
   await Promise.race([child.exited, Bun.sleep(2_000)])
-  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
+  if (isRunning(child)) child.kill("SIGKILL")
   await child.exited
+}
+
+export const waitFor = async (
+  ready: () => Promise<boolean>, child: Watched, signal: AbortSignal, message: string
+): Promise<void> => {
+  const deadline = Date.now() + 30_000
+  while (!signal.aborted && isRunning(child) && Date.now() < deadline) {
+    if (await ready()) return
+    await Bun.sleep(100)
+  }
+  throw failure(child, message)
+}
+
+export const waitForSuccess = async (child: Watched, signal: AbortSignal, message: string): Promise<void> => {
+  while (isRunning(child) && !signal.aborted) await Bun.sleep(200)
+  signal.throwIfAborted()
+  if (child.exitCode !== 0) throw failure(child, message)
 }
 
 export const isSocket = async (path: string): Promise<boolean> =>
