@@ -68,14 +68,14 @@ const refreshInto = <T>(host: Refreshed<T>, spot: AsyncContext): void => {
   }))
 }
 
-export const refreshInBackground = <T>(everyMs: number, cx: AsyncContext, host: Refreshed<T>): void => {
+export const refreshInBackground = <T>(everyMs: number, cx: AsyncContext, host: Refreshed<T>, readNow = true): void => {
   cx.timer.every(1000, (tick) => {
     if (!host.busy && Date.now() - host.lastRead >= everyMs) {
       refreshInto(host, tick)
       tick.notify()
     }
   })
-  refreshInto(host, cx)
+  if (readNow) refreshInto(host, cx)
 }
 
 export const refreshWhenShown = <T>(view: string, everyMs: number, cx: AsyncContext, host: ShownRefresh<T>): void => {
