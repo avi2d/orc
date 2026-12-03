@@ -1,7 +1,6 @@
 import type { window } from "herdr"
 
 export const viewsStack = "orc-views"
-export const orcLayoutKeys = "layout:orc"
 
 export const chatView = "orc-chat"
 export const chatTabAction = "chat"
@@ -52,6 +51,6 @@ const bindingKeys = (key: Key): ReadonlyArray<string> => {
 }
 
 export const appKeys = {
-  [orcLayoutKeys]: Object.fromEntries(shortcutGroups.flatMap(({ entries }) => entries.flatMap(({ key, binding }) =>
+  "layout:orc": Object.fromEntries(shortcutGroups.flatMap(({ entries }) => entries.flatMap(({ key, binding }) =>
     bindingKeys(key).map(chord => [chord, binding] as const))))
 }
