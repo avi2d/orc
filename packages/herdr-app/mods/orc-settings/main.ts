@@ -89,8 +89,7 @@ export default class OrcSettings extends View {
 
   render(): Element {
     const t = palette()
-    const toolbar = novaDivider(t.mode, h_flex().px(16).py(8).gap(8).items_center().justify_between().flex_none(), "bottom")
-      .child(novaText("Settings", "base", "semibold"))
+    const toolbar = h_flex().px(16).py(8).gap(8).items_center().justify_end().flex_none()
       .child(h_flex().gap(8).items_center()
         .child(button(t, "open-orc-design-system", "Design system", "ghost", 24, () => {
           run("layout.switch", { name: "orc-design-system" })
@@ -101,7 +100,6 @@ export default class OrcSettings extends View {
         })))
     const pane = v_flex().id(`settings-${this.section}`).flex_1().min_w_0().min_h_0().overflow_y_scrollbar().p(16)
       .child(v_flex().w_full().max_w(760).gap(12)
-        .child(novaText(this.section, "base", "semibold"))
         .child(this.body(t)))
 
     return v_flex().id("orc-settings").size_full().bg(t.background).text_color(t.foreground)
@@ -117,7 +115,7 @@ export default class OrcSettings extends View {
       .child(this.compact
         ? v_flex().flex_1().min_h_0().child(this.compactNav(t)).child(pane)
         : h_flex().flex_1().min_h_0()
-          .child(novaDivider(t.mode, novaSidebar(t.mode, "Settings sections", sections, this.section, (section, cx) => this.select(section, cx))
+          .child(novaDivider(t.mode, novaSidebar(t.mode, null, sections, this.section, (section, cx) => this.select(section, cx))
             .id("settings-sidebar").flex_none().w(192), "right"))
           .child(pane))
   }
