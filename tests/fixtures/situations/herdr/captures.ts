@@ -3,7 +3,8 @@ import { situations, type SituationId } from "../manifest"
 export const themes = ["graphite", "paper"] as const
 export type Theme = typeof themes[number]
 
-type Landing =
+export type Landing =
+  | { readonly view: "orc-settings" }
   | { readonly view: "orc-inbox" }
   | { readonly view: "orc-board"; readonly task: string; readonly tab: "thread" }
   | { readonly view: "orc-agents"; readonly run: string; readonly task: string; readonly tab: "thread" }
