@@ -10,6 +10,7 @@ type WorkspaceView = typeof settingsView | typeof views[number]
 const shownView = (): string => activeChild(layout(), viewsStack) ?? views[0].id
 
 const tabModifier = { linux: "Ctrl+", macos: "⌘", windows: "Ctrl+" } satisfies Record<ReturnType<typeof window>["platform"], string>
+const commandModifier = { linux: "Super+", macos: "⌘", windows: "Win+" } satisfies Record<ReturnType<typeof window>["platform"], string>
 
 export default class OrcTabs extends View {
   private readonly focus = new Map<string, FocusHandle>()
@@ -49,7 +50,8 @@ export default class OrcTabs extends View {
       .children(views.map(view => this.viewControl(t, view, active)))
     return h_flex().id("root").w_full().h(40).px(10).gap(4).items_center().bg(t.background).text_size(13)
       .child(tabs)
-      .child(tab(t, "open-orc-chat", { label: "Open Orc chat", icon: "message-circle" }, false, () => run("orc-drawer.toggle")).tooltip("Open Orc chat"))
+      .child(tab(t, "open-orc-chat", { label: "Open Orc chat", icon: "message-circle" }, false, () => run("orc-drawer.toggle"))
+        .tooltip(`Open Orc chat (${commandModifier[window().platform]}K)`))
       .child(this.viewControl(t, settingsView, active))
   }
 }
