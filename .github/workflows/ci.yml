@@ -211,7 +211,7 @@ jobs:
           if-no-files-found: ignore
 
   qase:
-    needs: [e2e, herdr-app]
+    needs: herdr-app
     if: ${{ !cancelled() && needs.herdr-app.outputs.fleet == 'verified' && needs.herdr-app.outputs.artifact != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

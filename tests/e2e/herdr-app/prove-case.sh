@@ -7,7 +7,7 @@ proof=$(mktemp -d "${TMPDIR:-/tmp}/orc-native-proof.XXXXXXXX")
 export FM_HERDR_LAB_STATE_DIR="$proof/lab-state"
 export HERDR_LAB_HELPER=${HERDR_LAB_HELPER:?Set the path to the Herdr lab helper.}
 export HERDR_LAB_SESSION
-HERDR_LAB_SESSION=$("$HERDR_LAB_HELPER" name "${HERDR_LAB_LABEL:-orc-native}")
+HERDR_LAB_SESSION=$("$HERDR_LAB_HELPER" name orc-native)
 
 cleanup() {
   local status=$?

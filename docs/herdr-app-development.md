@@ -122,7 +122,8 @@ SH
 
 Command mode starts one App in Graphite.
 Pass `--theme paper` to use Paper.
-The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, `SCRATCH_APP_OUTPUT`, and `SCRATCH_APP_VERSION`.
+The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, `SCRATCH_APP_OUTPUT`, `SCRATCH_APP_VERSION`, and `SCRATCH_APP_CORE_VERSION`.
+Commands run with `TZ=UTC`.
 Write captures and other result files directly into `SCRATCH_APP_OUTPUT`.
 The launcher copies those files to `--output`.
 Commands run inside the same sandbox after the launcher verifies App and core socket ownership.
@@ -156,6 +157,7 @@ It checks that the case runner fails when asked to find the question before the 
 
 The CI run saves the primary captures in the `herdr-app-orc-1` artifact, even if the case fails.
 Open the Qase run from the publishing job summary to see the result for ORC-1 and its screenshots.
+Each GitHub workflow attempt creates a separate Qase run.
 Only pushes to `main` in this repository and pull requests from its `fm/orc-489-first-native-herdr` branch publish to Qase.
 Without `QASE_TESTOPS_API_TOKEN`, the publishing job logs a skip.
 The job never changes the Qase case.
