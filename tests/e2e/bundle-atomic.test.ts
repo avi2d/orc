@@ -32,6 +32,9 @@ test("a bundle in progress does not truncate an agent file another Orc process i
     while (!existsSync(join(root, "ready")) && Date.now() < deadline) await Bun.sleep(10)
     expect(existsSync(join(root, "ready"))).toBe(true)
     expect(await readFile(join(dist, "fixer.md"), "utf8")).toBe("complete prior agent")
+    await writeFile(join(root, "release"), "")
+    expect(await child.exited).toBe(0)
+    expect(await readFile(join(dist, "fixer.md"), "utf8")).toBe("complete next agent")
   } finally {
     await writeFile(join(root, "release"), "")
     await child.exited
