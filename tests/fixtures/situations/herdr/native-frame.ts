@@ -55,7 +55,7 @@ const render = async (
         throw new Error("The fixture App does not own its private socket.")
       }
       await waitFor(
-        async () => coreIsolated(running.pid, corePid, coreSocket, join(loginHome, ".local/state/herdr-core")),
+        async () => coreIsolated(running.pid, corePid, coreSocket, { loginHome, stateHome: process.env["XDG_STATE_HOME"] }),
         running, signal, "The fixture App did not connect to its private core."
       )
       const call = async (...args: ReadonlyArray<string>): Promise<void> => {
