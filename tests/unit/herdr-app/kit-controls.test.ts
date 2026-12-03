@@ -113,6 +113,25 @@ test("tab shortcuts appear in platform-specific tooltips instead of the visible 
   }
 })
 
+test("chat tooltip names its platform shortcut instead of hiding the binding", async () => {
+  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+  const previous = appPlatform.current
+  try {
+    for (const [platform, tooltip] of [
+      ["macos", "Open Orc chat (⌘K)"],
+      ["linux", "Open Orc chat (Super+K)"],
+      ["windows", "Open Orc chat (Win+K)"]
+    ] as const) {
+      appPlatform.current = platform
+      const chat = find(new OrcTabs().render(cx), "open-orc-chat")
+      if (chat === null) throw new Error("Missing chat button")
+      expect(setting(chat, "tooltip")).toBe(tooltip)
+    }
+  } finally {
+    appPlatform.current = previous
+  }
+})
+
 test("Ctrl tab bindings select the same views as Cmd rather than leaving Ctrl unbound", () => {
   for (const number of ["1", "2", "3", "4", "5"] as const) {
     const bindings: Readonly<Record<string, unknown>> = keys["layout:orc"]
