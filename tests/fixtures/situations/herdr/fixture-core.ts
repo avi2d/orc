@@ -1,14 +1,14 @@
 import { lstat } from "node:fs/promises"
 import { readOpenFiles } from "./core-isolation"
 
-type Child = Pick<Bun.Subprocess, "pid" | "exitCode" | "exited" | "kill">
+type Child = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">
 
 export const coreStartupTimeout = 30_000
 
 export const stopChild = async (child: Child): Promise<void> => {
-  if (child.exitCode === null) child.kill("SIGTERM")
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM")
   await Promise.race([child.exited, Bun.sleep(2_000)])
-  if (child.exitCode === null) child.kill("SIGKILL")
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
   await child.exited
 }
 
@@ -63,6 +63,9 @@ export const withFixtureCore = async (
     const deadline = Date.now() + coreStartupTimeout
     // A clean serve exit can hand off ownership before the socket is ready.
     while (Date.now() < deadline) {
+      if (serving.signalCode !== null) {
+        throw new Error(`The fixture core failed to start: ${serving.signalCode}.`)
+      }
       if (serving.exitCode !== null && serving.exitCode !== 0) {
         throw new Error("The fixture core failed to start.")
       }

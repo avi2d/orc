@@ -48,10 +48,23 @@ test("rejects an empty process inventory instead of passing an empty isolation s
   expect(() => coreIsolated(200, 300, coreSocket, liveCore, () => "")).toThrow("process tree")
 })
 
+test("reports a signalled serve failure instead of waiting for a startup timeout", async () => {
+  const serving = Bun.spawn(["sh", "-c", "kill -TERM $$"])
+  const socket = { owner: async () => undefined, stop: async () => {} }
+  const startup = withFixtureCore(() => serving, socket, new AbortController().signal, async () => {})
+  const outcome = await Promise.race([
+    startup.then(() => "unexpected success", (error: Error) => error.message),
+    Bun.sleep(1_000).then(() => "startup timed out")
+  ])
+
+  expect(outcome).toContain("SIGTERM")
+})
+
 test("waits after serve exits zero and stops the detached socket owner instead of the launcher PID", async () => {
   const serving = {
     pid: 101,
     exitCode: 0,
+    signalCode: null,
     exited: Promise.resolve(0),
     kill: () => { throw new Error("Cannot stop an exited serve command.") }
   }
