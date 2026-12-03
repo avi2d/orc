@@ -77,9 +77,19 @@ const isPreviousOrcBinding = (key: string, binding: unknown): boolean => {
   if (match === null) return false
   const index = Number(match[1]) - 1
   return previousViewOrders.some(order => {
-    const child = order[index]
+    const child = order.at(index)
     return child !== undefined && sameBinding(binding, { command: "layout.select", args: { stack: "orc-views", child } })
   })
+}
+
+const removeRetiredBindings = (shipped: Readonly<Record<string, unknown>>, installed: Record<string, unknown>): ReadonlyArray<KeyEntry> => {
+  const removed: Array<KeyEntry> = []
+  for (const [key, binding] of Object.entries(installed)) {
+    if (shipped[key] !== undefined || !isPreviousOrcBinding(key, binding)) continue
+    delete installed[key]
+    removed.push({ section: orcLayout, key })
+  }
+  return removed
 }
 
 export const mergeKeys = (
@@ -108,13 +118,7 @@ export const mergeKeys = (
           }
         }
       }
-      if (section === orcLayout) {
-        for (const [key, binding] of Object.entries(merged)) {
-          if (bindings[key] !== undefined || !isPreviousOrcBinding(key, binding)) continue
-          delete merged[key]
-          removed.push({ section, key })
-        }
-      }
+      if (section === orcLayout) removed.push(...removeRetiredBindings(bindings, merged))
       keys[section] = merged
     }
     return { keys, added, updated, removed, skipped }
