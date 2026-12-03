@@ -67,6 +67,17 @@ test("Settings does not repeat the selected section or show a Settings header", 
   expect(page.split(" ").filter((word) => word === "Files")).toHaveLength(1)
 })
 
+test("Design system uses the same button treatment as Refresh instead of a ghost button", async () => {
+  const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
+  const page = new OrcSettings().render()
+  const design = find(page, "open-orc-design-system")
+  const refresh = find(page, "settings-refresh")
+  if (design === null || refresh === null) throw new Error("Missing Settings action")
+  for (const name of ["h", "bg", "border_color"]) {
+    expect(design.calls.findLast((call) => call.name === name)?.args).toEqual(refresh.calls.findLast((call) => call.name === name)?.args)
+  }
+})
+
 test("Settings refuses a new wire version", () => {
   expect(parseSettings(JSON.stringify({ ...document, schema: "orc.app.settings.v2" }))).toBeNull()
 })
