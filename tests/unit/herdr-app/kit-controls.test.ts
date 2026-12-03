@@ -93,7 +93,7 @@ test("tab shortcuts appear in platform-specific tooltips instead of the visible 
   try {
     for (const [platform, labels, tooltip] of [
       ["macos", ["⌘1", "⌘2", "⌘3", "⌘4"], "Settings (⌘5)"],
-      ["linux", ["Super+1", "Super+2", "Super+3", "Super+4"], "Settings (Super+5)"],
+      ["linux", ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"], "Settings (Ctrl+5)"],
       ["windows", ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"], "Settings (Ctrl+5)"]
     ] as const) {
       appPlatform.current = platform
@@ -110,6 +110,14 @@ test("tab shortcuts appear in platform-specific tooltips instead of the visible 
     }
   } finally {
     appPlatform.current = previous
+  }
+})
+
+test("Ctrl tab bindings select the same views as Cmd rather than leaving Ctrl unbound", () => {
+  for (const number of ["1", "2", "3", "4", "5"] as const) {
+    const bindings: Readonly<Record<string, unknown>> = keys["layout:orc"]
+    expect(bindings[`ctrl-${number}`]).toEqual(bindings[`cmd-${number}`])
+    expect(bindings[`ctrl-${number}`]).toBeDefined()
   }
 })
 
