@@ -17,6 +17,8 @@ interface Frame {
 }
 
 const coldRead = ["Reading orc-dash report subscription-overview", "Reading orc-dash report machine-overview"]
+const machineHeader = "Machine Cores Load Memory Disk Orc runs"
+const noMachines = "No machines in the resource report"
 const commandErrors = ["orc-dash report subscription-overview exited 1", "orc-dash report machine-overview exited 1"]
 const frames: ReadonlyArray<Frame> = [
   { scene: "resources-quota", stage: "before", rejects: "turning quota left into quota used or projecting a runout below pace",
@@ -31,9 +33,9 @@ const frames: ReadonlyArray<Frame> = [
       "opencode-go", "the quota report holds no window for it"], hides: ["%"] },
   { scene: "resources-machines", stage: "before", rejects: "dropping offline machines, partial readings, or their warnings",
     shows: ["build-box: ssh exited 1: machine is offline", "local 10 12.50 8 / 16 GiB — 2", "build-box — — — — —",
-      "local disk: disk usage was not returned", "build-box: machine is offline"] },
-  { scene: "resources-machines", stage: "after", rejects: "inventing machines or quota rows for empty sources",
-    shows: ["No accounts in the quota report", "Machine Cores Load Memory Disk Orc runs"], hides: ["local", "build-box", "%"] },
+      "local disk: disk usage was not returned", "build-box: machine is offline"], hides: [noMachines] },
+  { scene: "resources-machines", stage: "after", rejects: "showing bare table headers for an empty machine report",
+    shows: ["No accounts in the quota report", noMachines], hides: [machineHeader, "local", "build-box", "%"] },
   { scene: "resources-read", stage: "before", rejects: "turning pending first reads into empty or failed reports",
     shows: coldRead, hides: ["exited", "No accounts"], pending: true },
   { scene: "resources-read", stage: "after", rejects: "leaving a failed first read in its loading state",
@@ -44,11 +46,11 @@ const frames: ReadonlyArray<Frame> = [
     shows: ["Refresh failed:", ...commandErrors, "claude session 20% 3h 10m", "local 10 4.06"], hides: coldRead },
   { scene: "resources-report", stage: "before", rejects: "showing failed sources as empty healthy results",
     shows: ["orc-dash read no quota:", "No subscription source answered.", "orc-dash read no resources:", "No machine source answered."],
-    hides: ["No accounts in the quota report"] },
+    hides: ["No accounts in the quota report", noMachines] },
   { scene: "resources-report", stage: "after", rejects: "showing invalid report documents as valid empty results",
     shows: ["orc-dash report subscription-overview printed a document this view cannot read",
       "orc-dash report machine-overview printed a document this view cannot read"],
-    hides: ["No accounts in the quota report", "Machine Cores Load Memory Disk Orc runs"] }
+    hides: ["No accounts in the quota report", noMachines, machineHeader] }
 ]
 
 for (const frame of frames) {

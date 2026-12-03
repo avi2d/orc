@@ -59,13 +59,15 @@ const failedLine = (t: Palette, id: string, reason: string, label?: string): Ele
 
 const readingLine = (t: Palette, report: string): Element => div().text_color(t.muted).child(`Reading orc-dash report ${report}`)
 
+const emptyLine = (t: Palette, message: string): Element => div().text_color(t.muted).child(message)
+
 const subscriptions = (t: Palette, reading: Reading<Known<Subscriptions>>, now: number): Element => {
   if (reading.kind === "reading") return readingLine(t, subscriptionReport)
   if (reading.kind === "failed") return failedLine(t, "quota-error", reading.reason)
   if (reading.value.kind === "failed") return failedLine(t, "quota-error", reading.value.reason, "orc-dash read no quota:")
   const groups = subscriptionRows(reading.value.value, now)
   return v_flex().gap(4)
-    .child(groups.length === 0 ? div().text_color(t.muted).child("No accounts in the quota report") : header(t, subscriptionColumns))
+    .child(groups.length === 0 ? emptyLine(t, "No accounts in the quota report") : header(t, subscriptionColumns))
     .child(v_flex().gap(12).children(groups.map((group) => account(t, group))))
     .children((reading.value.value.warnings ?? []).map((reason, index) => failedLine(t, `quota-warning-${index}`, reason)))
 }
@@ -83,6 +85,7 @@ const machines = (t: Palette, reading: Reading<MachinesSnapshot>): Element => {
   const snapshot = reading.value
   if (snapshot.machines.kind === "failed") return failedLine(t, "machine-error", snapshot.machines.reason, "orc-dash read no resources:")
   const rows = machineRows(snapshot.machines.value, snapshot.queues)
+  if (rows.length === 0) return emptyLine(t, "No machines in the resource report")
   return v_flex().gap(4)
     .child(header(t, machineColumns))
     .children(rows.map((row) =>
