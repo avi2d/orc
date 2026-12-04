@@ -122,7 +122,7 @@ SH
 
 Command mode starts one App in Graphite.
 Pass `--theme paper` to use Paper.
-The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, `SCRATCH_APP_OUTPUT`, `SCRATCH_APP_VERSION`, and `SCRATCH_APP_CORE_VERSION`.
+The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, `SCRATCH_APP_OUTPUT`, and `SCRATCH_APP_VERSION`.
 Commands run with `TZ=UTC`.
 Write captures and other result files directly into `SCRATCH_APP_OUTPUT`.
 The launcher copies those files to `--output`.

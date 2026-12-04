@@ -201,7 +201,7 @@ LC_ALL=C timeout --verbose --foreground --kill-after=5s "${timeout_seconds}s" \
   --setenv XDG_RUNTIME_DIR /lab/runtime --setenv XDG_CACHE_HOME /lab/cache \
   --setenv HERDR_APP_HOME /lab/home/.config/herdr-app --setenv HC_SESSION "fm-lab-${lab##*.}" \
   --setenv HC_SOCKET /lab/state/core.sock --setenv HERDR_CORE_DIRS /lab/core --setenv ORC_HOME /lab/orc \
-  --setenv SCRATCH_APP_CORE_VERSION "$core_version" --setenv TZ UTC \
+  --setenv TZ UTC \
   --setenv HERDR_APP_NO_SOUND 1 --setenv VK_DRIVER_FILES "$lavapipe" --setenv DISPLAY :77 \
   /bin/bash /lab/drive.sh "$app_version" "$tab" "$theme" "$section" "$width" "$height" "$selected" "${fixture_app:+saved}" "$@" \
   3>&2 2>"$timeout_log" || result=$?

@@ -24,7 +24,7 @@ const taskSituations = {
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
   },
   "thread-late": {
-    title: "An answer was recorded after a run stopped", clock, focus: "after", task: "garden-2", run: "fixture-late", replies: "thread-late.json",
+    title: "An answer was recorded after a run stopped", clock, focus: "after", task: "garden-2", run: "fixture-late",
     expected: { before: { threadEntries: ["question"] }, after: { threadEntries: ["question", "answer"] } }
   },
   "task-held": {
@@ -42,7 +42,7 @@ const taskSituations = {
       after: { questionOwner: "user", recommendation: "Keep the announced date" }
     }
   }
-} as const satisfies Readonly<Record<string, Situation & Partial<Record<"task" | "run" | "prerequisite" | "replies", string>>>>
+} as const satisfies Readonly<Record<string, Situation & Partial<Record<"task" | "run" | "prerequisite", string>>>>
 
 type Quota = "normal" | "near-limit" | "exhausted" | "unreadable" | "empty"
 type Machines = "online" | "offline" | "empty"

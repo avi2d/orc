@@ -1,15 +1,14 @@
-import { copyFile, mkdir, readFile } from "node:fs/promises"
+import { copyFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
-import { situations } from "../manifest"
 import { withFixtureHome } from "../home"
 import { readFixture } from "../read"
 import { buildFixtureApp } from "./app-build"
 import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
-import { decodeReply } from "./case-schema"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
 import { caseId, evidenceName, pilotSteps, situation, stage } from "./pilot"
+import reply from "../replies/thread-late.json" with { type: "json" }
 
 const driver = async () => {
   const { success, outputs } = await Bun.build({
@@ -22,7 +21,6 @@ const driver = async () => {
 }
 
 const setup = async (home: string, theme: Theme, script: Blob) => {
-  const reply = decodeReply(await readFile(join(import.meta.dir, "../replies", situations[situation].replies), "utf8"))
   await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"))
   const appHome = join(home, ".config/herdr-app")
   await Promise.all([
