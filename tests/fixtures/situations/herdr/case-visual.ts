@@ -57,6 +57,11 @@ const midpoint = (bounds: Bounds): readonly [number, number] =>
 
 export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void): readonly [string, string] => {
   if (input.kind === "inspect") return ["inspect visible card", "no input"]
+  if (input.kind === "clickPoint") {
+    const [x, y] = input.point
+    command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
+    return ["click " + input.label, `window point (${x}, ${y})`]
+  }
   const [region, label] = input.target
   capture()
   const match = matching(screenLines(path, region), label).at(0)

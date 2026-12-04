@@ -115,7 +115,7 @@ test("keeps exact report URLs clickable without swallowing punctuation in Inbox 
   expect(reportViews.every(view => view?.calls.some(call => call.name === "on_link_click"))).toBe(true)
 
   const thread = answers.askCard(t, inboxReport, () => undefined)
-  const eventViews = ["question", "context"].map(part => find(thread, `ask-${part}-${inboxReport.key}`))
+  const eventViews = ["question", "context"].map(part => find(thread, `${part}-${inboxReport.key}-text-0`))
   expect(htmlLinks(eventViews)).toEqual(expected)
   expect(eventViews.every(view => view?.calls.some(call => call.name === "on_link_click"))).toBe(true)
 })

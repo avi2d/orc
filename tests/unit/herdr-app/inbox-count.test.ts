@@ -326,15 +326,18 @@ test("an Inbox choice sends the option text to the right question once instead o
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   view.answers = new InboxAnswers(() => undefined)
   view.reading = { kind: "ok", value: inbox }
-  const element = view.render()
+  view.answers.sync(cx, inbox.items)
+  const key = "garden-8/garden-8.ask-1.2026-11-25T07_48_00_000Z"
   const command = "orc backlog answer garden-8 ask-1=Narrow"
   documents.set(command, "answered")
   executed.length = 0
   spawned.length = 0
-  const option = find(element, "option-garden-8/garden-8.ask-1.2026-11-25T07_48_00_000Z-B")
   try {
-    click(option)
-    click(option)
+    click(find(view.render(), `option-${key}-B`))
+    expect(executed).toEqual([])
+    const send = find(view.render(), `send-${key}`)
+    click(send)
+    click(send)
     await Promise.all(spawned)
     expect(executed).toEqual([command])
     expect(wordsOf(view.render())).toContain("Answer recorded")
@@ -537,7 +540,7 @@ test("an Inbox question with options also sends a typed answer instead of offeri
   executed.length = 0
   spawned.length = 0
   try {
-    click(find(element, `send-${key}`))
+    click(find(view.render(), `send-${key}`))
     await Promise.all(spawned)
     expect(executed).toEqual([command])
   } finally {

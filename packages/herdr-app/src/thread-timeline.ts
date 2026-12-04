@@ -75,8 +75,8 @@ export class ThreadTimeline {
     cx.notify()
   }
 
-  private disclosure(t: Palette, id: string, title: string, body: () => Element, initiallyOpen = false): Element {
-    return trace(t, id, title, initiallyOpen !== this.toggled.has(id), cx => this.toggle(id, cx), body)
+  private disclosure(t: Palette, id: string, title: string, body: () => Element, initiallyOpen = false, ink: Palette["foreground"] | Palette["muted"] = t.muted): Element {
+    return trace(t, id, title, initiallyOpen !== this.toggled.has(id), cx => this.toggle(id, cx), body, ink)
   }
 
   rows(t: Palette, task: string, history: readonly ThreadCard[], actions?: ThreadActions,
@@ -98,11 +98,10 @@ export class ThreadTimeline {
           .children(failureEvidence(t, id, failure, this.toggled.has(id), cx => this.toggle(id, cx)))
         : source === undefined ? this.entry(t, id, card, actions)
         : this.disclosure(t, id, answer, () => questionnaire(t, id, original(t, id, source.ask, "review"),
-          { mode: "review", selected: selectedAnswer(source.ask, line.text) }), this.options.expandAnswers)
+          { mode: "review", selected: selectedAnswer(source.ask, line.text) }), this.options.expandAnswers, t.foreground)
       return threadRow(t, whoLabel(line), line.who === "user" ? "user-round" : "bot", body)
     })
-    const decisions = threadDecided(t, { task, entries: cards.filter(({ line, questionKey }) =>
-      line.kind !== "answer" || questionKey === null || !questions.has(questionKey)).map(({ line }) => line) })
+    const decisions = threadDecided(t, { task, entries: cards.map(({ line }) => line) })
     if (decisions.length > 0) rows.push(this.disclosure(t, `${task}-decided`, "Decision record",
       () => v_flex().gap(8).children(decisions)))
     return rows

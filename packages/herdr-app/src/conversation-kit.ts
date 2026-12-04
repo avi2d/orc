@@ -24,8 +24,9 @@ export const message = (t: Palette, speaker: string, body: Element, align: "star
 export const collapsible = (trigger: Element, open: boolean, details: () => Element): Element =>
   v_flex().gap(8).min_w_0().items_start().child(trigger).children(open ? [details()] : [])
 
-export const trace = (t: Palette, id: string, title: string, open: boolean, toggle: Press, details: () => Element): Element =>
-  collapsible(novaDisclosureTrigger(t.mode, id, title, div().whitespace_normal().child(title), open, toggle).text_size(nova.size.body).text_color(t.muted),
+export const trace = (t: Palette, id: string, title: string, open: boolean, toggle: Press, details: () => Element,
+  ink: Palette["foreground"] | Palette["muted"] = t.muted): Element =>
+  collapsible(novaDisclosureTrigger(t.mode, id, title, div().whitespace_normal().child(title), open, toggle).text_size(nova.size.body).text_color(ink),
     open, () => novaDisclosureGuide(t.mode, details()))
 
 export interface PickQuestion {

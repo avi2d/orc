@@ -1,5 +1,5 @@
 export const project = "ORC"
-export const caseNumber = 1
+const caseNumber = 1
 export const caseId = `${project}-${caseNumber}` as const
 export const situation = "thread-late"
 export const stage = "after"

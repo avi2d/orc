@@ -41,7 +41,10 @@ const threadRows = (rows: ReadonlyArray<Element>): RunThread => ({ rows, explain
 
 export const threadShown = (t: Palette, card: Card | null, act: Pick<AgentsActions, "askMerge" | "retry">, from: ThreadSources): RunThread => {
   if (card === null) return threadRows([])
-  const answers = cardAnswers(card)
+  const answers = card.standing.status !== "Failed" || card.runId === null ? cardAnswers(card)
+    : [...from.answers.items.values()].filter(item =>
+      item.task === card.id && item.action.kind === "run-died" &&
+      item.action.failure.details.split("\n").some(line => line.startsWith(`The agent log of run ${card.runId} stays on `)))
   const askBody = (item: (typeof answers)[number]) => from.answers.askCard(t, item, (approval) => act.askMerge(card, approval))
   const askRow = (item: (typeof answers)[number]) => threadRow(t, whoLabel(item), item.who === "user" ? "user-round" : "bot", askBody(item))
   const task = from.local?.details.find((detail) => detail.id === card.id)

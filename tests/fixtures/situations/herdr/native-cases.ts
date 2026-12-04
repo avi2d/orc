@@ -2,12 +2,12 @@ import type { SituationId } from "../manifest"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation } from "./pilot"
 
 export const regions = {
-  tabs: [0, 24, 600, 70],
-  runs: [28, 120, 360, 420],
+  runs: [5, 120, 359, 420],
+  failedRun: [46, 194, 274, 225],
   runHeader: [375, 70, 1380, 161],
-  threadTab: [375, 150, 520, 199],
-  thread: [375, 199, 1392, 888],
-  inbox: [325, 65, 1075, 888]
+  thread: [375, 200, 1392, 888],
+  recordedChoices: [445, 279, 740, 399],
+  inbox: [180, 64, 1220, 888]
 } as const
 
 type Region = keyof typeof regions
@@ -19,6 +19,7 @@ type Check =
 
 export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy"; readonly target: Target }
+    | { readonly kind: "clickPoint"; readonly point: readonly [number, number]; readonly label: string }
   readonly checks: readonly [Check, ...Check[]]
 }
 
@@ -32,6 +33,13 @@ const contains = (region: Region, label: string): Check => ({ kind: "contains", 
 const omits = (region: Region, label: string): Check => ({ kind: "omits", target: [region, label] })
 const click = (target: Target, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "click", target }, checks: [first, ...rest] }]
+const clickPoint = (point: readonly [number, number], label: string, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
+  [{ input: { kind: "clickPoint", point, label }, checks: [first, ...rest] }]
+
+const agentsTab = [192, 44] as const
+const inboxIcon = [1312, 44] as const
+const threadTab = [410, 178] as const
+
 const inspect = (first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "inspect" }, checks: [first, ...rest] }]
 
@@ -50,9 +58,9 @@ const queue = "pueue task"
 const visualCases = {
   "ORC-51": {
     driver: "visual", situation: "run-died", steps: [
-      click(["tabs", "Agents"], contains("runs", catalogueRun)),
-      click(["runs", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
-      click(["threadTab", "Thread"], { kind: "once", target: ["thread", "Run failed"] }, contains("thread", cause),
+      clickPoint(agentsTab, "Agents", contains("failedRun", catalogueRun)),
+      click(["failedRun", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
+      clickPoint(threadTab, "Thread", { kind: "once", target: ["thread", "Run failed"] }, contains("thread", cause),
         contains("thread", "Rerun after signing in"), contains("thread", "Leave task closed"),
         contains("thread", technical), omits("thread", "orc log"), omits("thread", queue)),
       click(["thread", technical], contains("thread", "orc log fixture-died"), omits("thread", queue)),
@@ -61,7 +69,7 @@ const visualCases = {
   },
   "ORC-52": {
     driver: "visual", situation: "run-died-unknown", steps: [
-      click(["tabs", "Inbox"], contains("inbox", "Run failed")),
+      clickPoint(inboxIcon, "Inbox", contains("inbox", "Run failed")),
       inspect(contains("inbox", "Cause unknown"), contains("inbox", "Rerun"), contains("inbox", "Leave task closed"),
         omits("inbox", evidence)),
       click(["inbox", technical], contains("inbox", evidence), contains("inbox", "fixture-unknown"), omits("inbox", queue))
@@ -69,7 +77,7 @@ const visualCases = {
   },
   "ORC-53": {
     driver: "visual", situation: "decider-escalated", steps: [
-      click(["tabs", "Inbox"], contains("inbox", question)),
+      clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
       inspect(contains("inbox", "Both options leave the same prices in place"),
         { kind: "beside", target: ["inbox", recommend], label: "Recommended" },
         { kind: "radio", target: ["inbox", recommend], active: false },
@@ -80,10 +88,11 @@ const visualCases = {
   },
   "ORC-54": {
     driver: "visual", situation: "thread-answered", steps: [
-      click(["tabs", "Agents"], contains("runs", springRun)),
+      clickPoint(agentsTab, "Agents", contains("runs", springRun)),
       click(["runs", springRun], contains("runHeader", "fixture-answered")),
-      click(["threadTab", "Thread"], contains("thread", answer), omits("thread", question), omits("thread", send)),
-      click(["thread", answer], contains("thread", question), { kind: "radio", target: ["thread", chosen], active: true })
+      clickPoint(threadTab, "Thread", contains("thread", answer), omits("thread", question), omits("thread", send)),
+      clickPoint([433, 236], "Recorded choice", contains("thread", question),
+        { kind: "radio", target: ["recordedChoices", chosen], active: true })
     ]
   }
 } as const satisfies Readonly<Record<string, VisualCase>>
