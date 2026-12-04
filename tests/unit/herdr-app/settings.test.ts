@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test"
 import { parseSettings } from "../../../packages/herdr-app/src/settings-data"
-import { appSettings, click, clipboardWrites, cx, documents, execReplies, find, openTask, parentOf, press, ran, sharedValues, shown, spawned, visibleBorderEdges, type ExecReply } from "./gpui-fakes"
+import { appSettings, click, clipboardWrites, cx, documents, executed, execReplies, find, openTask, parentOf, press, ran, sharedValues, shown, spawned, visibleBorderEdges, type ExecReply } from "./gpui-fakes"
 
 const command = "orc app settings --json"
 const home = "/scratch/orc"
@@ -131,10 +131,10 @@ test("Files shows and copies every supplied path without forcing the checkout pa
   }
 })
 
-test("Files opens an absolute file path without choosing a checkout for project instructions", async () => {
+test("Files opens the local settings file instead of sending its path to the web URL handler", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
-  const opened = spyOn(cx, "open_url").mockImplementation(() => undefined)
+  const before = executed.length
   documents.set(command, document)
   try {
     await refresh(view)
@@ -142,11 +142,10 @@ test("Files opens an absolute file path without choosing a checkout for project 
     expect(find(page, "open-checkout")).toBeNull()
     expect(find(page, "open-dispatch")?.calls).not.toContainEqual({ name: "on_click", args: [expect.any(Function)] })
     click(find(page, "open-config"))
-    expect(opened).toHaveBeenCalledWith("file:///scratch/orc/config.json")
+    expect(executed.slice(before)).toContain("open /scratch/orc/config.json")
     expect(find(page, "open-rules")).not.toBeNull()
     expect(find(page, "open-personal")).not.toBeNull()
   } finally {
-    opened.mockRestore()
     documents.delete(command)
   }
 })

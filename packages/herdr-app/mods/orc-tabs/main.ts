@@ -34,9 +34,8 @@ export default class OrcTabs extends View {
   private shown: string | null = null
 
   override init(_props: unknown, cx: AsyncContext): void {
-    if (window() === null) return
     for (const { id } of [...tabViews, ...iconViews]) this.focus.set(id, cx.focus_handle())
-    refreshInBackground(inboxRefreshMs, cx, this.questions)
+    refreshInBackground(inboxRefreshMs, cx, this.questions, window() !== null)
     cx.spawn(async (task) => {
       for (;;) {
         const action = await nextCommand()

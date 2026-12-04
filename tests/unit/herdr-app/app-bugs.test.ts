@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { AsyncContext, Context, FocusHandle, View } from "gpui-kit"
 import { appKeys } from "../../../packages/herdr-app/src/workspace-shortcuts"
 import type { Thread } from "../../../packages/herdr-app/src/thread"
-import { appLayout, click, clickAt, cx, dialog, find, loadAttention, nodes, openTask, ran, renderFrame, sharedValues, spawned } from "./gpui-fakes"
+import { appLayout, appWindow, click, clickAt, cx, cxWithoutRefresh, dialog, find, loadAttention, nodes, openTask, ran, renderFrame, sharedValues, spawned } from "./gpui-fakes"
 
 const thread = {
   task: "garden-6",
@@ -137,6 +137,8 @@ test("Cmd+3 takes keyboard focus off the mouse-clicked Resources button instead 
   }
 })
 
+const attachedRaw = { id: "orc-chat-raw", type: "column", children: [{ id: "orc-chat-pane", type: "block", content: { terminal: "orc-chat-pane" } }] }
+
 test("activating Chat by click or shortcut focuses the terminal rather than leaving focus on Turns", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const context: Context = Object.assign(class extends cx {}, {
@@ -147,7 +149,7 @@ test("activating Chat by click or shortcut focuses the terminal rather than leav
   const start = spawned.length
   const view = new OrcTabs()
   try {
-    appLayout.current = { id: "orc-views", active: "orc-board", children: [{ id: "orc-chat", active: "orc-chat-turns" }] }
+    appLayout.current = { id: "orc-views", active: "orc-board", children: [{ id: "orc-chat", active: "orc-chat-turns", children: [attachedRaw] }] }
     sharedValues.set("orc.chat.session", "/scratch/chat.jsonl")
     initView(view, context)
     const expected = [
@@ -172,10 +174,38 @@ test("activating Chat by click or shortcut focuses the terminal rather than leav
   }
 })
 
+for (const chord of ["cmd-1", "cmd-shift-h"] as const) {
+  test(chord + (chord === "cmd-1" ? " does not leave Backlog selected" : " does not leave Keyboard shortcuts closed") + " after reopening Orc", async () => {
+    const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+    const { overlay, receive } = dialog
+    const before = spawned.length
+    const from = ran.length
+    const previous = appLayout.current
+    try {
+      dialog.overlay = null
+      appLayout.current = { id: "orc-views", active: "orc-board" }
+      appWindow.ready = false
+      initView(new OrcTabs(), cxWithoutRefresh)
+      appWindow.ready = true
+      const binding = appKeys["layout:orc"][chord]
+      if (typeof binding !== "string") throw new Error("Expected an Orc command")
+      dialog.receive(binding.slice("orc-tabs.".length))
+      await Promise.resolve()
+      if (chord === "cmd-1") expect(ran.slice(from)).toContainEqual({ name: "layout.select", args: { stack: "orc-views", child: "orc-chat" } })
+      else expect(dialog.overlay).toMatchObject({ mod: "orc-keybindings", kind: "dialog" })
+    } finally {
+      appWindow.ready = true
+      appLayout.current = previous
+      Object.assign(dialog, { overlay, receive })
+      spawned.length = before
+    }
+  })
+}
+
 test("a chat that finishes starting after the user leaves does not steal focus from Backlog", async () => {
   const { focusChatIfRaw } = await import("../../../packages/herdr-app/src/chat-focus")
   const previous = appLayout.current
-  const children = [{ id: "orc-chat", active: "orc-chat-raw" }]
+  const children = [{ id: "orc-chat", active: "orc-chat-raw", children: [attachedRaw] }]
   const before = ran.length
   try {
     appLayout.current = { id: "orc-views", active: "orc-board", children }

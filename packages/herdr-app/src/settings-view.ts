@@ -1,6 +1,6 @@
 import type { Context, Element } from "gpui-kit"
 import { h_flex, v_flex } from "gpui-base"
-import { run } from "herdr"
+import { exec, notify, run, window } from "herdr"
 import { machineLabel } from "./machine-label"
 import { novaControl } from "./nova-button"
 import { iconButton } from "./nova-orc"
@@ -21,22 +21,27 @@ type CopyPath = (path: string, cx: Context) => void
 
 type FileRow = { readonly id: string; readonly title: string; readonly description: string; readonly path: string }
 
-const fileUrl = (path: string): string | null => {
-  const normal = /^[A-Za-z]:[\\/]/.test(path) ? path.replaceAll("\\", "/") : path
-  if (!normal.startsWith("/") && !/^[A-Za-z]:\//.test(normal)) return null
-  const absolute = normal.startsWith("/") ? normal : "/" + normal
-  return "file://" + absolute.split("/").map((part, index) =>
-    index === 1 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)
-  ).join("/")
+const absolutePath = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path)
+
+const openLocalFile = async (path: string): Promise<void> => {
+  const platform = window()?.platform
+  const failed = (): void => { notify({ title: "Could not open file", body: path, level: "error" }) }
+  if (platform === undefined) return failed()
+  const programs = { macos: "open", linux: "xdg-open", windows: "rundll32.exe" } as const
+  const args = platform === "windows" ? ["url.dll,FileProtocolHandler", path] : [path]
+  try {
+    if ((await exec(programs[platform], args)).code !== 0) failed()
+  } catch {
+    failed()
+  }
 }
 
 const fileRow = (t: Palette, { id, title, description, path }: FileRow, status: string, copied: string | null, copy: CopyPath, available: boolean): Element => {
-  const url = fileUrl(path)
   const actions = h_flex().gap(4).min_w_0().items_center()
     .child(novaText(path, "xs").min_w_0().flex_shrink(1).truncate().tooltip(path).text_color(t.muted))
     .child(iconButton(t, `copy-${id}`, copied === path ? "check" : "copy", "Copy path", (cx) => copy(path, cx)))
-  if (url !== null) {
-    actions.child(iconButton(t, `open-${id}`, "external-link", `Open ${title}`, available ? (cx) => cx.open_url(url) : null))
+  if (absolutePath(path)) {
+    actions.child(iconButton(t, `open-${id}`, "external-link", `Open ${title}`, available ? () => { void openLocalFile(path) } : null))
   }
   return v_flex().min_w_0().gap(4).px(12).py(8)
     .child(h_flex().gap(8).items_center().flex_wrap()
