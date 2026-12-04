@@ -1,10 +1,8 @@
-import { copyFile, readFile, rename } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
-import { decodeCase, decodeReply, type NativeCase, type SavedExchange } from "./case-schema"
-
-type Action = NativeCase["steps"][number]["action"]
-type Assertion = NativeCase["steps"][number]["expect"][number]
+import { decodeReply, type SavedExchange } from "./case-schema"
+import type { Frame, Observation } from "./case-result"
+import { evidenceName, pilotSteps, runId, runLabel } from "./pilot"
 
 const cropForOcr = `
 import sys
@@ -53,86 +51,109 @@ const readImage = (path: string) => {
   }
 }
 
-const point = (action: Action): readonly [number, number] => {
-  switch (action.kind) {
-    case "open-agents": return [192, 44]
-    case "select-run": return [140, 211]
-    case "open-thread": return [410, 176]
-    case "expand-answer": return [433, 236]
+const targets = {
+  agentsTab: [192, 44],
+  runRow: [140, 211],
+  threadTab: [410, 176],
+  answerDisclosure: [433, 236]
+} as const
+
+type Region = keyof typeof regions
+type Step = (typeof pilotSteps)[number][number]
+type Check = Step["checks"][number]
+
+const observe = (read: ReturnType<typeof readImage>, property: string, region: Region, pass: (value: string) => boolean): Observation => {
+  const observed = read(region)
+  return { property, locator: region + " OCR [" + regions[region].join(", ") + "]", observed, passed: pass(observed) }
+}
+
+const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Observation[] => {
+  const question = normalize(reply.question)
+  switch (kind) {
+    case "runListed": return [observe(read, "run label", "runRow", (value) => value.includes(runLabel))]
+    case "runId": return [observe(read, "run id", "runId", (value) => value.includes(runId))]
+    case "stopped": return [observe(read, "run status starts with stopped", "status", (value) => /^stopped\b/.test(value))]
+    case "answerHeading": return [observe(read, "answer is the heading", "heading", (value) => value === normalize("You chose: " + reply.answer))]
+    case "questionHidden": return (["question", "detail"] as const)
+      .map((region) => observe(read, "question is absent", region, (value) => !value.includes(question)))
+    case "questionInside": return [observe(read, "question appears inside the answer", "question", (value) => value.includes(question))]
+    case "noDelivery": return [observe(read, "no delivery claim", "detail", (value) => !/\b(deliver\w*|relay\w*|sent)\b/.test(value))]
   }
 }
 
-const matches = (expect: Assertion, read: ReturnType<typeof readImage>, reply: SavedExchange): boolean => {
-  switch (expect.kind) {
-    case "run-listed": return read("runRow").includes(expect.label)
-    case "run-stopped": return read("runId").includes(expect.id) && /^stopped\b/.test(read("status"))
-    case "answer-heading": return read("heading") === normalize("You chose: " + reply.answer)
-    case "question-hidden": return !read("question").includes(normalize(reply.question)) && !read("detail").includes(normalize(reply.question))
-    case "question-inside-answer": return read("question").includes(normalize(reply.question))
-    case "no-delivery": return !/\b(deliver\w*|relay\w*|sent)\b/.test(read("detail"))
-  }
-}
+const outline = `
+import json, sys
+from PIL import Image, ImageDraw
+
+image = Image.open(sys.argv[1]).convert("RGB")
+draw = ImageDraw.Draw(image)
+for x1, y1, x2, y2 in json.loads(sys.argv[3]):
+    draw.rectangle((x1 - 2, y1 - 2, x2 + 2, y2 + 2), outline="#111827", width=4)
+    draw.rectangle((x1, y1, x2, y2), outline="#ffb000", width=2)
+image.save(sys.argv[2])
+`
 
 const scratchApp = () => {
-  const [casePath, replyPath] = process.argv.slice(2)
+  const [replyPath, mode] = process.argv.slice(2)
   const { SCRATCH_APP_BIN: app, SCRATCH_APP_PID: pid, SCRATCH_APP_OUTPUT: out, SCRATCH_APP_THEME: theme, HERDR_APP_HOME: home } = process.env
-  if (!casePath || !replyPath || !app || !pid || !out || !home || (theme !== "graphite" && theme !== "paper")) {
+  if (!replyPath || !app || !pid || !out || !home || (theme !== "graphite" && theme !== "paper") ||
+    (mode !== "case" && mode !== "reject")) {
     throw new Error("Run the native driver inside the verified scratch App.")
   }
-  return { casePath, replyPath, app, pid, out, home, theme }
+  return { replyPath, app, pid, out, home, theme, mode }
 }
 
-const settle = async (step: NativeCase["steps"][number], screenshot: string, capture: () => void, reply: SavedExchange) => {
+const settle = async (checks: readonly Check[], screenshot: string, capture: () => void, reply: SavedExchange) => {
   const deadline = Date.now() + 6_000
-  let failed: Assertion | undefined
-  do {
+  const inspect = () => {
     capture()
     const read = readImage(screenshot)
-    failed = step.expect.find((assertion) => !matches(assertion, read, reply))
-    if (failed === undefined) break
+    return checks.flatMap((kind) => check(kind, read, reply))
+  }
+  let observations = inspect()
+  while (observations.some(({ passed }) => !passed) && Date.now() < deadline) {
     await Bun.sleep(120)
-  } while (Date.now() < deadline)
-  return failed
+    observations = inspect()
+  }
+  return observations
+}
+
+const record = async (step: Step, number: number, frame: number, app: ReturnType<typeof scratchApp>, window: string, reply: SavedExchange) => {
+  const [x, y] = targets[step.click]
+  const screenshot = "/lab/frame.png"
+  if (step.click === "runRow" && !readImage(screenshot)("runRow").includes(runLabel)) {
+    throw new Error("The requested run is not in the row the driver can click.")
+  }
+  command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
+  command(["xdotool", "mousemove", "--window", window, "1100", "600"])
+  const kinds = step.checks.map((kind): Check => app.mode === "reject" && kind === "questionHidden" ? "questionInside" : kind)
+  const checks = await settle(kinds, screenshot, () => command([app.app, "shot", screenshot]), reply)
+  const evidence = evidenceName(number, frame, app.theme)
+  const boxes = Object.entries(regions).filter(([region]) => checks.some(({ locator }) => locator.startsWith(region + " ")))
+    .map(([, box]) => box)
+  appStatus(command([app.app, "status"]).toString())
+  command(["python3", "-c", outline, screenshot, join(app.out, evidence), JSON.stringify(boxes)])
+  const reading = { step: number, frame, action: "click " + step.click, locator: `window point (${x}, ${y})`, checks } satisfies Frame
+  await Bun.write(join(app.out, evidence.replace(/\.png$/, ".json")), JSON.stringify(reading))
+  return checks.every(({ passed }) => passed)
 }
 
 const main = async (): Promise<void> => {
-  const { casePath, replyPath, app, pid, out, home, theme } = scratchApp()
-  const test = decodeCase(await readFile(casePath, "utf8"))
-  const reply = decodeReply(await readFile(replyPath, "utf8"))
-  const ready = Bun.file(join(home, "fixture-ready"))
-  const startingViewReady = () => ready.text().then((value) => value === theme, () => false)
+  const app = scratchApp()
+  const reply = decodeReply(await Bun.file(app.replyPath).text())
+  const ready = Bun.file(join(app.home, "fixture-ready"))
+  const startingViewReady = () => ready.text().then((value) => value === app.theme, () => false)
   for (let poll = 0; poll < 100 && !(await startingViewReady()); poll++) await Bun.sleep(100)
   if (!(await startingViewReady())) throw new Error("The scratch App did not confirm its starting view and theme.")
-  const windows = command(["xdotool", "search", "--onlyvisible", "--pid", pid]).toString().trim().split("\n")
+  const windows = command(["xdotool", "search", "--onlyvisible", "--pid", app.pid]).toString().trim().split("\n")
   if (windows.length !== 1 || !/^[0-9]+$/.test(windows[0])) throw new Error("The scratch App needs one owned window.")
-  const window = windows[0]
-  const versions = {
-    app: process.env["SCRATCH_APP_VERSION"] ?? "",
-    core: process.env["SCRATCH_APP_CORE_VERSION"] ?? "",
-    bun: Bun.version,
-    font: command(["fc-match", "--format", "%{family} %{style}\\n", "sans-serif"]).toString().trim()
-  }
-  await Bun.write(join(out, "versions.json"), JSON.stringify(versions))
-  const screenshot = "/lab/frame.png"
-  const capture = () => command([app, "shot", screenshot])
 
-  for (const [index, step] of test.steps.entries()) {
-    if (step.action.kind === "select-run" && !readImage(screenshot)("runRow").includes(step.action.label)) {
-      throw new Error("The requested run is not in the row the driver can click.")
-    }
-    const [x, y] = point(step.action)
-    command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
-    command(["xdotool", "mousemove", "--window", window, "1100", "600"])
-    const failed = await settle(step, screenshot, capture, reply)
-    if (failed !== undefined) {
-      await copyFile(screenshot, join(out, "failure.png"))
-      await Bun.write(join(out, "assertion.json"), JSON.stringify({ step: index + 1, assertion: failed.kind }))
-      process.exitCode = 1
-      return
-    }
-    if (step.checkpoint !== undefined) {
-      appStatus(command([app, "status"]).toString())
-      await rename(screenshot, join(out, step.checkpoint + ".png"))
+  for (const [index, step] of pilotSteps.entries()) {
+    for (const [frame, action] of step.entries()) {
+      if (!(await record(action, index + 1, frame + 1, app, windows[0], reply))) {
+        process.exitCode = 1
+        return
+      }
     }
   }
 }

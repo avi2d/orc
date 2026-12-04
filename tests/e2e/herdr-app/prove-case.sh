@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+unset QASE_TESTOPS_API_TOKEN
 repo=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 output=${1:?Pass a new directory for the primary captures.}
 proof=$(mktemp -d "${TMPDIR:-/tmp}/orc-native-proof.XXXXXXXX")
@@ -23,21 +24,19 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 "$HERDR_LAB_HELPER" provision "$HERDR_LAB_SESSION"
-if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then printf 'Native case: AGT-002 (ORC-1)\n' >> "$GITHUB_STEP_SUMMARY"; fi
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then printf 'Native case: ORC-1\n' >> "$GITHUB_STEP_SUMMARY"; fi
 
 run_case() {
-  bun --no-env-file "$repo/tests/fixtures/situations/herdr/cli.ts" case AGT-002 "$@"
+  bun --no-env-file "$repo/tests/fixtures/situations/herdr/cli.ts" case ORC-1 "$@"
 }
 
 run_case --output "$output"
 
-mkdir -p "$proof/wrong/agents"
-jq '(.steps[] | select(.action.kind == "open-thread") | .expect[] | select(.kind == "question-hidden") | .kind) = "question-inside-answer"' \
-  "$repo/tests/e2e/herdr-app/cases/agents/agt-002.json" > "$proof/wrong/agents/agt-002.json"
 status=0
-run_case --output "$proof/rejected" --cases "$proof/wrong" || status=$?
+run_case --output "$proof/rejected" --reject-wrong-assertion || status=$?
 [[ $status == 1 ]]
-jq -e '.caseId == "AGT-002" and (.themes | map(.theme) == ["graphite", "paper"]) and all(.themes[];
-  .result.outcome == "assertion-failed" and .result.failure == {"step": 3, "assertion": "question-inside-answer"})' \
+jq -e '.caseId == "ORC-1" and (.themes | map(.theme) == ["graphite", "paper"]) and all(.themes[];
+  .outcome == "assertion-failed" and (.frames[-1] |
+    .step == 3 and .frame == 1 and ([.checks[] | select(.passed | not) | .property] == ["question appears inside the answer"])))' \
   "$proof/rejected/result.json" >/dev/null
 printf 'The runner rejects the wrong expectation that opening Thread reveals the question in both themes.\n'

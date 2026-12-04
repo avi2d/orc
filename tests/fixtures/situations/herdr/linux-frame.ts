@@ -22,13 +22,13 @@ exit 1
 `
 
 const nativeProfile = "/lab/home/.config/herdr-app"
-const caseCommand = ["/lab/bin/bun", "--no-env-file", nativeProfile + "/case-driver.js", nativeProfile + "/case.json", nativeProfile + "/reply.json"]
+const caseCommand = ["/lab/bin/bun", "--no-env-file", nativeProfile + "/case-driver.js", nativeProfile + "/reply.json"]
 
-const render = async (home: string, theme: "graphite" | "paper", signal: AbortSignal, playCase: boolean): Promise<void> => {
+const render = async (home: string, theme: "graphite" | "paper", signal: AbortSignal, mode: "case" | "reject" | undefined): Promise<void> => {
   signal.throwIfAborted()
   const out = join(home, "capture")
   const child = Bun.spawn([launcher, "--output", out, "--theme", theme, "--timeout", "90", "--",
-    ...(playCase ? caseCommand : ["/bin/bash", "-c", capture])], {
+    ...(mode ? [...caseCommand, mode] : ["/bin/bash", "-c", capture])], {
     cwd: home,
     env: {
       HOME: userInfo().homedir,
@@ -45,7 +45,7 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
   try {
     const code = await child.exited
     signal.throwIfAborted()
-    if (playCase) {
+    if (mode !== undefined) {
       if (code !== 0) throw new Error("The Linux native case did not pass.")
       return
     }
@@ -64,8 +64,8 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
 
 const args: (string | undefined)[] = process.argv.slice(2)
 const [home, session, theme, mode] = args
-if (!home || !session || (theme !== "graphite" && theme !== "paper") || (mode !== undefined && mode !== "case")) {
+if (!home || !session || (theme !== "graphite" && theme !== "paper") || (mode !== undefined && mode !== "case" && mode !== "reject")) {
   throw new Error("The Linux fixture runner needs its lab and fixture paths.")
 }
 
-await runFrame(home, session, (signal) => render(home, theme, signal, mode === "case"))
+await runFrame(home, session, (signal) => render(home, theme, signal, mode))

@@ -154,15 +154,35 @@ The case starts with the saved `thread-late` fixture and never calls a model.
 It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
 It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
 
-The script writes both theme screenshots and `result.json` to the output directory.
+The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
+The [CI `herdr-app` job](https://github.com/avi2d/orc/actions/workflows/ci.yml) saves the captures in its `artifacts-*` artifact, even if the case fails.
 
-The CI `herdr-app` job saves the primary captures in its `artifacts-*` artifact, even if the case fails.
-Open the Qase run from the job summary to see the result for ORC-1 and its screenshots.
-Each [GitHub workflow](https://github.com/avi2d/orc/actions/workflows/ci.yml) attempt creates a separate Qase run.
-Only pushes to `main` in this repository and pull requests from its `fm/orc-489-first-native-herdr` branch publish to Qase.
-Without `QASE_TESTOPS_API_TOKEN`, the job logs a skip.
-The job never changes the Qase case.
+### Check and report in Qase
+
+Qase holds the ORC-1 test case.
+The repository holds the automation, fixtures, and saved replies.
+Give the Qase token only to the command that calls Qase.
+Do not export it in the shell that runs the App.
+
+Run this command with `QASE_TESTOPS_API_TOKEN` set for the process:
+
+```sh
+bun --no-env-file tests/e2e/herdr-app/qase.ts
+```
+
+The check fails if Qase cannot find ORC-1 or if its steps no longer match the number of automated steps.
+
+To publish, run this command with the same process-scoped token:
+
+```sh
+QASE_TESTOPS_PROJECT=ORC bun --no-env-file tests/e2e/herdr-app/publish-qase.ts \
+  /tmp/orc-native-evidence "$(git rev-parse HEAD)"
+```
+
+The publisher checks the live case again and prints the new Qase run URL.
+Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
+Publishing creates a run but does not change the case.
 
 ## Read Settings data
 

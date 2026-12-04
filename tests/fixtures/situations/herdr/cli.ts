@@ -14,7 +14,7 @@ import { readFixture } from "../read"
 
 const usage = [
   "bun run fixtures list",
-  "bun run fixtures case <id> --output <new-directory> [--cases <catalog-directory>]",
+  "bun run fixtures case ORC-1 --output <new-directory>",
   "bun run fixtures open <case> [--stage before|after] [--theme graphite|paper]",
   `bun run fixtures capture <case> [--stage before|after] [--themes graphite,paper] [--landing ${landingOptions.join("|")}] [--output <directory>]`
 ].join("\n")

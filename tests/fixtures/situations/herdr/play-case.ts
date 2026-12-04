@@ -1,102 +1,85 @@
 import { copyFile, mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
-import orc from "../../../../packages/run/package.json" with { type: "json" }
-import { situations, type SituationId } from "../manifest"
+import { situations } from "../manifest"
 import { withFixtureHome } from "../home"
 import { readFixture } from "../read"
 import { buildFixtureApp } from "./app-build"
-import { loadCases, type LoadedCase } from "./case-catalog"
-import { decodeAssertionFailure, decodeVersions, evidenceName, type CaseResult, type Outcome, type ThemeResult } from "./case-result"
-import type { NativeCase, SavedExchange } from "./case-schema"
+import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
+import { decodeReply } from "./case-schema"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
-
-const frame = join(import.meta.dir, "linux-frame.ts")
+import { caseId, evidenceName, pilotSteps, situation, stage } from "./pilot"
 
 const driver = async () => {
-  const built = await Bun.build({
+  const { success, outputs } = await Bun.build({
     entrypoints: [join(import.meta.dir, "case-driver.ts")],
     format: "esm", target: "bun", minify: true
   })
-  const output = built.outputs.at(0)
-  if (!built.success || output === undefined) throw new Error("Could not build the native case driver.")
+  const output = outputs.at(0)
+  if (!success || output === undefined) throw new Error("Could not build the native case driver.")
   return output
 }
 
-const setup = async (home: string, test: NativeCase, situation: SituationId, reply: SavedExchange, theme: Theme, script: Blob) => {
-  const { stage } = test.preconditions
-  const landing = captureLanding(situation, "chat")
-  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), landing)
+const setup = async (home: string, theme: Theme, script: Blob) => {
+  const reply = decodeReply(await readFile(join(import.meta.dir, "../replies", situations[situation].replies), "utf8"))
+  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"))
   const appHome = join(home, ".config/herdr-app")
   await Promise.all([
     Bun.write(join(appHome, "case-driver.js"), script),
-    Bun.write(join(appHome, "case.json"), JSON.stringify(test)),
     Bun.write(join(appHome, "reply.json"), JSON.stringify(reply))
   ])
 }
 
+const collect = async (directory: string, output: string, theme: Theme): Promise<Frame[]> => {
+  const frames: Frame[] = []
+  for (const [step, actions] of pilotSteps.entries()) {
+    for (const frame of actions.keys()) {
+      const name = evidenceName(step + 1, frame + 1, theme)
+      const receipt = Bun.file(join(directory, name.replace(/\.png$/, ".json")))
+      if (!(await receipt.exists())) return frames
+      const reading = decodeFrame(await receipt.text())
+      if (reading.step !== step + 1 || reading.frame !== frame + 1) throw new Error("The native driver mislabeled a frame.")
+      await copyFile(join(directory, name), join(output, name))
+      frames.push(reading)
+      console.log(name)
+    }
+  }
+  return frames
+}
+
 const runTheme = async (
-  lab: FixtureLab, loaded: LoadedCase, theme: Theme, output: string, script: Blob
+  lab: FixtureLab, theme: Theme, output: string, script: Blob, mode: "case" | "reject"
 ): Promise<ThemeResult> => withFixtureHome(async (home) => {
-  const captures: string[] = []
-  const { test, situation, reply, checkpoints } = loaded
-  const captureDir = join(home, "capture")
-  const run = async (): Promise<Outcome> => {
-    try {
-      await setup(home, test, situation, reply, theme, script)
-      await runInLab(lab, home, [process.execPath, "--no-env-file", frame, home, lab.session, theme, "case"], true)
-      return { outcome: "passed" }
-    } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error))
-      const receipt = Bun.file(join(captureDir, "assertion.json"))
-      if (await receipt.exists()) return { outcome: "assertion-failed", failure: decodeAssertionFailure(await receipt.text()) }
-      return { outcome: "launcher-failed" }
-    }
+  await setup(home, theme, script)
+  let outcome: ThemeResult["outcome"] = "passed"
+  try {
+    await runInLab(lab, home, [process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode], true)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    outcome = "launcher-failed"
   }
-  const result = await run()
-  const names = result.outcome === "assertion-failed" ? [...checkpoints, "failure"] : checkpoints
-  for (const checkpoint of names) {
-    const source = join(captureDir, checkpoint + ".png")
-    if (!(await Bun.file(source).exists())) continue
-    const file = evidenceName(checkpoint, theme)
-    await copyFile(source, join(output, file))
-    captures.push(checkpoint)
-    const versions = decodeVersions(await readFile(join(captureDir, "versions.json"), "utf8"))
-    const metadata = {
-      caseId: test.id, checkpoint, theme, situation, stage: test.preconditions.stage,
-      clock: situations[situation].clock, viewport: { width: 1400, height: 900 },
-      versions: { ...versions, orc: orc.version }, outcome: result.outcome
-    }
-    await Bun.write(join(output, file.replace(/\.png$/, ".json")), JSON.stringify(metadata, null, 2) + "\n")
-    console.log(file)
-  }
-  for (const checkpoint of checkpoints.filter((name) => !captures.includes(name))) {
-    console.log(checkpoint + "--" + theme + ": Not captured (" + result.outcome + ")")
-  }
-  if (result.outcome === "passed" && checkpoints.some((name) => !captures.includes(name))) {
-    throw new Error("The native driver omitted a checkpoint.")
-  }
-  return { theme, captures, result }
+  const frames = await collect(join(home, "capture"), output, theme)
+  if (frames.some(({ checks }) => checks.some(({ passed }) => !passed))) outcome = "assertion-failed"
+  if (outcome === "passed" && frames.length !== pilotSteps.flat().length) throw new Error("The native driver omitted a frame.")
+  return { theme, frames, outcome }
 })
 
 export const playCase = async (id: string, flags: readonly string[]): Promise<void> => {
   if (process.platform !== "linux") throw new Error("Native fixture cases need the private Linux scratch App.")
-  const { values } = parseArgs({ args: [...flags], options: { cases: { type: "string" }, output: { type: "string" } } })
+  if (id !== caseId) throw new Error("No native automation for " + id + ".")
+  const { values } = parseArgs({ args: [...flags], options: { output: { type: "string" }, "reject-wrong-assertion": { type: "boolean" } } })
   const output = values.output
   if (output === undefined) throw new Error("Pass --output with the path of a new directory.")
-  const loaded = (await loadCases(values.cases)).find(({ test }) => test.id === id)
-  if (loaded === undefined) throw new Error("No native case with that ID.")
   const lab = await fixtureLab()
   const script = await driver()
   await mkdir(output)
   const readings: ThemeResult[] = []
   for (const theme of themes) {
-    const reading = await runTheme(lab, loaded, theme, output, script)
+    const reading = await runTheme(lab, theme, output, script, values["reject-wrong-assertion"] === true ? "reject" : "case")
     readings.push(reading)
-    console.log(id + " " + theme + ": " + reading.result.outcome)
+    console.log(id + " " + theme + ": " + reading.outcome)
   }
-  const result = { caseId: id, qaseId: loaded.test.qaseId, themes: readings } satisfies CaseResult
-  await Bun.write(join(output, "result.json"), JSON.stringify(result, null, 2) + "\n")
-  if (readings.some(({ result: { outcome } }) => outcome !== "passed")) process.exitCode = 1
+  await Bun.write(join(output, "result.json"), JSON.stringify({ caseId: id, themes: readings }, null, 2) + "\n")
+  if (readings.some(({ outcome }) => outcome !== "passed")) process.exitCode = 1
 }

@@ -1,31 +1,48 @@
 import { appendFile } from "node:fs/promises"
+import { Schema } from "effect"
 
-const names = ["thread--graphite--actual.png", "thread--paper--actual.png"]
-const status = process.env["TEST_QASE_STATUS"] ?? "passed"
+const readResult = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
+  steps: Schema.Array(Schema.Struct({
+    status: Schema.Literals(["passed", "failed", "blocked"]), comment: Schema.String, attachments: Schema.Array(Schema.String)
+  }))
+})))
 const scenario = process.env["TEST_QASE_SCENARIO"]
+const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
 if (!log) throw new Error("The Qase fixture needs a request log.")
 
+const uploads = new Map<string, string>()
+let steps: ReturnType<typeof readResult>["steps"] = []
+
 const upload = async (request: Request): Promise<unknown> => {
   const files = (await request.formData()).getAll("file[]")
-  const valid = files.length === 2 && files.every((file) => file instanceof File && names.includes(file.name) && file.size > 24)
-  if (!valid) return new Response("", { status: 400 })
-  return scenario === "missing-upload" ? [] : names.map((filename, index) => ({ filename, hash: "png-" + index }))
+  if (files.length !== 8 || !files.every((file) => file instanceof File && file.size > 24)) {
+    return new Response("", { status: 400 })
+  }
+  return scenario === "missing-upload" ? [] : files.map(({ name }, index) => {
+    const hash = "png-" + index
+    uploads.set(hash, name)
+    return { filename: name, hash }
+  })
 }
 
-const answer = (request: Request, url: URL, path: string): unknown => {
+const answer = (path: string, body: string, request: Request): unknown => {
   switch (path) {
-    case "project/ORC": return { code: "ORC" }
-    case "case/ORC/1": return { id: 1, suite_id: 3 }
-    case "run/ORC": return request.method === "GET"
-      ? { entities: [{ id: 91, title: url.searchParams.get("search"), end_time: "2026-11-20T12:00:00Z" }] }
-      : { id: 92 }
-    case "result/ORC": return request.method === "GET" ? { entities: [{ case_id: 1, hash: "old-result", status: "failed" }] } : undefined
+    case "case/ORC/1": return scenario === "missing-case" ? undefined :
+      { id: 1, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
+    case "run/ORC": return { id: 92 }
     case "attachment/ORC": return upload(request)
-    case "result/ORC/92": return { case_id: 1, hash: "new-result" }
-    case "result/ORC/new-result":
-    case "result/ORC/old-result":
-      return { case_id: 1, status: scenario === "wrong-result" ? "blocked" : status, attachments: status === "passed" ? names.map((filename) => ({ filename })) : [] }
+    case "result/ORC/92":
+      steps = readResult(body).steps
+      return { case_id: 1, hash: "new-result" }
+    case "result/ORC/new-result": return {
+      case_id: 1, status,
+      steps: steps.map((step) => ({
+        status: { passed: 1, failed: 2, blocked: 3 }[step.status],
+        comment: scenario === "wrong-result" ? "lost step comment" : step.comment,
+        attachments: step.attachments.map((hash) => ({ filename: uploads.get(hash) }))
+      }))
+    }
     case "run/ORC/92/complete": return Response.json({ status: true })
     default: return undefined
   }
@@ -47,7 +64,7 @@ globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: Re
   await appendFile(log, JSON.stringify({ method: request.method, path, body }) + "\n")
   if (scenario === "invalid-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
   if (scenario === "http-error") return new Response("private-response-sentinel", { status: 403 })
-  const result = await answer(request, url, path)
+  const result = await answer(path, body, request)
   if (result instanceof Response) return result
   if (result === undefined) return new Response("", { status: 404 })
   return Response.json({ status: true, result })
