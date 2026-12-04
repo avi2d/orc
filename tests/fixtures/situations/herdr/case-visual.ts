@@ -1,7 +1,7 @@
 import { type Bounds, command, hasPrimaryFill, ocr } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
-import { regions, type VisualFrame } from "./native-cases"
+import { lineRegions, regions, type VisualFrame } from "./native-cases"
 
 type Region = keyof typeof regions
 type Word = { readonly text: string; readonly bounds: Bounds }
@@ -11,7 +11,7 @@ const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/)
 const screenLines = (path: string, region: Region): readonly Word[][] => {
   const bounds = regions[region]
   const lines = new Map<string, Word[]>()
-  for (const row of ocr(path, bounds, "11", "tsv").split("\n").slice(1)) {
+  for (const row of ocr(path, bounds, Object.hasOwn(lineRegions, region) ? "7" : "11", "tsv").split("\n").slice(1)) {
     const [level, page, block, paragraph, line, , left, top, width, height, , text] = row.split("\t")
     if (level !== "5" || !text) continue
     const point = (origin: number, value: number) => origin + Math.round((value - 24) / 3)
@@ -85,8 +85,9 @@ const clipboard = (): string => {
   }
 }
 
-const assess = (check: VisualFrame["checks"][number], lines: readonly Word[][], path: string, theme: Theme): Observation => {
+const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   const [region, label] = check.target
+  const lines = read(region)
   const matches = matching(lines, label)
   const hit = matches.at(0)
   const locator = region + " OCR"
@@ -103,9 +104,12 @@ const assess = (check: VisualFrame["checks"][number], lines: readonly Word[][], 
       return { ...base, locator: "X11 clipboard", expected: label, observed: text, passed: words(text).join(" ") === words(label).join(" ") }
     }
     case "beside": {
-      const next = matching(lines, check.label)
-      const sameRow = hit !== undefined && next.some(candidate => candidate[0] >= hit[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit)[1]) <= 8)
-      return { ...base, expected: "Beside " + check.label, observed, passed: sameRow }
+      const [neighborRegion, neighborLabel] = check.neighbor
+      const neighbor = matching(read(neighborRegion), neighborLabel).find(candidate =>
+        hit !== undefined && candidate[0] >= hit[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit)[1]) <= 8)
+      return { ...base, expected: "Beside " + neighborLabel,
+        bounds: neighbor === undefined ? bounds : [bounds[0], Math.min(neighbor[1], bounds[1]), neighbor[2], Math.max(neighbor[3], bounds[3])],
+        observed: neighbor === undefined ? observed : label + " and " + neighborLabel + " share a row", passed: neighbor !== undefined }
     }
     case "radio":
     case "button": {
@@ -123,6 +127,6 @@ const assess = (check: VisualFrame["checks"][number], lines: readonly Word[][], 
 export const visualObservations = (checks: VisualFrame["checks"], path: string, theme: Theme): readonly [Observation, ...Observation[]] => {
   const read = reader(path)
   const [first, ...rest] = checks
-  const observe = (check: VisualFrame["checks"][number]) => assess(check, read(check.target[0]), path, theme)
+  const observe = (check: VisualFrame["checks"][number]) => assess(check, read, path, theme)
   return [observe(first), ...rest.map(observe)]
 }

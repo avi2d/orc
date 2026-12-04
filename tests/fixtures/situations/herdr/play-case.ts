@@ -81,7 +81,8 @@ export const playCase = async (id: string, flags: readonly string[]): Promise<vo
   for (const theme of themes) {
     const reading = await runTheme(lab, theme, output, script, id, values["reject-wrong-assertion"] === true ? "reject" : "case")
     readings.push(reading)
-    console.log(id + " " + theme + ": " + reading.outcome)
+    const label = values["reject-wrong-assertion"] === true ? id + " negative control" : id
+    console.log(label + " " + theme + ": " + reading.outcome)
   }
   await Bun.write(join(output, "result.json"), JSON.stringify({ caseId: id, themes: readings }, null, 2) + "\n")
   if (readings.some(({ outcome }) => outcome !== "passed")) process.exitCode = 1

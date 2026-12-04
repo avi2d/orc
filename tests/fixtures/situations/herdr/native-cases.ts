@@ -1,12 +1,20 @@
 import type { SituationId } from "../manifest"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation } from "./pilot"
 
+export const lineRegions = {
+  threadClose: [461, 396, 587, 414],
+  inboxClose: [239, 359, 363, 377],
+  recommendationLabel: [408, 379, 500, 394],
+  inboxSend: [1094, 495, 1182, 514],
+  recordedChoice: [483, 350, 590, 369]
+} as const
+
 export const regions = {
+  ...lineRegions,
   runs: [5, 120, 359, 420],
   failedRun: [46, 194, 274, 225],
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
-  recordedChoices: [445, 279, 740, 399],
   inbox: [180, 64, 1220, 888]
 } as const
 
@@ -14,7 +22,7 @@ type Region = keyof typeof regions
 type Target = readonly [region: Region, label: string]
 type Check =
   | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
-  | { readonly kind: "beside"; readonly target: Target; readonly label: string }
+  | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
 
 export interface VisualFrame {
@@ -61,7 +69,7 @@ const visualCases = {
       clickPoint(agentsTab, "Agents", contains("failedRun", catalogueRun)),
       click(["failedRun", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
       clickPoint(threadTab, "Thread", { kind: "once", target: ["thread", "Run failed"] }, contains("thread", cause),
-        contains("thread", "Rerun after signing in"), contains("thread", "Leave task closed"),
+        contains("thread", "Rerun after signing in"), contains("threadClose", "Leave task closed"),
         contains("thread", technical), omits("thread", "orc log"), omits("thread", queue)),
       click(["thread", technical], contains("thread", "orc log fixture-died"), omits("thread", queue)),
       [{ input: { kind: "copy", target: ["thread", cause] }, checks: [{ kind: "clipboard", target: ["thread", cause] }] }]
@@ -70,7 +78,7 @@ const visualCases = {
   "ORC-52": {
     driver: "visual", situation: "run-died-unknown", steps: [
       clickPoint(inboxIcon, "Inbox", contains("inbox", "Run failed")),
-      inspect(contains("inbox", "Cause unknown"), contains("inbox", "Rerun"), contains("inbox", "Leave task closed"),
+      inspect(contains("inbox", "Cause unknown"), contains("inbox", "Rerun"), contains("inboxClose", "Leave task closed"),
         omits("inbox", evidence)),
       click(["inbox", technical], contains("inbox", evidence), contains("inbox", "fixture-unknown"), omits("inbox", queue))
     ]
@@ -79,11 +87,11 @@ const visualCases = {
     driver: "visual", situation: "decider-escalated", steps: [
       clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
       inspect(contains("inbox", "Both options leave the same prices in place"),
-        { kind: "beside", target: ["inbox", recommend], label: "Recommended" },
+        { kind: "beside", target: ["inbox", recommend], neighbor: ["recommendationLabel", "Recommended"] },
         { kind: "radio", target: ["inbox", recommend], active: false },
-        { kind: "button", target: ["inbox", send], active: false }),
+        { kind: "button", target: ["inboxSend", send], active: false }),
       click(["inbox", recommend], { kind: "radio", target: ["inbox", recommend], active: true },
-        { kind: "button", target: ["inbox", send], active: true }, omits("inbox", "Answer recorded"))
+        { kind: "button", target: ["inboxSend", send], active: true }, omits("inbox", "Answer recorded"))
     ]
   },
   "ORC-54": {
@@ -92,7 +100,7 @@ const visualCases = {
       click(["runs", springRun], contains("runHeader", "fixture-answered")),
       clickPoint(threadTab, "Thread", contains("thread", answer), omits("thread", question), omits("thread", send)),
       clickPoint([433, 236], "Recorded choice", contains("thread", question),
-        { kind: "radio", target: ["recordedChoices", chosen], active: true })
+        { kind: "radio", target: ["recordedChoice", chosen], active: true })
     ]
   }
 } as const satisfies Readonly<Record<string, VisualCase>>

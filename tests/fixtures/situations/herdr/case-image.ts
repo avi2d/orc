@@ -25,7 +25,7 @@ export const command = (args: readonly string[], stdin?: Uint8Array): Buffer => 
 
 export const ocr = (path: string, bounds: Bounds, mode: "7" | "11", format?: "tsv"): string => {
   const png = command(["python3", "-c", cropForOcr, path, ...bounds.map(String)])
-  return command(["tesseract", "stdin", "stdout", "--psm", mode, ...(format ? [format] : [])], png).toString()
+  return command(["env", "OMP_THREAD_LIMIT=1", "tesseract", "stdin", "stdout", "--psm", mode, ...(format ? [format] : [])], png).toString()
 }
 
 const primaryFill = `
