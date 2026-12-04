@@ -1,5 +1,6 @@
 import { type Context, type Element, div } from "gpui-kit"
-import { Button, h_flex, v_flex } from "gpui-base"
+import { Button, TextView, h_flex, v_flex } from "gpui-base"
+import { codeFence } from "./message-markdown"
 import { novaButton, novaControl } from "./nova-button"
 import { novaDisclosureGuide, novaDisclosureTrigger, novaRadioMark } from "./nova-controls"
 import { novaIcon } from "./nova-icon"
@@ -23,8 +24,9 @@ export const message = (t: Palette, speaker: string, body: Element, align: "star
 export const collapsible = (trigger: Element, open: boolean, details: () => Element): Element =>
   v_flex().gap(8).min_w_0().items_start().child(trigger).children(open ? [details()] : [])
 
-export const trace = (t: Palette, id: string, title: string, open: boolean, toggle: Press, details: () => Element): Element =>
-  collapsible(novaDisclosureTrigger(t.mode, id, title, div().whitespace_normal().child(title), open, toggle).text_size(nova.size.body).text_color(t.muted),
+export const trace = (t: Palette, id: string, title: string, open: boolean, toggle: Press, details: () => Element,
+  ink: Palette["foreground"] | Palette["muted"] = t.muted): Element =>
+  collapsible(novaDisclosureTrigger(t.mode, id, title, div().whitespace_normal().child(title), open, toggle).text_size(nova.size.body).text_color(ink),
     open, () => novaDisclosureGuide(t.mode, details()))
 
 export interface PickQuestion {
@@ -64,4 +66,6 @@ export const codeBlock = (t: Palette, id: string, title: string, code: string, c
         cx.write_to_clipboard(code)
         onCopy(cx)
       }).size(24).accessibility_label(copied ? "Copied" : "Copy").tooltip(copied ? "Copied" : "Copy")))
-    .child(div().id(`${id}-source`).px(12).py(12).min_w_0().overflow_x_scrollbar().font_family(monospace()).text_size(nova.size.sm).whitespace_nowrap().child(code))
+    .child(div().px(12).py(12).w_full().min_w_0().overflow_x_scrollbar()
+      .child(TextView.markdown(`${id}-source`, codeFence(code)).selectable(true).scrollable(false)
+        .font_family(monospace()).text_size(nova.size.body).line_height(`${nova.lineHeight.body}px`).whitespace_nowrap()))

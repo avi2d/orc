@@ -3,12 +3,14 @@ import { InputState, h_flex, v_flex } from "gpui-base"
 import { type Sent, failureLine, optionTile, section, sendOrc } from "./ask-view"
 import { linkedCardText } from "./links-view"
 import { messageMarkdown, messageProse } from "./message-view"
-import { button, card, fieldWithButton, kbd, radio, watchFieldFocus } from "./nova-orc"
+import { button, card, field, fieldWithButton, kbd, radio, watchFieldFocus } from "./nova-orc"
+import { eventText, failureCause, failureDisclosure, failureEvidence, failureHeading, failureOption } from "./run-failure-view"
+import type { RunFailure } from "./run-failure"
 import { type InboxApproval, type InboxItem, choice, inboxArgv, optionByNumber } from "./inbox"
 import type { palette } from "./nova-theme"
 import { shortTime } from "./task"
 import { type AskOption, whoLabel } from "./thread"
-import { novaHighlight, novaItemRow, novaSpeakerAvatar } from "./nova-surfaces"
+import { novaBadge, novaHighlight, novaItemRow, novaSpeakerAvatar } from "./nova-surfaces"
 
 type Palette = ReturnType<typeof palette>
 
@@ -40,6 +42,9 @@ export const threadBoxes: AnswerBoxes = { placeholder: "Or write your own answer
 
 const keyedOptions = 9
 
+const usesQuestionCard = (item: InboxItem): boolean =>
+  item.kind === "question" || item.kind === "decision"
+
 const needsAnswerBox = (item: InboxItem): boolean =>
   item.action.kind !== "merge" && item.action.kind !== "unavailable"
 
@@ -54,6 +59,9 @@ export class InboxAnswers {
   readonly recorded = new Set<string>()
   readonly writing = new Map<string, WriteChoice>()
   readonly picked = new Map<string, string>()
+  private readonly eventDrafts = new Map<string, string>()
+  private readonly eventDetails = new Set<string>()
+  private readonly eventWriting = new Set<string>()
   readonly typed = new Map<string, string>()
   readonly items = new Map<string, InboxItem>()
   readonly reload: (cx: Context) => void
@@ -84,6 +92,9 @@ export class InboxAnswers {
       this.writing.delete(key)
       this.picked.delete(key)
       this.typed.delete(key)
+      this.eventDrafts.delete(key)
+      this.eventDetails.delete(key)
+      this.eventWriting.delete(key)
       dropped = true
     }
     return dropped
@@ -94,8 +105,13 @@ export class InboxAnswers {
     for (const item of items) {
       if (this.boxes.has(item.key) || !needsAnswerBox(item)) continue
       const box = watchFieldFocus(InputState.new({ placeholder: this.look.placeholder }))
-      box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, item))
-      if (this.look.pick === "fill") box.on("change", (_event, changeCx) => this.typedIn(changeCx, item.key))
+      if (item.action.kind === "run-died") {
+        box.on("submit", (_event, submitCx) => this.sendEvent(submitCx, item))
+        box.on("change", (_event, changeCx) => changeCx.notify())
+      } else {
+        box.on("submit", (_event, submitCx) => this.answerFromBox(submitCx, item))
+        if (this.look.pick === "fill" || usesQuestionCard(item)) box.on("change", (_event, changeCx) => this.typedIn(changeCx, item.key))
+      }
       this.boxes.set(item.key, box)
       added = true
     }
@@ -111,6 +127,7 @@ export class InboxAnswers {
     sendOrc(this, cx, item.key, argv, () => {
       this.recorded.add(item.key)
       this.picked.delete(item.key)
+      this.eventDrafts.delete(item.key)
       this.boxes.get(item.key)?.set_value("")
     })
   }
@@ -197,9 +214,10 @@ export class InboxAnswers {
     const row = novaItemRow(t.mode, checked, enabled).id(id).gap(10).items_start().px(8).py(6).min_w_0()
       .child(div().h(20).flex().items_center().child(radio(t, checked)))
       .child(v_flex().flex_1().min_w_0().gap(2)
-        .child(h_flex().gap(8).items_center()
-          .child(linkedCardText(`${id}-text`, option.text).text_size(13).font_weight(500).text_color(checked ? t.foreground : t.muted).whitespace_normal())
-          .children(option.text === item.recommendation ? [div().text_size(12).text_color(t.muted).child("Recommended")] : []))
+        .child(h_flex().gap(8).items_center().flex_wrap()
+          .child(linkedCardText(`${id}-text`, option.text).min_w_0().text_size(13).font_weight(500).text_color(t.foreground).whitespace_normal())
+          .children(option.text === item.recommendation
+            ? [novaBadge(t.mode, "Recommended", "outline").text_color(t.working).border_color(t.working)] : []))
         .child(optionDetail(t, `${id}-outcome`, outcome))
         .children(option.picture === null ? [] : [optionDetail(t, `${id}-picture`, `Picture: ${option.picture}`)]))
       .children(index < keyedOptions ? [kbd(t, String(index + 1))] : [])
@@ -217,20 +235,88 @@ export class InboxAnswers {
     const writing = this.writing.get(item.key)
     return [
       ...(writing === undefined ? [] : [div().text_size(12).text_color(t.muted).child(writing.label)]),
-      fieldWithButton(t, box, button(t, `send-${item.key}`, "Send", "primary", 32, (cx) => this.answerFromBox(cx, item)))
+      fieldWithButton(t, box, button(t, `send-${item.key}`, "Send answer", "primary", 32,
+        box.value().trim() === "" ? null : cx => this.answerFromBox(cx, item)))
     ]
   }
 
+  private toggle(open: Set<string>, key: string, cx: Context): void {
+    if (!open.delete(key)) open.add(key)
+    cx.notify()
+  }
+
+  private eventArgv(item: InboxItem): ReadonlyArray<string> | null {
+    const words = this.eventWriting.has(item.key) || item.ask.options.length === 0
+      ? this.boxes.get(item.key)?.value() : this.eventDrafts.get(item.key)
+    return words === undefined ? null : inboxArgv(item, words)
+  }
+
+  private sendEvent(cx: Context, item: InboxItem): void {
+    const argv = this.eventArgv(item)
+    if (argv !== null) this.send(cx, item, argv)
+  }
+
+  private eventControls(t: Palette, item: InboxItem, id: string): readonly Element[] {
+    const key = item.key
+    if (this.recorded.has(key)) return [eventText(`${id}-recorded`, "Answer recorded").text_color(t.done)]
+    if (this.busy(key)) return [eventText(`${id}-sending`, "Sending answer")]
+    const box = this.boxes.get(key)
+    if (box === undefined) return []
+    const writing = this.eventWriting.has(key)
+    return [
+      ...(item.ask.options.length === 0 ? [] : [
+        eventText(`${id}-question`, item.ask.question).font_semibold(),
+        v_flex().gap(4).children(item.ask.options.map(option => {
+          const action = choice(item, option)
+          return failureOption(t, `${id}-pick-${option.letter}`, option,
+            !writing && this.eventDrafts.get(key) === option.text, option.text === item.recommendation,
+            action.kind !== "reply" ? null : cx => {
+              this.eventDrafts.set(key, action.words)
+              this.eventWriting.delete(key)
+              cx.notify()
+            })
+        })),
+        failureDisclosure(t, `${id}-write`, "Write a different answer", writing, cx => {
+          this.toggle(this.eventWriting, key, cx)
+          if (!writing) box.focus()
+        })
+      ]),
+      ...(!writing && item.ask.options.length > 0 ? [] : [field(t, box, 32).w_full().flex_none()]),
+      h_flex().items_center().justify_between().gap(8).flex_wrap()
+        .child(eventText(`${id}-effect`, "Sending an answer does not start a run."))
+        .child(button(t, `send-${key}`, "Send answer", "primary", 32,
+          this.eventArgv(item) === null ? null : cx => this.sendEvent(cx, item))),
+      ...failureLine(t, this.sent.get(key))
+    ]
+  }
+
+  private eventCard(t: Palette, item: InboxItem, failure: RunFailure): Element {
+    const id = `run-died-${item.key}`
+    const label = [this.look.pick === "send" ? item.task : null, "Event", item.asked === null ? null : shortTime(item.asked)]
+      .filter(part => part !== null).join(" · ")
+    const open = this.eventDetails.has(item.key)
+    const outcomes = item.ask.options.flatMap(option => option.outcome === undefined ? [] : [
+      eventText(`${id}-outcome-${option.letter}`, option.outcome)
+    ])
+    return card(t).id(`item-${item.key}`).w_full().min_w_0().flex_shrink_0().p(12).gap(8)
+      .child(eventText(`${id}-meta`, label, "xs").text_color(t.muted))
+      .child(failureHeading(t, id))
+      .child(failureCause(t, id, failure))
+      .children(this.eventControls(t, item, id))
+      .children(failureEvidence(t, id, failure, open, cx => this.toggle(this.eventDetails, item.key, cx), outcomes))
+  }
+
   askCard(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
+    if (item.action.kind === "run-died") return this.eventCard(t, item, item.action.failure)
     const ask = item.ask
     const asked = [inboxKind[item.kind], ...(item.asked === null ? [] : [shortTime(item.asked)])].join(" · ")
-    return card(t).id(`ask-${item.key}`).p(12).gap(8).min_w_0().flex_shrink_0()
+    return card(t).id(`${this.look.pick === "send" ? "item" : "ask"}-${item.key}`).p(12).gap(8).w_full().min_w_0().flex_shrink_0()
       .child(h_flex().gap(8).items_center().text_size(12).flex_wrap()
         .children(this.look.pick === "fill" ? [] : [novaSpeakerAvatar(t.mode, whoLabel(item), item.who === "user" ? "user-round" : "bot", 16)])
         .child(div().text_color(t.muted).child(asked))
         .children(item.overdueSeconds === undefined ? [] : [div().text_color(t.blocked).child(`Overdue · Waited ${ageLabel(item.overdueSeconds)}`)]))
-      .child(messageProse(`ask-question-${item.key}`, ask.question).font_weight(600).whitespace_normal())
-      .children(ask.context === null ? [] : [messageProse(`ask-context-${item.key}`, ask.context).whitespace_normal()])
+      .child(messageMarkdown(t, `question-${item.key}`, ask.question).font_weight(600))
+      .children(ask.context === null ? [] : [messageMarkdown(t, `context-${item.key}`, ask.context)])
       .child(ask.options.length === 0 ? div().text_size(12).text_color(t.muted).child("No options recorded")
         : v_flex().gap(2).children(ask.options.map((option, index) => this.optionRow(t, item, option, index, askMerge))))
       .children(item.recommendation === null || ask.options.some((option) => option.text === item.recommendation) ? []
@@ -264,6 +350,8 @@ export class InboxAnswers {
   }
 
   item(t: Palette, item: InboxItem, askMerge: AskMerge): Element {
+    if (item.action.kind === "run-died") return this.eventCard(t, item, item.action.failure)
+    if (usesQuestionCard(item)) return this.askCard(t, item, askMerge)
     const ask = item.ask
     return card(t).id(`item-${item.key}`).gap(6).p(12).min_w_0().flex_shrink_0()
       .child(h_flex().gap(8).items_start()

@@ -11,6 +11,8 @@ import type { Palette } from "./nova-theme-values"
 import { threadRow } from "./thread-row"
 import { whoLabel, type AskText, type ThreadCard } from "./thread"
 import { threadDecided, type ThreadControls } from "./thread-view"
+import { threadRunFailure } from "./run-failure"
+import { failureCause, failureEvidence, failureHeading } from "./run-failure-view"
 
 export interface ThreadActions extends Pick<ThreadControls, "reply" | "failure"> {
   readonly draft: (card: ThreadCard) => string | undefined
@@ -57,43 +59,49 @@ const displayAnswers = (cards: readonly ThreadCard[]): readonly ThreadCard[] => 
 
 interface TimelineOptions {
   readonly expandAnswers: boolean
-  readonly systemEvent?: (t: Palette, id: string, task: string, line: ThreadCard["line"]) => Element | null
 }
 
 export class ThreadTimeline {
   private readonly toggled = new Set<string>()
+
   private readonly options: TimelineOptions
 
   constructor(options: TimelineOptions = { expandAnswers: false }) {
     this.options = options
   }
 
-  private disclosure(t: Palette, id: string, title: string, body: () => Element, initiallyOpen = false): Element {
-    return trace(t, id, title, initiallyOpen !== this.toggled.has(id), cx => {
-      if (!this.toggled.delete(id)) this.toggled.add(id)
-      cx.notify()
-    }, body)
+  private toggle(id: string, cx: Context): void {
+    if (!this.toggled.delete(id)) this.toggled.add(id)
+    cx.notify()
   }
 
-  rows(t: Palette, task: string, history: readonly ThreadCard[], actions?: ThreadActions): Element[] {
+  private disclosure(t: Palette, id: string, title: string, body: () => Element, initiallyOpen = false, ink: Palette["foreground"] | Palette["muted"] = t.muted): Element {
+    return trace(t, id, title, initiallyOpen !== this.toggled.has(id), cx => this.toggle(id, cx), body, ink)
+  }
+
+  rows(t: Palette, task: string, history: readonly ThreadCard[], actions?: ThreadActions,
+    liveEvents?: ReadonlyMap<string, () => Element>): Element[] {
     const cards = displayAnswers(history)
-    const questions = new Map(cards.flatMap(card => card.ask === null ? [] : [[card.key, card.ask] as const]))
+    const questions = new Map(cards.flatMap(({ key, ask, line }) => ask === null ? [] : [[key, { ask, line }] as const]))
     const answered = new Set(cards.flatMap(({ line, questionKey }) => line.kind === "answer" && questionKey !== null ? [questionKey] : []))
     const rows = cards.filter(card => !answered.has(card.key)).map(card => {
       const id = `${task}-${card.key}`
       const { line } = card
-      if (line.who === "beat") {
-        const event = this.options.systemEvent?.(t, id, task, line)
-        if (event != null) return event
-      }
       const source = line.kind === "answer" && card.questionKey !== null ? questions.get(card.questionKey) : undefined
-      const body = source === undefined ? this.entry(t, id, card, actions) : this.disclosure(t, id,
-        `${line.who === "user" ? "You chose" : "Chose"}: ${line.text}`,
-        () => questionnaire(t, id, original(t, id, source, "review"), { mode: "review", selected: selectedAnswer(source, line.text) }),
-        this.options.expandAnswers)
+      const event = line.kind === "question" && line.id !== null ? liveEvents?.get(line.id) : undefined
+      const failure = threadRunFailure(task, source?.line ?? line)
+      const answer = `${line.who === "user" ? "You chose" : "Chose"}: ${line.text}`
+      const body = event !== undefined ? event()
+        : failure !== null ? v_flex().gap(8)
+          .child(source === undefined ? failureHeading(t, id) : messageProse(`${id}-answer`, answer))
+          .child(failureCause(t, id, failure))
+          .children(failureEvidence(t, id, failure, this.toggled.has(id), cx => this.toggle(id, cx)))
+        : source === undefined ? this.entry(t, id, card, actions)
+        : this.disclosure(t, id, answer, () => questionnaire(t, id, original(t, id, source.ask, "review"),
+          { mode: "review", selected: selectedAnswer(source.ask, line.text) }), this.options.expandAnswers, t.foreground)
       return threadRow(t, whoLabel(line), line.who === "user" ? "user-round" : "bot", body)
     })
-    const decisions = threadDecided(t, { task, entries: cards.map(card => card.line) })
+    const decisions = threadDecided(t, { task, entries: cards.map(({ line }) => line) })
     if (decisions.length > 0) rows.push(this.disclosure(t, `${task}-decided`, "Decision record",
       () => v_flex().gap(8).children(decisions)))
     return rows

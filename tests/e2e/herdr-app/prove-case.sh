@@ -24,19 +24,31 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 "$HERDR_LAB_HELPER" provision "$HERDR_LAB_SESSION"
-if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then printf 'Native case: ORC-1\n' >> "$GITHUB_STEP_SUMMARY"; fi
+cli="$repo/tests/fixtures/situations/herdr/cli.ts"
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  case_ids=$(bun --no-env-file "$cli" cases)
+else
+  case_ids=ORC-1
+fi
 
-run_case() {
-  bun --no-env-file "$repo/tests/fixtures/situations/herdr/cli.ts" case ORC-1 "$@"
-}
-
-run_case --output "$output"
+mkdir -- "$output"
+proof_status=0
+while IFS= read -r id; do
+  [[ $id =~ ^ORC-[1-9][0-9]*$ ]]
+  if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then printf 'Native case: %s\n' "$id" >> "$GITHUB_STEP_SUMMARY"; fi
+  status=0
+  bun --no-env-file "$cli" case "$id" --output "$output/$id" || status=$?
+  [[ $status -le 1 && -f $output/$id/result.json ]] || exit 90
+  if [[ $status != 0 ]]; then proof_status=$status; fi
+done <<< "$case_ids"
 
 status=0
-run_case --output "$proof/rejected" --reject-wrong-assertion || status=$?
+bun --no-env-file "$cli" case ORC-1 --output "$proof/rejected" --reject-wrong-assertion || status=$?
 [[ $status == 1 ]]
 jq -e '.caseId == "ORC-1" and (.themes | map(.theme) == ["graphite", "paper"]) and all(.themes[];
   .outcome == "assertion-failed" and (.frames[-1] |
     .step == 3 and .frame == 1 and ([.checks[] | select(.passed | not) | [.element, .visible]] == [["Question under the answer", false]])))' \
   "$proof/rejected/result.json" >/dev/null
 printf 'The runner rejects the wrong expectation that opening Thread reveals the question in both themes.\n'
+touch "$output/complete"
+exit "$proof_status"

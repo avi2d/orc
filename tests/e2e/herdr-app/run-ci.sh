@@ -11,8 +11,7 @@ bash "$repo/tests/e2e/herdr-app/prove-case.sh" "$output" || status=$?
 
 if [[ -d $output ]]; then
   mkdir -p "$repo/artifacts"
-  if [[ $status == 0 ]] || { [[ $status == 1 && -f $output/result.json ]] &&
-    jq -e 'any(.themes[]; .outcome != "passed")' "$output/result.json" >/dev/null; }; then
+  if [[ $status -le 1 && -f $output/complete ]]; then
     mv -- "$output" "$repo/artifacts/herdr-evidence"
   else
     mv -- "$output" "$repo/artifacts/herdr-diagnostics"

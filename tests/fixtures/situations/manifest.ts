@@ -23,6 +23,14 @@ const taskSituations = {
     title: "A run died", clock, focus: "after", task: "garden-1", run: "fixture-died",
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
   },
+  "run-died-unknown": {
+    title: "A run failed without a cause", clock, focus: "after", task: "garden-6", run: "fixture-unknown",
+    expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
+  },
+  "thread-answered": {
+    title: "An answer was recorded while a run was active", clock, focus: "after", task: "garden-5", run: "fixture-answered",
+    expected: { before: { threadEntries: ["question"] }, after: { threadEntries: ["question", "answer"] } }
+  },
   "thread-late": {
     title: "An answer was recorded after a run stopped", clock, focus: "after", task: "garden-2", run: "fixture-late",
     expected: { before: { threadEntries: ["question"] }, after: { threadEntries: ["question", "answer"] } }
