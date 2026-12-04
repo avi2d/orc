@@ -69,19 +69,21 @@ export const visualInput = (input: VisualFrame["input"], path: string, window: s
   const [x, y] = midpoint(match)
   const move = (left: number) => ["mousemove", "--window", window, String(left), String(y)]
   if (input.kind === "copy") {
-    command(["xdotool", ...move(match[0] - 3), "mousedown", "1", "sleep", "0.1",
-      ...move(match[2] + 5), "sleep", "0.1", "mouseup", "1", "key", "ctrl+c"])
+    command(["xdotool", ...move(match[0] + 1), "mousedown", "1", "sleep", "0.1",
+      ...move(x), "sleep", "0.1", ...move(match[2] + 6), "sleep", "0.1",
+      "mouseup", "1", "sleep", "0.2", "key", "--clearmodifiers", "ctrl+c"])
   } else {
     command(["xdotool", ...move(x), "click", "1"])
   }
   return [input.kind + " " + label, `window point (${x}, ${y}) from ${region} OCR`]
 }
 
-const clipboard = (): string => {
+const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> => {
   try {
-    return command(["xclip", "-out", "-selection", "clipboard"]).toString().trim()
+    const observed = command(["xclip", "-out", "-selection", "clipboard"]).toString().trim()
+    return { observed, passed: words(observed).join(" ") === words(expected).join(" ") }
   } catch {
-    return ""
+    return { observed: "No text available on the X11 clipboard", passed: false }
   }
 }
 
@@ -99,10 +101,7 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
     case "contains": return { ...base, expected: "Visible", observed, passed: visible }
     case "omits": return { ...base, expected: "Hidden", observed, passed: !visible }
     case "once": return { ...base, expected: "One occurrence", observed, passed: matches.length === 1 }
-    case "clipboard": {
-      const text = clipboard()
-      return { ...base, locator: "X11 clipboard", expected: label, observed: text, passed: words(text).join(" ") === words(label).join(" ") }
-    }
+    case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
     case "beside": {
       const [neighborRegion, neighborLabel] = check.neighbor
       const neighbor = matching(read(neighborRegion), neighborLabel).find(candidate =>
