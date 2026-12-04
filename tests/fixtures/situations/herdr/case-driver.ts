@@ -62,22 +62,44 @@ type Region = keyof typeof regions
 type Step = (typeof pilotSteps)[number][number]
 type Check = Step["checks"][number]
 
-const observe = (read: ReturnType<typeof readImage>, property: string, region: Region, pass: (value: string) => boolean): Observation => {
-  const observed = read(region)
-  return { property, locator: region + " OCR [" + regions[region].join(", ") + "]", observed, passed: pass(observed) }
+type Target = { readonly element: string; readonly region: Region; readonly expected: string }
+type Reading = Pick<Observation, "visible" | "passed">
+
+const observe = (read: ReturnType<typeof readImage>) =>
+  ({ element, region, expected }: Target, assess: (value: string) => Reading): Observation => {
+    const observed = read(region)
+    return { element, locator: region + " OCR", bounds: regions[region], expected, observed, ...assess(observed) }
+  }
+
+const textMatches = (matches: (value: string) => boolean) => (value: string): Reading =>
+  ({ visible: value !== "", passed: matches(value) })
+
+const presence = (matches: (value: string) => boolean, expectedVisible: boolean) => (value: string): Reading => {
+  const visible = matches(value)
+  return { visible, passed: visible === expectedVisible }
 }
 
 const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Observation[] => {
-  const question = normalize(reply.question)
+  const capture = observe(read)
+  const question = (value: string) => value.includes(normalize(reply.question))
+  const answer = "You chose: " + reply.answer
   switch (kind) {
-    case "runListed": return [observe(read, "run label", "runRow", (value) => value.includes(runLabel))]
-    case "runId": return [observe(read, "run id", "runId", (value) => value.includes(runId))]
-    case "stopped": return [observe(read, "run status starts with stopped", "status", (value) => /^stopped\b/.test(value))]
-    case "answerHeading": return [observe(read, "answer is the heading", "heading", (value) => value === normalize("You chose: " + reply.answer))]
-    case "questionHidden": return (["question", "detail"] as const)
-      .map((region) => observe(read, "question is absent", region, (value) => !value.includes(question)))
-    case "questionInside": return [observe(read, "question appears inside the answer", "question", (value) => value.includes(question))]
-    case "noDelivery": return [observe(read, "no delivery claim", "detail", (value) => !/\b(deliver\w*|relay\w*|sent)\b/.test(value))]
+    case "runListed": return [capture({ element: "Run row", region: "runRow", expected: runLabel },
+      textMatches((value) => value.includes(runLabel)))]
+    case "runId": return [capture({ element: "Run ID", region: "runId", expected: runId },
+      textMatches((value) => value.includes(runId)))]
+    case "stopped": return [capture({ element: "Run status", region: "status", expected: "Starts with Stopped" },
+      textMatches((value) => /^stopped\b/.test(value)))]
+    case "answerHeading": return [capture({ element: "Answer heading", region: "heading", expected: answer },
+      textMatches((value) => value === normalize(answer)))]
+    case "questionHidden": return [
+      capture({ element: "Question under the answer", region: "question", expected: "Hidden" }, presence(question, false)),
+      capture({ element: "Question in Thread", region: "detail", expected: "Hidden" }, presence(question, false))
+    ]
+    case "questionInside": return [capture({ element: "Question under the answer", region: "question", expected: reply.question },
+      presence(question, true))]
+    case "noDelivery": return [capture({ element: "Delivery claim", region: "detail", expected: "None" },
+      presence((value) => /\b(deliver\w*|relay\w*|sent)\b/.test(value), false))]
   }
 }
 
@@ -124,16 +146,20 @@ const record = async (step: Step, number: number, frame: number, app: ReturnType
   if (step.click === "runRow" && !readImage(screenshot)("runRow").includes(runLabel)) {
     throw new Error("The requested run is not in the row the driver can click.")
   }
+  const startedAt = new Date().toISOString()
+  const started = performance.now()
   command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
   command(["xdotool", "mousemove", "--window", window, "1100", "600"])
   const kinds = step.checks.map((kind): Check => app.mode === "reject" && kind === "questionHidden" ? "questionInside" : kind)
   const checks = await settle(kinds, screenshot, () => command([app.app, "shot", screenshot]), reply)
   const evidence = evidenceName(number, frame, app.theme)
-  const boxes = Object.entries(regions).filter(([region]) => checks.some(({ locator }) => locator.startsWith(region + " ")))
-    .map(([, box]) => box)
+  const boxes = [...new Set(checks.map(({ bounds }) => bounds))]
   appStatus(command([app.app, "status"]).toString())
   command(["python3", "-c", outline, screenshot, join(app.out, evidence), JSON.stringify(boxes)])
-  const reading = { step: number, frame, action: "click " + step.click, locator: `window point (${x}, ${y})`, checks } satisfies Frame
+  const reading = {
+    step: number, frame, action: "click " + step.click, locator: `window point (${x}, ${y})`, checks,
+    startedAt, durationMs: Math.round(performance.now() - started)
+  } satisfies Frame
   await Bun.write(join(app.out, evidence.replace(/\.png$/, ".json")), JSON.stringify(reading))
   return checks.every(({ passed }) => passed)
 }

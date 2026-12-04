@@ -32,7 +32,11 @@ const publish = async (options: {
         theme, outcome: status === "passed" ? "passed" : "launcher-failed",
         frames: status === "failed" ? [] : shots.map(([step, frame]) => ({
           step: options.invalidStep ?? step, frame, action: "click row", locator: "window point (10, 20)",
-          checks: [{ property: "run status", locator: "status OCR", observed: "stopped", passed: true }]
+          startedAt: "2026-12-04T10:00:00.000Z", durationMs: 250,
+          checks: [{
+            element: "Run status", locator: "status OCR", bounds: [398, 106, 720, 129],
+            observed: "stopped | waiting", expected: "Starts with Stopped", visible: true, passed: true
+          }]
         }))
       }))
     }))
@@ -78,8 +82,17 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     expect(result.steps.map(({ position }) => position)).toEqual([1, 2, 3])
     expect(result.steps.map(({ attachments }) => attachments.length)).toEqual(status === "passed" ? [2, 2, 4] : [0, 0, 0])
     expect(result.steps.every(({ comment }) => comment.includes("Graphite") && comment.includes("Paper"))).toBe(true)
-    if (status === "passed") expect(result.steps.map(({ comment }) => comment.includes('Observed: "stopped"'))).toEqual([true, true, true])
+    if (status === "passed") expect(result.steps.map(({ comment }) => comment.split("\n")[0]))
+      .toEqual(["**✅ 2 of 2 checks passed**", "**✅ 2 of 2 checks passed**", "**✅ 4 of 4 checks passed**"])
   }
+})
+
+test("escapes OCR pipes so they do not add a column to the Qase step comment", async () => {
+  const published = await publish()
+  expect(published.exitCode, published.stderr).toBe(0)
+  const result = resultBody(published.calls.find(({ path }) => path === "result/ORC/92")?.body ?? "")
+  expect(result.steps[0]?.comment).toContain("| Run status | Yes | Starts with Stopped | stopped \\| waiting | status OCR | (398, 106); 322 × 23 px | ✅ |")
+  expect(result.steps[0]?.comment).toContain("Start: `2026-12-04T10:00:00.000Z`. Duration: 250 ms.")
 })
 
 test.each([

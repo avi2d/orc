@@ -1,9 +1,10 @@
 import { lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
-import { decodeCaseResult, ordinal, type Frame, type ThemeResult } from "../../fixtures/situations/herdr/case-result"
+import { decodeCaseResult, ordinal, type ThemeResult } from "../../fixtures/situations/herdr/case-result"
 import { caseId, caseNumber, evidenceName, pilotSteps, project } from "../../fixtures/situations/herdr/pilot"
 import { checkCase, qaseClient, QaseReportError, response } from "./qase"
+import { stepComment } from "./qase-comment"
 
 const hash = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/))
 const readRunId = response(Schema.Struct({ id: ordinal }))
@@ -30,24 +31,13 @@ const validTheme = ({ outcome, frames }: ThemeResult): boolean => {
   return failure === -1 && (outcome !== "passed" || frames.length === expectedFrames.length)
 }
 
-const describeFrame = ({ action, locator, checks }: Frame): string => [
-  "Action: " + action,
-  "Locator: " + locator,
-  ...checks.map(({ property, locator, observed, passed }) =>
-    `${passed ? "Pass" : "Fail"}: ${property} at ${locator}. Observed: ${JSON.stringify(observed)}`)
-].join("\n")
-
 const stepEvidence = (number: number, themes: readonly ThemeResult[]) => {
   const readings = themes.map(({ frames, theme, outcome }) => ({ theme, outcome, frames: frames.filter(({ step }) => step === number) }))
   const names = readings.flatMap(({ theme, frames }) => frames.map(({ step, frame }) => evidenceName(step, frame, theme)))
-  const comment = readings.map(({ theme, frames, outcome }) => {
-    const title = theme === "graphite" ? "Graphite" : "Paper"
-    return title + "\n" + (frames.length === 0 ? "Not reached (" + outcome + ")." : frames.map(describeFrame).join("\n\n"))
-  }).join("\n\n")
   const failed = readings.some(({ frames }) => frames.some(({ checks }) => checks.some(({ passed }) => !passed)))
   const complete = readings.every(({ frames }) => frames.length === pilotSteps[number - 1]?.length)
   const status = failed ? "failed" : complete ? "passed" : "blocked"
-  return { names, comment, status } as const
+  return { names, comment: stepComment(readings, status), status } as const
 }
 
 const png = async (path: string) => {

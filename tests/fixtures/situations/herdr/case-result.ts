@@ -4,10 +4,15 @@ import { caseId } from "./pilot"
 
 export const ordinal = Schema.Int.check(Schema.isGreaterThan(0))
 const check = Schema.Struct({
-  property: Schema.NonEmptyString, locator: Schema.NonEmptyString, observed: Schema.String, passed: Schema.Boolean
+  element: Schema.NonEmptyString, locator: Schema.NonEmptyString,
+  bounds: Schema.Tuple([Schema.Int, Schema.Int, Schema.Int, Schema.Int]),
+  expected: Schema.NonEmptyString, observed: Schema.String,
+  visible: Schema.Boolean, passed: Schema.Boolean
 })
 const frame = Schema.Struct({
   step: ordinal, frame: ordinal, action: Schema.NonEmptyString, locator: Schema.NonEmptyString,
+  startedAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)),
+  durationMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   checks: Schema.NonEmptyArray(check)
 })
 const themeResult = Schema.Struct({

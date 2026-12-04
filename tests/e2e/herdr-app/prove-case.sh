@@ -37,6 +37,6 @@ run_case --output "$proof/rejected" --reject-wrong-assertion || status=$?
 [[ $status == 1 ]]
 jq -e '.caseId == "ORC-1" and (.themes | map(.theme) == ["graphite", "paper"]) and all(.themes[];
   .outcome == "assertion-failed" and (.frames[-1] |
-    .step == 3 and .frame == 1 and ([.checks[] | select(.passed | not) | .property] == ["question appears inside the answer"])))' \
+    .step == 3 and .frame == 1 and ([.checks[] | select(.passed | not) | [.element, .visible]] == [["Question under the answer", false]])))' \
   "$proof/rejected/result.json" >/dev/null
 printf 'The runner rejects the wrong expectation that opening Thread reveals the question in both themes.\n'
