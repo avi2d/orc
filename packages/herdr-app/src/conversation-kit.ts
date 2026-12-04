@@ -1,5 +1,6 @@
 import { type Context, type Element, div } from "gpui-kit"
-import { Button, h_flex, v_flex } from "gpui-base"
+import { Button, TextView, h_flex, v_flex } from "gpui-base"
+import { codeFence } from "./message-markdown"
 import { novaButton, novaControl } from "./nova-button"
 import { novaDisclosureGuide, novaDisclosureTrigger, novaRadioMark } from "./nova-controls"
 import { novaIcon } from "./nova-icon"
@@ -64,4 +65,6 @@ export const codeBlock = (t: Palette, id: string, title: string, code: string, c
         cx.write_to_clipboard(code)
         onCopy(cx)
       }).size(24).accessibility_label(copied ? "Copied" : "Copy").tooltip(copied ? "Copied" : "Copy")))
-    .child(div().id(`${id}-source`).px(12).py(12).min_w_0().overflow_x_scrollbar().font_family(monospace()).text_size(nova.size.sm).whitespace_nowrap().child(code))
+    .child(div().px(12).py(12).w_full().min_w_0().overflow_x_scrollbar()
+      .child(TextView.markdown(`${id}-source`, codeFence(code)).selectable(true).scrollable(false)
+        .font_family(monospace()).text_size(nova.size.body).line_height(`${nova.lineHeight.body}px`).whitespace_nowrap()))

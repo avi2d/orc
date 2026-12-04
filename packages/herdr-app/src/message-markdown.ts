@@ -13,6 +13,12 @@ const wrapInlineLines = (html: string, open: string, close: string): string =>
 // TextView drops <br> and folds newlines inside inline tags.
 const preformattedLines = (html: string): string => `<pre>${html.replaceAll(inlineBreak, "\n")}</pre>\n`
 
+export const codeFence = (source: string): string => {
+  const length = (source.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length + 1), 3)
+  const fence = "`".repeat(length)
+  return `${fence}\n${source}\n${fence}`
+}
+
 export const proseHtml = (source: string): string =>
   source.split("\n").map(line => `<p>${textParts(line).map(({ text, opens }) =>
     opens === null ? escapeText(text) : `<a href="${escapeAttribute(opens)}">${escapeText(text)}</a>`).join("")}</p>\n`).join("")

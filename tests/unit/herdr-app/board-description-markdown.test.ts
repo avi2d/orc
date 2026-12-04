@@ -14,7 +14,8 @@ test("Board Description uses the shared fenced code control and keeps unsupporte
   panel.tab = "Description"
   const description = panel.tabBody(resolvePalette({}), task, [])
   expect(find(description, "description-garden-1-text-0")?.kids).toEqual(["<h3>foo</h3>\n"])
-  expect(find(description, "description-garden-1-code-1-source")?.kids).toEqual(["<\n >"])
+  expect(find(description, "description-garden-1-code-1-source")?.calls.find(call => call.name === "markdown")?.args)
+    .toEqual(["```\n<\n >\n```"])
   expect(find(description, "description-garden-1-code-1-copy")).not.toBeNull()
   expect(find(description, "description-garden-1-text-2")?.kids).toEqual(["<p>&lt;unknown-marker&gt;</p>\n"])
 })
