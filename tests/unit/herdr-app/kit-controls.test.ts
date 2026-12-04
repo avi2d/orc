@@ -122,12 +122,16 @@ test("Chat takes the first tab's page and Backlog the second instead of keeping 
   expect(setting(childAt(tabs, 0), "pressed")).toBe(true)
 })
 
-test("tooltips and the shortcuts dialog use Ctrl instead of Cmd on Windows and Linux without adding tab labels", async () => {
-  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
-  const { default: OrcKeybindings } = await import("../../../packages/herdr-app/mods/orc-keybindings/main")
-  const previous = appPlatform.current
-  try {
-    for (const platform of ["macos", "linux", "windows"] as const) {
+for (const [platform, expected, rejected] of [
+  ["macos", "Mac symbols", "Ctrl"],
+  ["linux", "Ctrl", "Mac symbols"],
+  ["windows", "Ctrl", "Mac symbols"]
+] as const) {
+  test(`tooltips and the shortcuts dialog use ${expected} instead of ${rejected} on ${platform} without adding tab labels`, async () => {
+    const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
+    const { default: OrcKeybindings } = await import("../../../packages/herdr-app/mods/orc-keybindings/main")
+    const previous = appPlatform.current
+    try {
       appPlatform.current = platform
       const page = new OrcTabs().render(cx)
       const words = shown(new OrcKeybindings().render())
@@ -141,11 +145,11 @@ test("tooltips and the shortcuts dialog use Ctrl instead of Cmd on Windows and L
         expect(setting(tab, "tooltip")).toBe(`${label} (${key})`)
         expect(words).toContain(`${label} ${key}`)
       }
+    } finally {
+      appPlatform.current = previous
     }
-  } finally {
-    appPlatform.current = previous
-  }
-})
+  })
+}
 
 test("the toolbar and shortcuts dialog put Settings last instead of Keyboard shortcuts", async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
