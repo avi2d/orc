@@ -15,5 +15,5 @@ export const pilotSteps = [
   ]
 ] as const
 
-export const evidenceName = (step: number, frame: number, theme: "graphite" | "paper") =>
+export const evidenceName = (step: number, frame: number, theme: "graphite" | "paper"): string =>
   `step-${step}--frame-${frame}--${theme}.png`

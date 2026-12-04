@@ -6,10 +6,10 @@ import { caseId, caseNumber, evidenceName, pilotSteps, project } from "../../fix
 import { checkCase, qaseClient, QaseReportError, response } from "./qase"
 import { stepComment } from "./qase-comment"
 
-const hash = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/))
+const fileHash = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/))
 const readRunId = response(Schema.Struct({ id: ordinal }))
-const readUploads = response(Schema.Array(Schema.Struct({ filename: Schema.String, hash })))
-const readResultHash = response(Schema.Struct({ case_id: Schema.Literal(caseNumber), hash }))
+const readUploads = response(Schema.Array(Schema.Struct({ filename: Schema.String, hash: fileHash })))
+const readResultHash = response(Schema.Struct({ case_id: Schema.Literal(caseNumber), hash: fileHash }))
 const readPostedResult = response(Schema.Struct({
   case_id: Schema.Literal(caseNumber), status: Schema.String,
   steps: Schema.Array(Schema.Struct({
@@ -23,10 +23,8 @@ const expectedFrames = pilotSteps.flatMap((actions, step) => actions.map((_, fra
 
 const validTheme = ({ outcome, frames }: ThemeResult): boolean => {
   const failure = frames.findIndex(({ checks }) => checks.some(({ passed }) => !passed))
-  if (frames.some(({ step, frame }, index) => {
-    const expected = expectedFrames[index]
-    return expected === undefined || step !== expected.step || frame !== expected.frame
-  })) return false
+  if (frames.length > expectedFrames.length ||
+    frames.some(({ step, frame }, index) => step !== expectedFrames[index].step || frame !== expectedFrames[index].frame)) return false
   if (outcome === "assertion-failed") return failure >= 0 && failure === frames.length - 1
   return failure === -1 && (outcome !== "passed" || frames.length === expectedFrames.length)
 }
@@ -87,8 +85,8 @@ const verifySteps = (recorded: ReturnType<typeof readPostedResult>["result"], st
   const status = { passed: 1, failed: 2, blocked: 3 }
   if (recorded.steps.length !== steps.length || steps.some((step, index) => {
     const actual = recorded.steps[index]
-    const filenames = actual?.attachments?.map(({ filename }) => filename) ?? []
-    return actual?.status !== status[step.status] || actual.comment !== step.comment ||
+    const filenames = actual.attachments?.map(({ filename }) => filename) ?? []
+    return actual.status !== status[step.status] || actual.comment !== step.comment ||
       filenames.length !== step.names.length || step.names.some((name) => !filenames.includes(name))
   })) throw new QaseReportError("Qase did not return the submitted step comments and screenshots.")
 }
@@ -118,14 +116,10 @@ const main = async (): Promise<void> => {
   const runLink = "https://app.qase.io/run/" + project + "/dashboard/" + runId
   const resultHash = readResultHash(await request(results + "/" + runId, {
     case_id: caseNumber, status,
-    steps: caseSteps.map(({ action }, index) => {
-      const step = steps[index]
-      if (step === undefined) throw new QaseReportError("Missing step evidence.")
-      return {
-        position: index + 1, action, status: step.status, comment: step.comment,
-        attachments: step.names.map((name) => hashes.get(name))
-      }
-    })
+    steps: steps.map((step, index) => ({
+      position: index + 1, action: caseSteps[index].action, status: step.status, comment: step.comment,
+      attachments: step.names.map((name) => hashes.get(name))
+    }))
   })).result.hash
   const recorded = readPostedResult(await request(results + "/" + resultHash)).result
   if (recorded.status !== status) throw new QaseReportError("Qase did not return the submitted case status.")

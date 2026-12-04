@@ -3,7 +3,7 @@ import { caseId, caseNumber, pilotSteps, project } from "../../fixtures/situatio
 
 export class QaseReportError extends Error {}
 
-export const response = <S extends Schema.ConstraintDecoder<unknown>>(result: S) =>
+export const response = <S extends Schema.ConstraintDecoder<unknown>>(result: S): ((input: unknown) => Schema.Struct.Type<{ readonly status: Schema.Literal<true>; readonly result: S }>) =>
   Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ status: Schema.Literal(true), result })))
 
 export const qaseClient = (token: string) => async (path: string, body?: FormData | object): Promise<string> => {
@@ -25,7 +25,7 @@ const readCase = response(Schema.Struct({
   }))
 }))
 
-export const checkCase = async (request: ReturnType<typeof qaseClient>) => {
+export const checkCase = async (request: ReturnType<typeof qaseClient>): Promise<readonly { readonly action: string }[]> => {
   const { steps } = readCase(await request("case/" + project + "/" + caseNumber)).result
   if (steps.length !== pilotSteps.length || steps.some((step) => (step.steps?.length ?? 0) > 0)) {
     throw new QaseReportError(caseId + " has " + steps.length + " top-level steps in Qase; the pilot requires " +

@@ -5,7 +5,7 @@ type StepStatus = "passed" | "failed" | "blocked"
 
 const themeName = (theme: ThemeStep["theme"]) => theme === "graphite" ? "Graphite" : "Paper"
 
-const text = (value: string) => value.replaceAll("\\", "\\\\").replace(/[|`*_\[\]<>&]/g, "\\$&").replace(/\s+/g, " ").trim()
+const text = (value: string) => value.replaceAll("\\", "\\\\").replace(/[|`*_[\]<>&]/g, "\\$&").replace(/\s+/g, " ").trim()
 const code = (value: string) => "`" + value.replaceAll("`", "'") + "`"
 
 const cells = ({ element, locator, bounds, expected, observed, visible, passed }: Observation): string[] => {
@@ -22,7 +22,7 @@ const table = (checks: readonly Observation[]): string => [
   ...checks.map((check) => "| " + cells(check).map(text).join(" | ") + " |")
 ].join("\n")
 
-const technical = (theme: ThemeStep["theme"], frames: readonly [Frame, ...Frame[]]): string => {
+const technical = (theme: ThemeStep["theme"], frames: readonly Frame[]): string => {
   const start = frames[0].startedAt
   const end = Math.max(...frames.map(({ startedAt, durationMs }) => Date.parse(startedAt) + durationMs))
   const duration = end - Date.parse(start)
@@ -42,8 +42,7 @@ export const stepComment = (readings: readonly ThemeStep[], status: StepStatus):
   const count = `${passed} of ${checks.length} ${checks.length === 1 ? "check" : "checks"} passed`
   const verdict = status === "blocked" ? (checks.length === 0 ? "⏸️ Step not reached" : "⏸️ " + count + " (step incomplete)") :
     (status === "passed" ? "✅ " : "❌ ") + count
-  const details = readings.flatMap(({ theme, frames: [first, ...rest] }) =>
-    first === undefined ? [] : [technical(theme, [first, ...rest])])
+  const details = readings.filter(({ frames }) => frames.length > 0).map(({ theme, frames }) => technical(theme, frames))
   return [
     "**" + verdict + "**", ...readings.map(describe),
     ...(details.length === 0 ? [] : ["**Technical details**\n\n" + details.join("\n")])
