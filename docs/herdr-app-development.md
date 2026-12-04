@@ -181,6 +181,7 @@ Publishing creates a run but does not change the case.
 In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
 The Qase token is available only to the step that checks the case and publishes the result.
 Each attempt that publishes gets its own Qase run.
+When `herdr-app` leaves only diagnostics and no `result.json`, the `qase` job fails and publishes nothing.
 A run without the token, such as a pull request from a fork, skips publishing and says so in the job summary.
 Open that run from the `qase` job summary.
 
