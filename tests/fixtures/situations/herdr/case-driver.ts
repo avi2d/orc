@@ -1,5 +1,6 @@
 import { join } from "node:path"
 import { Schema } from "effect"
+import { themes } from "./captures"
 import { decodeReply, type SavedExchange } from "./case-schema"
 import type { Frame, Observation } from "./case-result"
 import { evidenceName, pilotSteps, runId, runLabel } from "./pilot"
@@ -30,6 +31,8 @@ const regions = {
 const appStatus = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
   layout: Schema.Literal("orc"), errors: Schema.Tuple([]), overlays: Schema.Tuple([])
 })))
+
+const isTheme = Schema.is(Schema.Literals(themes))
 
 const normalize = (value: string): string => value.toLowerCase().replace(/\s+/g, " ").trim()
 
@@ -64,6 +67,7 @@ type Check = Step["checks"][number]
 
 type Target = { readonly element: string; readonly region: Region; readonly expected: string }
 type Reading = Pick<Observation, "visible" | "passed">
+type Nonempty<T> = readonly [T, ...T[]]
 
 const observe = (read: ReturnType<typeof readImage>) =>
   ({ element, region, expected }: Target, assess: (value: string) => Reading): Observation => {
@@ -79,7 +83,7 @@ const presence = (matches: (value: string) => boolean, expectedVisible: boolean)
   return { visible, passed: visible === expectedVisible }
 }
 
-const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Observation[] => {
+const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Nonempty<Observation> => {
   const capture = observe(read)
   const question = (value: string) => value.includes(normalize(reply.question))
   const answer = "You chose: " + reply.answer
@@ -118,19 +122,20 @@ image.save(sys.argv[2])
 const scratchApp = () => {
   const [replyPath, mode] = process.argv.slice(2)
   const { SCRATCH_APP_BIN: app, SCRATCH_APP_PID: pid, SCRATCH_APP_OUTPUT: out, SCRATCH_APP_THEME: theme, HERDR_APP_HOME: home } = process.env
-  if (!replyPath || !app || !pid || !out || !home || (theme !== "graphite" && theme !== "paper") ||
+  if (!replyPath || !app || !pid || !out || !home || !isTheme(theme) ||
     (mode !== "case" && mode !== "reject")) {
     throw new Error("Run the native driver inside the verified scratch App.")
   }
   return { replyPath, app, pid, out, home, theme, mode }
 }
 
-const settle = async (checks: readonly Check[], screenshot: string, capture: () => void, reply: SavedExchange) => {
+const settle = async (checks: Nonempty<Check>, screenshot: string, capture: () => void, reply: SavedExchange) => {
   const deadline = Date.now() + 6_000
   const inspect = () => {
     capture()
     const read = readImage(screenshot)
-    return checks.flatMap((kind) => check(kind, read, reply))
+    const [head, ...tail] = checks
+    return [...check(head, read, reply), ...tail.flatMap((kind) => check(kind, read, reply))] as const
   }
   let observations = inspect()
   while (observations.some(({ passed }) => !passed) && Date.now() < deadline) {
@@ -150,8 +155,9 @@ const record = async (step: Step, number: number, frame: number, app: ReturnType
   const started = performance.now()
   command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
   command(["xdotool", "mousemove", "--window", window, "1100", "600"])
-  const kinds = step.checks.map((kind): Check => app.mode === "reject" && kind === "questionHidden" ? "questionInside" : kind)
-  const checks = await settle(kinds, screenshot, () => command([app.app, "shot", screenshot]), reply)
+  const rejecting = (kind: Check): Check => app.mode === "reject" && kind === "questionHidden" ? "questionInside" : kind
+  const [firstKind, ...otherKinds] = step.checks
+  const checks = await settle([rejecting(firstKind), ...otherKinds.map(rejecting)], screenshot, () => command([app.app, "shot", screenshot]), reply)
   const evidence = evidenceName(number, frame, app.theme)
   const boxes = [...new Set(checks.map(({ bounds }) => bounds))]
   appStatus(command([app.app, "status"]).toString())

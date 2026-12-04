@@ -15,8 +15,9 @@ const uploads = new Map<string, string>()
 let steps: ReturnType<typeof readResult>["steps"] = []
 
 const upload = async (request: Request): Promise<unknown> => {
-  const files = (await request.formData()).getAll("file[]")
-  if (files.length !== 8 || !files.every((file) => file instanceof File && file.size > 24)) {
+  const parts = (await request.formData()).getAll("file[]")
+  const files = parts.filter((part) => part instanceof File)
+  if (files.length !== 8 || parts.length !== 8 || !files.every((file) => file.size > 24)) {
     return new Response("", { status: 400 })
   }
   return scenario === "missing-upload" ? [] : files.map(({ name }, index) => {
