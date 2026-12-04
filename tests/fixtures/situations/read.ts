@@ -13,6 +13,8 @@ import { seedUpdateFailure } from "./update-failed"
 
 const seeds = {
   "run-died": seedRunDeath,
+  "run-died-unknown": (home: string, stage: Stage) => seedRunDeath(home, stage, "run-died-unknown"),
+  "thread-answered": (home: string, stage: Stage) => seedEscalation(home, stage, "thread-answered"),
   "thread-late": seedLateAnswer,
   "task-held": seedHeldTask,
   "update-failed": seedUpdateFailure,

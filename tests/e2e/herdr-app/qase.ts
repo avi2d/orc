@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { caseId, caseNumber, pilotSteps, project } from "../../fixtures/situations/herdr/pilot"
+import { project } from "../../fixtures/situations/herdr/pilot"
 
 export class QaseReportError extends Error {}
 
@@ -19,17 +19,17 @@ export const qaseClient = (token: string) => async (path: string, body?: FormDat
 }
 
 const readCase = response(Schema.Struct({
-  id: Schema.Literal(caseNumber),
+  id: Schema.Int,
   steps: Schema.Array(Schema.Struct({
     action: Schema.NonEmptyString, steps: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown)))
   }))
 }))
 
-export const checkCase = async (request: ReturnType<typeof qaseClient>): Promise<readonly { readonly action: string }[]> => {
-  const { steps } = readCase(await request("case/" + project + "/" + caseNumber)).result
-  if (steps.length !== pilotSteps.length || steps.some((step) => (step.steps?.length ?? 0) > 0)) {
-    throw new QaseReportError(caseId + " has " + steps.length + " top-level steps in Qase; the pilot requires " +
-      pilotSteps.length + " steps without substeps.")
+export const checkCase = async (request: ReturnType<typeof qaseClient>, number: number, count: number): Promise<ReturnType<typeof readCase>["result"]["steps"]> => {
+  const { id, steps } = readCase(await request("case/" + project + "/" + number)).result
+  if (id !== number) throw new QaseReportError("Qase returned a different case ID.")
+  if (steps.length !== count || steps.some((step) => (step.steps?.length ?? 0) > 0)) {
+    throw new QaseReportError(`${project}-${number} has ${steps.length} top-level steps in Qase; the automation needs ${count} steps without substeps.`)
   }
   return steps
 }

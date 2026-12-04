@@ -1,0 +1,123 @@
+import { type Bounds, command, hasPrimaryFill, ocr } from "./case-image"
+import type { Observation } from "./case-result"
+import type { Theme } from "./captures"
+import { regions, type VisualFrame } from "./native-cases"
+
+type Region = keyof typeof regions
+type Word = { readonly text: string; readonly bounds: Bounds }
+
+const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+
+const screenLines = (path: string, region: Region): readonly Word[][] => {
+  const bounds = regions[region]
+  const lines = new Map<string, Word[]>()
+  for (const row of ocr(path, bounds, "11", "tsv").split("\n").slice(1)) {
+    const [level, page, block, paragraph, line, , left, top, width, height, , text] = row.split("\t")
+    if (level !== "5" || !text) continue
+    const point = (origin: number, value: number) => origin + Math.round((value - 24) / 3)
+    const x1 = point(bounds[0], Number(left))
+    const y1 = point(bounds[1], Number(top))
+    const x2 = point(bounds[0], Number(left) + Number(width))
+    const y2 = point(bounds[1], Number(top) + Number(height))
+    if (![x1, y1, x2, y2].every(Number.isFinite)) continue
+    const key = [page, block, paragraph, line].join(":")
+    const rowWords = lines.get(key) ?? []
+    rowWords.push(...words(text).map(word => ({ text: word, bounds: [x1, y1, x2, y2] as const })))
+    lines.set(key, rowWords)
+  }
+  return [...lines.values()]
+}
+
+const groupBounds = (group: readonly Word[]): Bounds => [
+  Math.min(...group.map(({ bounds }) => bounds[0])),
+  Math.min(...group.map(({ bounds }) => bounds[1])),
+  Math.max(...group.map(({ bounds }) => bounds[2])),
+  Math.max(...group.map(({ bounds }) => bounds[3]))
+]
+
+const matching = (lines: readonly Word[][], label: string): readonly Bounds[] => {
+  const needle = words(label)
+  return lines.flatMap(line => line.flatMap((_word, start) => {
+    const group = line.slice(start, start + needle.length)
+    return group.length === needle.length && group.every(({ text }, offset) => text === needle[offset]) ? [groupBounds(group)] : []
+  }))
+}
+
+const reader = (path: string) => {
+  const seen = new Map<Region, readonly Word[][]>()
+  return (region: Region) => {
+    const lines = seen.get(region) ?? screenLines(path, region)
+    seen.set(region, lines)
+    return lines
+  }
+}
+
+const midpoint = (bounds: Bounds): readonly [number, number] =>
+  [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
+
+export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void): readonly [string, string] => {
+  if (input.kind === "inspect") return ["inspect visible card", "no input"]
+  const [region, label] = input.target
+  capture()
+  const match = matching(screenLines(path, region), label).at(0)
+  if (match === undefined) throw new Error(`Cannot locate ${label} in ${region}.`)
+  const [x, y] = midpoint(match)
+  const move = (left: number) => ["mousemove", "--window", window, String(left), String(y)]
+  if (input.kind === "copy") {
+    command(["xdotool", ...move(match[0] - 3), "mousedown", "1", "sleep", "0.1",
+      ...move(match[2] + 5), "sleep", "0.1", "mouseup", "1", "key", "ctrl+c"])
+  } else {
+    command(["xdotool", ...move(x), "click", "1"])
+  }
+  return [input.kind + " " + label, `window point (${x}, ${y}) from ${region} OCR`]
+}
+
+const clipboard = (): string => {
+  try {
+    return command(["xclip", "-out", "-selection", "clipboard"]).toString().trim()
+  } catch {
+    return ""
+  }
+}
+
+const assess = (check: VisualFrame["checks"][number], lines: readonly Word[][], path: string, theme: Theme): Observation => {
+  const [region, label] = check.target
+  const matches = matching(lines, label)
+  const hit = matches.at(0)
+  const locator = region + " OCR"
+  const bounds = hit ?? regions[region]
+  const visible = hit !== undefined
+  const observed = lines.map(line => line.map(({ text }) => text).join(" ")).join("\n")
+  const base = { element: label, locator, bounds, visible }
+  switch (check.kind) {
+    case "contains": return { ...base, expected: "Visible", observed, passed: visible }
+    case "omits": return { ...base, expected: "Hidden", observed, passed: !visible }
+    case "once": return { ...base, expected: "One occurrence", observed, passed: matches.length === 1 }
+    case "clipboard": {
+      const text = clipboard()
+      return { ...base, locator: "X11 clipboard", expected: label, observed: text, passed: words(text).join(" ") === words(label).join(" ") }
+    }
+    case "beside": {
+      const next = matching(lines, check.label)
+      const sameRow = hit !== undefined && next.some(candidate => candidate[0] >= hit[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit)[1]) <= 8)
+      return { ...base, expected: "Beside " + check.label, observed, passed: sameRow }
+    }
+    case "radio":
+    case "button": {
+      const [left] = bounds
+      const [, y] = midpoint(bounds)
+      const sample: Bounds = check.kind === "radio" ? [left - 24, y - 7, left - 7, y + 7] : [left - 8, y - 5, left - 2, y + 5]
+      const active = visible && hasPrimaryFill(path, sample, theme)
+      const term = check.kind === "radio" ? "Selected" : "Enabled"
+      return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
+        expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
+    }
+  }
+}
+
+export const visualObservations = (checks: VisualFrame["checks"], path: string, theme: Theme): readonly [Observation, ...Observation[]] => {
+  const read = reader(path)
+  const [first, ...rest] = checks
+  const observe = (check: VisualFrame["checks"][number]) => assess(check, read(check.target[0]), path, theme)
+  return [observe(first), ...rest.map(observe)]
+}

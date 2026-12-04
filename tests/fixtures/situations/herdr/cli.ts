@@ -11,10 +11,12 @@ import { isSituationId, situations, stages, type Stage, type SituationId } from 
 import { captureLanding, landingOptions, themes, type Landing, type Theme } from "./captures"
 import { fitsNativeSockets, nativeTools, openNative } from "./native"
 import { readFixture } from "../read"
+import { nativeCaseIds } from "./native-cases"
 
 const usage = [
   "bun run fixtures list",
-  "bun run fixtures case ORC-1 --output <new-directory>",
+  "bun run fixtures cases",
+  "bun run fixtures case <Qase case ID> --output <new-directory>",
   "bun run fixtures open <case> [--stage before|after] [--theme graphite|paper]",
   `bun run fixtures capture <case> [--stage before|after] [--themes graphite,paper] [--landing ${landingOptions.join("|")}] [--output <directory>]`
 ].join("\n")
@@ -69,18 +71,25 @@ const show = async (
   console.log(base + ".png")
 }, process.env, process.platform === "darwin" ? fitsNativeSockets : undefined)
 
+const listing = (command: string | undefined): readonly string[] | null => {
+  switch (command) {
+    case "list": return Object.entries(situations).map(([key, { title, focus }]) => `${key}\t${title}\t${focus}`)
+    case "cases": return nativeCaseIds
+    case "--help": return [usage]
+    case undefined:
+    default: return null
+  }
+}
+
 const main = async (): Promise<void> => {
   const args = process.argv.slice(2)
   if (args[0] === "--") args.shift()
   const command = args.at(0)
   const id = args.at(1)
   const flags = args.slice(2)
-  if (command === "list" && id === undefined) {
-    for (const [key, { title, focus }] of Object.entries(situations)) console.log(`${key}\t${title}\t${focus}`)
-    return
-  }
-  if (command === "--help" && id === undefined) {
-    console.log(usage)
+  const lines = id === undefined ? listing(command) : null
+  if (lines !== null) {
+    for (const line of lines) console.log(line)
     return
   }
   if (command === "case" && id !== undefined) {

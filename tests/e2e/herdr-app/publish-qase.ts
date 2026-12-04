@@ -2,16 +2,17 @@ import { lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { decodeCaseResult, ordinal, type ThemeResult } from "../../fixtures/situations/herdr/case-result"
-import { caseId, caseNumber, evidenceName, pilotSteps, project } from "../../fixtures/situations/herdr/pilot"
+import { nativeCase, nativeCaseIds } from "../../fixtures/situations/herdr/native-cases"
+import { evidenceName, project } from "../../fixtures/situations/herdr/pilot"
 import { checkCase, qaseClient, QaseReportError, response } from "./qase"
 import { stepComment } from "./qase-comment"
 
 const fileHash = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/))
 const readRunId = response(Schema.Struct({ id: ordinal }))
 const readUploads = response(Schema.Array(Schema.Struct({ filename: Schema.String, hash: fileHash })))
-const readResultHash = response(Schema.Struct({ case_id: Schema.Literal(caseNumber), hash: fileHash }))
+const readResultHash = response(Schema.Struct({ case_id: ordinal, hash: fileHash }))
 const readPostedResult = response(Schema.Struct({
-  case_id: Schema.Literal(caseNumber), status: Schema.String,
+  case_id: ordinal, status: Schema.String,
   steps: Schema.Array(Schema.Struct({
     status: Schema.Int, comment: Schema.String,
     attachments: Schema.optional(Schema.Array(Schema.Struct({ filename: Schema.String })))
@@ -19,9 +20,8 @@ const readPostedResult = response(Schema.Struct({
 }))
 const readAccepted = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ status: Schema.Literal(true) })))
 
-const expectedFrames = pilotSteps.flatMap((actions, step) => actions.map((_, frame) => ({ step: step + 1, frame: frame + 1 })))
-
-const validTheme = ({ outcome, frames }: ThemeResult): boolean => {
+const validTheme = (plan: readonly (readonly unknown[])[], { outcome, frames }: ThemeResult): boolean => {
+  const expectedFrames = plan.flatMap((actions, step) => actions.map((_, frame) => ({ step: step + 1, frame: frame + 1 })))
   const failure = frames.findIndex(({ checks }) => checks.some(({ passed }) => !passed))
   if (frames.length > expectedFrames.length ||
     frames.some(({ step, frame }, index) => step !== expectedFrames[index].step || frame !== expectedFrames[index].frame)) return false
@@ -29,11 +29,11 @@ const validTheme = ({ outcome, frames }: ThemeResult): boolean => {
   return failure === -1 && (outcome !== "passed" || frames.length === expectedFrames.length)
 }
 
-const stepEvidence = (number: number, themes: readonly ThemeResult[]) => {
+const stepEvidence = (number: number, framesPerTheme: number, themes: readonly ThemeResult[]) => {
   const readings = themes.map(({ frames, theme, outcome }) => ({ theme, outcome, frames: frames.filter(({ step }) => step === number) }))
   const names = readings.flatMap(({ theme, frames }) => frames.map(({ step, frame }) => evidenceName(step, frame, theme)))
   const failed = readings.some(({ frames }) => frames.some(({ checks }) => checks.some(({ passed }) => !passed)))
-  const complete = readings.every(({ frames }) => frames.length === pilotSteps[number - 1]?.length)
+  const complete = readings.every(({ frames }) => frames.length === framesPerTheme)
   const status = failed ? "failed" : complete ? "passed" : "blocked"
   return { names, comment: stepComment(readings, status), status } as const
 }
@@ -66,18 +66,21 @@ const summary = async (line: string) => {
 }
 
 const source = () => {
-  const [directory, commit] = process.argv.slice(2)
+  const args: readonly (string | undefined)[] = process.argv.slice(2)
+  const [directory, commit, mode] = args
+  const group = mode === "--all"
+  if (mode !== undefined && !group) throw new QaseReportError("Unexpected Qase reporting mode.")
   if (process.env["QASE_TESTOPS_PROJECT"] !== project || !directory || !commit || !/^[0-9a-f]{40}$/.test(commit)) {
     throw new QaseReportError("Qase reporting needs the ORC project, evidence directory, and commit.")
   }
-  if (process.env["GITHUB_ACTIONS"] !== "true") return { directory, title: "local proof " + commit.slice(0, 12), description: commit }
+  if (process.env["GITHUB_ACTIONS"] !== "true") return { directory, group, title: "local proof " + commit.slice(0, 12), description: commit }
   const run = process.env["GITHUB_RUN_ID"]
   const attempt = process.env["GITHUB_RUN_ATTEMPT"]
   const repo = process.env["GITHUB_REPOSITORY"]
   if (!run || !/^[0-9]+$/.test(run) || !attempt || !/^[1-9][0-9]*$/.test(attempt) || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
     throw new QaseReportError("Qase reporting needs the GitHub run, attempt, and repository.")
   }
-  return { directory, title: "GitHub run " + run + ", attempt " + attempt, description: "https://github.com/" + repo + "/actions/runs/" + run }
+  return { directory, group, title: "GitHub run " + run + ", attempt " + attempt, description: "https://github.com/" + repo + "/actions/runs/" + run }
 }
 
 const uploadFiles = async (request: ReturnType<typeof qaseClient>, directory: string, names: readonly string[]) => {
@@ -102,41 +105,63 @@ const verifySteps = (recorded: ReturnType<typeof readPostedResult>["result"], st
   })) throw new QaseReportError("Qase did not return the submitted step comments and screenshots.")
 }
 
+const prepare = async (request: ReturnType<typeof qaseClient>, directory: string, requestedId?: string) => {
+  const { caseId, themes } = await readManifest(directory)
+  if (requestedId !== undefined && caseId !== requestedId) throw new QaseReportError("Evidence is in the wrong case directory.")
+  const plan: readonly (readonly unknown[])[] = nativeCase(caseId).steps
+  if (themes.length !== 2 || new Set(themes.map(({ theme }) => theme)).size !== 2 || !themes.every(theme => validTheme(plan, theme))) {
+    throw new QaseReportError("The Qase runner needs ordered Graphite and Paper evidence for " + caseId + ".")
+  }
+  const number = Number(caseId.slice(project.length + 1))
+  const caseSteps = await checkCase(request, number, plan.length)
+  const steps = plan.map((frames, index) => stepEvidence(index + 1, frames.length, themes))
+  const status = themes.every(({ outcome }) => outcome === "passed") ? "passed" : "failed"
+  return { caseId, directory, number, caseSteps, steps, status } as const
+}
+
+const postCase = async (request: ReturnType<typeof qaseClient>, runId: number, reading: Awaited<ReturnType<typeof prepare>>,
+  hashes: ReadonlyMap<string, string>) => {
+  const { number, steps, status, caseSteps } = reading
+  const results = "result/" + project
+  const accepted = readResultHash(await request(results + "/" + runId, {
+    case_id: number, status,
+    steps: steps.map((step, index) => ({
+      position: index + 1, action: caseSteps[index].action, status: step.status, comment: step.comment,
+      attachments: step.names.map((name) => hashes.get(name))
+    }))
+  })).result
+  const recorded = readPostedResult(await request(results + "/" + accepted.hash)).result
+  if (accepted.case_id !== number || recorded.case_id !== number || recorded.status !== status) {
+    throw new QaseReportError("Qase did not return the submitted case and status.")
+  }
+  verifySteps(recorded, steps)
+}
+
 const main = async (): Promise<void> => {
   const token = process.env["QASE_TESTOPS_API_TOKEN"]
   if (!token) {
     await summary("Skipped Qase reporting: QASE_TESTOPS_API_TOKEN is not available.")
     return
   }
-  const { directory, title, description } = source()
-  const manifest = await readManifest(directory)
-  const { themes } = manifest
-  if (themes.length !== 2 || new Set(themes.map(({ theme }) => theme)).size !== 2 || !themes.every(validTheme)) {
-    throw new QaseReportError("The Qase pilot needs ordered Graphite and Paper evidence for " + caseId + ".")
-  }
+  const { directory, group, title, description } = source()
   const request = qaseClient(token)
-  const caseSteps = await checkCase(request)
-  const steps = caseSteps.map((_, index) => stepEvidence(index + 1, themes))
-  const hashes = await uploadFiles(request, directory, steps.flatMap(({ names }) => names))
-  const status = themes.every(({ outcome }) => outcome === "passed") ? "passed" : "failed"
+  const cases = group
+    ? await Promise.all(nativeCaseIds.map(id => prepare(request, join(directory, id), id)))
+    : [await prepare(request, directory)]
+  const receipts = []
+  for (const reading of cases) {
+    const hashes = await uploadFiles(request, reading.directory, reading.steps.flatMap(({ names }) => names))
+    receipts.push({ reading, hashes })
+  }
   const runs = "run/" + project
-  const results = "result/" + project
+  const label = group ? "Orc native Herdr App" : cases[0].caseId + " native Herdr App"
   const runId = readRunId(await request(runs, {
-    title: caseId + " native Herdr App (" + title + ")", description, cases: [caseNumber], is_autotest: true
+    title: label + " (" + title + ")", description, cases: cases.map(({ number }) => number), is_autotest: true
   })).result.id
   const runLink = "https://app.qase.io/run/" + project + "/dashboard/" + runId
-  const resultHash = readResultHash(await request(results + "/" + runId, {
-    case_id: caseNumber, status,
-    steps: steps.map((step, index) => ({
-      position: index + 1, action: caseSteps[index].action, status: step.status, comment: step.comment,
-      attachments: step.names.map((name) => hashes.get(name))
-    }))
-  })).result.hash
-  const recorded = readPostedResult(await request(results + "/" + resultHash)).result
-  if (recorded.status !== status) throw new QaseReportError("Qase did not return the submitted case status.")
-  verifySteps(recorded, steps)
+  for (const { reading, hashes } of receipts) await postCase(request, runId, reading, hashes)
   readAccepted(await request(runs + "/" + runId + "/complete", {}))
-  await summary("Qase " + caseId + " " + status + ": [run " + runId + "](" + runLink + ")")
+  await summary("Qase [run " + runId + "](" + runLink + "): " + cases.map(({ caseId, status }) => caseId + " " + status).join(", "))
 }
 
 if (import.meta.main) await main().catch((error: unknown) => {
