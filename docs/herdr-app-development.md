@@ -184,6 +184,11 @@ The publisher checks the live case again and prints the new Qase run URL.
 Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
 Publishing creates a run but does not change the case.
 
+In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
+The Qase token is available only to the step that checks the case and publishes the result.
+Each attempt that publishes gets its own Qase run.
+Open that run from the `qase` job summary.
+
 ## Read Settings data
 
 Run `orc app settings --json` to read the local Orc home.
