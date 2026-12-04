@@ -38,6 +38,17 @@ const stepEvidence = (number: number, themes: readonly ThemeResult[]) => {
   return { names, comment: stepComment(readings, status), status } as const
 }
 
+const readManifest = async (directory: string) => {
+  const contents = await readFile(join(directory, "result.json"), "utf8").catch(() => {
+    throw new QaseReportError("Cannot read the native result.json. Nothing was published to Qase.")
+  })
+  try {
+    return decodeCaseResult(contents)
+  } catch {
+    throw new QaseReportError("The native result.json is invalid. Nothing was published to Qase.")
+  }
+}
+
 const png = async (path: string) => {
   const info = await lstat(path).catch(() => { throw new QaseReportError("A native screenshot is missing.") })
   if (!info.isFile() || info.size > 8 * 1024 * 1024) throw new QaseReportError("The Qase attachment must be a regular PNG under 8 MiB.")
@@ -98,7 +109,7 @@ const main = async (): Promise<void> => {
     return
   }
   const { directory, title, description } = source()
-  const manifest = decodeCaseResult(await readFile(join(directory, "result.json"), "utf8"))
+  const manifest = await readManifest(directory)
   const { themes } = manifest
   if (themes.length !== 2 || new Set(themes.map(({ theme }) => theme)).size !== 2 || !themes.every(validTheme)) {
     throw new QaseReportError("The Qase pilot needs ordered Graphite and Paper evidence for " + caseId + ".")
@@ -130,6 +141,6 @@ const main = async (): Promise<void> => {
 
 if (import.meta.main) await main().catch((error: unknown) => {
   if (error instanceof QaseReportError) console.error(error.message)
-  console.error("Qase reporting failed. The native result and any captures remain in the evidence directory.")
+  console.error("Qase reporting failed.")
   process.exitCode = 1
 })

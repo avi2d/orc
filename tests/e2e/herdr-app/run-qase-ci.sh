@@ -30,5 +30,10 @@ scratch=$(mktemp -d "${RUNNER_TEMP:?}/orc-qase.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "artifacts-$check_run" --dir "$scratch"
 unset GH_TOKEN
+if [[ ! -f $scratch/herdr-evidence/result.json ]]; then
+  printf '%s\n' 'Herdr App produced no publishable evidence. Nothing was published to Qase.' \
+    'Check herdr-diagnostics in the Herdr App artifact for any diagnostics.' >&2
+  exit 1
+fi
 commit=$(git -C "$repo" rev-parse HEAD)
 QASE_TESTOPS_API_TOKEN="$QASE_TESTOPS_API_TOKEN" bun --no-env-file "$publisher" "$scratch/herdr-evidence" "$commit"
