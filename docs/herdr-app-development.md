@@ -123,6 +123,7 @@ SH
 Command mode starts one App in Graphite.
 Pass `--theme paper` to use Paper.
 The command receives `SCRATCH_APP_BIN`, `SCRATCH_APP_PID`, `SCRATCH_APP_THEME`, `SCRATCH_APP_OUTPUT`, and `SCRATCH_APP_VERSION`.
+Commands run with `TZ=UTC`.
 Write captures and other result files directly into `SCRATCH_APP_OUTPUT`.
 The launcher copies those files to `--output`.
 Commands run inside the same sandbox after the launcher verifies App and core socket ownership.
@@ -134,6 +135,55 @@ Use `--timeout SECONDS` or set `SCRATCH_APP_TIMEOUT` to choose a whole number fr
 The flag overrides the environment variable.
 Fixed captures keep their 120-second limit and ignore the command timeout setting.
 If the limit is hit, the launcher reports the timeout, copies completed output files, and exits with an error.
+
+## Run the native Agents case
+
+Install `xdotool`, Pillow for system Python 3, Tesseract with English data, and Fontconfig in addition to the Linux scratch App dependencies.
+Set `HERDR_LAB_HELPER` to the absolute path of `fm-herdr-lab.sh`, as [Provision the lab session](#provision-the-lab-session) describes.
+The lab helper records every running Herdr session that is not a lab session and checks them after teardown, so at least one must be running.
+On a machine with no other session, run `bash tests/e2e/herdr-app/start-fleet.sh` first, as CI does.
+Run the proof script without provisioning a session first:
+
+```sh
+bash tests/e2e/herdr-app/prove-case.sh /tmp/orc-native-evidence
+```
+
+The script provisions and tears down its own lab session.
+It uses the stock App on a private Xvfb display.
+The case starts with the saved `thread-late` fixture and never calls a model.
+It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
+It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
+
+The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`.
+It checks that the case runner fails when asked to find the question before the answer is expanded.
+The [CI `herdr-app` job](https://github.com/avi2d/orc/actions/workflows/ci.yml) saves the captures in its `artifacts-*` artifact, even if the case fails.
+
+### Check and report in Qase
+
+Qase holds the ORC-1 test case.
+The repository holds the automation, fixtures, and saved replies.
+Give the Qase token only to the command that calls Qase.
+Do not export it in the shell that runs the App.
+
+To publish, run this command with `QASE_TESTOPS_API_TOKEN` set for the process:
+
+```sh
+QASE_TESTOPS_PROJECT=ORC bun --no-env-file tests/e2e/herdr-app/publish-qase.ts \
+  /tmp/orc-native-evidence "$(git rev-parse HEAD)"
+```
+
+Before it publishes, the command checks that Qase has ORC-1 and that its step count matches the automation.
+If either check fails, it makes no writes to Qase.
+After it publishes, the command prints the new Qase run URL.
+Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
+Publishing creates a run but does not change the case.
+
+In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
+The Qase token is available only to the step that checks the case and publishes the result.
+Each attempt that publishes gets its own Qase run.
+When `herdr-app` leaves only diagnostics and no `result.json`, the `qase` job fails and publishes nothing.
+A run without the token, such as a pull request from a fork, skips publishing and says so in the job summary.
+Open that run from the `qase` job summary.
 
 ## Read Settings data
 

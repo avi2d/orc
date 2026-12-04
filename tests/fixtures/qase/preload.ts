@@ -1,0 +1,72 @@
+import { appendFile } from "node:fs/promises"
+import { Schema } from "effect"
+
+const readResult = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
+  steps: Schema.Array(Schema.Struct({
+    status: Schema.Literals(["passed", "failed", "blocked"]), comment: Schema.String, attachments: Schema.Array(Schema.String)
+  }))
+})))
+const scenario = process.env["TEST_QASE_SCENARIO"]
+const status = process.env["TEST_QASE_STATUS"] ?? "passed"
+const log = process.env["TEST_QASE_LOG"]
+if (!log) throw new Error("The Qase fixture needs a request log.")
+
+const uploads = new Map<string, string>()
+let steps: ReturnType<typeof readResult>["steps"] = []
+
+const upload = async (request: Request): Promise<unknown> => {
+  const parts = (await request.formData()).getAll("file[]")
+  const files = parts.filter((part) => part instanceof File)
+  if (files.length !== 8 || parts.length !== 8 || !files.every((file) => file.size > 24)) {
+    return new Response("", { status: 400 })
+  }
+  return scenario === "missing-upload" ? [] : files.map(({ name }, index) => {
+    const hash = "png-" + index
+    uploads.set(hash, name)
+    return { filename: name, hash }
+  })
+}
+
+const answer = (path: string, body: string, request: Request): unknown => {
+  switch (path) {
+    case "case/ORC/1": return scenario === "missing-case" ? undefined :
+      { id: 1, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
+    case "run/ORC": return { id: 92 }
+    case "attachment/ORC": return upload(request)
+    case "result/ORC/92":
+      steps = readResult(body).steps
+      return { case_id: 1, hash: "new-result" }
+    case "result/ORC/new-result": return {
+      case_id: 1, status,
+      steps: steps.map((step) => ({
+        status: { passed: 1, failed: 2, blocked: 3 }[step.status],
+        comment: scenario === "wrong-result" ? "lost step comment" : step.comment,
+        attachments: step.attachments.map((hash) => ({ filename: uploads.get(hash) }))
+      }))
+    }
+    case "run/ORC/92/complete": return Response.json({ status: true })
+    default: return undefined
+  }
+}
+
+const requestOf = (input: string | URL | Request, init: RequestInit | ShellFetchOptions | undefined): Request => {
+  const narrowed: RequestInit = {}
+  if (init?.method !== undefined) narrowed.method = init.method
+  if (init?.headers !== undefined) narrowed.headers = init.headers
+  if (typeof init?.body === "string" || init?.body instanceof FormData) narrowed.body = init.body
+  return new Request(input, narrowed)
+}
+
+globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit | ShellFetchOptions) => {
+  const request = requestOf(input, init)
+  const url = new URL(request.url)
+  const path = url.pathname.replace("/v1/", "")
+  const body = request.headers.get("Content-Type") === "application/json" ? await request.text() : ""
+  await appendFile(log, JSON.stringify({ method: request.method, path, body }) + "\n")
+  if (scenario === "invalid-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
+  if (scenario === "http-error") return new Response("private-response-sentinel", { status: 403 })
+  const result = await answer(path, body, request)
+  if (result instanceof Response) return result
+  if (result === undefined) return new Response("", { status: 404 })
+  return Response.json({ status: true, result })
+}, { preconnect: fetch.preconnect })

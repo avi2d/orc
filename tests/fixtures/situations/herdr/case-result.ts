@@ -1,0 +1,29 @@
+import { Schema } from "effect"
+import { themes } from "./captures"
+import { caseId } from "./pilot"
+
+export const ordinal = Schema.Int.check(Schema.isGreaterThan(0))
+const check = Schema.Struct({
+  element: Schema.NonEmptyString, locator: Schema.NonEmptyString,
+  bounds: Schema.Tuple([Schema.Int, Schema.Int, Schema.Int, Schema.Int]),
+  expected: Schema.NonEmptyString, observed: Schema.String,
+  visible: Schema.Boolean, passed: Schema.Boolean
+})
+const frame = Schema.Struct({
+  step: ordinal, frame: ordinal, action: Schema.NonEmptyString, locator: Schema.NonEmptyString,
+  startedAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)),
+  durationMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  checks: Schema.NonEmptyArray(check)
+})
+const themeResult = Schema.Struct({
+  theme: Schema.Literals(themes),
+  outcome: Schema.Literals(["passed", "assertion-failed", "launcher-failed"]),
+  frames: Schema.Array(frame)
+})
+const manifest = Schema.Struct({ caseId: Schema.Literal(caseId), themes: Schema.Array(themeResult) })
+
+export type Observation = typeof check.Type
+export type Frame = typeof frame.Type
+export type ThemeResult = typeof themeResult.Type
+export const decodeFrame = Schema.decodeUnknownSync(Schema.fromJsonString(frame))
+export const decodeCaseResult = Schema.decodeUnknownSync(Schema.fromJsonString(manifest), { onExcessProperty: "error" })

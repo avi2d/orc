@@ -5,6 +5,7 @@ import { fixtureTime, type Stage, situations } from "./manifest"
 import { machine } from "./seed-config"
 import { writeRun } from "./seed-run"
 import { task, writeTask } from "./seed-task"
+import reply from "./replies/thread-late.json" with { type: "json" }
 
 const at = (minutes: number) => fixtureTime("thread-late", minutes)
 
@@ -13,8 +14,8 @@ export const seedLateAnswer = Effect.fnUntraced(function*(home: string, stage: S
   const record = task(situations["thread-late"].task, "Add a printable plant label", "Print the plant name and its watering schedule on one label.", at(-52))
   const id = situations["thread-late"].run
   const branch = taskBranch(record.spec.id)
-  const question = { id: "label-size", text: "Which label size should we support first?", asked: at(-14), blocks: true }
-  const ownerAnswer = { words: "Use the 50 by 30 mm label.", at: at(-4), decider: "owner" as const, relayedTo: null }
+  const question = { id: "label-size", text: reply.question, asked: at(-14), blocks: true }
+  const ownerAnswer = { words: reply.answer, at: at(-4), decider: "owner" as const, relayedTo: null }
   yield* writeTask(backlog, {
     ...record,
     parked: {
@@ -25,7 +26,7 @@ export const seedLateAnswer = Effect.fnUntraced(function*(home: string, stage: S
   if (stage === "before") yield* openReviewQuestions(backlog, record.spec.id, [question])
   const run = yield* writeRun(home, record, {
     id, branch, started: at(-28), end: { status: "stopped", ended: at(-12), reason: "Stopped while waiting for a label size." },
-    log: "Which label size should we support first?\nThe run stopped while waiting for an answer."
+    log: reply.question + "\nThe run stopped while waiting for an answer."
   })
   return { tasks: [record.spec.id], runs: [run] }
 })

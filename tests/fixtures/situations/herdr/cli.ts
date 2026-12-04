@@ -14,6 +14,7 @@ import { readFixture } from "../read"
 
 const usage = [
   "bun run fixtures list",
+  "bun run fixtures case ORC-1 --output <new-directory>",
   "bun run fixtures open <case> [--stage before|after] [--theme graphite|paper]",
   `bun run fixtures capture <case> [--stage before|after] [--themes graphite,paper] [--landing ${landingOptions.join("|")}] [--output <directory>]`
 ].join("\n")
@@ -80,6 +81,11 @@ const main = async (): Promise<void> => {
   }
   if (command === "--help" && id === undefined) {
     console.log(usage)
+    return
+  }
+  if (command === "case" && id !== undefined) {
+    const { playCase } = await import("./play-case")
+    await playCase(id, flags)
     return
   }
   if ((command !== "open" && command !== "capture") || id === undefined || !isSituationId(id)) throw new Error(usage)
