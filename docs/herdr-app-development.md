@@ -165,22 +165,16 @@ The repository holds the automation, fixtures, and saved replies.
 Give the Qase token only to the command that calls Qase.
 Do not export it in the shell that runs the App.
 
-Run this command with `QASE_TESTOPS_API_TOKEN` set for the process:
-
-```sh
-bun --no-env-file tests/e2e/herdr-app/qase.ts
-```
-
-The check fails if Qase cannot find ORC-1 or if its steps no longer match the number of automated steps.
-
-To publish, run this command with the same process-scoped token:
+To publish, run this command with `QASE_TESTOPS_API_TOKEN` set for the process:
 
 ```sh
 QASE_TESTOPS_PROJECT=ORC bun --no-env-file tests/e2e/herdr-app/publish-qase.ts \
   /tmp/orc-native-evidence "$(git rev-parse HEAD)"
 ```
 
-The publisher checks the live case again and prints the new Qase run URL.
+Before it publishes, the command checks that Qase has ORC-1 and that its step count matches the automation.
+If either check fails, it makes no writes to Qase.
+After it publishes, the command prints the new Qase run URL.
 Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
 Publishing creates a run but does not change the case.
 

@@ -33,15 +33,3 @@ export const checkCase = async (request: ReturnType<typeof qaseClient>) => {
   }
   return steps
 }
-
-if (import.meta.main) {
-  try {
-    const token = process.env["QASE_TESTOPS_API_TOKEN"]
-    if (!token) throw new QaseReportError("Set QASE_TESTOPS_API_TOKEN to check the live Qase case.")
-    const steps = await checkCase(qaseClient(token))
-    console.log(caseId + ": " + steps.length + " Qase steps match the native automation.")
-  } catch (error) {
-    console.error(error instanceof QaseReportError ? error.message : "Could not read the Qase case.")
-    process.exitCode = 1
-  }
-}
