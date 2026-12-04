@@ -145,9 +145,12 @@ const main = async (): Promise<void> => {
   }
   const { directory, group, title, description } = source()
   const request = qaseClient(token)
-  const cases = group
-    ? await Promise.all(nativeCaseIds.map(id => prepare(request, join(directory, id), id)))
-    : [await prepare(request, directory)]
+  const cases = []
+  if (group) {
+    for (const id of nativeCaseIds) cases.push(await prepare(request, join(directory, id), id))
+  } else {
+    cases.push(await prepare(request, directory))
+  }
   const receipts = []
   for (const reading of cases) {
     const hashes = await uploadFiles(request, reading.directory, reading.steps.flatMap(({ names }) => names))

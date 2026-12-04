@@ -10,10 +10,17 @@ export const qaseClient = (token: string) => async (path: string, body?: FormDat
   const resource = path.split("/")[0]
   const headers = new Headers({ Token: token, Accept: "application/json" })
   if (body !== undefined && !(body instanceof FormData)) headers.set("Content-Type", "application/json")
-  const res = await fetch("https://api.qase.io/v1/" + path, {
+  const send = async () => fetch("https://api.qase.io/v1/" + path, {
     headers, redirect: "error", signal: AbortSignal.timeout(20_000),
     ...(body === undefined ? {} : { method: "POST", body: body instanceof FormData ? body : JSON.stringify(body) })
-  }).catch(() => { throw new QaseReportError("Qase request failed for " + resource + ".") })
+  }).catch(() => null)
+  let res = await send()
+  if (body === undefined && (res === null || [502, 503, 504].includes(res.status))) {
+    await res?.body?.cancel()
+    await Bun.sleep(500)
+    res = await send()
+  }
+  if (res === null) throw new QaseReportError("Qase request failed for " + (body === undefined ? path : resource) + ".")
   if (!res.ok) throw new QaseReportError("Qase returned HTTP " + res.status + " for " + resource + ".")
   return res.text()
 }
