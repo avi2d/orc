@@ -2,8 +2,9 @@ import { appendFileSync, readFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { promptEntries, savedPrompt, savedReply, sessionLines } from "../chat-session"
 
-const [command, flag, session] = process.argv.slice(2)
-if (command !== "chat" || flag !== "--session" || session === undefined) throw new Error("Usage: fake-chat chat --session <path>")
+const args = process.argv.slice(2)
+if (args.length !== 3 || args[0] !== "chat" || args[1] !== "--session") throw new Error("Usage: fake-chat chat --session <path>")
+const session = args[2]
 
 const lines = () => readFileSync(session, "utf8").split("\n").filter((line) => line.trim() !== "")
 const replies = () => lines().filter((line) => line.includes('"role":"assistant"') && line.includes('"type":"text"')).length

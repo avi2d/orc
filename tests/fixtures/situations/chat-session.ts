@@ -1,7 +1,7 @@
 export const savedPrompt = "Which garden tasks are open?"
 export const savedReply = "Two garden tasks are open: garden-11 and garden-12."
 export const toolOutput = "garden-11 Label the seed trays\ngarden-12 Water the seedlings"
-export const usage = { input: 1200, output: 80, cacheRead: 3400, cacheWrite: 0 }
+const usage = { input: 1200, output: 80, cacheRead: 3400, cacheWrite: 0 }
 
 const at = Date.parse("2026-01-15T12:00:00.000Z")
 

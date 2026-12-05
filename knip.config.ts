@@ -19,6 +19,7 @@ const rootEntry = [
   "docs/map/client.ts",
   "scripts/docs-commands.ts",
   "tests/fixtures/situations/herdr/marker.ts",
+  "tests/fixtures/situations/herdr/fake-chat.ts",
   "tests/fixtures/situations/herdr/case-driver.ts",
   "tests/fixtures/situations/herdr/linux-frame.ts",
   "tests/fixtures/qase/preload.ts",
