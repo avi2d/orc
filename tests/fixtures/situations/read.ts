@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { join } from "node:path"
+import { seedAgentsInventory } from "./agents-inventory"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
 import { isTaskSituationId, type SituationId, type Stage } from "./manifest"
@@ -13,6 +14,7 @@ import { seedHeldTask } from "./task-held"
 import { seedUpdateFailure } from "./update-failed"
 
 const seeds = {
+  "agents-inventory": seedAgentsInventory,
   "run-died": seedRunDeath,
   "run-died-unknown": (home: string, stage: Stage) => seedRunDeath(home, stage, "run-died-unknown"),
   "reviewer-wait": seedReviewerWait,

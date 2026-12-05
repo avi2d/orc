@@ -4,11 +4,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fixtureAdapter } from "../../fixtures/situations/herdr/app-build"
 
-test("bundled fixture calls never fall through to the host or touch a file outside the fixture", async () => {
+test("bundled fixture calls serve saved reports without reading or writing host files", async () => {
   const outside = await mkdtemp(join(tmpdir(), "fixture-sentinel-"))
   try {
     const sentinel = join(outside, "sentinel")
     await Bun.write(sentinel, "keep")
+    const reportPath = "/fixture/report.md"
+    const report = "# Saved report"
     const entry = join(outside, "probe.ts")
     await Bun.write(entry, `
       import { exec, hc, readTextFile, writeTextFile } from "herdr"
@@ -23,8 +25,9 @@ test("bundled fixture calls never fall through to the host or touch a file outsi
         hc(["session", "list"])
       ])
       const read = await readTextFile(file)
+      const savedReport = await readTextFile(${JSON.stringify(reportPath)})
       const refused = await writeTextFile(file, "changed", null).then(() => false, () => true)
-      console.log(JSON.stringify({ replies: replies.map(({code}) => code), read, refused }))
+      console.log(JSON.stringify({ replies: replies.map(({code}) => code), read, savedReport, refused }))
     `)
     const proxy: Bun.BunPlugin = {
       name: "sentinel host",
@@ -58,12 +61,15 @@ test("bundled fixture calls never fall through to the host or touch a file outsi
     }
     const result = await Bun.build({
       entrypoints: [entry], outdir: join(outside, "bundle"), target: "bun",
-      plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }])]
+      plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }],
+        undefined, { [reportPath]: report })]
     })
     expect(result.success).toBe(true)
     const child = Bun.spawnSync([process.execPath, "--no-env-file", join(outside, "bundle/probe.js")], { stderr: "inherit" })
     expect(child.exitCode).toBe(0)
-    expect(child.stdout.toString().trim()).toBe('{"replies":[0,126,126,126,126,126,126],"read":null,"refused":true}')
+    expect(child.stdout.toString().trim()).toBe(JSON.stringify({
+      replies: [0, 126, 126, 126, 126, 126, 126], read: null, savedReport: report, refused: true
+    }))
     expect(await Bun.file(sentinel).text()).toBe("keep")
   } finally {
     await rm(outside, { recursive: true, force: true })

@@ -2,6 +2,7 @@ import { cp, readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
+import { reportFile } from "../agents-inventory"
 import { situations, type SituationId, type Stage } from "../manifest"
 import { readResourceReports } from "../resource-reports"
 import { resourceReports, type SavedReply } from "../routes"
@@ -12,7 +13,8 @@ interface FixtureResourceRead {
   readonly pending: boolean
 }
 
-export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead): Bun.BunPlugin => ({
+export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead,
+  files: Readonly<Record<string, string>> = {}): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
     const host = "fixture-host"
@@ -39,7 +41,8 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: Fix
           if (${resources?.pending === true} && reportKeys.has(route)) return new Promise(() => {})
           return savedReply(reads, command, args)
         }
-        export async function readTextFile() { return null }
+        const files = new Map(Object.entries(${JSON.stringify(files)}))
+        export async function readTextFile(path) { return files.get(path) ?? null }
         export async function writeTextFile() { throw new Error("Read-only fixture: write refused.") }
         export async function hc() { return { code: 126, stdout: "", stderr: "Read-only fixture: core command refused." } }
       `,
@@ -100,7 +103,9 @@ export const buildFixtureApp = async (
     const document: unknown = JSON.parse(reply.stdout)
     return ["orc.resources." + args[1], document]
   }))
-  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead)] })
+  const fixtureReport = reportFile(join(home, ".orc"))
+  const files = id === "agents-inventory" ? { [fixtureReport]: await readFile(fixtureReport, "utf8") } : {}
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, files)] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),

@@ -6,6 +6,7 @@ type ExpectedState =
   | { readonly reviewerWaits: number; readonly attentionEvents: number }
   | { readonly threadEntries: ReadonlyArray<"question" | "answer"> }
   | { readonly waitsOn: string | null }
+  | { readonly runCount: number }
   | { readonly updateFailure: string | null }
   | { readonly questionOwner: "decider" | "user"; readonly recommendation: string | null }
 
@@ -20,6 +21,10 @@ const clock = "2026-01-15T12:00:00.000Z"
 const updateFailure = "The installer refused the release because its checksum did not match."
 
 const taskSituations = {
+  "agents-inventory": {
+    title: "Garden work and an orchard run", clock, focus: "after",
+    expected: { before: { runCount: 2 }, after: { runCount: 4 } }
+  },
   "run-died": {
     title: "A run died", clock, focus: "after", task: "garden-1", run: "fixture-died",
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
@@ -83,7 +88,13 @@ export const resourceCases = {
   "resources-report": resourceChoice("Reports with source failures or invalid documents",
     { reports: "source-failed" }, { reports: "invalid" })
 }
-export const situations = { ...taskSituations, ...resourceCases }
+export const situations = {
+  ...taskSituations, ...resourceCases,
+  "agents-empty": {
+    title: "No runs or tasks", clock, focus: "after",
+    expected: { before: { runCount: 0 }, after: { runCount: 0 } }
+  }
+} as const
 type TaskSituationId = keyof typeof taskSituations
 export const isTaskSituationId = (value: SituationId): value is TaskSituationId => Object.hasOwn(taskSituations, value)
 export type SituationId = keyof typeof situations

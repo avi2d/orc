@@ -52,9 +52,9 @@ type Reading = Pick<Observation, "visible" | "passed">
 type Nonempty<T> = readonly [T, ...T[]]
 
 const observe = (read: ReturnType<typeof readImage>) =>
-  ({ element, region, expected }: Target, assess: (value: string) => Reading): Observation => {
-    const observed = read(region)
-    return { element, locator: region + " OCR", bounds: regions[region], expected, observed, ...assess(observed) }
+  ({ element, region, expected }: Target, matchedText: (value: string) => string, assess: (value: string) => Reading): Observation => {
+    const value = read(region)
+    return { element, locator: region + " OCR", bounds: regions[region], expected, observed: matchedText(value), ...assess(value) }
   }
 
 const textMatches = (matches: (value: string) => boolean) => (value: string): Reading =>
@@ -67,25 +67,28 @@ const presence = (matches: (value: string) => boolean, expectedVisible: boolean)
 
 const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Nonempty<Observation> => {
   const capture = observe(read)
-  const question = (value: string) => value.includes(normalize(reply.question))
+  const literal = (expected: string) => (value: string) => value.includes(normalize(expected)) ? normalize(expected) : ""
+  const hasQuestion = literal(reply.question)
+  const question = (value: string) => hasQuestion(value) !== ""
+  const delivery = /\b(deliver\w*|relay\w*|sent)\b/
   const answer = "You chose: " + reply.answer
   switch (kind) {
     case "runListed": return [capture({ element: "Run row", region: "runRow", expected: runLabel },
-      textMatches((value) => value.includes(runLabel)))]
+      literal(runLabel), textMatches((value) => value.includes(runLabel)))]
     case "runId": return [capture({ element: "Run ID", region: "runId", expected: runId },
-      textMatches((value) => value.includes(runId)))]
+      literal(runId), textMatches((value) => value.includes(runId)))]
     case "stopped": return [capture({ element: "Run status", region: "status", expected: "Starts with Stopped" },
-      textMatches((value) => /^stopped\b/.test(value)))]
+      value => value.match(/^stopped\b/)?.[0] ?? "", textMatches((value) => /^stopped\b/.test(value)))]
     case "answerHeading": return [capture({ element: "Answer heading", region: "heading", expected: answer },
-      textMatches((value) => value === normalize(answer)))]
+      value => value, textMatches((value) => value === normalize(answer)))]
     case "questionHidden": return [
-      capture({ element: "Question under the answer", region: "question", expected: "Hidden" }, presence(question, false)),
-      capture({ element: "Question in Thread", region: "detail", expected: "Hidden" }, presence(question, false))
+      capture({ element: "Question under the answer", region: "question", expected: "Hidden" }, hasQuestion, presence(question, false)),
+      capture({ element: "Question in Thread", region: "detail", expected: "Hidden" }, hasQuestion, presence(question, false))
     ]
     case "questionInside": return [capture({ element: "Question under the answer", region: "question", expected: reply.question },
-      presence(question, true))]
+      hasQuestion, presence(question, true))]
     case "noDelivery": return [capture({ element: "Delivery claim", region: "detail", expected: "None" },
-      presence((value) => /\b(deliver\w*|relay\w*|sent)\b/.test(value), false))]
+      value => value.match(delivery)?.[0] ?? "", presence((value) => delivery.test(value), false))]
   }
 }
 

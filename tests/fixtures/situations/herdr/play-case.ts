@@ -8,7 +8,7 @@ import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
 import { nativeCase } from "./native-cases"
-import { caseId, evidenceName, stage } from "./pilot"
+import { caseId, evidenceName } from "./pilot"
 import reply from "../replies/thread-late.json" with { type: "json" }
 
 const driver = async () => {
@@ -22,7 +22,7 @@ const driver = async () => {
 }
 
 const setup = async (home: string, theme: Theme, script: Blob, id: string) => {
-  const { situation } = nativeCase(id)
+  const { situation, stage = "after" } = nativeCase(id)
   await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"))
   const appHome = join(home, ".config/herdr-app")
   await Promise.all([
