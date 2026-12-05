@@ -2,7 +2,7 @@ import { type Context, type Element } from "gpui-kit"
 import { type Card, cardAnswers, cardAttention } from "./agents"
 import type { LocalAgents } from "./agents-read"
 import type { AgentsActions, Keyed, RunThread } from "./agents-view"
-import { holdsOnTasks } from "./inbox"
+import { type InboxEvent, holdsOnTasks } from "./inbox"
 import { InboxAnswers, threadBoxes } from "./inbox-view"
 import { alert } from "./nova-orc"
 import type { palette } from "./nova-theme"
@@ -17,16 +17,18 @@ export const runTimeline = (expandAnswers: boolean): ThreadTimeline => new Threa
 
 export class RunThreadAnswers extends InboxAnswers {
   private cards: readonly Card[] | null = null
+  private events: readonly InboxEvent[] | null = null
 
   constructor(reload: (cx: Context) => void) {
     super(reload, threadBoxes)
   }
 
-  syncCards(cx: Context, cards: readonly Card[]): void {
-    if (this.cards === cards) return
+  syncCards(cx: Context, cards: readonly Card[], events: readonly InboxEvent[]): void {
+    if (this.cards === cards && this.events === events) return
     this.cards = cards
+    this.events = events
     // An async read can lose the view scope that native inputs need.
-    this.sync(cx, cards.flatMap(cardAttention))
+    this.sync(cx, [...cards.flatMap(cardAttention), ...events])
   }
 }
 
@@ -41,10 +43,12 @@ const threadRows = (rows: ReadonlyArray<Element>): RunThread => ({ rows, explain
 
 export const threadShown = (t: Palette, card: Card | null, act: Pick<AgentsActions, "askMerge" | "retry">, from: ThreadSources): RunThread => {
   if (card === null) return threadRows([])
-  const answers = card.standing.status !== "Failed" || card.runId === null ? cardAnswers(card)
-    : [...from.answers.items.values()].filter(item =>
-      item.task === card.id && item.action.kind === "run-died" &&
-      item.action.failure.details.split("\n").some(line => line.startsWith(`The agent log of run ${card.runId} stays on `)))
+  const events = [...from.answers.items.values()].filter(item =>
+    item.kind === "event" && item.task === card.id && (
+      item.action.kind !== "run-died" || card.runId === null ||
+      item.action.failure.details.split("\n").some(line => line.startsWith(`The agent log of run ${card.runId} stays on `))
+    ))
+  const answers = [...cardAnswers(card), ...events]
   const askBody = (item: (typeof answers)[number]) => from.answers.askCard(t, item, (approval) => act.askMerge(card, approval))
   const askRow = (item: (typeof answers)[number]) => threadRow(t, whoLabel(item), item.who === "user" ? "user-round" : "bot", askBody(item))
   const task = from.local?.details.find((detail) => detail.id === card.id)

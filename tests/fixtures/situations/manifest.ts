@@ -5,6 +5,7 @@ export type Stage = typeof stages[number]
 
 type ExpectedState =
   | { readonly runStatus: "running" | "failed"; readonly deathReported: boolean }
+  | { readonly reviewerWaits: number; readonly attentionEvents: number }
   | { readonly threadEntries: ReadonlyArray<"question" | "answer"> }
   | { readonly waitsOn: string | null }
   | { readonly updateFailure: string | null }
@@ -28,6 +29,10 @@ const taskSituations = {
   "run-died-unknown": {
     title: "A run failed without a cause", clock, focus: "after", task: "garden-6", run: "fixture-unknown",
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
+  },
+  "reviewer-wait": {
+    title: "Three runs stopped when no reviewer had quota", clock, focus: "after",
+    expected: { before: { reviewerWaits: 0, attentionEvents: 0 }, after: { reviewerWaits: 3, attentionEvents: 3 } }
   },
   "thread-answered": {
     title: "An answer was recorded while a run was active", clock, focus: "after", task: "garden-5", run: "fixture-answered",
