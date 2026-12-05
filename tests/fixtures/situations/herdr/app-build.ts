@@ -12,7 +12,7 @@ interface FixtureResourceRead {
   readonly pending: boolean
 }
 
-export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead): Bun.BunPlugin => ({
+export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, seenDecisions = false): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
     const host = "fixture-host"
@@ -27,7 +27,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: Fix
     build.onResolve({ filter: /^fixture-host$/ }, () => ({ path: "herdr", external: true }))
     build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
       contents: `
-        import { setShared } from "${host}"
+        import { appHome, readTextFile as hostRead, setShared, writeTextFile as hostWrite } from "${host}"
         import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
         export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
@@ -39,8 +39,12 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: Fix
           if (${resources?.pending === true} && reportKeys.has(route)) return new Promise(() => {})
           return savedReply(reads, command, args)
         }
-        export async function readTextFile() { return null }
-        export async function writeTextFile() { throw new Error("Read-only fixture: write refused.") }
+        const isSeenDecisions = path => ${seenDecisions} && path === appHome() + "/orc-seen-decisions.json"
+        export async function readTextFile(path) { return isSeenDecisions(path) ? hostRead(path) : null }
+        export async function writeTextFile(path, text, previous) {
+          if (!isSeenDecisions(path)) throw new Error("Read-only fixture: write refused.")
+          return hostWrite(path, text, previous)
+        }
         export async function hc() { return { code: 126, stdout: "", stderr: "Read-only fixture: core command refused." } }
       `,
       loader: "ts",
@@ -100,7 +104,7 @@ export const buildFixtureApp = async (
     const document: unknown = JSON.parse(reply.stdout)
     return ["orc.resources." + args[1], document]
   }))
-  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead)] })
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, id === "inbox-decision")] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),

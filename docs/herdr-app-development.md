@@ -71,7 +71,8 @@ On macOS, the App keeps the login `HOME` for Keychain, with separate Orc, App, a
 The launcher copies the macOS App bundle because startup can apply a staged update beside it.
 On macOS, the bundle copy and each App control command, such as the layout switch and the screenshot, stop after 30 seconds, or when the capture is cancelled, and the capture fails.
 The launcher serves only the reads listed for the case and uses the saved fixture date for Inbox ages.
-It refuses writes, including answers, and never falls back to an installed `orc`.
+It refuses Orc writes, including answers, and never falls back to an installed `orc`.
+The `inbox-decision` fixture can save which decisions you opened in its scratch App profile.
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
 The `herdr/` subdirectory maps those cases to App views.
 

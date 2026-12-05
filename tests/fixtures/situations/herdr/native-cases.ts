@@ -1,12 +1,20 @@
-import type { SituationId } from "../manifest"
-import { caseId as pilotId, pilotSteps, situation as pilotSituation } from "./pilot"
+import type { SituationId, Stage } from "../manifest"
+import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
 
 export const lineRegions = {
   threadClose: [461, 396, 587, 414],
   inboxClose: [239, 359, 363, 377],
   recommendationLabel: [408, 379, 500, 394],
+  recommendedChoice: [236, 376, 401, 397],
+  springQuestion: [203, 225, 494, 245],
+  springContextEnd: [203, 343, 494, 364],
   inboxSend: [1094, 495, 1182, 514],
-  recordedChoice: [483, 350, 590, 369]
+  recordedChoice: [483, 350, 590, 369],
+  waiting: [193, 149, 313, 174],
+  emptyDecisions: [193, 217, 350, 243],
+  firstQuestion: [204, 224, 415, 246],
+  secondQuestion: [204, 535, 415, 558],
+  updateDetails: [204, 478, 870, 499]
 } as const
 
 export const regions = {
@@ -15,7 +23,9 @@ export const regions = {
   failedRun: [46, 194, 274, 225],
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
-  inbox: [180, 64, 1220, 888]
+  inbox: [180, 64, 1220, 888],
+  inboxBadge: [1311, 29, 1327, 42],
+  waitingCount: [314, 151, 343, 169]
 } as const
 
 type Region = keyof typeof regions
@@ -24,6 +34,8 @@ type Check =
   | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
   | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
+  | { readonly kind: "badge"; readonly text: "1" | "9+" | null }
+  | { readonly kind: "count"; readonly region: "waitingCount"; readonly label: string; readonly value: number }
 
 export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy"; readonly target: Target }
@@ -34,6 +46,7 @@ export interface VisualFrame {
 interface VisualCase {
   readonly driver: "visual"
   readonly situation: SituationId
+  readonly landing?: "inbox"
   readonly steps: readonly (readonly VisualFrame[])[]
 }
 
@@ -85,13 +98,13 @@ const visualCases = {
   },
   "ORC-53": {
     driver: "visual", situation: "decider-escalated", steps: [
-      clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
-      inspect(contains("inbox", "Both options leave the same prices in place"),
-        { kind: "beside", target: ["inbox", recommend], neighbor: ["recommendationLabel", "Recommended"] },
-        { kind: "radio", target: ["inbox", recommend], active: false },
+      clickPoint(inboxIcon, "Inbox", contains("springQuestion", question)),
+      inspect(contains("springContextEnd", "Both options leave the same prices in place"),
+        { kind: "beside", target: ["recommendedChoice", recommend], neighbor: ["recommendationLabel", "Recommended"] },
+        { kind: "radio", target: ["recommendedChoice", recommend], active: false },
         { kind: "button", target: ["inboxSend", send], active: false }),
-      click(["inbox", recommend], { kind: "radio", target: ["inbox", recommend], active: true },
-        { kind: "button", target: ["inboxSend", send], active: true }, omits("inbox", "Answer recorded"))
+      click(["recommendedChoice", recommend], { kind: "radio", target: ["recommendedChoice", recommend], active: true },
+        { kind: "button", target: ["inboxSend", send], active: true }, contains("springQuestion", question))
     ]
   },
   "ORC-54": {
@@ -105,13 +118,81 @@ const visualCases = {
   }
 } as const satisfies Readonly<Record<string, VisualCase>>
 
-const pilot = { driver: "pilot", situation: pilotSituation, steps: pilotSteps } as const
-const registry: ReadonlyMap<string, typeof pilot | VisualCase> = new Map<string, typeof pilot | VisualCase>([
-  [pilotId, pilot], ...Object.entries(visualCases)
+const pilot = { driver: "pilot", situation: pilotSituation, stage: pilotStage, steps: pilotSteps } as const
+type Start = typeof pilot | (VisualCase & { readonly stage: Stage })
+
+const scene = (situation: SituationId, stage: Stage, ...steps: VisualCase["steps"]): Start =>
+  ({ driver: "visual", situation, stage, steps })
+
+const openInbox = (first: Check, ...rest: Check[]) => clickPoint(inboxIcon, "Inbox", first, ...rest)
+const waitingHeading = contains("waiting", "Waiting on you")
+const waitingCount = (value: number): Check => ({ kind: "count", region: "waitingCount", label: "Waiting on you count", value })
+const noWaiting = waitingCount(0)
+const runFailed = "Run failed"
+const emptyWaiting = contains("inbox", "No task awaits you")
+const noDecisions = contains("emptyDecisions", "Agent decisions 0")
+const decision = "Use the greenhouse"
+const updateProblem = "could not update"
+
+const inboxCases = {
+  "ORC-5": [
+    scene("run-died", "before", openInbox(noWaiting, omits("inbox", runFailed))),
+    scene("run-died", "after", openInbox(waitingCount(1),
+      { kind: "once", target: ["inbox", runFailed] }))
+  ],
+  "ORC-6": [
+    scene("update-failed", "before", openInbox(contains("updateDetails", updateProblem))),
+    scene("update-failed", "after", openInbox(noWaiting, omits("inbox", updateProblem)))
+  ],
+  "ORC-7": [
+    scene("decider-escalated", "before", openInbox(noWaiting, omits("inbox", question))),
+    scene("decider-escalated", "after", openInbox(waitingCount(1),
+      { kind: "once", target: ["inbox", question] }))
+  ],
+  "ORC-39": [{
+    driver: "visual", situation: "decider-escalated", stage: "before", landing: "inbox",
+    steps: [inspect(noWaiting, { kind: "badge", text: null })]
+  }],
+  "ORC-40": [{
+    driver: "visual", situation: "inbox-questions", stage: "after", landing: "inbox",
+    steps: [inspect(waitingCount(10), { kind: "badge", text: "9+" })]
+  }],
+  "ORC-41": [scene("inbox-questions", "before", openInbox(
+    contains("firstQuestion", "Where should the tulips go?"),
+    contains("secondQuestion", "Where should the roses go?")
+  ))],
+  "ORC-42": [scene("inbox-decision", "after",
+    openInbox(contains("inbox", "Agent decisions 1"), contains("inbox", decision)),
+    [
+      ...click(["inbox", decision], contains("inbox", "Current answer"), contains("inbox", decision)),
+      ...click(["inbox", "Back"], noDecisions, omits("inbox", decision))
+    ]
+  )],
+  "ORC-49": [scene("decider-escalated", "before", openInbox(waitingHeading, noWaiting, emptyWaiting,
+    noDecisions, contains("inbox", "No new agent decisions")))],
+  "ORC-50": [{
+    driver: "visual", situation: "decider-escalated", stage: "after", landing: "inbox",
+    steps: [inspect(waitingCount(1), { kind: "badge", text: "1" })]
+  }]
+} as const satisfies Readonly<Record<string, readonly Start[]>>
+
+const registry = new Map<string, readonly Start[]>([
+  [pilotId, [pilot]],
+  ...Object.entries(inboxCases),
+  ...Object.entries(visualCases).map(([id, scene]): [string, readonly Start[]] => [id, [{ ...scene, stage: "after" }]])
 ])
+
 export const nativeCaseIds = [...registry.keys()]
-export const nativeCase = (id: string): typeof pilot | VisualCase => {
-  const found = registry.get(id)
-  if (found === undefined) throw new Error("No native automation for " + id + ".")
-  return found
+export const nativeStarts = (id: string) => {
+  const starts = registry.get(id)
+  if (starts === undefined) throw new Error("No native automation for " + id + ".")
+  let offset = 0
+  return starts.map(start => {
+    const numbered = { ...start, offset }
+    offset += start.steps.length
+    return numbered
+  })
 }
+
+export const nativeSteps = (id: string): readonly (readonly unknown[])[] =>
+  nativeStarts(id).flatMap<readonly unknown[]>(start => start.steps)

@@ -5,7 +5,7 @@ import { decodeReply, type SavedExchange } from "./case-schema"
 import type { Frame, Observation } from "./case-result"
 import { command, ocr } from "./case-image"
 import { visualInput, visualObservations } from "./case-visual"
-import { nativeCase, type VisualFrame } from "./native-cases"
+import { nativeStarts, type VisualFrame } from "./native-cases"
 import { evidenceName, pilotSteps, runId, runLabel } from "./pilot"
 
 const regions = {
@@ -173,12 +173,12 @@ const runPilot = async (app: ReturnType<typeof scratchApp>, window: string) => {
   return true
 }
 
-const runVisual = async (steps: readonly (readonly VisualFrame[])[], app: ReturnType<typeof scratchApp>, window: string) => {
+const runVisual = async (steps: readonly (readonly VisualFrame[])[], offset: number, app: ReturnType<typeof scratchApp>, window: string) => {
   for (const [index, step] of steps.entries()) {
     for (const [frame, action] of step.entries()) {
       const input: Input = (capture, path) => visualInput(action.input, path, window, capture)
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
-      if (!(await record(input, inspect, index + 1, frame + 1, app, window))) return false
+      if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window))) return false
     }
   }
   return true
@@ -186,7 +186,10 @@ const runVisual = async (steps: readonly (readonly VisualFrame[])[], app: Return
 
 const main = async (): Promise<void> => {
   const app = scratchApp()
-  const selected = nativeCase((await Bun.file(join(app.home, "case-id")).text()).trim())
+  const id = await Bun.file(join(app.home, "case-id")).text()
+  const offset = await Bun.file(join(app.home, "case-offset")).text()
+  const selected = nativeStarts(id).find(start => String(start.offset) === offset)
+  if (selected === undefined) throw new Error("No native App start for " + id + " at offset " + offset + ".")
   const ready = Bun.file(join(app.home, "fixture-ready"))
   const startingViewReady = () => ready.text().then((value) => value === app.theme, () => false)
   for (let poll = 0; poll < 100 && !(await startingViewReady()); poll++) await Bun.sleep(100)
@@ -194,7 +197,7 @@ const main = async (): Promise<void> => {
   const windows = command(["xdotool", "search", "--onlyvisible", "--pid", app.pid]).toString().trim().split("\n")
   if (windows.length !== 1 || !/^[0-9]+$/.test(windows[0])) throw new Error("The scratch App needs one owned window.")
 
-  const passed = selected.driver === "pilot" ? await runPilot(app, windows[0]) : await runVisual(selected.steps, app, windows[0])
+  const passed = selected.driver === "pilot" ? await runPilot(app, windows[0]) : await runVisual(selected.steps, selected.offset, app, windows[0])
   if (!passed) process.exitCode = 1
 }
 

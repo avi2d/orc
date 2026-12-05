@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { join } from "node:path"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
+import { seedInboxDecision, seedInboxQuestions } from "./inbox"
 import { isTaskSituationId, type SituationId, type Stage } from "./manifest"
 import { orcReadRoutes, type Route, type SavedReply } from "./routes"
 import { seedRunDeath } from "./run-died"
@@ -12,6 +13,8 @@ import { seedHeldTask } from "./task-held"
 import { seedUpdateFailure } from "./update-failed"
 
 const seeds = {
+  "inbox-questions": seedInboxQuestions,
+  "inbox-decision": seedInboxDecision,
   "run-died": seedRunDeath,
   "run-died-unknown": (home: string, stage: Stage) => seedRunDeath(home, stage, "run-died-unknown"),
   "thread-answered": (home: string, stage: Stage) => seedEscalation(home, stage, "thread-answered"),
