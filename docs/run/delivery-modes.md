@@ -122,8 +122,11 @@ When the task file cannot be read, the diagram is kept.
 `## How it was checked` names the local checks that passed and the review result.
 A review with no findings gives the line `The review found nothing.`, and a failed review turn gives `The review turn failed, so this PR lists no review findings.`
 A reviewer that could not sign in or hit a limit adds its step, account and cause.
-`## Open review findings` lists each open finding with its severity, id, file and line, description and action, and the run leaves the heading out when no finding is open.
-`## Findings that need a person` follows it and lists each open `ask-user` finding the same way, and the run leaves the heading out when none is open.
+`## Open review findings` lists every `direct-PR` finding, `ask-user` ones included.
+For `orc`, it lists the findings left after the fix rounds, except `ask-user` ones.
+Only `orc` writes `## Findings that need a person`, for `ask-user` findings kept from any review round.
+Each entry names its severity, id, file and line, description and action.
+The run omits an empty heading.
 
 ## Findings left open
 After a successful review and any fix rounds, an `orc` run opens its PR the same way, with the remaining findings.
