@@ -53,6 +53,9 @@ const matching = (lines: readonly Word[][], label: string): readonly OcrWord[] =
   }))
 }
 
+const seen = (found: readonly OcrWord[]): string =>
+  found.length === 0 ? "Not found" : found.map(({ value }) => value).join(", ")
+
 const reader = (path: string) => {
   const seen = new Map<Region, readonly Word[][]>()
   return (region: Region) => {
@@ -106,16 +109,17 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
   const locator = region + " OCR"
   const bounds = hit?.bounds ?? regions[region]
   const visible = hit !== undefined
-  const observed = hit?.value ?? ""
+  const first = matches.slice(0, 1)
+  const observed = seen(first)
   const base = { element: label, locator, bounds, visible }
   switch (check.kind) {
     case "equals": {
       const value = lines.map(readWords).join(" ")
-      return { ...base, element: region, visible: value !== "", expected: label, observed: value, passed: value === label }
+      return { ...base, element: check.element, visible: value !== "", expected: label, observed: value, passed: value === label }
     }
     case "contains": return { ...base, expected: "Visible", observed, passed: visible }
     case "omits": return { ...base, expected: "Hidden", observed, passed: !visible }
-    case "once": return { ...base, expected: "One occurrence", observed, passed: matches.length === 1 }
+    case "once": return { ...base, expected: "One occurrence", observed: seen(matches), passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
     case "beside": {
       const [neighborRegion, neighborLabel] = check.neighbor
@@ -123,7 +127,7 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
         visible && candidate[0] >= bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(bounds)[1]) <= 8)
       return { ...base, expected: "Beside " + neighborLabel,
         bounds: neighbor === undefined ? bounds : groupBounds([neighbor, hit ?? neighbor]),
-        observed: neighbor === undefined ? observed : observed + ", " + neighbor.value, passed: neighbor !== undefined }
+        observed: neighbor === undefined ? observed : seen([...first, neighbor]), passed: neighbor !== undefined }
     }
     case "radio":
     case "button": {

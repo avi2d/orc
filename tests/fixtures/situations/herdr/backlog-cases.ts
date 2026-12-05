@@ -49,8 +49,9 @@ export const backlogCases = {
     clickPoint(backlogTab, "Backlog", contains("boardAwaitingHeader", "Awaiting you"), contains("boardAwaiting", "garden-5"))
   ]),
   "ORC-47": visual("board-inventory", [
-    clickPoint(backlogTab, "Backlog", boardShown, equals("boardBacklogCount", "0"), equals("boardPlannedCount", "0"),
-      equals("boardAwaitingCount", "0"), equals("boardRunningCount", "0"), equals("boardDoneCount", "0"))
+    clickPoint(backlogTab, "Backlog", boardShown, equals("boardBacklogCount", "Backlog count", "0"),
+      equals("boardPlannedCount", "Planned count", "0"), equals("boardAwaitingCount", "Awaiting you count", "0"),
+      equals("boardRunningCount", "Running count", "0"), equals("boardDoneCount", "Done count", "0"))
   ], "before"),
   "ORC-58": visual("board-inventory", [
     [

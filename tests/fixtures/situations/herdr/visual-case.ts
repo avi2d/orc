@@ -47,7 +47,8 @@ export const regions = {
 export type Region = keyof typeof regions
 type Target = readonly [region: Region, label: string]
 type Check =
-  | { readonly kind: "contains" | "omits" | "once" | "clipboard" | "equals"; readonly target: Target }
+  | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
+  | { readonly kind: "equals"; readonly element: string; readonly target: Target }
   | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
 
@@ -77,7 +78,7 @@ export const visual = (situation: SituationId, steps: VisualSteps, stage: Stage 
 export const beforeAndAfter = (situation: SituationId, before: VisualSteps, after: VisualSteps): VisualCase =>
   ({ driver: "visual", situation, runs: [{ stage: "before", steps: before }, { stage: "after", steps: after }] })
 
-export const equals = (region: Region, label: string): Check => ({ kind: "equals", target: [region, label] })
+export const equals = (region: Region, element: string, label: string): Check => ({ kind: "equals", element, target: [region, label] })
 export const contains = (region: Region, label: string): Check => ({ kind: "contains", target: [region, label] })
 export const omits = (region: Region, label: string): Check => ({ kind: "omits", target: [region, label] })
 export const click = (target: Target, first: Check, ...rest: Check[]): readonly [VisualFrame] =>

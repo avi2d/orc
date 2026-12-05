@@ -2,7 +2,7 @@ export const stages = ["before", "after"] as const
 export type Stage = typeof stages[number]
 
 type ExpectedState =
-  | { readonly taskCount: number }
+  | { readonly board: ReadonlyArray<readonly [task: string, project: string, lane: "Planned" | "Running" | "Done"]> }
   | { readonly runStatus: "running" | "failed"; readonly deathReported: boolean }
   | { readonly threadEntries: ReadonlyArray<"question" | "answer"> }
   | { readonly waitsOn: string | null }
@@ -22,7 +22,10 @@ const updateFailure = "The installer refused the release because its checksum di
 const taskSituations = {
   "board-inventory": {
     title: "The backlog board inventory", clock, focus: "after",
-    expected: { before: { taskCount: 0 }, after: { taskCount: 3 } }
+    expected: {
+      before: { board: [] },
+      after: { board: [["garden-11", "garden", "Planned"], ["garden-12", "garden", "Running"], ["archive-1", "archive", "Done"]] }
+    }
   },
   "run-died": {
     title: "A run died", clock, focus: "after", task: "garden-1", run: "fixture-died",

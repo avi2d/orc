@@ -58,9 +58,9 @@ const observe = (read: ReturnType<typeof readImage>) =>
   }
 
 const presence = (match: (value: string) => string, expectedVisible = true) => (value: string): Reading => {
-  const observed = match(value)
-  const visible = observed !== ""
-  return { observed, visible, passed: visible === expectedVisible }
+  const found = match(value)
+  const visible = found !== ""
+  return { observed: visible ? found : "Not found", visible, passed: visible === expectedVisible }
 }
 
 const phrase = (text: string) => (value: string): string => {
