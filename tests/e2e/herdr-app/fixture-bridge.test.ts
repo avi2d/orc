@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fixtureAdapter } from "../../fixtures/situations/herdr/app-build"
+import { unknownReadsFile } from "../../fixtures/situations/routes"
 
 for (const seenDecisions of [undefined, false, true]) {
   test(`the ${seenDecisions === undefined ? "default" : seenDecisions ? "opted-in" : "opted-out"} adapter does not grant unapproved profile or command access`, async () => {
@@ -65,7 +66,7 @@ for (const seenDecisions of [undefined, false, true]) {
       }
       const result = await Bun.build({
         entrypoints: [entry], outdir: join(outside, "bundle"), target: "bun",
-        plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }], undefined, false, seenDecisions)]
+        plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }], undefined, [], false, seenDecisions)]
       })
       expect(result.success).toBe(true)
       const child = Bun.spawnSync([process.execPath, "--no-env-file", join(outside, "bundle/probe.js")], { stderr: "inherit" })
@@ -76,6 +77,13 @@ for (const seenDecisions of [undefined, false, true]) {
       })
       expect(await Bun.file(sentinel).text()).toBe("keep")
       expect(await Bun.file(preferences).text()).toBe(seenDecisions ? "seen" : "unseen")
+      const recorded: unknown = JSON.parse(await Bun.file(join(outside, unknownReadsFile)).text())
+      expect(new Set(Array.isArray(recorded) ? recorded : [])).toEqual(new Set([
+        '["orc","backlog","--json"]',
+        '["orc","backlog","ansewr","garden-2"]',
+        '["orc","update"]',
+        '["ssh","fixture-build"]'
+      ]))
     } finally {
       await rm(outside, { recursive: true, force: true })
     }

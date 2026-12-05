@@ -70,9 +70,15 @@ const reader = (path: string) => {
 const midpoint = (bounds: Bounds): readonly [number, number] =>
   [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
 
-export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void, appHome: string): readonly [string, string] => {
-  if (input.kind === "inspect") return ["inspect", "no input"]
+export const visualInput = (
+  input: VisualFrame["input"], path: string, window: string, capture: () => void, appHome: string, beforeInput: () => void
+): readonly [string, string] => {
+  if (input.kind === "inspect") {
+    beforeInput()
+    return ["inspect", "no input"]
+  }
   if (input.kind === "clickPoint") {
+    beforeInput()
     const [x, y] = input.point
     command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
     return ["click " + input.label, `window point (${x}, ${y})`]
@@ -84,6 +90,7 @@ export const visualInput = (input: VisualFrame["input"], path: string, window: s
   const { bounds } = match
   const [x, y] = midpoint(bounds)
   const move = (left: number) => ["mousemove", "--window", window, String(left), String(y)]
+  beforeInput()
   if (input.kind === "copy") {
     command(["xdotool", ...move(bounds[0] + 1), "mousedown", "1", "sleep", "0.1",
       ...move(x), "sleep", "0.1", ...move(bounds[2] + 6), "sleep", "0.1",
@@ -107,17 +114,32 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
   }
 }
 
-type Frame = VisualFrame["checks"][number]
+type Check = VisualFrame["checks"][number]
+type Base = Pick<Observation, "element" | "locator" | "bounds" | "visible">
 
-const assessBadge = (check: Extract<Frame, { kind: "badge" }>, path: string, theme: Theme): Observation => {
+const besideObservation = (
+  check: Extract<Check, { kind: "beside" }>, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+): Observation => {
+  const [neighborRegion, neighborLabel] = check.neighbor
+  const { bounds, visible } = base
+  const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
+    hit !== undefined && candidate[0] >= hit.bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit.bounds)[1]) <= 8)
+  return { ...base, expected: "Beside " + neighborLabel,
+    bounds: neighbor === undefined ? bounds : groupBounds([neighbor, hit ?? neighbor]),
+    observed: neighbor !== undefined ? seen([...first, neighbor]) :
+      visible ? neighborLabel + " not beside " + seen(first) : seen(first),
+    passed: neighbor !== undefined }
+}
+
+const assessBadge = (check: Extract<Check, { kind: "badge" }>, path: string, theme: Theme): Observation => {
   const bounds = regions.inboxBadge
   const value = readBadge(path, bounds, theme)
   return { element: "Inbox question badge", locator: "Toolbar badge pixels and OCR", bounds,
     visible: value !== null, expected: check.text ?? "Hidden", observed: value ?? "", passed: value === check.text }
 }
 
-const assessControl = (
-  check: Extract<Frame, { kind: "radio" | "button" }>, base: Pick<Observation, "element" | "locator" | "bounds" | "visible">, path: string, theme: Theme
+const controlObservation = (
+  check: Extract<Check, { kind: "radio" | "button" }>, path: string, theme: Theme, base: Base,
 ): Observation => {
   const { bounds, visible, locator } = base
   const [left] = bounds
@@ -129,7 +151,7 @@ const assessControl = (
     expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
 }
 
-const assessField = (check: Extract<Frame, { kind: "text" | "duration" }>, path: string): Observation => {
+const assessField = (check: Extract<Check, { kind: "text" | "duration" }>, path: string): Observation => {
   const { bounds, element, expected } = check
   const observed = ocr(path, bounds, "7").trim()
   const duration = check.kind === "duration"
@@ -141,7 +163,7 @@ const assessField = (check: Extract<Frame, { kind: "text" | "duration" }>, path:
   }
 }
 
-const assess = (check: Frame, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
+const assess = (check: Check, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   if (check.kind === "badge") return assessBadge(check, path, theme)
   if (check.kind === "text" || check.kind === "duration") return assessField(check, path)
   const [region, label] = check.target
@@ -161,18 +183,12 @@ const assess = (check: Frame, read: ReturnType<typeof reader>, path: string, the
     }
     case "contains": return { ...base, expected: "Visible", observed, passed: visible }
     case "omits": return { ...base, expected: "Hidden", observed, passed: !visible }
-    case "once": return { ...base, expected: "One occurrence", observed: seen(matches), passed: matches.length === 1 }
+    case "once": return { ...base, expected: "One occurrence",
+      observed: matches.length > 1 ? `${seen(matches)} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
-    case "beside": {
-      const [neighborRegion, neighborLabel] = check.neighbor
-      const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
-        visible && candidate[0] >= bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(bounds)[1]) <= 8)
-      return { ...base, expected: "Beside " + neighborLabel,
-        bounds: neighbor === undefined ? bounds : groupBounds([neighbor, hit ?? neighbor]),
-        observed: neighbor === undefined ? observed : seen([...first, neighbor]), passed: neighbor !== undefined }
-    }
+    case "beside": return besideObservation(check, read, hit, base, first)
     case "radio":
-    case "button": return assessControl(check, base, path, theme)
+    case "button": return controlObservation(check, path, theme, base)
   }
 }
 

@@ -5,7 +5,7 @@ import { archiveProject, seedBoardInventory } from "./board-inventory"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
 import { seedInboxDecision, seedInboxQuestions } from "./inbox"
-import { isTaskSituationId, type SituationId, type Stage } from "./manifest"
+import { isTaskSituationId, situations, type SituationId, type Stage } from "./manifest"
 import { orcReadRoutes, type Route, type SavedReply } from "./routes"
 import { seedReviewerWait } from "./reviewer-wait"
 import { seedRunDeath } from "./run-died"
@@ -47,8 +47,11 @@ export const readFixture = async (home: string, id: SituationId, stage: Stage): 
   const inputs = await Effect.runPromise(Effect.gen(function*() {
     yield* writeConfig(home, orcHome, id === "settings-dispatch" ? dispatchMachines(stage) : undefined, id === "board-inventory" ? [archiveProject] : [])
     if (isTaskSituationId(id)) return yield* seeds[id](orcHome, stage)
-    const tasks = id === "settings-waits" ? yield* seedSettingsWaits(orcHome, stage) : []
-    return { tasks, runs: [] }
+    if (id === "settings-waits") return { tasks: yield* seedSettingsWaits(orcHome, stage), runs: [] }
+    const situation = situations[id]
+    const seed = "seed" in situation ? situation.seed : null
+    return seed === null ? { tasks: [], runs: [] } : yield* seeds[seed.situation](orcHome, seed.stage)
+
   }).pipe(Effect.provide(BunServices.layer)))
   return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
 }
