@@ -98,8 +98,8 @@ test("escapes OCR pipes so they do not add a column to the Qase step comment", a
 test.each([
   [{ project: "OTHER" }, "Qase reporting needs"],
   [{ attempt: "" }, "Qase reporting needs"],
-  [{ themes: ["graphite"] }, "The Qase pilot needs"],
-  [{ invalidStep: 9 }, "The Qase pilot needs ordered Graphite and Paper evidence"],
+  [{ themes: ["graphite"] }, "The Qase runner needs"],
+  [{ invalidStep: 9 }, "The Qase runner needs ordered Graphite and Paper evidence"],
   [{ png: new Uint8Array(24) }, "The Qase attachment is not a PNG."],
   [{ scenario: "missing-upload" }, "Qase did not acknowledge each PNG."],
   [{ scenario: "wrong-result" }, "Qase did not return the submitted step comments and screenshots."],

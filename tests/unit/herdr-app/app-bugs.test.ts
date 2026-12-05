@@ -21,48 +21,49 @@ const threadRows = async () => {
   return new ThreadTimeline().rows(palette(), task.id, threadCards(thread, task))
 }
 
-test("Thread questions, Event prose, and Inbox Details use native selection instead of inert text", async () => {
+test("Thread questions and run failure evidence use native selection instead of inert text", async () => {
   const { InboxAnswers } = await import("../../../packages/herdr-app/src/inbox-view")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const { inbox } = await loadAttention()
   const event = inbox.items.find(item => item.kind === "event")
   if (event === undefined) throw new Error("Missing Event fixture")
   const answers = new InboxAnswers(() => undefined)
-  const eventCard = answers.askCard(palette(), event, () => undefined)
-  const inboxCard = answers.item(palette(), event, () => undefined)
+  const id = `run-died-${event.key}`
+  const render = () => answers.item(palette(), event, () => undefined)
+  click(find(render(), `${id}-details`))
   const [question] = await threadRows()
   const prose = [
     find(question, "garden-6-question-garden-6.retry.1-title"),
-    find(eventCard, `ask-question-${event.key}`),
-    find(eventCard, `ask-context-${event.key}`),
-    find(inboxCard, `context-${event.key}-text-0`)
+    find(answers.askCard(palette(), event, () => undefined), `${id}-cause`),
+    find(render(), `${id}-cause`),
+    find(render(), `${id}-evidence-source`)
   ]
   expect(prose.map(view => view?.calls.find(call => call.name === "selectable")?.args)).toEqual([[true], [true], [true], [true]])
 })
 
-test("an Event outcome click does not bubble into picking the option and focusing the answer box", async () => {
+test("a worker question outcome click does not bubble into picking the option and focusing the answer box", async () => {
   const { InboxAnswers, threadBoxes } = await import("../../../packages/herdr-app/src/inbox-view")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const { inbox } = await loadAttention()
-  const event = inbox.items.find(item => item.kind === "event")
-  const option = event?.ask.options[0]
-  if (event === undefined || option === undefined) throw new Error("Missing Event option fixture")
+  const item = inbox.items.find(entry => entry.task === "garden-8")
+  const option = item?.ask.options[0]
+  if (item === undefined || option === undefined) throw new Error("Missing worker question option")
   const answers = new InboxAnswers(() => undefined, threadBoxes)
-  answers.sync(cx, [event])
-  const row = answers.optionRow(palette(), event, option, 0, () => undefined)
-  const id = `option-${event.key}-${option.letter}`
-  const box = answers.boxes.get(event.key)
-  if (box === undefined) throw new Error("Missing Event answer box")
+  answers.sync(cx, [item])
+  const row = answers.optionRow(palette(), item, option, 0, () => undefined)
+  const id = `option-${item.key}-${option.letter}`
+  const box = answers.boxes.get(item.key)
+  if (box === undefined) throw new Error("Missing worker question answer box")
   let focused = false
   box.on("focus", () => { focused = true })
 
   clickAt(row, `${id}-outcome`)
   expect(box.value()).toBe("")
-  expect(answers.isPicked(event, option)).toBe(false)
+  expect(answers.isPicked(item, option)).toBe(false)
   expect(focused).toBe(false)
   clickAt(row, id)
   expect(box.value()).toBe(option.text)
-  expect(answers.isPicked(event, option)).toBe(true)
+  expect(answers.isPicked(item, option)).toBe(true)
   expect(focused).toBe(true)
 })
 

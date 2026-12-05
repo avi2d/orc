@@ -1,4 +1,5 @@
 import type { AttentionItem } from "./guard-attention"
+import { runFailure, type RunFailure } from "./run-failure"
 import { type AnswerTarget, type TaskDetail, answerArgv, mergeArgv, mergeablePr } from "./task"
 import { type AskOption, type AskText, type ThreadLine, askText } from "./thread"
 
@@ -16,6 +17,7 @@ interface InboxEntry {
 type Reply =
   | { readonly kind: "answer"; readonly target: AnswerTarget }
   | { readonly kind: "event"; readonly id: string }
+  | { readonly kind: "run-died"; readonly id: string; readonly failure: RunFailure }
   | { readonly kind: "overdue-hold" }
   | { readonly kind: "unavailable" }
 
@@ -80,6 +82,11 @@ const attentionCard = (item: AttentionItem, task: TaskDetail | undefined): Inbox
   if (item.kind === "pr-ready") {
     const link = mergeablePr(task)
     if (link !== null) return { ...base, kind: "pr", link, action: { kind: "merge", argv: mergeArgv(item.task), attentionId: item.id } }
+  }
+  if (item.kind === "run-died") {
+    return { ...base, kind: "event",
+      ask: { question: "What should happen next?", context: null, options: base.ask.options },
+      action: { kind: "run-died", id: item.id, failure: runFailure(item.task, item.text) } }
   }
   return { ...base, kind: "event", action: { kind: "event", id: item.id } }
 }
@@ -177,6 +184,7 @@ export const inboxArgv = (item: InboxItem, text: string, prefix = ""): ReadonlyA
     case "unavailable": return null
     case "answer": return answerArgv(item.task, item.action.target, words)
     case "overdue-hold": return prefix === "drop" ? ["backlog", "drop", item.task, ...(words.startsWith("-") ? ["--"] : []), words] : answerArgv(item.task, { kind: "hold" }, words)
+    case "run-died":
     case "event": return eventArgv(item.action.id, words)
     case "merge": return item.action.attentionId === undefined || words === "merge" ? null : eventArgv(item.action.attentionId, words)
   }

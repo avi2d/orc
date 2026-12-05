@@ -2,7 +2,7 @@
 set -euo pipefail
 
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends bubblewrap fontconfig fonts-dejavu-core libegl1 libxkbcommon-x11-0 mesa-vulkan-drivers perl python3-pil tesseract-ocr tesseract-ocr-eng x11-utils xdotool xvfb
+sudo apt-get install -y --no-install-recommends bubblewrap fontconfig fonts-dejavu-core libegl1 libxkbcommon-x11-0 mesa-vulkan-drivers perl python3-pil tesseract-ocr tesseract-ocr-eng x11-utils xclip xdotool xvfb
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null
 tools="${RUNNER_TEMP:?Run this inside a GitHub Actions job.}/herdr-tools"
 mkdir -p "$tools"

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { themes } from "./captures"
-import { caseId } from "./pilot"
+import { nativeCaseIds } from "./native-cases"
 
 export const ordinal = Schema.Int.check(Schema.isGreaterThan(0))
 const check = Schema.Struct({
@@ -20,7 +20,7 @@ const themeResult = Schema.Struct({
   outcome: Schema.Literals(["passed", "assertion-failed", "launcher-failed"]),
   frames: Schema.Array(frame)
 })
-const manifest = Schema.Struct({ caseId: Schema.Literal(caseId), themes: Schema.Array(themeResult) })
+const manifest = Schema.Struct({ caseId: Schema.Literals(nativeCaseIds), themes: Schema.Array(themeResult) })
 
 export type Observation = typeof check.Type
 export type Frame = typeof frame.Type
