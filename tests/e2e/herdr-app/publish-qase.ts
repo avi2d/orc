@@ -5,7 +5,7 @@ import { decodeCaseResult, ordinal, type ThemeResult } from "../../fixtures/situ
 import { nativeCase, nativeCaseIds } from "../../fixtures/situations/herdr/native-cases"
 import { evidenceName, project } from "../../fixtures/situations/herdr/pilot"
 import { checkCase, qaseClient, QaseReportError, response } from "./qase"
-import { stepComment } from "./qase-comment"
+import { stepComment, type ThemeStep } from "./qase-comment"
 
 const fileHash = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/))
 const readRunId = response(Schema.Struct({ id: ordinal }))
@@ -29,10 +29,14 @@ const validTheme = (plan: readonly (readonly unknown[])[], { outcome, frames }: 
   return failure === -1 && (outcome !== "passed" || frames.length === expectedFrames.length)
 }
 
-const stepEvidence = (number: number, framesPerTheme: number, themes: readonly ThemeResult[]) => {
-  const readings = themes.map(({ frames, theme, outcome }) => ({ theme, outcome, frames: frames.filter(({ step }) => step === number) }))
+const stepEvidence = (number: number, framesPerTheme: number, themes: readonly ThemeResult[], last: boolean) => {
+  const readings = themes.map((reading): ThemeStep => ({
+    theme: reading.theme, outcome: reading.outcome, frames: reading.frames.filter(({ step }) => step === number),
+    unknownReads: last && reading.outcome === "unknown-read" ? reading.unknownReads : []
+  }))
   const names = readings.flatMap(({ theme, frames }) => frames.map(({ step, frame }) => evidenceName(step, frame, theme)))
-  const failed = readings.some(({ frames }) => frames.some(({ checks }) => checks.some(({ passed }) => !passed)))
+  const failed = readings.some(({ frames, unknownReads }) =>
+    unknownReads.length > 0 || frames.some(({ checks }) => checks.some(({ passed }) => !passed)))
   const complete = readings.every(({ frames }) => frames.length === framesPerTheme)
   const status = failed ? "failed" : complete ? "passed" : "blocked"
   return { names, comment: stepComment(readings, status), status } as const
@@ -114,7 +118,7 @@ const prepare = async (request: ReturnType<typeof qaseClient>, directory: string
   }
   const number = Number(caseId.slice(project.length + 1))
   const caseSteps = await checkCase(request, number, plan.length)
-  const steps = plan.map((frames, index) => stepEvidence(index + 1, frames.length, themes))
+  const steps = plan.map((frames, index) => stepEvidence(index + 1, frames.length, themes, index === plan.length - 1))
   const status = themes.every(({ outcome }) => outcome === "passed") ? "passed" : "failed"
   return { caseId, directory, number, caseSteps, steps, status } as const
 }

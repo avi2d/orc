@@ -51,26 +51,28 @@ type Step = (typeof pilotSteps)[number][number]
 type Check = Step["checks"][number]
 
 type Target = { readonly element: string; readonly region: Region; readonly expected: string }
-type Reading = Pick<Observation, "visible" | "passed">
+type Reading = Pick<Observation, "visible" | "passed" | "observed">
 type Nonempty<T> = readonly [T, ...T[]]
 
 const observe = (read: ReturnType<typeof readImage>) =>
-  ({ element, region, expected }: Target, assess: (value: string) => Reading): Observation => {
-    const observed = read(region)
-    return { element, locator: region + " OCR", bounds: regions[region], expected, observed, ...assess(observed) }
+  ({ element, region, expected }: Target, assess: (value: string, locator: string) => Reading): Observation => {
+    const locator = region + " OCR"
+    return { element, locator, bounds: regions[region], expected, ...assess(read(region), locator) }
   }
 
 const textMatches = (matches: (value: string) => boolean) => (value: string): Reading =>
-  ({ visible: value !== "", passed: matches(value) })
+  ({ observed: value, visible: value !== "", passed: matches(value) })
 
-const presence = (matches: (value: string) => boolean, expectedVisible: boolean) => (value: string): Reading => {
-  const visible = matches(value)
-  return { visible, passed: visible === expectedVisible }
+const presence = (find: (value: string) => string | undefined, expectedVisible: boolean) => (value: string, locator: string): Reading => {
+  const found = find(value)
+  const visible = found !== undefined
+  return { observed: found ?? "Not found in " + locator, visible, passed: visible === expectedVisible }
 }
 
 const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Nonempty<Observation> => {
   const capture = observe(read)
-  const question = (value: string) => value.includes(normalize(reply.question))
+  const asked = normalize(reply.question)
+  const question = (value: string) => value.includes(asked) ? asked : undefined
   const answer = "You chose: " + reply.answer
   switch (kind) {
     case "runListed": return [capture({ element: "Run row", region: "runRow", expected: runLabel },
@@ -88,7 +90,7 @@ const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExch
     case "questionInside": return [capture({ element: "Question under the answer", region: "question", expected: reply.question },
       presence(question, true))]
     case "noDelivery": return [capture({ element: "Delivery claim", region: "detail", expected: "None" },
-      presence((value) => /\b(deliver\w*|relay\w*|sent)\b/.test(value), false))]
+      presence((value) => /\b(deliver\w*|relay\w*|sent)\b/.exec(value)?.[0], false))]
   }
 }
 

@@ -79,6 +79,7 @@ const plantRun = "restore the plant"
 const agentsRefreshMs = 4_000
 const inboxRefreshMs = 10_000
 const refreshSlackMs = 4_000
+const retryBeforeRefreshMs = 1_500
 
 const failed = contains("runs", "Failed 3")
 const stoppedRuns = [
@@ -96,7 +97,7 @@ const visualCases = {
     driver: "visual", situation: "agents-refresh", stage: "after", steps: [
       clickPoint(agentsTab, "Agents", contains("runs", plantRun), omits("runs", runsRereadFailed)),
       inPhase(1, agentsRefreshMs + refreshSlackMs, inspect(contains("runs", runsRereadFailed), contains("runs", plantRun))),
-      inPhase(2, agentsRefreshMs + refreshSlackMs, click(["runsRetry", "Retry"], omits("runs", runsRereadFailed), contains("runs", plantRun)))
+      inPhase(2, retryBeforeRefreshMs, click(["runsRetry", "Retry"], omits("runs", runsRereadFailed), contains("runs", plantRun)))
     ]
   },
   "ORC-44": {

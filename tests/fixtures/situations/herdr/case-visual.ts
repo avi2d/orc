@@ -102,12 +102,15 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
   const locator = region + " OCR"
   const bounds = hit ?? regions[region]
   const visible = hit !== undefined
-  const observed = lines.map(line => line.map(({ text }) => text).join(" ")).join("\n")
+  const missing = "Not found in " + locator
+  const seen = words(label).join(" ")
+  const observed = visible ? seen : missing
   const base = { element: label, locator, bounds, visible }
   switch (check.kind) {
     case "contains": return { ...base, expected: "Visible", observed, passed: visible }
     case "omits": return { ...base, expected: "Hidden", observed, passed: !visible }
-    case "once": return { ...base, expected: "One occurrence", observed, passed: matches.length === 1 }
+    case "once": return { ...base, expected: "One occurrence",
+      observed: matches.length > 1 ? `${seen} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
     case "beside": {
       const [neighborRegion, neighborLabel] = check.neighbor
@@ -115,7 +118,9 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
         hit !== undefined && candidate[0] >= hit[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit)[1]) <= 8)
       return { ...base, expected: "Beside " + neighborLabel,
         bounds: neighbor === undefined ? bounds : [bounds[0], Math.min(neighbor[1], bounds[1]), neighbor[2], Math.max(neighbor[3], bounds[3])],
-        observed: neighbor === undefined ? observed : label + " and " + neighborLabel + " share a row", passed: neighbor !== undefined }
+        observed: neighbor !== undefined ? label + " and " + neighborLabel + " share a row" :
+          visible ? neighborLabel + " not beside " + seen : missing,
+        passed: neighbor !== undefined }
     }
     case "radio":
     case "button": {

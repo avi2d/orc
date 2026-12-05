@@ -4,7 +4,7 @@ import { parseArgs } from "node:util"
 import { withFixtureHome } from "../home"
 import { readFixture } from "../read"
 import { buildFixtureApp } from "./app-build"
-import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
+import { decodeFrame, decodeUnknownReads, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
 import { nativeCase } from "./native-cases"
@@ -52,10 +52,10 @@ const collect = async (directory: string, output: string, theme: Theme, steps: R
 
 const runTheme = async (
   lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject"
-): Promise<ThemeResult> => withFixtureHome(async (home) => {
+): Promise<ThemeResult> => withFixtureHome(async (home): Promise<ThemeResult> => {
   const { steps } = nativeCase(id)
   await setup(home, theme, script, id)
-  let outcome: ThemeResult["outcome"] = "passed"
+  let outcome: Exclude<ThemeResult["outcome"], "unknown-read"> = "passed"
   try {
     await runInLab(lab, home, [process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode], true)
   } catch (error) {
@@ -64,10 +64,12 @@ const runTheme = async (
   }
   const frames = await collect(join(home, "capture"), output, theme, steps)
   if (frames.some(({ checks }) => checks.some(({ passed }) => !passed))) outcome = "assertion-failed"
-  const unknownReads = Bun.file(join(home, "capture", unknownReadsFile))
-  if (await unknownReads.exists()) {
-    console.error("The App made reads the fixture does not hold: " + await unknownReads.text())
-    if (outcome === "passed") outcome = "unknown-read"
+  const recorded = join(home, "capture", unknownReadsFile)
+  if (await Bun.file(recorded).exists()) {
+    const unknownReads = decodeUnknownReads(await Bun.file(recorded).text())
+    await copyFile(recorded, join(output, unknownReadsFile.replace(/\.json$/, "--" + theme + ".json")))
+    console.error("The App made reads the fixture does not hold: " + unknownReads.join(", "))
+    if (outcome === "passed") return { theme, frames, outcome: "unknown-read", unknownReads }
   }
   if (outcome === "passed" && frames.length !== steps.reduce((sum, step) => sum + step.length, 0)) throw new Error("The native driver omitted a frame.")
   return { theme, frames, outcome }
