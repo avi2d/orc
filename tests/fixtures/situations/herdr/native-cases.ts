@@ -41,6 +41,7 @@ const contains = (region: Region, label: string): Check => ({ kind: "contains", 
 const omits = (region: Region, label: string): Check => ({ kind: "omits", target: [region, label] })
 const click = (target: Target, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "click", target }, checks: [first, ...rest] }]
+const once = (region: Region, label: string): Check => ({ kind: "once", target: [region, label] })
 const clickPoint = (point: readonly [number, number], label: string, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "clickPoint", point, label }, checks: [first, ...rest] }]
 
@@ -62,6 +63,17 @@ const technical = "Technical details"
 const send = "Send answer"
 const evidence = "The export did not finish."
 const queue = "pueue task"
+
+const failed = contains("runs", "Failed 3")
+const stoppedRuns = [
+  { task: "garden 71", row: "fix roses", id: "fixture-roses", checks: "Rose checks passed" },
+  { task: "garden 72", row: "fix tulips", id: "fixture-tulips", checks: "Tulip checks passed" },
+  { task: "garden 73", row: "fix lilies", id: "fixture-lilies", checks: "Lily checks passed" }
+] as const
+const [roses, ...otherStopped] = stoppedRuns
+const quota = "No reviewer model has quota left"
+const selectStopped = ({ row, id, checks }: typeof stoppedRuns[number]) =>
+  click(["runs", row], contains("runHeader", id), contains("thread", checks), omits("thread", "Reading the step's output"))
 
 const visualCases = {
   "ORC-51": {
@@ -101,6 +113,22 @@ const visualCases = {
       clickPoint(threadTab, "Thread", contains("thread", answer), omits("thread", question), omits("thread", send)),
       clickPoint([433, 236], "Recorded choice", contains("thread", question),
         { kind: "radio", target: ["recordedChoice", chosen], active: true })
+    ]
+  },
+  "ORC-60": {
+    driver: "visual", situation: "reviewer-wait", steps: [
+      clickPoint(agentsTab, "Agents", failed, omits("runs", "event"), ...stoppedRuns.map(({ task }) => once("runs", task))),
+      [...click(["runs", roses.row], contains("runHeader", roses.id)),
+        ...clickPoint(threadTab, "Thread", once("thread", "Run failed"), contains("thread", quota))],
+      clickPoint(inboxIcon, "Inbox", contains("inbox", "Run failed"), contains("inbox", quota))
+    ]
+  },
+  "ORC-61": {
+    driver: "visual", situation: "reviewer-wait", steps: [
+      clickPoint(agentsTab, "Agents", failed, ...stoppedRuns.map(({ row }) => contains("runs", row))),
+      [...click(["runs", "Failed 3"], omits("runs", roses.row), ...otherStopped.map(({ row }) => omits("runs", row))),
+        ...click(["runs", "Failed 3"], failed, ...stoppedRuns.map(({ row }) => contains("runs", row)))],
+      ...stoppedRuns.map(selectStopped)
     ]
   }
 } as const satisfies Readonly<Record<string, VisualCase>>
