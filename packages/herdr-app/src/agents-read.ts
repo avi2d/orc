@@ -1,7 +1,7 @@
 import { type Card, buildCards } from "./agents"
 import { type Backlog, type Guard, type Runs, backlog, ok, runs } from "./guard"
 import { type AttentionQueue, attention } from "./guard-attention"
-import { holdsOnTasks, inboxItems } from "./inbox"
+import { type InboxEvent, holdsOnTasks, inboxItems } from "./inbox"
 import { type Reading, rememberedJson } from "./orc-read"
 import type { TaskDetail } from "./task"
 import { taskDetails } from "./task-guard"
@@ -15,6 +15,7 @@ const agentsBacklog: Guard<{ readonly backlog: Backlog; readonly details: Readon
 
 export interface AgentsDocuments {
   readonly cards: ReadonlyArray<Card>
+  readonly events: ReadonlyArray<InboxEvent>
 }
 
 export interface LocalAgents {
@@ -40,7 +41,20 @@ export const readAgentQuestions = rememberedJson("orc", ["attention", "--json"],
 
 export const agentsDocuments = (local: LocalAgents, queue: AttentionQueue): AgentsDocuments => {
   const items = inboxItems(local.details, queue.items)
-  return { cards: buildCards(local.runs, local.backlog, items, holdsOnTasks(local.details)) }
+  const cards = buildCards(local.runs, local.backlog, items, holdsOnTasks(local.details))
+  const waits = new Set(local.details.flatMap((task) =>
+    task.state.status === "new" && task.parked?.waitsForReviewer != null ? [task.id] : []
+  ))
+  const failedRuns = new Set(cards.flatMap((card) =>
+    card.standing.status === "Failed" && card.runId !== null ? [card.runId] : []
+  ))
+  const represented = new Set(local.backlog.tasks.flatMap((task) =>
+    waits.has(task.id) && task.parkedOrigin !== null && failedRuns.has(task.parkedOrigin) ? [task.id] : []
+  ))
+  return {
+    cards: cards.filter((card) => card.standing.status !== "Queued" || !represented.has(card.id)),
+    events: items.filter((item) => item.kind === "event")
+  }
 }
 
 export const readAgents = (): Promise<Reading<AgentsDocuments>> =>

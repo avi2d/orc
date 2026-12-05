@@ -65,7 +65,7 @@ for (const seenDecisions of [undefined, false, true]) {
       }
       const result = await Bun.build({
         entrypoints: [entry], outdir: join(outside, "bundle"), target: "bun",
-        plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }], undefined, seenDecisions)]
+        plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }], undefined, false, seenDecisions)]
       })
       expect(result.success).toBe(true)
       const child = Bun.spawnSync([process.execPath, "--no-env-file", join(outside, "bundle/probe.js")], { stderr: "inherit" })

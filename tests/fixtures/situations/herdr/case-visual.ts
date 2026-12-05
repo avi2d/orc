@@ -1,3 +1,5 @@
+import { copyFileSync } from "node:fs"
+import { join } from "node:path"
 import { type Bounds, command, hasPrimaryFill, ocr, readBadge, readCount } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
@@ -5,6 +7,7 @@ import { lineRegions, regions, type VisualFrame } from "./native-cases"
 
 type Region = keyof typeof regions
 type Word = { readonly normalized: string; readonly text: string; readonly bounds: Bounds }
+type Match = { readonly text: string; readonly bounds: Bounds }
 
 const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 
@@ -36,7 +39,7 @@ const groupBounds = (group: readonly Word[]): Bounds => [
   Math.max(...group.map(({ bounds }) => bounds[3]))
 ]
 
-const matching = (lines: readonly Word[][], label: string) => {
+const matching = (lines: readonly Word[][], label: string): readonly Match[] => {
   const needle = words(label)
   return lines.flatMap(line => line.flatMap((_word, start) => {
     const group = line.slice(start, start + needle.length)
@@ -58,7 +61,7 @@ const reader = (path: string) => {
 const midpoint = (bounds: Bounds): readonly [number, number] =>
   [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
 
-export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void): readonly [string, string] => {
+export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void, appHome: string): readonly [string, string] => {
   if (input.kind === "inspect") return ["inspect frame", "no input"]
   if (input.kind === "clickPoint") {
     const [x, y] = input.point
@@ -76,9 +79,13 @@ export const visualInput = (input: VisualFrame["input"], path: string, window: s
       ...move(x), "sleep", "0.1", ...move(match.bounds[2] + 6), "sleep", "0.1",
       "mouseup", "1", "sleep", "0.2", "key", "--clearmodifiers", "ctrl+c"])
   } else {
+    if (input.kind === "refreshSettings") {
+      copyFileSync(join(appHome, "dispatch-after.json"), join(appHome, "settings-home", "backlog", "dispatch.json"))
+    }
     command(["xdotool", ...move(x), "click", "1"])
   }
-  return [input.kind + " " + label, `window point (${x}, ${y}) from ${region} OCR`]
+  const action = input.kind === "refreshSettings" ? "replace the synthetic dispatch file and click " : input.kind + " "
+  return [action + label, `window point (${x}, ${y}) from ${region} OCR`]
 }
 
 const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> => {
@@ -139,11 +146,11 @@ const assess = (check: Frame, read: ReturnType<typeof reader>, path: string, the
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
     case "beside": {
       const [neighborRegion, neighborLabel] = check.neighbor
-      const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
-        hit !== undefined && candidate[0] >= bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(bounds)[1]) <= 8)?.bounds
+      const neighbor = matching(read(neighborRegion), neighborLabel).find(candidate =>
+        hit !== undefined && candidate.bounds[0] >= bounds[2] && Math.abs(midpoint(candidate.bounds)[1] - midpoint(bounds)[1]) <= 8)
       return { ...base, expected: "Beside " + neighborLabel,
-        bounds: neighbor === undefined ? bounds : [bounds[0], Math.min(neighbor[1], bounds[1]), neighbor[2], Math.max(neighbor[3], bounds[3])],
-        observed: neighbor === undefined ? observed : label + " and " + neighborLabel + " share a row", passed: neighbor !== undefined }
+        bounds: neighbor === undefined ? bounds : [bounds[0], Math.min(neighbor.bounds[1], bounds[1]), neighbor.bounds[2], Math.max(neighbor.bounds[3], bounds[3])],
+        observed: neighbor === undefined ? observed : observed + " | " + neighbor.text, passed: neighbor !== undefined }
     }
     case "radio":
     case "button": return assessControl(check, base, path, theme)

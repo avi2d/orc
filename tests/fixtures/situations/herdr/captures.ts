@@ -43,6 +43,7 @@ export const landings = {
   "inbox-decision": { view: "orc-inbox" },
   "run-died": { view: "orc-inbox" },
   "run-died-unknown": { view: "orc-inbox" },
+  "reviewer-wait": { view: "orc-agents" },
   "thread-answered": { view: "orc-agents", run: situations["thread-answered"].run, task: situations["thread-answered"].task, tab: "thread" },
   "thread-late": { view: "orc-agents", run: situations["thread-late"].run, task: situations["thread-late"].task, tab: "thread" },
   "task-held": { view: "orc-board", task: situations["task-held"].task, tab: "thread" },
@@ -53,5 +54,7 @@ export const landings = {
   "resources-machines": { view: "orc-resources" },
   "resources-read": { view: "orc-resources" },
   "resources-refresh": { view: "orc-resources" },
-  "resources-report": { view: "orc-resources" }
+  "resources-report": { view: "orc-resources" },
+  "settings-waits": { view: "orc-settings" },
+  "settings-dispatch": { view: "orc-settings" }
 } as const satisfies Readonly<Record<SituationId, Landing>>

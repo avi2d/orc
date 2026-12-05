@@ -1,8 +1,10 @@
-import { copyFile, mkdir } from "node:fs/promises"
+import { copyFile, cp, mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { withFixtureHome } from "../home"
 import { readFixture } from "../read"
+import { fixtureDispatch } from "../seed-config"
+import { dispatchMachines } from "../settings"
 import { buildFixtureApp } from "./app-build"
 import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
@@ -26,8 +28,20 @@ type Start = ReturnType<typeof nativeStarts>[number]
 const setup = async (home: string, theme: Theme, script: Blob, id: string, start: Start) => {
   const { situation, stage, offset } = start
   const landing = start.driver === "visual" ? start.landing ?? "chat" : "chat"
-  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, landing))
+  const settingsFromDisk = start.driver === "visual" &&
+    start.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings"))
+  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, landing), settingsFromDisk)
   const appHome = join(home, ".config/herdr-app")
+  if (settingsFromDisk) {
+    const { outputs } = await Bun.build({ entrypoints: [join(import.meta.dir, "settings-reader.ts")], target: "bun" })
+    const reader = outputs.at(0)
+    if (reader === undefined) throw new Error("Could not build the Settings reader.")
+    await Promise.all([
+      cp(join(home, ".orc"), join(appHome, "settings-home"), { recursive: true }),
+      Bun.write(join(appHome, "settings-reader.js"), reader),
+      Bun.write(join(appHome, "dispatch-after.json"), JSON.stringify(fixtureDispatch(dispatchMachines("after"))))
+    ])
+  }
   await Promise.all([
     Bun.write(join(appHome, "case-driver.js"), script),
     Bun.write(join(appHome, "reply.json"), JSON.stringify(reply)),
