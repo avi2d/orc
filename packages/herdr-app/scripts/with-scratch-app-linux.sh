@@ -104,6 +104,7 @@ mkdir -- "$output" || fail "Choose a new output directory with an existing paren
 scripts=$(dirname "$(realpath -- "$0")")
 repo=$(realpath -- "$scripts/../../..")
 lab=$(mktemp -d "$temp_parent/orc-app.XXXXXXXX")
+lab_session=fm-lab-${lab##*.}
 
 . "$scripts/fleet-snapshot-linux.sh"
 
@@ -111,12 +112,7 @@ cleanup() {
   local result=$1
   trap - EXIT
   if [[ -f $output/fleet-before.txt ]]; then
-    if ! fleet_guard "$output"; then
-      printf '%s\n' 'Fleet session or socket inventory changed; stop.' >&2
-      result=90
-    else
-      printf '%s\n' 'Fleet session and socket inventories match.'
-    fi
+    fleet_guard "$output" "$lab_session" || result=90
   fi
   local artifact
   if [[ -d $lab/out && ! -L $lab/out ]]; then
@@ -172,7 +168,7 @@ if [[ -z $fixture_app ]]; then
   )
 fi
 
-fleet_snapshot | LC_ALL=C sort -u > "$lab/fleet-before.txt"
+fleet_snapshot "$lab_session" | LC_ALL=C sort -u > "$lab/fleet-before.txt"
 mv -- "$lab/fleet-before.txt" "$output/fleet-before.txt"
 system_mounts=()
 for dir in /usr /bin /lib /lib64 /etc/fonts /etc/ld.so.cache; do
@@ -188,7 +184,7 @@ LC_ALL=C timeout --verbose --foreground --kill-after=5s "${timeout_seconds}s" \
   --clearenv --setenv PATH /lab/bin:/usr/bin:/bin --setenv LANG C.UTF-8 --setenv HOME /lab/home \
   --setenv XDG_CONFIG_HOME /lab/home/.config --setenv XDG_DATA_HOME /lab/data --setenv XDG_STATE_HOME /lab/state \
   --setenv XDG_RUNTIME_DIR /lab/runtime --setenv XDG_CACHE_HOME /lab/cache \
-  --setenv HERDR_APP_HOME /lab/home/.config/herdr-app --setenv HC_SESSION "fm-lab-${lab##*.}" \
+  --setenv HERDR_APP_HOME /lab/home/.config/herdr-app --setenv HC_SESSION "$lab_session" \
   --setenv HC_SOCKET /lab/state/core.sock --setenv HERDR_CORE_DIRS /lab/core --setenv ORC_HOME /lab/orc \
   --setenv TZ UTC \
   --setenv HERDR_APP_NO_SOUND 1 --setenv VK_DRIVER_FILES "$lavapipe" --setenv DISPLAY :77 \

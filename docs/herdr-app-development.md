@@ -95,6 +95,8 @@ By default, the launcher saves Board, Agents, Inbox, and Settings in Graphite an
 Each run downloads and checks the pinned Herdr App and core archives, then installs Orc from the checkout into a fresh home.
 The App runs offline on a private Xvfb display.
 The launcher exits with an error if the before and after Herdr session-directory or listening-socket inventories differ.
+The comparison leaves out other labs' sessions, whose names start with `fm-lab-`, so another lab starting or stopping during the run does not stop it.
+It keeps the run's own lab session, so a scratch App that writes into your live Herdr config still stops the run.
 
 To capture the Alerts section in Paper at 960 × 840, run:
 
