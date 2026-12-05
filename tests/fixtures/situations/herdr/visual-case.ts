@@ -14,6 +14,7 @@ export const lineRegions = {
   inboxClose: [239, 359, 363, 377],
   recommendationLabel: [408, 379, 500, 394],
   inboxSend: [1094, 495, 1182, 514],
+  runsRetry: [275, 242, 331, 270],
   recordedChoice: [483, 350, 590, 369],
   checksLog: [378, 270, 610, 292],
   quotaWarning: [21, 272, 700, 291],
@@ -51,6 +52,7 @@ export const regions = {
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
   inbox: [180, 64, 1220, 888],
+  inboxView: [0, 64, 1400, 888],
   boardPlanned: [168, 160, 411, 341],
   boardAwaiting: [428, 160, 671, 248],
   boardRunning: [688, 160, 931, 248],
@@ -86,6 +88,8 @@ export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy" | "refreshSettings"; readonly target: Target }
     | { readonly kind: "clickPoint"; readonly point: readonly [number, number]; readonly label: string }
   readonly checks: readonly [Check, ...Check[]]
+  readonly phase?: number
+  readonly withinMs?: number
 }
 
 type Nonempty<T> = readonly [T, ...T[]]
@@ -123,3 +127,5 @@ export const clickPoint = (point: readonly [number, number], label: string, firs
   [{ input: { kind: "clickPoint", point, label }, checks: [first, ...rest] }]
 export const inspect = (first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "inspect" }, checks: [first, ...rest] }]
+export const inPhase = (phase: number, withinMs: number, [frame]: readonly [VisualFrame]): readonly [VisualFrame] =>
+  [{ ...frame, phase, withinMs }]
