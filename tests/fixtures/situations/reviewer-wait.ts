@@ -7,7 +7,7 @@ import { fixtureTime, type Stage } from "./manifest"
 import { machine } from "./seed-config"
 import { claim, task, writeTask } from "./seed-task"
 
-export const reviewerWaitRuns = [
+const reviewerWaitRuns = [
   { task: "garden-71", title: "Fix roses", run: "fixture-roses", status: "failed", output: "Rose checks passed." },
   { task: "garden-72", title: "Fix tulips", run: "fixture-tulips", status: "failed", output: "Tulip checks passed." },
   { task: "garden-73", title: "Fix lilies", run: "fixture-lilies", status: "stopped", output: "Lily checks passed." }
