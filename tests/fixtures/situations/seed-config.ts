@@ -8,21 +8,28 @@ export const account = "fixture-account"
 
 const file = Schema.fromJsonString(PueueState)
 
-export const writeConfig = Effect.fnUntraced(function*(home: string, orcHome: string, additionalProjects: ReadonlyArray<string> = []) {
+export const fixtureDispatch = (machines: readonly { readonly name: string; readonly priority?: number }[]): {
+  readonly machines: readonly { readonly name: string; readonly priority?: number; readonly slots: number; readonly start: readonly string[] }[]
+  readonly quota: { readonly provider: string; readonly command: readonly string[]; readonly accounts: readonly { readonly name: string; readonly kind: string }[]; readonly floorPercent: number }
+} => ({
+  machines: machines.map(entry => ({ ...entry, slots: 2, start: ["fixture-denied"] })),
+  quota: { provider: "fixture", command: ["fixture-denied"], accounts: [{ name: account, kind: "none" }], floorPercent: 15 }
+})
+
+export const writeConfig = Effect.fnUntraced(function*(
+  home: string, orcHome: string,
+  machines: readonly { readonly name: string; readonly priority?: number }[] = [{ name: machine }, { name: spare }],
+  additionalProjects: readonly string[] = []
+) {
   const fs = yield* FileSystem.FileSystem
   const backlog = orcHome + "/backlog"
-  const dispatch = {
-    machines: [machine, spare].map((name) => ({ name, slots: 2, start: ["fixture-denied"] })),
-    quota: { provider: "fixture", command: ["fixture-denied"], accounts: [{ name: account, kind: "none" }], floorPercent: 15 }
-  }
   yield* fs.makeDirectory(backlog, { recursive: true })
   yield* fs.writeFileString(orcHome + "/config.json", JSON.stringify({ providers: [] }))
-  yield* fs.writeFileString(backlog + "/dispatch.json", JSON.stringify(dispatch))
+  yield* fs.writeFileString(backlog + "/dispatch.json", JSON.stringify(fixtureDispatch(machines)))
   yield* fs.writeFileString(backlog + "/projects.json", JSON.stringify({
-    projects: [
-      { name: project, checkouts: { [machine]: home + "/checkout", [spare]: home + "/spare" } },
-      ...additionalProjects.map(name => ({ name, checkouts: { [machine]: home + "/" + name } }))
-    ]
+    projects: [project, ...additionalProjects].map((name) => ({
+      name, checkouts: { [machine]: home + "/checkout-" + name, [spare]: home + "/spare-" + name }
+    }))
   }))
   const queue = yield* Schema.encodeEffect(file)({ tasks: {} })
   const pueue = home + "/bin/pueue"
