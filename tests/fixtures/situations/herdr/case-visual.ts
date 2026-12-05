@@ -1,20 +1,22 @@
 import { copyFileSync } from "node:fs"
 import { join } from "node:path"
-import { type Bounds, command, hasPrimaryFill, ocr, readBadge, readCount } from "./case-image"
+import { type Bounds, command, hasPrimaryFill, ocr, readBadge } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
-import { lineRegions, regions, type VisualFrame } from "./native-cases"
+import { countRegions, lineRegions, regions, type Region, type VisualFrame } from "./visual-case"
 
-type Region = keyof typeof regions
-type Word = { readonly normalized: string; readonly text: string; readonly bounds: Bounds }
-type Match = { readonly text: string; readonly bounds: Bounds }
+type OcrWord = { readonly value: string; readonly bounds: Bounds }
+type Word = { readonly text: string; readonly source: OcrWord }
 
 const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 
 const screenLines = (path: string, region: Region): readonly Word[][] => {
   const bounds = regions[region]
   const lines = new Map<string, Word[]>()
-  for (const row of ocr(path, bounds, Object.hasOwn(lineRegions, region) ? "7" : "11", "tsv").split("\n").slice(1)) {
+  const rows = ocr(path, bounds, Object.hasOwn(lineRegions, region) ? "7" : "11", {
+    format: "tsv", digitsOnly: Object.hasOwn(countRegions, region)
+  }).split("\n").slice(1)
+  for (const row of rows) {
     const [level, page, block, paragraph, line, , left, top, width, height, , text] = row.split("\t")
     if (level !== "5" || !text) continue
     const point = (origin: number, value: number) => origin + Math.round((value - 24) / 3)
@@ -25,35 +27,42 @@ const screenLines = (path: string, region: Region): readonly Word[][] => {
     if (![x1, y1, x2, y2].every(Number.isFinite)) continue
     const key = [page, block, paragraph, line].join(":")
     const rowWords = lines.get(key) ?? []
-    const wordBounds: Bounds = [x1, y1, x2, y2]
-    rowWords.push(...words(text).map(normalized => ({ normalized, text, bounds: wordBounds })))
+    const source: OcrWord = { value: text, bounds: [x1, y1, x2, y2] }
+    rowWords.push(...words(text).map(word => ({ text: word, source })))
     lines.set(key, rowWords)
   }
   return [...lines.values()]
 }
 
-const groupBounds = (group: readonly Word[]): Bounds => [
+const readWords = (group: readonly Word[]): string =>
+  [...new Set(group.map(({ source }) => source))].map(({ value }) => value).join(" ")
+
+const groupBounds = (group: readonly OcrWord[]): Bounds => [
   Math.min(...group.map(({ bounds }) => bounds[0])),
   Math.min(...group.map(({ bounds }) => bounds[1])),
   Math.max(...group.map(({ bounds }) => bounds[2])),
   Math.max(...group.map(({ bounds }) => bounds[3]))
 ]
 
-const matching = (lines: readonly Word[][], label: string): readonly Match[] => {
+const matching = (lines: readonly Word[][], label: string): readonly OcrWord[] => {
   const needle = words(label)
+  if (needle.length === 0) return []
   return lines.flatMap(line => line.flatMap((_word, start) => {
     const group = line.slice(start, start + needle.length)
-    if (group.length !== needle.length || !group.every(({ normalized }, offset) => normalized === needle[offset])) return []
-    const text = group.filter((word, index) => word.bounds !== group[index - 1]?.bounds).map(word => word.text).join(" ")
-    return [{ bounds: groupBounds(group), text }]
+    return group.length === needle.length && group.every(({ text }, offset) => text === needle[offset])
+      ? [{ value: readWords(group), bounds: groupBounds(group.map(({ source }) => source)) }]
+      : []
   }))
 }
 
+const seen = (found: readonly OcrWord[]): string =>
+  found.length === 0 ? "Not found" : found.map(({ value }) => value).join(", ")
+
 const reader = (path: string) => {
-  const seen = new Map<Region, readonly Word[][]>()
+  const cache = new Map<Region, readonly Word[][]>()
   return (region: Region) => {
-    const lines = seen.get(region) ?? screenLines(path, region)
-    seen.set(region, lines)
+    const lines = cache.get(region) ?? screenLines(path, region)
+    cache.set(region, lines)
     return lines
   }
 }
@@ -62,7 +71,7 @@ const midpoint = (bounds: Bounds): readonly [number, number] =>
   [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
 
 export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void, appHome: string): readonly [string, string] => {
-  if (input.kind === "inspect") return ["inspect frame", "no input"]
+  if (input.kind === "inspect") return ["inspect", "no input"]
   if (input.kind === "clickPoint") {
     const [x, y] = input.point
     command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
@@ -72,11 +81,12 @@ export const visualInput = (input: VisualFrame["input"], path: string, window: s
   capture()
   const match = matching(screenLines(path, region), label).at(0)
   if (match === undefined) throw new Error(`Cannot locate ${label} in ${region}.`)
-  const [x, y] = midpoint(match.bounds)
+  const { bounds } = match
+  const [x, y] = midpoint(bounds)
   const move = (left: number) => ["mousemove", "--window", window, String(left), String(y)]
   if (input.kind === "copy") {
-    command(["xdotool", ...move(match.bounds[0] + 1), "mousedown", "1", "sleep", "0.1",
-      ...move(x), "sleep", "0.1", ...move(match.bounds[2] + 6), "sleep", "0.1",
+    command(["xdotool", ...move(bounds[0] + 1), "mousedown", "1", "sleep", "0.1",
+      ...move(x), "sleep", "0.1", ...move(bounds[2] + 6), "sleep", "0.1",
       "mouseup", "1", "sleep", "0.2", "key", "--clearmodifiers", "ctrl+c"])
   } else {
     if (input.kind === "refreshSettings") {
@@ -106,14 +116,6 @@ const assessBadge = (check: Extract<Frame, { kind: "badge" }>, path: string, the
     visible: value !== null, expected: check.text ?? "Hidden", observed: value ?? "", passed: value === check.text }
 }
 
-const assessCount = (check: Extract<Frame, { kind: "count" }>, path: string): Observation => {
-  const bounds = regions[check.region]
-  const observed = readCount(path, bounds)
-  const expected = String(check.value)
-  return { element: check.label, locator: check.region + " OCR", bounds,
-    visible: observed !== "", expected, observed, passed: observed === expected }
-}
-
 const assessControl = (
   check: Extract<Frame, { kind: "radio" | "button" }>, base: Pick<Observation, "element" | "locator" | "bounds" | "visible">, path: string, theme: Theme
 ): Observation => {
@@ -129,7 +131,6 @@ const assessControl = (
 
 const assess = (check: Frame, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   if (check.kind === "badge") return assessBadge(check, path, theme)
-  if (check.kind === "count") return assessCount(check, path)
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)
@@ -137,20 +138,25 @@ const assess = (check: Frame, read: ReturnType<typeof reader>, path: string, the
   const locator = region + " OCR"
   const bounds = hit?.bounds ?? regions[region]
   const visible = hit !== undefined
-  const observed = hit?.text ?? ""
+  const first = matches.slice(0, 1)
+  const observed = seen(first)
   const base = { element: label, locator, bounds, visible }
   switch (check.kind) {
+    case "equals": {
+      const value = lines.map(readWords).join(" ")
+      return { ...base, element: check.element, visible: value !== "", expected: label, observed: value, passed: value === label }
+    }
     case "contains": return { ...base, expected: "Visible", observed, passed: visible }
     case "omits": return { ...base, expected: "Hidden", observed, passed: !visible }
-    case "once": return { ...base, expected: "One occurrence", observed: matches.length > 1 ? `${observed} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
+    case "once": return { ...base, expected: "One occurrence", observed: seen(matches), passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
     case "beside": {
       const [neighborRegion, neighborLabel] = check.neighbor
-      const neighbor = matching(read(neighborRegion), neighborLabel).find(candidate =>
-        hit !== undefined && candidate.bounds[0] >= bounds[2] && Math.abs(midpoint(candidate.bounds)[1] - midpoint(bounds)[1]) <= 8)
+      const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
+        visible && candidate[0] >= bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(bounds)[1]) <= 8)
       return { ...base, expected: "Beside " + neighborLabel,
-        bounds: neighbor === undefined ? bounds : [bounds[0], Math.min(neighbor.bounds[1], bounds[1]), neighbor.bounds[2], Math.max(neighbor.bounds[3], bounds[3])],
-        observed: neighbor === undefined ? observed : observed + " | " + neighbor.text, passed: neighbor !== undefined }
+        bounds: neighbor === undefined ? bounds : groupBounds([neighbor, hit ?? neighbor]),
+        observed: neighbor === undefined ? observed : seen([...first, neighbor]), passed: neighbor !== undefined }
     }
     case "radio":
     case "button": return assessControl(check, base, path, theme)

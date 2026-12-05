@@ -4,6 +4,7 @@ export type Stage = typeof stages[number]
 type ExpectedState =
   | { readonly openQuestions: number }
   | { readonly agentDecisions: number }
+  | { readonly board: ReadonlyArray<readonly [task: string, project: string, lane: "Planned" | "Running" | "Done"]> }
   | { readonly runStatus: "running" | "failed"; readonly deathReported: boolean }
   | { readonly reviewerWaits: number; readonly attentionEvents: number }
   | { readonly threadEntries: ReadonlyArray<"question" | "answer"> }
@@ -29,6 +30,13 @@ const taskSituations = {
   "inbox-decision": {
     title: "An agent chose a place for the pots", clock, focus: "after",
     expected: { before: { agentDecisions: 1 }, after: { agentDecisions: 1 } }
+  },
+  "board-inventory": {
+    title: "The backlog board inventory", clock, focus: "after",
+    expected: {
+      before: { board: [] },
+      after: { board: [["garden-11", "garden", "Planned"], ["garden-12", "garden", "Running"], ["archive-1", "archive", "Done"]] }
+    }
   },
   "run-died": {
     title: "A run died", clock, focus: "after", task: "garden-1", run: "fixture-died",

@@ -29,8 +29,9 @@ const recognize = (path: string, bounds: Bounds, scale: number, args: readonly s
   return command(["env", "OMP_THREAD_LIMIT=1", "tesseract", "stdin", "stdout", ...args], png).toString()
 }
 
-export const ocr = (path: string, bounds: Bounds, mode: "7" | "11", format?: "tsv"): string =>
-  recognize(path, bounds, 3, ["--psm", mode, ...(format ? [format] : [])])
+export const ocr = (path: string, bounds: Bounds, mode: "7" | "11", options?: { readonly format: "tsv"; readonly digitsOnly: boolean }): string =>
+  recognize(path, bounds, 3, ["--psm", mode, ...(options?.digitsOnly === true ? ["-c", "tessedit_char_whitelist=0123456789"] : []),
+    ...(options ? [options.format] : [])])
 
 const primaryFill = `
 import sys
@@ -50,9 +51,6 @@ const primaryPixels = (path: string, bounds: Bounds, theme: Theme): number =>
 
 export const hasPrimaryFill = (path: string, bounds: Bounds, theme: Theme): boolean =>
   primaryPixels(path, bounds, theme) >= 24
-
-export const readCount = (path: string, bounds: Bounds): string =>
-  recognize(path, bounds, 3, ["--psm", "7", "-c", "tessedit_char_whitelist=0123456789"]).trim()
 
 export const readBadge = (path: string, bounds: Bounds, theme: Theme): string | null => {
   if (!hasPrimaryFill(path, bounds, theme)) return null

@@ -2,7 +2,7 @@ export const project = "ORC"
 const caseNumber = 1
 export const caseId = `${project}-${caseNumber}` as const
 export const situation = "thread-late"
-export const stage = "after"
+export const stage = "after" as const
 export const runLabel = "garden-2-add-a-printable"
 export const runId = "fixture-late"
 

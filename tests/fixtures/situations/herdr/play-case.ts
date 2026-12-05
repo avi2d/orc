@@ -9,8 +9,9 @@ import { buildFixtureApp } from "./app-build"
 import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
-import { nativeStarts } from "./native-cases"
+import { caseRuns, nativeCase } from "./native-cases"
 import { caseId, evidenceName } from "./pilot"
+import type { Stage } from "../manifest"
 import reply from "../replies/thread-late.json" with { type: "json" }
 
 const driver = async () => {
@@ -23,13 +24,12 @@ const driver = async () => {
   return output
 }
 
-type Start = ReturnType<typeof nativeStarts>[number]
-
-const setup = async (home: string, theme: Theme, script: Blob, id: string, start: Start) => {
-  const { situation, stage, offset } = start
-  const landing = start.driver === "visual" ? start.landing ?? "chat" : "chat"
-  const settingsFromDisk = start.driver === "visual" &&
-    start.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings"))
+const setup = async (home: string, theme: Theme, script: Blob, id: string, stage: Stage) => {
+  const selected = nativeCase(id)
+  const { situation } = selected
+  const landing = selected.driver === "visual" ? selected.runs.find(run => run.stage === stage)?.landing ?? "chat" : "chat"
+  const settingsFromDisk = selected.driver === "visual" &&
+    selected.runs.some(run => run.stage === stage && run.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings")))
   await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, landing), settingsFromDisk)
   const appHome = join(home, ".config/herdr-app")
   if (settingsFromDisk) {
@@ -46,11 +46,13 @@ const setup = async (home: string, theme: Theme, script: Blob, id: string, start
     Bun.write(join(appHome, "case-driver.js"), script),
     Bun.write(join(appHome, "reply.json"), JSON.stringify(reply)),
     Bun.write(join(appHome, "case-id"), id),
-    Bun.write(join(appHome, "case-offset"), String(offset))
+    Bun.write(join(appHome, "case-stage"), stage)
   ])
 }
 
-const collect = async (directory: string, output: string, theme: Theme, { offset, steps }: Start): Promise<Frame[]> => {
+type CaseRun = ReturnType<typeof caseRuns>[number]
+
+const collect = async (directory: string, output: string, theme: Theme, { steps, offset }: CaseRun): Promise<Frame[]> => {
   const frames: Frame[] = []
   for (const [index, actions] of steps.entries()) {
     const step = offset + index + 1
@@ -68,10 +70,10 @@ const collect = async (directory: string, output: string, theme: Theme, { offset
   return frames
 }
 
-const runStart = async (
-  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject", start: Start
+const runStage = async (
+  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject", run: CaseRun
 ): Promise<ThemeResult> => withFixtureHome(async (home) => {
-  await setup(home, theme, script, id, start)
+  await setup(home, theme, script, id, run.stage)
   let outcome: ThemeResult["outcome"] = "passed"
   try {
     await runInLab(lab, home, [process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode], true)
@@ -79,29 +81,29 @@ const runStart = async (
     console.error(error instanceof Error ? error.message : String(error))
     outcome = "launcher-failed"
   }
-  const frames = await collect(join(home, "capture"), output, theme, start)
+  const frames = await collect(join(home, "capture"), output, theme, run)
   if (frames.some(({ checks }) => checks.some(({ passed }) => !passed))) outcome = "assertion-failed"
-  if (outcome === "passed" && frames.length !== start.steps.reduce((sum, step) => sum + step.length, 0)) throw new Error("The native driver omitted a frame.")
+  if (outcome === "passed" && frames.length !== run.steps.reduce((sum, step) => sum + step.length, 0)) {
+    throw new Error("The native driver omitted a frame.")
+  }
   return { theme, frames, outcome }
 })
 
-const runStarts = async (
-  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject", starts: readonly Start[]
+const runTheme = async (
+  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject"
 ): Promise<ThemeResult> => {
   const frames: Frame[] = []
-  let outcome: ThemeResult["outcome"] = "passed"
-  for (const start of starts) {
-    const reading = await runStart(lab, theme, output, script, id, mode, start)
-    frames.push(...reading.frames)
-    outcome = reading.outcome
-    if (outcome !== "passed") break
+  for (const run of caseRuns(nativeCase(id))) {
+    const result = await runStage(lab, theme, output, script, id, mode, run)
+    frames.push(...result.frames)
+    if (result.outcome !== "passed") return { theme, frames, outcome: result.outcome }
   }
-  return { theme, frames, outcome }
+  return { theme, frames, outcome: "passed" }
 }
 
 export const playCase = async (id: string, flags: readonly string[]): Promise<void> => {
   if (process.platform !== "linux") throw new Error("Native fixture cases need the private Linux scratch App.")
-  const starts = nativeStarts(id)
+  nativeCase(id)
   const { values } = parseArgs({ args: [...flags], options: { output: { type: "string" }, "reject-wrong-assertion": { type: "boolean" } } })
   if (values["reject-wrong-assertion"] && id !== caseId) throw new Error("The negative control is defined only for " + caseId + ".")
   const output = values.output
@@ -109,12 +111,12 @@ export const playCase = async (id: string, flags: readonly string[]): Promise<vo
   const lab = await fixtureLab()
   const script = await driver()
   await mkdir(output)
-  const mode = values["reject-wrong-assertion"] === true ? "reject" : "case"
   const readings: ThemeResult[] = []
   for (const theme of themes) {
-    const reading = await runStarts(lab, theme, output, script, id, mode, starts)
+    const reading = await runTheme(lab, theme, output, script, id, values["reject-wrong-assertion"] === true ? "reject" : "case")
     readings.push(reading)
-    console.log((mode === "reject" ? id + " negative control" : id) + " " + theme + ": " + reading.outcome)
+    const label = values["reject-wrong-assertion"] === true ? id + " negative control" : id
+    console.log(label + " " + theme + ": " + reading.outcome)
   }
   await Bun.write(join(output, "result.json"), JSON.stringify({ caseId: id, themes: readings }, null, 2) + "\n")
   if (readings.some(({ outcome }) => outcome !== "passed")) process.exitCode = 1

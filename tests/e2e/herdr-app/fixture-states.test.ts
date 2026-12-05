@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test"
 import { buildCards } from "../../../packages/herdr-app/src/agents"
 import { agentDecisions } from "../../../packages/herdr-app/src/agent-decisions"
+import { laneFor } from "../../../packages/herdr-app/src/board"
 import { backlog, type Guard, runs } from "../../../packages/herdr-app/src/guard"
 import { attention } from "../../../packages/herdr-app/src/guard-attention"
+import { boardBacklog } from "../../../packages/herdr-app/src/guard-board"
 import { show } from "../../../packages/herdr-app/src/guard-show"
 import { holdsOnTasks, inboxItems, waitsOnLabel } from "../../../packages/herdr-app/src/inbox"
 import { taskDetails, thread } from "../../../packages/herdr-app/src/task-guard"
@@ -99,6 +101,16 @@ for (const stage of stages) {
     expect(tasks).toHaveLength(0)
     expect(inbox.map(({ kind }) => kind)).toEqual(updateFailure === null ? [] : ["event"])
     if (updateFailure !== null) expect(queue.items[0]?.text).toContain(updateFailure)
+  }), 20_000)
+
+  test(`board-inventory ${stage} does not drop a task or put one in another lane or project`, () => withFixtureHome(async (home) => {
+    const reads = await readFixture(home, "board-inventory", stage)
+    const { inbox } = boardData(reads)
+    const awaiting = new Set(inbox.map((item) => item.task))
+    const { tasks } = decoded(reads, boardBacklog, "backlog", "--json")
+    const byId = (a: readonly string[], b: readonly string[]) => (a[0] ?? "").localeCompare(b[0] ?? "")
+    expect(tasks.map((task) => [task.id, task.project, laneFor(task, awaiting)]).sort(byId)).toEqual(
+      situations["board-inventory"].expected[stage].board.map((entry) => [...entry]).sort(byId))
   }), 20_000)
 
   test(`decider-escalated ${stage} does not unlink its run or show a decider-owned question in the owner queue`, () => withFixtureHome(async (home) => {
