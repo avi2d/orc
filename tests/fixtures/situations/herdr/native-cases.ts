@@ -11,7 +11,7 @@ export const lineRegions = {
   firstRunGroup: [9, 122, 119, 143],
   projectSelection: [179, 76, 278, 103],
   gardenChoice: [115, 145, 169, 161],
-  allRunsChoice: [114, 172, 182, 191],
+  allRunsChoice: [114, 200, 182, 219],
   reportTab: [528, 169, 583, 187]
 } as const
 
@@ -79,10 +79,11 @@ const evidence = "The export did not finish."
 const queue = "pueue task"
 
 const groups = ["Awaiting you", "Running", "Queued", "Failed", "Done"] as const
-const singleGroup = groups.map(group => contains("runs", group + " (1)"))
+const inventoryGroups = groups.map(group => contains("runList", group + (group === "Done" ? " (2)" : " (1)")))
 const runningRow = "prune the hedge"
 const surveyedRow = "survey the greenhouse"
 const otherRow = "count the apple"
+const meadowRow = "mow the meadow"
 const reportHeading = "Greenhouse survey"
 const reportBody = "The south vent needs a new latch."
 
@@ -107,10 +108,10 @@ const visualCases = {
   },
   "ORC-21": {
     driver: "visual", situation: "agents-inventory", steps: [
-      clickPoint(agentsTab, "Agents", contains("runs", runningRow), ...singleGroup),
-      [...click(["runs", "Running (1)"], contains("runs", "Running (1)"), omits("runs", runningRow),
-        contains("runs", surveyedRow)),
-        ...click(["runs", "Running (1)"], contains("runs", runningRow))]
+      clickPoint(agentsTab, "Agents", contains("runList", runningRow), ...inventoryGroups),
+      [...click(["runList", "Running (1)"], contains("runList", "Running (1)"), omits("runList", runningRow),
+        contains("runList", surveyedRow)),
+        ...click(["runList", "Running (1)"], contains("runList", runningRow))]
     ]
   },
   "ORC-22": {
@@ -124,8 +125,8 @@ const visualCases = {
   },
   "ORC-24": {
     driver: "visual", situation: "agents-inventory", steps: [
-      [...clickPoint(agentsTab, "Agents", contains("runs", surveyedRow)),
-        ...click(["runs", surveyedRow], contains("reportTab", "Report"), contains("report", reportBody),
+      [...clickPoint(agentsTab, "Agents", contains("runList", surveyedRow)),
+        ...click(["runList", surveyedRow], contains("reportTab", "Report"), contains("report", reportBody),
           { kind: "larger", target: ["report", reportHeading], neighbor: ["report", reportBody] })]
     ]
   },
@@ -177,11 +178,14 @@ const visualCases = {
   },
   "ORC-59": {
     driver: "visual", situation: "agents-inventory", steps: [
-      [...clickPoint(agentsTab, "Agents", contains("projectSelection", "All"), contains("runs", surveyedRow)),
+      [...clickPoint(agentsTab, "Agents", contains("projectSelection", "All"), contains("runList", surveyedRow),
+        contains("runList", meadowRow), omits("runList", otherRow)),
         ...click(["projectSelection", "All"], contains("gardenChoice", "garden"), contains("allRunsChoice", "All runs")),
-        ...click(["gardenChoice", "garden"], contains("projectSelection", "garden"), contains("runs", surveyedRow), omits("runList", otherRow))],
+        ...click(["gardenChoice", "garden"], contains("projectSelection", "garden"), contains("runList", surveyedRow),
+          omits("runList", meadowRow), omits("runList", otherRow))],
       [...click(["projectSelection", "garden"], contains("allRunsChoice", "All runs")),
-        ...click(["allRunsChoice", "All runs"], contains("projectSelection", "All runs"), contains("runList", otherRow), contains("runList", surveyedRow))]
+        ...click(["allRunsChoice", "All runs"], contains("projectSelection", "All runs"), contains("runList", otherRow),
+          contains("runList", surveyedRow), contains("runList", meadowRow))]
     ]
   },
   "ORC-60": {

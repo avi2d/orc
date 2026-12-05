@@ -102,9 +102,12 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
 
 const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   if (check.kind === "blank") {
-    const visible = read(check.region).some(line => line.length > 0)
+    const line = read(check.region).find(line => line.length > 0) ?? []
+    const observed = line.filter((word, index) => index === 0 || word.bounds !== line[index - 1]?.bounds)
+      .map(({ token }) => token).join(" ")
+    const visible = line.length > 0
     return { element: check.element, locator: check.region + " OCR", bounds: regions[check.region],
-      expected: "No row text", observed: "", visible, passed: !visible }
+      expected: "No row text", observed, visible, passed: !visible }
   }
   const [region, label] = check.target
   const lines = read(region)

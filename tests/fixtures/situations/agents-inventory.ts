@@ -6,6 +6,8 @@ import { fixtureTime, type Stage } from "./manifest"
 import { writeRun } from "./seed-run"
 import { claim, task, writeTask } from "./seed-task"
 
+export const inventoryProject = "meadow"
+
 const inventoryReport = {
   run: "fixture-greenhouse",
   name: "Survey the greenhouse",
@@ -51,5 +53,10 @@ export const seedAgentsInventory = Effect.fnUntraced(function*(home: string, sta
     id: otherTask.spec.id, branch: taskBranch(otherTask.spec.id), started: at(-30),
     end: { status: "succeeded", ended: at(-15) }, log: "Trees counted."
   })
-  return { tasks: [...tasks, queued.spec.id, ...waiting.tasks], runs: [...runs, ...waiting.runs, other] }
+  const meadowTask = task(inventoryProject + "-1", "Mow the meadow", "Cut the grass beside the pond.", at(-60))
+  const meadow = yield* writeRun(home, { ...meadowTask, spec: { ...meadowTask.spec, project: inventoryProject } }, {
+    id: meadowTask.spec.id, branch: taskBranch(meadowTask.spec.id), started: at(-30),
+    end: { status: "succeeded", ended: at(-15) }, log: "Grass cut."
+  })
+  return { tasks: [...tasks, queued.spec.id, ...waiting.tasks], runs: [...runs, ...waiting.runs, other, meadow] }
 })

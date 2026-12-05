@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
 import { reportFile } from "../agents-inventory"
+import { fixtureEnv } from "../home"
 import { situations, type SituationId, type Stage } from "../manifest"
 import { readResourceReports } from "../resource-reports"
 import { resourceReports, type SavedReply } from "../routes"
@@ -103,7 +104,7 @@ export const buildFixtureApp = async (
     const document: unknown = JSON.parse(reply.stdout)
     return ["orc.resources." + args[1], document]
   }))
-  const fixtureReport = reportFile(join(home, ".orc"))
+  const fixtureReport = reportFile(fixtureEnv(home)["ORC_HOME"] ?? "")
   const files = id === "agents-inventory" ? { [fixtureReport]: await readFile(fixtureReport, "utf8") } : {}
   await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, files)] })
   await cp(bundle, appHome, { recursive: true })

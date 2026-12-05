@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { join } from "node:path"
-import { seedAgentsInventory } from "./agents-inventory"
+import { inventoryProject, seedAgentsInventory } from "./agents-inventory"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
 import { isTaskSituationId, type SituationId, type Stage } from "./manifest"
@@ -41,7 +41,7 @@ const read = async (home: string, id: SituationId, route: Route): Promise<SavedR
 export const readFixture = async (home: string, id: SituationId, stage: Stage): Promise<ReadonlyArray<SavedReply>> => {
   const orcHome = fixtureEnv(home)["ORC_HOME"] ?? ""
   const inputs = await Effect.runPromise(Effect.gen(function*() {
-    yield* writeConfig(home, orcHome)
+    yield* writeConfig(home, orcHome, id === "agents-inventory" && stage === "after" ? [inventoryProject] : [])
     return isTaskSituationId(id) ? yield* seeds[id](orcHome, stage) : { tasks: [], runs: [] }
   }).pipe(Effect.provide(BunServices.layer)))
   return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
