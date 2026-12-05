@@ -1,3 +1,5 @@
+import { copyFileSync } from "node:fs"
+import { join } from "node:path"
 import { type Bounds, command, hasPrimaryFill, ocr } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
@@ -68,7 +70,7 @@ const reader = (path: string) => {
 const midpoint = (bounds: Bounds): readonly [number, number] =>
   [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
 
-export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void): readonly [string, string] => {
+export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void, appHome: string): readonly [string, string] => {
   if (input.kind === "inspect") return ["inspect", "no input"]
   if (input.kind === "clickPoint") {
     const [x, y] = input.point
@@ -87,9 +89,13 @@ export const visualInput = (input: VisualFrame["input"], path: string, window: s
       ...move(x), "sleep", "0.1", ...move(bounds[2] + 6), "sleep", "0.1",
       "mouseup", "1", "sleep", "0.2", "key", "--clearmodifiers", "ctrl+c"])
   } else {
+    if (input.kind === "refreshSettings") {
+      copyFileSync(join(appHome, "dispatch-after.json"), join(appHome, "settings-home", "backlog", "dispatch.json"))
+    }
     command(["xdotool", ...move(x), "click", "1"])
   }
-  return [input.kind + " " + label, `window point (${x}, ${y}) from ${region} OCR`]
+  const action = input.kind === "refreshSettings" ? "replace the synthetic dispatch file and click " : input.kind + " "
+  return [action + label, `window point (${x}, ${y}) from ${region} OCR`]
 }
 
 const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> => {

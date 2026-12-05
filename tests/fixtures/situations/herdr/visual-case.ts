@@ -28,7 +28,20 @@ export const lineRegions = {
   boardThreadEmpty: [950, 184, 1154, 209],
   boardDescription: [951, 185, 1190, 213],
   inboxWaiting: [191, 147, 332, 173],
-  inboxQuestion: [200, 221, 487, 250]
+  inboxQuestion: [200, 221, 487, 250],
+  configLabel: [214, 141, 363, 169],
+  dispatchLabel: [214, 230, 410, 259],
+  projectsLabel: [214, 319, 385, 348],
+  waitLabel: [214, 407, 441, 436],
+  reportBadge: [429, 85, 531, 100],
+  waitTaskOneTitle: [214, 217, 400, 240],
+  waitTaskOneId: [214, 240, 290, 260],
+  waitTaskTwoTitle: [214, 274, 400, 296],
+  waitTaskTwoId: [214, 297, 290, 317],
+  settingsRefresh: [124, 873, 179, 891],
+  firstMachine: [239, 91, 396, 108],
+  secondMachine: [239, 154, 397, 172],
+  thirdMachine: [239, 217, 410, 235]
 } as const
 
 export const regions = {
@@ -41,19 +54,25 @@ export const regions = {
   boardAwaiting: [428, 160, 671, 248],
   boardRunning: [688, 160, 931, 248],
   boardDone: [948, 160, 1191, 248],
-  boardThread: [951, 174, 1392, 889]
+  boardThread: [951, 174, 1392, 889],
+  settingsSidebar: [4, 65, 185, 150],
+  configRow: [214, 168, 950, 191],
+  dispatchRow: [214, 257, 950, 282],
+  projectsRow: [214, 346, 950, 371],
+  waitRow: [214, 435, 950, 461],
+  waitGroups: [211, 149, 962, 430]
 } as const
 
 export type Region = keyof typeof regions
 type Target = readonly [region: Region, label: string]
-type Check =
+export type Check =
   | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
   | { readonly kind: "equals"; readonly element: string; readonly target: Target }
   | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
 
 export interface VisualFrame {
-  readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy"; readonly target: Target }
+  readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy" | "refreshSettings"; readonly target: Target }
     | { readonly kind: "clickPoint"; readonly point: readonly [number, number]; readonly label: string }
   readonly checks: readonly [Check, ...Check[]]
 }

@@ -1,7 +1,7 @@
 import type { Stage } from "../manifest"
 import { backlogCases } from "./backlog-cases"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
-import { click, clickPoint, contains, inspect, omits, once, visual, type VisualCase } from "./visual-case"
+import { click, clickPoint, contains, inspect, omits, once, visual, type Check, type VisualCase, type VisualFrame } from "./visual-case"
 
 const agentsTab = [192, 44] as const
 const inboxIcon = [1312, 44] as const
@@ -19,6 +19,25 @@ const send = "Send answer"
 const evidence = "The export did not finish."
 const queue = "pueue task"
 
+const settingsIcon = [1376, 44] as const
+const openSettings = clickPoint(settingsIcon, "Settings", contains("settingsSidebar", "Files"))[0]
+const fileChecks = [
+  { kind: "beside", target: ["configLabel", "settings"], neighbor: ["configLabel", "Read"] },
+  { kind: "beside", target: ["dispatchLabel", "Task dispatch rules"], neighbor: ["dispatchLabel", "Read"] },
+  { kind: "beside", target: ["projectsLabel", "Project settings"], neighbor: ["projectsLabel", "Read"] },
+  { kind: "beside", target: ["waitLabel", "Scheduler wait report"], neighbor: ["waitLabel", "Missing"] },
+  contains("configRow", "Sets providers, default models, and review rules."),
+  contains("dispatchRow", "Sets which machines, accounts, and models can take tasks."),
+  contains("projectsRow", "Lists project checkouts, minimum priorities, and delivery modes."),
+  contains("waitRow", "Records why the scheduler left tasks waiting.")
+] as const satisfies VisualFrame["checks"]
+const selectSettings = (section: "Files" | "Beat status" | "Dispatch", first: Check, ...rest: Check[]) =>
+  [openSettings, click(["settingsSidebar", section], first, ...rest)[0]] as const
+
+const dispatchPriority = (priority: 2 | 3): Check => ({
+  kind: "beside", target: ["secondMachine", "fixture-build"], neighbor: ["secondMachine", "Priority " + priority]
+})
+
 const failed = contains("runs", "Failed 3")
 const stoppedRuns = [
   { task: "garden 71", row: "fix roses", id: "fixture-roses", checks: "Rose checks passed" },
@@ -31,6 +50,28 @@ const selectStopped = ({ row, id, checks }: typeof stoppedRuns[number]) =>
   click(["runs", row], contains("runHeader", id), contains("checksLog", checks), omits("thread", "Reading the step's output"), omits("thread", "Reading its steps"))
 
 const visualCases = {
+  "ORC-11": visual("run-died", [
+    selectSettings("Files", contains("settingsSidebar", "Beat status"), contains("settingsSidebar", "Dispatch"), ...fileChecks)
+  ], "before"),
+  "ORC-32": visual("run-died", [selectSettings("Files", ...fileChecks)], "before"),
+  "ORC-33": visual("settings-waits", [
+    selectSettings("Beat status", contains("reportBadge", "No recent report"))
+  ], "before"),
+  "ORC-34": visual("settings-waits", [
+    selectSettings("Beat status", { kind: "once", target: ["waitGroups", "An account credential was unavailable."] },
+      contains("waitTaskOneTitle", "Prune the pear trees"), contains("waitTaskOneId", "garden-1"),
+      contains("waitTaskTwoTitle", "Sow the spring peas"), contains("waitTaskTwoId", "garden-2"))
+  ]),
+  "ORC-35": visual("settings-dispatch", [
+    selectSettings("Dispatch",
+      { kind: "beside", target: ["firstMachine", "fixture-relay"], neighbor: ["firstMachine", "Priority 1"] },
+      dispatchPriority(2),
+      { kind: "beside", target: ["thirdMachine", "fixture-spare"], neighbor: ["thirdMachine", "No priority"] })
+  ], "before"),
+  "ORC-36": visual("settings-dispatch", [
+    selectSettings("Dispatch", dispatchPriority(2)),
+    [{ input: { kind: "refreshSettings", target: ["settingsRefresh", "Refresh"] }, checks: [dispatchPriority(3)] }]
+  ], "before"),
   "ORC-51": visual("run-died", [
     clickPoint(agentsTab, "Agents", once("runs", catalogueRun), contains("runs", "Failed")),
     click(["runs", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),

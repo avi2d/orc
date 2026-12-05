@@ -91,7 +91,12 @@ export const resourceCases = {
   "resources-report": resourceChoice("Reports with source failures or invalid documents",
     { reports: "source-failed" }, { reports: "invalid" })
 }
-export const situations = { ...taskSituations, ...resourceCases }
+const settingsCases = {
+  "settings-waits": { title: "Scheduler waits", clock, focus: "before" },
+  "settings-dispatch": { title: "Machine priorities", clock, focus: "before" }
+} as const
+
+export const situations = { ...taskSituations, ...resourceCases, ...settingsCases }
 type TaskSituationId = keyof typeof taskSituations
 export const isTaskSituationId = (value: SituationId): value is TaskSituationId => Object.hasOwn(taskSituations, value)
 export type SituationId = keyof typeof situations

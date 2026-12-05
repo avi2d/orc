@@ -182,7 +182,7 @@ const runVisual = async (
   for (const [index, step] of steps.entries()) {
     for (const [frame, action] of step.entries()) {
       const input: Input = (capture, path) => {
-        const [description, locator] = visualInput(action.input, path, window, capture)
+        const [description, locator] = visualInput(action.input, path, window, capture, app.home)
         return [offset > 0 && index === 0 && frame === 0 ? "reopen with the after fixture, then " + description : description, locator]
       }
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
