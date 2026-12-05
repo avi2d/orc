@@ -41,13 +41,17 @@ const driver = async () => {
   return output
 }
 
+const stageLanding = (selected: ReturnType<typeof nativeCase>, stage: Stage) =>
+  selected.driver === "visual" ? selected.runs.find(run => run.stage === stage)?.landing ?? "chat" : "chat"
+
 const setup = async (home: string, script: Blob, id: string, stage: Stage) => {
   const selected = nativeCase(id)
   const { situation } = selected
+  const landing = stageLanding(selected, stage)
   const settingsFromDisk = selected.driver === "visual" &&
     selected.runs.some(run => run.stage === stage && run.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings")))
   await buildFixtureApp(home, situation, stage, "graphite", await readFixture(home, situation, stage),
-    captureLanding(situation, "chat"), settingsFromDisk)
+    captureLanding(situation, landing), settingsFromDisk)
   const appHome = join(home, ".config/herdr-app")
   if (settingsFromDisk) {
     const { outputs } = await Bun.build({ entrypoints: [join(import.meta.dir, "settings-reader.ts")], target: "bun" })
@@ -92,8 +96,9 @@ const runStage = async (
 ): Promise<ThemeResult> => withFixtureHome(async (home): Promise<ThemeResult> => {
   const profile = ".config/herdr-app"
   await cp(join(stageHome, profile), join(home, profile), { recursive: true })
-  const { situation } = nativeCase(id)
-  const layout = fixtureLayout(situation, run.stage, theme, captureLanding(situation, "chat"))
+  const selected = nativeCase(id)
+  const { situation } = selected
+  const layout = fixtureLayout(situation, run.stage, theme, captureLanding(situation, stageLanding(selected, run.stage)))
   await Bun.write(join(home, profile, "layouts/orc.json"), JSON.stringify(layout))
   let outcome: Exclude<ThemeResult["outcome"], "unknown-read"> = "passed"
   try {

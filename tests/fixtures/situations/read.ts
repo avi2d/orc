@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { archiveProject, seedBoardInventory } from "./board-inventory"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
+import { seedInboxDecision, seedInboxQuestions } from "./inbox"
 import { isTaskSituationId, situations, type SituationId, type Stage } from "./manifest"
 import { orcReadRoutes, type Route, type SavedReply } from "./routes"
 import { seedReviewerWait } from "./reviewer-wait"
@@ -15,6 +16,8 @@ import { seedHeldTask } from "./task-held"
 import { seedUpdateFailure } from "./update-failed"
 
 const seeds = {
+  "inbox-questions": seedInboxQuestions,
+  "inbox-decision": seedInboxDecision,
   "board-inventory": seedBoardInventory,
   "run-died": seedRunDeath,
   "run-died-unknown": (home: string, stage: Stage) => seedRunDeath(home, stage, "run-died-unknown"),

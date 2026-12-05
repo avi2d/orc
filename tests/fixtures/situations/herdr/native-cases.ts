@@ -1,6 +1,7 @@
 import type { Stage } from "../manifest"
 import { readFailure } from "../routes"
 import { backlogCases } from "./backlog-cases"
+import { inboxCases } from "./inbox-cases"
 import { resourcesCases } from "./resources-cases"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
 import { click, clickPoint, contains, inPhase, inspect, omits, once, visual, type Check, type VisualCase, type VisualFrame } from "./visual-case"
@@ -127,13 +128,13 @@ const visualCases = {
     click(["inbox", technical], contains("inbox", evidence), contains("inbox", "fixture-unknown"), omits("inbox", queue))
   ]),
   "ORC-53": visual("decider-escalated", [
-    clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
-    inspect(contains("inbox", "Both options leave the same prices in place"),
-      { kind: "beside", target: ["inbox", recommend], neighbor: ["recommendationLabel", "Recommended"] },
-      { kind: "radio", target: ["inbox", recommend], active: false },
+    clickPoint(inboxIcon, "Inbox", contains("inboxQuestion", question)),
+    inspect(contains("springContextEnd", "Both options leave the same prices in place"),
+      { kind: "beside", target: ["recommendedChoice", recommend], neighbor: ["recommendationLabel", "Recommended"] },
+      { kind: "radio", target: ["recommendedChoice", recommend], active: false },
       { kind: "button", target: ["inboxSend", send], active: false }),
-    click(["inbox", recommend], { kind: "radio", target: ["inbox", recommend], active: true },
-      { kind: "button", target: ["inboxSend", send], active: true }, omits("inbox", "Answer recorded"))
+    click(["recommendedChoice", recommend], { kind: "radio", target: ["recommendedChoice", recommend], active: true },
+      { kind: "button", target: ["inboxSend", send], active: true }, contains("inboxQuestion", question))
   ]),
   "ORC-54": visual("thread-answered", [
     clickPoint(agentsTab, "Agents", contains("runs", springRun)),
@@ -158,7 +159,8 @@ const visualCases = {
 
 const pilot = { driver: "pilot", situation: pilotSituation, steps: pilotSteps } as const
 const registry: ReadonlyMap<string, typeof pilot | VisualCase> = new Map<string, typeof pilot | VisualCase>([
-  [pilotId, pilot], ...Object.entries(visualCases), ...Object.entries(backlogCases), ...Object.entries(resourcesCases)
+  [pilotId, pilot], ...Object.entries(visualCases), ...Object.entries(backlogCases), ...Object.entries(inboxCases),
+  ...Object.entries(resourcesCases)
 ])
 export const nativeCaseIds = [...registry.keys()]
 export const nativeCase = (id: string): typeof pilot | VisualCase => {
