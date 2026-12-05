@@ -20,7 +20,7 @@ export const fixtureAdapter = (
     const host = "fixture-host"
     const reportKeys = resources === undefined ? [] : resourceReports.map((report) => JSON.stringify(["orc-dash", "report", report]))
     if (resources !== undefined) {
-      build.onLoad({ filter: /[/]orc-resources[/]main\.ts$/ }, async ({ path }) => ({
+      build.onLoad({ filter: /[/](mods[/]orc-resources[/]main|src[/]settings-view)\.ts$/ }, async ({ path }) => ({
         contents: `const Date = class extends globalThis.Date { static now() { return ${resources.clock} } }\n` + await readFile(path, "utf8"),
         loader: "ts", resolveDir: dirname(path)
       }))
