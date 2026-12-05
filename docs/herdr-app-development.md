@@ -152,14 +152,15 @@ bash tests/e2e/herdr-app/prove-case.sh /tmp/orc-native-evidence
 ```
 
 The script provisions and tears down its own lab session.
-It uses the stock App on a private Xvfb display.
+It downloads the pinned App and core archives once.
+It runs Graphite and Paper on separate private Xvfb displays and prints the build, capture, and case times.
 The script runs ORC-1 outside CI and every automated case in CI.
 ORC-1 starts with the saved `thread-late` fixture and never calls a model.
 It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
 It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
 A case that needs more than one fixture state starts the App again for each state, and the steps stay numbered across the starts.
 
-The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in an `ORC-1` subdirectory.
+The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in a subdirectory named for each case.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
 Run `bun run fixtures cases` to list the automated Qase case IDs.
 
@@ -198,6 +199,7 @@ QASE_TESTOPS_PROJECT=ORC bun --no-env-file tests/e2e/herdr-app/publish-qase.ts \
 
 Before it publishes, the command checks that each case exists in Qase and that its step count matches the automation.
 If either check fails, it makes no writes to Qase.
+The command sends each case's elapsed time in milliseconds and checks that Qase saved it.
 After it publishes, the command prints the new Qase run URL.
 Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
 Publishing creates a run but does not change the case.
