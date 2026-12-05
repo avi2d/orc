@@ -9,6 +9,7 @@ const check = Schema.Struct({
   expected: Schema.NonEmptyString, observed: Schema.String,
   visible: Schema.Boolean, passed: Schema.Boolean
 })
+export const duration = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 31_536_000_000 }))
 const frame = Schema.Struct({
   step: ordinal, frame: ordinal, action: Schema.NonEmptyString, locator: Schema.NonEmptyString,
   startedAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)),
@@ -20,7 +21,9 @@ const themeResult = Schema.Struct({
   outcome: Schema.Literals(["passed", "assertion-failed", "launcher-failed"]),
   frames: Schema.Array(frame)
 })
-const manifest = Schema.Struct({ caseId: Schema.Literals(nativeCaseIds), themes: Schema.Array(themeResult) })
+const manifest = Schema.Struct({
+  caseId: Schema.Literals(nativeCaseIds), durationMs: duration, themes: Schema.Array(themeResult)
+})
 
 export type Observation = typeof check.Type
 export type Frame = typeof frame.Type

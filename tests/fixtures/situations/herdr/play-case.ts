@@ -1,11 +1,11 @@
 import { copyFile, cp, mkdir } from "node:fs/promises"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { parseArgs } from "node:util"
 import { withFixtureHome } from "../home"
 import { readFixture } from "../read"
 import { fixtureDispatch } from "../seed-config"
 import { dispatchMachines } from "../settings"
-import { buildFixtureApp } from "./app-build"
+import { buildFixtureApp, fixtureLayout } from "./app-build"
 import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
@@ -13,6 +13,22 @@ import { caseRuns, nativeCase } from "./native-cases"
 import { caseId, evidenceName } from "./pilot"
 import type { Stage } from "../manifest"
 import reply from "../replies/thread-late.json" with { type: "json" }
+
+const archiveFetcher = join(import.meta.dir, "../../../../packages/herdr-app/scripts/scratch-app-archives-linux.sh")
+
+const caseArchives = async (home: string): Promise<string> => {
+  const supplied = process.env["ORC_SCRATCH_FIXTURE_ARCHIVES"]
+  if (supplied !== undefined) {
+    if (!isAbsolute(supplied)) throw new Error("Use an absolute path for the scratch App archives.")
+    return supplied
+  }
+  const destination = join(home, "archives")
+  const started = performance.now()
+  const child = Bun.spawn(["/bin/bash", archiveFetcher, destination], { stdout: "inherit", stderr: "inherit" })
+  if (await child.exited !== 0) throw new Error("Could not fetch the pinned scratch App archives.")
+  console.log(`Scratch App archives: ${Math.round(performance.now() - started)}ms`)
+  return destination
+}
 
 const driver = async () => {
   const { success, outputs } = await Bun.build({
@@ -24,12 +40,13 @@ const driver = async () => {
   return output
 }
 
-const setup = async (home: string, theme: Theme, script: Blob, id: string, stage: Stage) => {
+const setup = async (home: string, script: Blob, id: string, stage: Stage) => {
   const selected = nativeCase(id)
   const { situation } = selected
   const settingsFromDisk = selected.driver === "visual" &&
     selected.runs.some(run => run.stage === stage && run.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings")))
-  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"), settingsFromDisk)
+  await buildFixtureApp(home, situation, stage, "graphite", await readFixture(home, situation, stage),
+    captureLanding(situation, "chat"), settingsFromDisk)
   const appHome = join(home, ".config/herdr-app")
   if (settingsFromDisk) {
     const { outputs } = await Bun.build({ entrypoints: [join(import.meta.dir, "settings-reader.ts")], target: "bun" })
@@ -70,14 +87,23 @@ const collect = async (directory: string, output: string, theme: Theme, { steps,
 }
 
 const runStage = async (
-  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject", run: CaseRun
+  lab: FixtureLab, theme: Theme, output: string, stageHome: string, id: string, mode: "case" | "reject", run: CaseRun, archives: string
 ): Promise<ThemeResult> => withFixtureHome(async (home) => {
-  await setup(home, theme, script, id, run.stage)
+  const profile = ".config/herdr-app"
+  await cp(join(stageHome, profile), join(home, profile), { recursive: true })
+  const { situation } = nativeCase(id)
+  const layout = fixtureLayout(situation, run.stage, theme, captureLanding(situation, "chat"))
+  await Bun.write(join(home, profile, "layouts/orc.json"), JSON.stringify(layout))
   let outcome: ThemeResult["outcome"] = "passed"
   try {
-    await runInLab(lab, home, [process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode], true)
+    await runInLab(lab, home, [
+      process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode, archives
+    ], true)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
+    const details = await Bun.file(join(home, "launcher-stderr")).text().catch(() => "")
+    if (details.trim() !== "") console.error(details.trimEnd())
+    if (await Bun.file(join(home, "fleet-guard-failed")).exists()) throw error
     outcome = "launcher-failed"
   }
   const frames = await collect(join(home, "capture"), output, theme, run)
@@ -85,19 +111,34 @@ const runStage = async (
   if (outcome === "passed" && frames.length !== run.steps.reduce((sum, step) => sum + step.length, 0)) {
     throw new Error("The native driver omitted a frame.")
   }
+  const captureMs = frames.reduce((total, frame) => total + frame.durationMs, 0)
+  console.log(`Native stage ${id} ${theme} ${run.stage}: capture=${captureMs}ms`)
   return { theme, frames, outcome }
 })
 
-const runTheme = async (
-  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject"
-): Promise<ThemeResult> => {
-  const frames: Frame[] = []
+const runThemes = async (
+  lab: FixtureLab, output: string, script: Blob, id: string, mode: "case" | "reject", archives: string
+): Promise<ThemeResult[]> => {
+  const readings: ThemeResult[] = themes.map(theme => ({ theme, frames: [], outcome: "passed" }))
   for (const run of caseRuns(nativeCase(id))) {
-    const result = await runStage(lab, theme, output, script, id, mode, run)
-    frames.push(...result.frames)
-    if (result.outcome !== "passed") return { theme, frames, outcome: result.outcome }
+    const active = readings.filter(({ outcome }) => outcome === "passed")
+    if (active.length === 0) break
+    const stageResults = await withFixtureHome(async (stageHome) => {
+      const started = performance.now()
+      await setup(stageHome, script, id, run.stage)
+      console.log(`Native stage ${id} ${run.stage}: build=${Math.round(performance.now() - started)}ms`)
+      return Promise.allSettled(active.map(({ theme }) => runStage(lab, theme, output, stageHome, id, mode, run, archives)))
+    })
+    for (const result of stageResults) {
+      if (result.status === "rejected") {
+        throw result.reason instanceof Error ? result.reason : new Error(String(result.reason))
+      }
+      const { theme, frames, outcome } = result.value
+      const index = readings.findIndex((reading) => reading.theme === theme)
+      readings[index] = { theme, frames: [...readings[index].frames, ...frames], outcome }
+    }
   }
-  return { theme, frames, outcome: "passed" }
+  return readings
 }
 
 export const playCase = async (id: string, flags: readonly string[]): Promise<void> => {
@@ -110,13 +151,16 @@ export const playCase = async (id: string, flags: readonly string[]): Promise<vo
   const lab = await fixtureLab()
   const script = await driver()
   await mkdir(output)
-  const readings: ThemeResult[] = []
-  for (const theme of themes) {
-    const reading = await runTheme(lab, theme, output, script, id, values["reject-wrong-assertion"] === true ? "reject" : "case")
-    readings.push(reading)
-    const label = values["reject-wrong-assertion"] === true ? id + " negative control" : id
-    console.log(label + " " + theme + ": " + reading.outcome)
-  }
-  await Bun.write(join(output, "result.json"), JSON.stringify({ caseId: id, themes: readings }, null, 2) + "\n")
+  const mode = values["reject-wrong-assertion"] === true ? "reject" : "case"
+  const { readings, durationMs } = await withFixtureHome(async (home) => {
+    const archives = await caseArchives(home)
+    const started = performance.now()
+    const readings = await runThemes(lab, output, script, id, mode, archives)
+    return { readings, durationMs: Math.round(performance.now() - started) }
+  })
+  const label = values["reject-wrong-assertion"] === true ? id + " negative control" : id
+  for (const { theme, outcome } of readings) console.log(`${label} ${theme}: ${outcome}`)
+  console.log(`Native case ${label}: ${durationMs}ms`)
+  await Bun.write(join(output, "result.json"), JSON.stringify({ caseId: id, durationMs, themes: readings }, null, 2) + "\n")
   if (readings.some(({ outcome }) => outcome !== "passed")) process.exitCode = 1
 }

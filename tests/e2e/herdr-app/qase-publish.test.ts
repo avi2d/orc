@@ -15,7 +15,7 @@ const requests = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Sch
 }))))
 const runBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ title: Schema.String })))
 const resultBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
-  case_id: Schema.Int, status: Schema.String,
+  case_id: Schema.Int, status: Schema.String, time_ms: Schema.Int,
   steps: Schema.Array(Schema.Struct({ position: Schema.Int, comment: Schema.String, attachments: Schema.Array(Schema.String) }))
 })))
 
@@ -27,7 +27,7 @@ const publish = async (options: {
   try {
     const status = options.status ?? "passed"
     await writeFile(join(directory, "result.json"), JSON.stringify({
-      caseId: "ORC-1",
+      caseId: "ORC-1", durationMs: 12_345,
       themes: (options.themes ?? ["graphite", "paper"]).map((theme) => ({
         theme, outcome: status === "passed" ? "passed" : "launcher-failed",
         frames: status === "failed" ? [] : shots.map(([step, frame]) => ({
@@ -85,6 +85,20 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     if (status === "passed") expect(result.steps.map(({ comment }) => comment.split("\n")[0]))
       .toEqual(["**✅ 2 of 2 checks passed**", "**✅ 2 of 2 checks passed**", "**✅ 4 of 4 checks passed**"])
   }
+})
+
+test("posts the case wall time in milliseconds instead of summing frame times", async () => {
+  const published = await publish()
+  expect(published.exitCode, published.stderr).toBe(0)
+  const result = resultBody(published.calls.find(({ path }) => path === "result/ORC/92")?.body ?? "")
+  expect(result.time_ms).toBe(12_345)
+})
+
+test("does not complete a Qase run when Qase drops the recorded case duration", async () => {
+  const published = await publish({ scenario: "wrong-duration" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase did not return the submitted case duration.")
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
 })
 
 test("escapes OCR pipes so they do not add a column to the Qase step comment", async () => {
