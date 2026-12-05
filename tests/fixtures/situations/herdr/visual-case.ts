@@ -60,6 +60,9 @@ export const regions = {
   thread: [375, 200, 1392, 888],
   inbox: [180, 64, 1220, 888],
   inboxView: [0, 64, 1400, 888],
+  view: [0, 64, 1400, 898],
+  shortcuts: [511, 290, 889, 610],
+  chatHeader: [0, 64, 700, 96],
   boardPlanned: [168, 160, 411, 341],
   boardAwaiting: [428, 160, 671, 248],
   boardRunning: [688, 160, 931, 248],
@@ -87,18 +90,23 @@ interface FieldCheck {
 export type Check =
   | (FieldCheck & { readonly kind: "text" })
   | (FieldCheck & { readonly kind: "duration" })
+  | (FieldCheck & { readonly kind: "keys" })
   | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
   | { readonly kind: "equals"; readonly element: string; readonly target: Target }
   | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
+  | { readonly kind: "below"; readonly target: Target; readonly neighbor: Target }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
   | { readonly kind: "badge"; readonly text: "1" | "9+" | null }
 
 export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy" | "refreshSettings"; readonly target: Target }
     | { readonly kind: "clickPoint"; readonly point: readonly [number, number]; readonly label: string }
+    | { readonly kind: "key"; readonly chord: string }
+    | { readonly kind: "type"; readonly text: string; readonly enter: boolean }
   readonly checks: readonly [Check, ...Check[]]
   readonly phase?: number
   readonly withinMs?: number
+  readonly dialogOpen?: true
 }
 
 type Nonempty<T> = readonly [T, ...T[]]
@@ -113,6 +121,7 @@ interface VisualRun {
 export interface VisualCase {
   readonly driver: "visual"
   readonly situation: SituationId
+  readonly chat?: "new" | "saved"
   readonly runs: readonly [VisualRun]
     | readonly [VisualRun & { readonly stage: "before" }, VisualRun & { readonly stage: "after" }]
     | readonly [VisualRun & { readonly stage: "after" }, VisualRun & { readonly stage: "before" }]
@@ -135,6 +144,12 @@ export const click = (target: Target, first: Check, ...rest: Check[]): readonly 
   [{ input: { kind: "click", target }, checks: [first, ...rest] }]
 export const clickPoint = (point: readonly [number, number], label: string, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "clickPoint", point, label }, checks: [first, ...rest] }]
+export const press = (chord: string, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
+  [{ input: { kind: "key", chord }, checks: [first, ...rest] }]
+export const typeText = (text: string, enter: boolean, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
+  [{ input: { kind: "type", text, enter }, checks: [first, ...rest] }]
+export const withChat = (chat: "new" | "saved", selected: VisualCase): VisualCase => ({ ...selected, chat })
+export const withDialogOpen = ([frame]: readonly [VisualFrame]): readonly [VisualFrame] => [{ ...frame, dialogOpen: true }]
 export const inspect = (first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "inspect" }, checks: [first, ...rest] }]
 export const inPhase = (phase: number, withinMs: number, [frame]: readonly [VisualFrame]): readonly [VisualFrame] =>
