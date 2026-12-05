@@ -8,7 +8,7 @@ import { type Account, defaultCredentialOf, providerOfModel, type ProviderRoom, 
 import { readOrcConfig } from "../../packages/run/src/shared/config/orc-config"
 import { prepareRoles } from "../../packages/run/src/features/running-a-task/run-prepare"
 import { chosenReviewerLine, modelRoom, NoReviewerRoom, pickReviewer, reviewSlots } from "../../packages/run/src/features/running-a-task/reviewer-map"
-import { type QuotaReading, roomOnCredential } from "../../packages/run/src/widgets/beat/quota"
+import { assessSubquo, type QuotaReading, roomOnCredential } from "../../packages/run/src/widgets/beat/quota"
 
 const map: ReviewerMap = {
   "anthropic/claude-opus-5-5": {
@@ -141,6 +141,25 @@ describe("room on the reviewer's default credential", () => {
   })
   const claudeA: ReviewerCredential = { provider: "anthropic", credential: { kind: "claude-config", configDir: "/accounts/claude-a" } }
   const openaiMain: ReviewerCredential = { provider: "openai", credential: { kind: "token-file", tokenFile: "/tokens/openai-main", origin: "config.json" } }
+
+  test.each([
+    { provider: "openai", source: "codex", name: "codex", model: "openai/gpt-6.2-sol", percentLeft: 39 },
+    { provider: "claude-bridge", source: "claude", name: "main", model: "claude-bridge/claude-opus-5-5", percentLeft: 56 }
+  ])("review 1 picks $model instead of parking on an unreturned account-wide five-hour window", async ({ provider, source, name, model, percentLeft }) => {
+    const observedAt = "2026-11-25T12:00:00.000Z"
+    const windows = [
+      { id: "weekly", scope: "all", percentLeft, resetsAt: "2026-11-29T12:00:00.000Z" },
+      { id: "five-hour", scope: "all", status: "not_returned", percentLeft: null, resetsAt: null }
+    ]
+    const observation = { status: "fresh", source: "provider", observedAt, validUntil: "2026-11-25T12:02:00.000Z", windows }
+    const snapshot = { version: "subquo.v1", writtenAt: observedAt, accounts: [{ provider: source, id: name, observation }] }
+    const settings = { provider, accounts: [{ name, kind: "none" }], command: ["subquo", "read", "--json"], floorPercent: 0 } as const
+    const read = assessSubquo(snapshot, settings, Date.parse(observedAt))
+    const roomOf = modelRoom({ file: "config.json", providers: [{ id: provider, credential: "pi-login" }] }, "none", (reviewer) => roomOnCredential(read, settings, reviewer))
+    const reviewers = { default: { otherFamily: [model], sameFamily: ["author"] } }
+    const pick = await Effect.runPromise(pickReviewer(reviewers, "opencode-go/kimi-k3.1-pro", reviewSlots[0], roomOf))
+    expect(pick.model).toBe(model)
+  })
 
   test("rejects picking a model whose default credential has no room while another of its accounts has room, instead of counting that account", async () => {
     const defaultOnly: ReviewerMap = { default: { otherFamily: ["anthropic/claude-opus-5-5", "openai/gpt-5.5"], sameFamily: ["author"] } }
