@@ -179,11 +179,11 @@ const inboxCases = {
 const registry = new Map<string, readonly Start[]>([
   [pilotId, [pilot]],
   ...Object.entries(inboxCases),
-  ...Object.entries(visualCases).map(([id, scene]): [string, readonly Start[]] => [id, [{ ...scene, stage: "after" }]])
+  ...Object.entries(visualCases).map(([id, visual]): [string, readonly Start[]] => [id, [{ ...visual, stage: "after" }]])
 ])
 
 export const nativeCaseIds = [...registry.keys()]
-export const nativeStarts = (id: string) => {
+export const nativeStarts = (id: string): readonly (Start & { readonly offset: number })[] => {
   const starts = registry.get(id)
   if (starts === undefined) throw new Error("No native automation for " + id + ".")
   let offset = 0

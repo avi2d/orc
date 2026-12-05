@@ -169,7 +169,7 @@ const runVisual = async (steps: readonly (readonly VisualFrame[])[], offset: num
     for (const [frame, action] of step.entries()) {
       const input: Input = (capture, path) => visualInput(action.input, path, window, capture)
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
-      const minimumMs = action.checks.some(check => check.kind === "badge" && check.text === null) ? 11_000 : 0
+      const minimumMs = action.checks.some(item => item.kind === "badge" && item.text === null) ? 11_000 : 0
       if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window, minimumMs))) return false
     }
   }

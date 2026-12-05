@@ -71,6 +71,20 @@ const runStart = async (
   return { theme, frames, outcome }
 })
 
+const runStarts = async (
+  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject", starts: readonly Start[]
+): Promise<ThemeResult> => {
+  const frames: Frame[] = []
+  let outcome: ThemeResult["outcome"] = "passed"
+  for (const start of starts) {
+    const reading = await runStart(lab, theme, output, script, id, mode, start)
+    frames.push(...reading.frames)
+    outcome = reading.outcome
+    if (outcome !== "passed") break
+  }
+  return { theme, frames, outcome }
+}
+
 export const playCase = async (id: string, flags: readonly string[]): Promise<void> => {
   if (process.platform !== "linux") throw new Error("Native fixture cases need the private Linux scratch App.")
   const starts = nativeStarts(id)
@@ -81,19 +95,12 @@ export const playCase = async (id: string, flags: readonly string[]): Promise<vo
   const lab = await fixtureLab()
   const script = await driver()
   await mkdir(output)
+  const mode = values["reject-wrong-assertion"] === true ? "reject" : "case"
   const readings: ThemeResult[] = []
   for (const theme of themes) {
-    const frames: Frame[] = []
-    let outcome: ThemeResult["outcome"] = "passed"
-    for (const start of starts) {
-      const reading = await runStart(lab, theme, output, script, id, values["reject-wrong-assertion"] === true ? "reject" : "case", start)
-      frames.push(...reading.frames)
-      outcome = reading.outcome
-      if (outcome !== "passed") break
-    }
-    readings.push({ theme, frames, outcome })
-    const label = values["reject-wrong-assertion"] === true ? id + " negative control" : id
-    console.log(label + " " + theme + ": " + outcome)
+    const reading = await runStarts(lab, theme, output, script, id, mode, starts)
+    readings.push(reading)
+    console.log((mode === "reject" ? id + " negative control" : id) + " " + theme + ": " + reading.outcome)
   }
   await Bun.write(join(output, "result.json"), JSON.stringify({ caseId: id, themes: readings }, null, 2) + "\n")
   if (readings.some(({ outcome }) => outcome !== "passed")) process.exitCode = 1

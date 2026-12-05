@@ -90,20 +90,39 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
   }
 }
 
-const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
-  if (check.kind === "badge") {
-    const bounds = regions.inboxBadge
-    const value = readBadge(path, bounds, theme)
-    return { element: "Inbox question badge", locator: "Toolbar badge pixels and OCR", bounds,
-      visible: value !== null, expected: check.text ?? "Hidden", observed: value ?? "", passed: value === check.text }
-  }
-  if (check.kind === "count") {
-    const bounds = regions[check.region]
-    const observed = readCount(path, bounds)
-    const expected = String(check.value)
-    return { element: check.label, locator: check.region + " OCR", bounds,
-      visible: observed !== "", expected, observed, passed: observed === expected }
-  }
+type Frame = VisualFrame["checks"][number]
+
+const assessBadge = (check: Extract<Frame, { kind: "badge" }>, path: string, theme: Theme): Observation => {
+  const bounds = regions.inboxBadge
+  const value = readBadge(path, bounds, theme)
+  return { element: "Inbox question badge", locator: "Toolbar badge pixels and OCR", bounds,
+    visible: value !== null, expected: check.text ?? "Hidden", observed: value ?? "", passed: value === check.text }
+}
+
+const assessCount = (check: Extract<Frame, { kind: "count" }>, path: string): Observation => {
+  const bounds = regions[check.region]
+  const observed = readCount(path, bounds)
+  const expected = String(check.value)
+  return { element: check.label, locator: check.region + " OCR", bounds,
+    visible: observed !== "", expected, observed, passed: observed === expected }
+}
+
+const assessControl = (
+  check: Extract<Frame, { kind: "radio" | "button" }>, base: Pick<Observation, "element" | "locator" | "bounds" | "visible">, path: string, theme: Theme
+): Observation => {
+  const { bounds, visible, locator } = base
+  const [left] = bounds
+  const [, y] = midpoint(bounds)
+  const sample: Bounds = check.kind === "radio" ? [left - 24, y - 7, left - 7, y + 7] : [left - 8, y - 5, left - 2, y + 5]
+  const active = visible && hasPrimaryFill(path, sample, theme)
+  const term = check.kind === "radio" ? "Selected" : "Enabled"
+  return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
+    expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
+}
+
+const assess = (check: Frame, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
+  if (check.kind === "badge") return assessBadge(check, path, theme)
+  if (check.kind === "count") return assessCount(check, path)
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)
@@ -127,15 +146,7 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
         observed: neighbor === undefined ? observed : label + " and " + neighborLabel + " share a row", passed: neighbor !== undefined }
     }
     case "radio":
-    case "button": {
-      const [left] = bounds
-      const [, y] = midpoint(bounds)
-      const sample: Bounds = check.kind === "radio" ? [left - 24, y - 7, left - 7, y + 7] : [left - 8, y - 5, left - 2, y + 5]
-      const active = visible && hasPrimaryFill(path, sample, theme)
-      const term = check.kind === "radio" ? "Selected" : "Enabled"
-      return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
-        expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
-    }
+    case "button": return assessControl(check, base, path, theme)
   }
 }
 
