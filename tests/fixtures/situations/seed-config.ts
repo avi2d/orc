@@ -8,16 +8,20 @@ export const account = "fixture-account"
 
 const file = Schema.fromJsonString(PueueState)
 
-export const writeConfig = Effect.fnUntraced(function*(home: string, orcHome: string) {
+export const fixtureDispatch = (machines: readonly { readonly name: string; readonly priority?: number }[]) => ({
+  machines: machines.map(entry => ({ ...entry, slots: 2, start: ["fixture-denied"] })),
+  quota: { provider: "fixture", command: ["fixture-denied"], accounts: [{ name: account, kind: "none" }], floorPercent: 15 }
+})
+
+export const writeConfig = Effect.fnUntraced(function*(
+  home: string, orcHome: string,
+  machines: readonly { readonly name: string; readonly priority?: number }[] = [{ name: machine }, { name: spare }]
+) {
   const fs = yield* FileSystem.FileSystem
   const backlog = orcHome + "/backlog"
-  const dispatch = {
-    machines: [machine, spare].map((name) => ({ name, slots: 2, start: ["fixture-denied"] })),
-    quota: { provider: "fixture", command: ["fixture-denied"], accounts: [{ name: account, kind: "none" }], floorPercent: 15 }
-  }
   yield* fs.makeDirectory(backlog, { recursive: true })
   yield* fs.writeFileString(orcHome + "/config.json", JSON.stringify({ providers: [] }))
-  yield* fs.writeFileString(backlog + "/dispatch.json", JSON.stringify(dispatch))
+  yield* fs.writeFileString(backlog + "/dispatch.json", JSON.stringify(fixtureDispatch(machines)))
   yield* fs.writeFileString(backlog + "/projects.json", JSON.stringify({
     projects: [{ name: project, checkouts: { [machine]: home + "/checkout", [spare]: home + "/spare" } }]
   }))

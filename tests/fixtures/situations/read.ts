@@ -7,6 +7,7 @@ import { isTaskSituationId, type SituationId, type Stage } from "./manifest"
 import { orcReadRoutes, type Route, type SavedReply } from "./routes"
 import { seedRunDeath } from "./run-died"
 import { writeConfig } from "./seed-config"
+import { dispatchMachines, seedSettingsWaits } from "./settings"
 import { seedLateAnswer } from "./thread-late"
 import { seedHeldTask } from "./task-held"
 import { seedUpdateFailure } from "./update-failed"
@@ -37,8 +38,10 @@ const read = async (home: string, id: SituationId, route: Route): Promise<SavedR
 export const readFixture = async (home: string, id: SituationId, stage: Stage): Promise<ReadonlyArray<SavedReply>> => {
   const orcHome = fixtureEnv(home)["ORC_HOME"] ?? ""
   const inputs = await Effect.runPromise(Effect.gen(function*() {
-    yield* writeConfig(home, orcHome)
-    return isTaskSituationId(id) ? yield* seeds[id](orcHome, stage) : { tasks: [], runs: [] }
+    yield* writeConfig(home, orcHome, id === "settings-dispatch" ? dispatchMachines(stage) : undefined)
+    if (isTaskSituationId(id)) return yield* seeds[id](orcHome, stage)
+    const tasks = id === "settings-waits" ? yield* seedSettingsWaits(orcHome, stage) : []
+    return { tasks, runs: [] }
   }).pipe(Effect.provide(BunServices.layer)))
   return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
 }
