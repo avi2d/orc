@@ -5,7 +5,7 @@ import { watchFieldFocus } from "../../src/nova-orc"
 import { layout, props, run, setShared, shared } from "herdr"
 import { type Card, type CardStatus, type Filter, approvalOf, filterCards, goesOn, openedFilter, recordedStatus, unfoldedCards } from "../../src/agents"
 import { type RunFacts, runFacts } from "../../src/run-agent"
-import { type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents, sameLocalAgents } from "../../src/agents-read"
+import { type AgentsDocuments, type LocalAgents, agentsDocuments, readAgentQuestions, readLocalAgents, sameLocalAgents } from "../../src/agents-read"
 import type { AttentionQueue } from "../../src/guard-attention"
 import { type AgentsActions, type DetailShown, type Keyed, askMerge, detailView, submitSendBack } from "../../src/agents-view"
 import { type ListReading, type Reread, runsColumn } from "../../src/runs-view"
@@ -66,6 +66,7 @@ export default class OrcAgents extends View {
   questionsBusy = false
   questions: AttentionQueue = { items: [], decided: [] }
   local: LocalAgents | null = null
+  events: AgentsDocuments["events"] = []
   listed = new Date().toISOString()
   review = InputState.new({ placeholder: "What to change before this PR merges" })
   sent: Keyed<string> | null = null
@@ -97,7 +98,7 @@ export default class OrcAgents extends View {
     })
     // Taking an Open run ask notifies, which the App refuses during render.
     cx.timer.every(150, (tick) => {
-      if (this.list.kind === "ok") this.answers.syncCards(tick, this.list.cards)
+      if (this.list.kind === "ok") this.answers.syncCards(tick, this.list.cards, this.events)
       this.openAsked(tick)
     })
   }
@@ -139,6 +140,7 @@ export default class OrcAgents extends View {
     if (this.local === null) return
     const documents = agentsDocuments(this.local, this.questions)
     this.list = { kind: "ok", cards: withMerges(documents.cards, this.attempts), reread }
+    this.events = documents.events
   }
 
   readAll(cx: Context): Promise<void> {

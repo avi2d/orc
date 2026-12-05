@@ -11,6 +11,8 @@ Select **Chat** to talk to Orc.
 ### Read the run list
 
 The list shows runs and queued tasks under five headers: **Awaiting you**, **Running**, **Queued**, **Failed** and **Done**.
+Events appear in Inbox and in the task's Thread, not as rows in Agents.
+If a run stopped while waiting for reviewer quota, its task does not appear a second time under **Queued**.
 Each header shows its count after its name.
 Select a header to fold or unfold its rows.
 Each row shows a status dot, the agent's logo, the task ID with the first words of its title, and a time.

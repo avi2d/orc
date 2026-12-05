@@ -6,13 +6,13 @@ export const lineRegions = {
   inboxClose: [239, 359, 363, 377],
   recommendationLabel: [408, 379, 500, 394],
   inboxSend: [1094, 495, 1182, 514],
-  recordedChoice: [483, 350, 590, 369]
+  recordedChoice: [483, 350, 590, 369],
+  checksLog: [378, 270, 610, 292]
 } as const
 
 export const regions = {
   ...lineRegions,
   runs: [5, 120, 359, 420],
-  failedRun: [46, 194, 274, 225],
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
   inbox: [180, 64, 1220, 888]
@@ -73,13 +73,13 @@ const stoppedRuns = [
 const [roses, ...otherStopped] = stoppedRuns
 const quota = "No reviewer model has quota left"
 const selectStopped = ({ row, id, checks }: typeof stoppedRuns[number]) =>
-  click(["runs", row], contains("runHeader", id), contains("thread", checks), omits("thread", "Reading the step's output"))
+  click(["runs", row], contains("runHeader", id), contains("checksLog", checks), omits("thread", "Reading the step's output"), omits("thread", "Reading its steps"))
 
 const visualCases = {
   "ORC-51": {
     driver: "visual", situation: "run-died", steps: [
-      clickPoint(agentsTab, "Agents", contains("failedRun", catalogueRun)),
-      click(["failedRun", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
+      clickPoint(agentsTab, "Agents", once("runs", catalogueRun), contains("runs", "Failed")),
+      click(["runs", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
       clickPoint(threadTab, "Thread", { kind: "once", target: ["thread", "Run failed"] }, contains("thread", cause),
         contains("thread", "Rerun after signing in"), contains("threadClose", "Leave task closed"),
         contains("thread", technical), omits("thread", "orc log"), omits("thread", queue)),
