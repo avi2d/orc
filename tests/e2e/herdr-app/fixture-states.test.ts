@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { buildCards } from "../../../packages/herdr-app/src/agents"
+import { agentDecisions } from "../../../packages/herdr-app/src/agent-decisions"
 import { laneFor } from "../../../packages/herdr-app/src/board"
 import { backlog, type Guard, runs } from "../../../packages/herdr-app/src/guard"
 import { attention } from "../../../packages/herdr-app/src/guard-attention"
@@ -37,6 +38,27 @@ test("run-died does not age its seven-minute-old Inbox event to the capture date
 }), 20_000)
 
 for (const stage of stages) {
+  test(`inbox-questions ${stage} does not lose owner questions or put newer questions first`, () => withFixtureHome(async (home) => {
+    const { inbox, queue } = boardData(await readFixture(home, "inbox-questions", stage))
+    const { openQuestions } = situations["inbox-questions"].expected[stage]
+    expect(inbox).toHaveLength(openQuestions)
+    expect(inbox.map(({ task }) => task)).toEqual(
+      Array.from({ length: openQuestions }, (_, index) => "garden-" + (openQuestions - index))
+    )
+    expect(inbox.every(({ action }) => action.kind === "answer" && action.target.kind === "question")).toBe(true)
+    expect(queue.items.filter(({ owner }) => owner === "user")).toHaveLength(openQuestions)
+    expect(inbox.at(-2)?.ask.question).toBe("Where should the tulips go?")
+    expect(inbox.at(-1)?.ask.question).toBe("Where should the roses go?")
+  }), 20_000)
+
+  test(`inbox-decision ${stage} does not lose the agent answer or leave it waiting on the owner`, () => withFixtureHome(async (home) => {
+    const { inbox, queue, tasks } = boardData(await readFixture(home, "inbox-decision", stage))
+    const decisions = agentDecisions(tasks, queue.decided)
+    expect(decisions).toHaveLength(situations["inbox-decision"].expected[stage].agentDecisions)
+    expect(decisions.map(({ answer }) => [answer.decider, answer.words])).toEqual([["agent", "Use the greenhouse"]])
+    expect(inbox).toHaveLength(0)
+  }), 20_000)
+
   test(`run-died ${stage} does not unlink its run, put a live run in Inbox, or lose the death event`, () => withFixtureHome(async (home) => {
     const reads = await readFixture(home, "run-died", stage)
     const { run, task, expected } = situations["run-died"]

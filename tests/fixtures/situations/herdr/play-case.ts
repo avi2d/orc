@@ -28,9 +28,10 @@ const driver = async () => {
 const setup = async (home: string, theme: Theme, script: Blob, id: string, stage: Stage) => {
   const selected = nativeCase(id)
   const { situation } = selected
+  const landing = selected.driver === "visual" ? selected.runs.find(run => run.stage === stage)?.landing ?? "chat" : "chat"
   const settingsFromDisk = selected.driver === "visual" &&
     selected.runs.some(run => run.stage === stage && run.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings")))
-  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"), settingsFromDisk)
+  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, landing), settingsFromDisk)
   const appHome = join(home, ".config/herdr-app")
   if (settingsFromDisk) {
     const { outputs } = await Bun.build({ entrypoints: [join(import.meta.dir, "settings-reader.ts")], target: "bun" })

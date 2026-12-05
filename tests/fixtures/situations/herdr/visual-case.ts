@@ -5,7 +5,8 @@ export const countRegions = {
   boardBacklogCount: [135, 118, 157, 142],
   boardAwaitingCount: [648, 118, 674, 142],
   boardRunningCount: [915, 118, 937, 142],
-  boardDoneCount: [1075, 118, 1097, 142]
+  boardDoneCount: [1075, 118, 1097, 142],
+  waitingCount: [314, 151, 343, 169]
 } as const
 
 export const lineRegions = {
@@ -31,6 +32,12 @@ export const lineRegions = {
   boardDescription: [951, 185, 1190, 213],
   inboxWaiting: [191, 147, 332, 173],
   inboxQuestion: [200, 221, 487, 250],
+  recommendedChoice: [236, 376, 401, 397],
+  springContextEnd: [203, 343, 494, 364],
+  emptyDecisions: [193, 217, 350, 243],
+  firstQuestion: [204, 224, 415, 246],
+  secondQuestion: [204, 535, 415, 558],
+  updateDetails: [204, 478, 870, 499],
   configLabel: [214, 141, 363, 169],
   dispatchLabel: [214, 230, 410, 259],
   projectsLabel: [214, 319, 385, 348],
@@ -58,6 +65,7 @@ export const regions = {
   boardRunning: [688, 160, 931, 248],
   boardDone: [948, 160, 1191, 248],
   boardThread: [951, 174, 1392, 889],
+  inboxBadge: [1311, 29, 1327, 42],
   settingsSidebar: [4, 65, 185, 150],
   configRow: [214, 168, 950, 191],
   dispatchRow: [214, 257, 950, 282],
@@ -83,6 +91,7 @@ export type Check =
   | { readonly kind: "equals"; readonly element: string; readonly target: Target }
   | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
+  | { readonly kind: "badge"; readonly text: "1" | "9+" | null }
 
 export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy" | "refreshSettings"; readonly target: Target }
@@ -97,6 +106,7 @@ type VisualSteps = Nonempty<Nonempty<VisualFrame>>
 
 interface VisualRun {
   readonly stage: Stage
+  readonly landing: "chat" | "inbox"
   readonly steps: VisualSteps
 }
 
@@ -108,14 +118,14 @@ export interface VisualCase {
     | readonly [VisualRun & { readonly stage: "after" }, VisualRun & { readonly stage: "before" }]
 }
 
-export const visual = (situation: SituationId, steps: VisualSteps, stage: Stage = "after"): VisualCase =>
-  ({ driver: "visual", situation, runs: [{ stage, steps }] })
+export const visual = (situation: SituationId, steps: VisualSteps, stage: Stage = "after", landing: VisualRun["landing"] = "chat"): VisualCase =>
+  ({ driver: "visual", situation, runs: [{ stage, steps, landing }] })
 
 export const beforeAndAfter = (situation: SituationId, before: VisualSteps, after: VisualSteps): VisualCase =>
-  ({ driver: "visual", situation, runs: [{ stage: "before", steps: before }, { stage: "after", steps: after }] })
+  ({ driver: "visual", situation, runs: [{ stage: "before", steps: before, landing: "chat" }, { stage: "after", steps: after, landing: "chat" }] })
 
 export const afterAndBefore = (situation: SituationId, after: VisualSteps, before: VisualSteps): VisualCase =>
-  ({ driver: "visual", situation, runs: [{ stage: "after", steps: after }, { stage: "before", steps: before }] })
+  ({ driver: "visual", situation, runs: [{ stage: "after", steps: after, landing: "chat" }, { stage: "before", steps: before, landing: "chat" }] })
 
 export const equals = (region: Region, element: string, label: string): Check => ({ kind: "equals", element, target: [region, label] })
 export const contains = (region: Region, label: string): Check => ({ kind: "contains", target: [region, label] })

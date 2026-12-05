@@ -7,10 +7,11 @@ from PIL import Image, ImageOps, ImageStat
 image = Image.open(sys.argv[1])
 if image.size != (1400, 900):
     sys.exit("The native case needs a 1400 by 900 frame.")
-image = ImageOps.autocontrast(image.convert("L").crop(tuple(map(int, sys.argv[2:]))))
+scale = int(sys.argv[2])
+image = ImageOps.autocontrast(image.convert("L").crop(tuple(map(int, sys.argv[3:]))))
 if ImageStat.Stat(image).median[0] < 128:
     image = ImageOps.invert(image)
-image = image.resize((image.width * 3, image.height * 3), Image.BICUBIC)
+image = image.resize((image.width * scale, image.height * scale), Image.BICUBIC)
 ImageOps.expand(image, border=24, fill=255).save(sys.stdout.buffer, "PNG")
 `
 
@@ -21,12 +22,14 @@ export const command = (args: readonly string[], stdin?: Uint8Array): Buffer => 
   return result.stdout
 }
 
-export const ocr = (path: string, bounds: Bounds, mode: "7" | "11", options?: { readonly format: "tsv"; readonly digitsOnly: boolean }): string => {
-  const png = command(["python3", "-c", cropForOcr, path, ...bounds.map(String)])
-  const config = options?.digitsOnly === true ? ["-c", "tessedit_char_whitelist=0123456789"] : []
-  return command(["env", "OMP_THREAD_LIMIT=1", "tesseract", "stdin", "stdout", "--psm", mode, ...config,
-    ...(options ? [options.format] : [])], png).toString()
+const recognize = (path: string, bounds: Bounds, scale: number, args: readonly string[]): string => {
+  const png = command(["python3", "-c", cropForOcr, path, String(scale), ...bounds.map(String)])
+  return command(["env", "OMP_THREAD_LIMIT=1", "tesseract", "stdin", "stdout", ...args], png).toString()
 }
+
+export const ocr = (path: string, bounds: Bounds, mode: "7" | "11", options?: { readonly format: "tsv"; readonly digitsOnly: boolean }): string =>
+  recognize(path, bounds, 3, ["--psm", mode, ...(options?.digitsOnly === true ? ["-c", "tessedit_char_whitelist=0123456789"] : []),
+    ...(options ? [options.format] : [])])
 
 const primaryFill = `
 import sys
@@ -39,5 +42,18 @@ matches = sum(all(abs(channel - level) < 4 for channel in pixel) for pixel in im
 print(matches)
 `
 
-export const hasPrimaryFill = (path: string, bounds: Bounds, theme: "graphite" | "paper"): boolean =>
-  Number(command(["python3", "-c", primaryFill, path, theme === "graphite" ? "229" : "23", ...bounds.map(String)])) >= 24
+type Theme = "graphite" | "paper"
+
+const primaryPixels = (path: string, bounds: Bounds, theme: Theme): number =>
+  Number(command(["python3", "-c", primaryFill, path, theme === "graphite" ? "229" : "23", ...bounds.map(String)]))
+
+export const hasPrimaryFill = (path: string, bounds: Bounds, theme: Theme): boolean =>
+  primaryPixels(path, bounds, theme) >= 24
+
+export const readBadge = (path: string, bounds: Bounds, theme: Theme): string | null => {
+  if (!hasPrimaryFill(path, bounds, theme)) return null
+  const wide = primaryPixels(path, [1312, 33, 1314, 38], theme) >= 5
+  const glyphs: Bounds = wide ? [1312, 31, 1324, 40] : [1317, 32, 1323, 39]
+  const scale = wide && theme === "graphite" ? 5 : 8
+  return recognize(path, glyphs, scale, ["--psm", "7", "-c", "tessedit_char_whitelist=0123456789+"]).trim()
+}
