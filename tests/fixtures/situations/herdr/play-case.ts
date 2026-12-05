@@ -9,8 +9,9 @@ import { buildFixtureApp } from "./app-build"
 import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
-import { nativeCase } from "./native-cases"
+import { caseRuns, nativeCase } from "./native-cases"
 import { caseId, evidenceName } from "./pilot"
+import type { Stage } from "../manifest"
 import reply from "../replies/thread-late.json" with { type: "json" }
 
 const driver = async () => {
@@ -23,11 +24,11 @@ const driver = async () => {
   return output
 }
 
-const setup = async (home: string, theme: Theme, script: Blob, id: string) => {
+const setup = async (home: string, theme: Theme, script: Blob, id: string, stage: Stage) => {
   const selected = nativeCase(id)
-  const { situation, stage = "after" } = selected
+  const { situation } = selected
   const settingsFromDisk = selected.driver === "visual" &&
-    selected.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings"))
+    selected.runs.some(run => run.stage === stage && run.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings")))
   await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"), settingsFromDisk)
   const appHome = join(home, ".config/herdr-app")
   if (settingsFromDisk) {
@@ -43,19 +44,23 @@ const setup = async (home: string, theme: Theme, script: Blob, id: string) => {
   await Promise.all([
     Bun.write(join(appHome, "case-driver.js"), script),
     Bun.write(join(appHome, "reply.json"), JSON.stringify(reply)),
-    Bun.write(join(appHome, "case-id"), id)
+    Bun.write(join(appHome, "case-id"), id),
+    Bun.write(join(appHome, "case-stage"), stage)
   ])
 }
 
-const collect = async (directory: string, output: string, theme: Theme, steps: ReturnType<typeof nativeCase>["steps"]): Promise<Frame[]> => {
+type CaseRun = ReturnType<typeof caseRuns>[number]
+
+const collect = async (directory: string, output: string, theme: Theme, { steps, offset }: CaseRun): Promise<Frame[]> => {
   const frames: Frame[] = []
-  for (const [step, actions] of steps.entries()) {
+  for (const [index, actions] of steps.entries()) {
+    const step = offset + index + 1
     for (const frame of actions.keys()) {
-      const name = evidenceName(step + 1, frame + 1, theme)
+      const name = evidenceName(step, frame + 1, theme)
       const receipt = Bun.file(join(directory, name.replace(/\.png$/, ".json")))
       if (!(await receipt.exists())) return frames
       const reading = decodeFrame(await receipt.text())
-      if (reading.step !== step + 1 || reading.frame !== frame + 1) throw new Error("The native driver mislabeled a frame.")
+      if (reading.step !== step || reading.frame !== frame + 1) throw new Error("The native driver mislabeled a frame.")
       await copyFile(join(directory, name), join(output, name))
       frames.push(reading)
       console.log(name)
@@ -64,11 +69,10 @@ const collect = async (directory: string, output: string, theme: Theme, steps: R
   return frames
 }
 
-const runTheme = async (
-  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject"
+const runStage = async (
+  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject", run: CaseRun
 ): Promise<ThemeResult> => withFixtureHome(async (home) => {
-  const { steps } = nativeCase(id)
-  await setup(home, theme, script, id)
+  await setup(home, theme, script, id, run.stage)
   let outcome: ThemeResult["outcome"] = "passed"
   try {
     await runInLab(lab, home, [process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode], true)
@@ -76,11 +80,25 @@ const runTheme = async (
     console.error(error instanceof Error ? error.message : String(error))
     outcome = "launcher-failed"
   }
-  const frames = await collect(join(home, "capture"), output, theme, steps)
+  const frames = await collect(join(home, "capture"), output, theme, run)
   if (frames.some(({ checks }) => checks.some(({ passed }) => !passed))) outcome = "assertion-failed"
-  if (outcome === "passed" && frames.length !== steps.reduce((sum, step) => sum + step.length, 0)) throw new Error("The native driver omitted a frame.")
+  if (outcome === "passed" && frames.length !== run.steps.reduce((sum, step) => sum + step.length, 0)) {
+    throw new Error("The native driver omitted a frame.")
+  }
   return { theme, frames, outcome }
 })
+
+const runTheme = async (
+  lab: FixtureLab, theme: Theme, output: string, script: Blob, id: string, mode: "case" | "reject"
+): Promise<ThemeResult> => {
+  const frames: Frame[] = []
+  for (const run of caseRuns(nativeCase(id))) {
+    const result = await runStage(lab, theme, output, script, id, mode, run)
+    frames.push(...result.frames)
+    if (result.outcome !== "passed") return { theme, frames, outcome: result.outcome }
+  }
+  return { theme, frames, outcome: "passed" }
+}
 
 export const playCase = async (id: string, flags: readonly string[]): Promise<void> => {
   if (process.platform !== "linux") throw new Error("Native fixture cases need the private Linux scratch App.")
