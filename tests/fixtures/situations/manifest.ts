@@ -3,6 +3,7 @@ export type Stage = typeof stages[number]
 
 type ExpectedState =
   | { readonly runStatus: "running" | "failed"; readonly deathReported: boolean }
+  | { readonly reviewerWaits: number; readonly attentionEvents: number }
   | { readonly threadEntries: ReadonlyArray<"question" | "answer"> }
   | { readonly waitsOn: string | null }
   | { readonly updateFailure: string | null }
@@ -26,6 +27,10 @@ const taskSituations = {
   "run-died-unknown": {
     title: "A run failed without a cause", clock, focus: "after", task: "garden-6", run: "fixture-unknown",
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }
+  },
+  "reviewer-wait": {
+    title: "Three runs stopped when no reviewer had quota", clock, focus: "after",
+    expected: { before: { reviewerWaits: 0, attentionEvents: 0 }, after: { reviewerWaits: 3, attentionEvents: 3 } }
   },
   "thread-answered": {
     title: "An answer was recorded while a run was active", clock, focus: "after", task: "garden-5", run: "fixture-answered",
@@ -80,7 +85,12 @@ export const resourceCases = {
   "resources-peer": resourceChoice("A remote quota reading crosses the freshness limit",
     { quota: "normal", machines: "online", peerAgeMinutes: 5 }, { quota: "normal", machines: "online", peerAgeMinutes: 6 })
 }
-export const situations = { ...taskSituations, ...resourceCases }
+const settingsCases = {
+  "settings-waits": { title: "Scheduler waits", clock, focus: "before" },
+  "settings-dispatch": { title: "Machine priorities", clock, focus: "before" }
+} as const
+
+export const situations = { ...taskSituations, ...resourceCases, ...settingsCases }
 type TaskSituationId = keyof typeof taskSituations
 export const isTaskSituationId = (value: SituationId): value is TaskSituationId => Object.hasOwn(taskSituations, value)
 export type SituationId = keyof typeof situations

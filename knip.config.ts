@@ -25,6 +25,7 @@ const rootEntry = [
   "tests/e2e/herdr-app/publish-qase.ts",
   "tests/fixtures/situations/herdr/native-frame.ts",
   "tests/fixtures/situations/read-clock.ts",
+  "tests/fixtures/situations/herdr/settings-reader.ts",
 ];
 
 export default defineConfig({
