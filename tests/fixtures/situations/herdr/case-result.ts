@@ -16,11 +16,12 @@ const frame = Schema.Struct({
   durationMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   checks: Schema.NonEmptyArray(check)
 })
-const themeResult = Schema.Struct({
-  theme: Schema.Literals(themes),
-  outcome: Schema.Literals(["passed", "assertion-failed", "launcher-failed"]),
-  frames: Schema.Array(frame)
-})
+const themeRun = { theme: Schema.Literals(themes), frames: Schema.Array(frame) }
+const unknownReads = Schema.NonEmptyArray(Schema.NonEmptyString)
+const themeResult = Schema.Union([
+  Schema.Struct({ ...themeRun, outcome: Schema.Literals(["passed", "assertion-failed", "launcher-failed"]) }),
+  Schema.Struct({ ...themeRun, outcome: Schema.Literal("unknown-read"), unknownReads })
+])
 const manifest = Schema.Struct({
   caseId: Schema.Literals(nativeCaseIds), durationMs: duration, themes: Schema.Array(themeResult)
 })
@@ -29,4 +30,5 @@ export type Observation = typeof check.Type
 export type Frame = typeof frame.Type
 export type ThemeResult = typeof themeResult.Type
 export const decodeFrame = Schema.decodeUnknownSync(Schema.fromJsonString(frame))
+export const decodeUnknownReads = Schema.decodeUnknownSync(Schema.fromJsonString(unknownReads))
 export const decodeCaseResult = Schema.decodeUnknownSync(Schema.fromJsonString(manifest), { onExcessProperty: "error" })

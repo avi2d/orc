@@ -16,21 +16,26 @@ const requests = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Sch
 const runBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ title: Schema.String })))
 const resultBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
   case_id: Schema.Int, status: Schema.String, time_ms: Schema.Int,
-  steps: Schema.Array(Schema.Struct({ position: Schema.Int, comment: Schema.String, attachments: Schema.Array(Schema.String) }))
+  steps: Schema.Array(Schema.Struct({
+    position: Schema.Int, status: Schema.String, comment: Schema.String, attachments: Schema.Array(Schema.String)
+  }))
 })))
 
 const publish = async (options: {
   attempt?: string; status?: "passed" | "failed"; scenario?: string; project?: string;
-  themes?: readonly string[]; invalidStep?: number; png?: Uint8Array
+  themes?: readonly string[]; invalidStep?: number; png?: Uint8Array; unknownReads?: readonly string[]
 } = {}) => {
   const directory = await mkdtemp(join(root, ".qase-test-"))
   try {
-    const status = options.status ?? "passed"
+    const status = options.unknownReads === undefined ? options.status ?? "passed" : "failed"
+    const ending = options.unknownReads === undefined
+      ? { outcome: status === "passed" ? "passed" : "launcher-failed" }
+      : { outcome: "unknown-read", unknownReads: options.unknownReads }
     await writeFile(join(directory, "result.json"), JSON.stringify({
       caseId: "ORC-1", durationMs: 12_345,
       themes: (options.themes ?? ["graphite", "paper"]).map((theme) => ({
-        theme, outcome: status === "passed" ? "passed" : "launcher-failed",
-        frames: status === "failed" ? [] : shots.map(([step, frame]) => ({
+        theme, ...ending,
+        frames: status === "failed" && options.unknownReads === undefined ? [] : shots.map(([step, frame]) => ({
           step: options.invalidStep ?? step, frame, action: "click row", locator: "window point (10, 20)",
           startedAt: "2026-12-04T10:00:00.000Z", durationMs: 250,
           checks: [{
@@ -101,6 +106,18 @@ test("does not complete a Qase run when Qase drops the recorded case duration", 
   expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
 })
 
+test("an unknown App read fails the last Qase step and names the read, not three passed steps", async () => {
+  const route = JSON.stringify(["orc", "backlog", "--json"])
+  const published = await publish({ unknownReads: [route] })
+  expect(published.exitCode, published.stderr).toBe(0)
+  const result = resultBody(published.calls.find(({ path }) => path === "result/ORC/92")?.body ?? "")
+  expect(result.status).toBe("failed")
+  expect(result.steps.map(({ status }) => status)).toEqual(["passed", "passed", "failed"])
+  expect(result.steps[2]?.comment.split("\n")[0]).toBe("**❌ 4 of 4 checks passed; unknown App reads**")
+  expect(result.steps[2]?.comment).toContain("Outcome: `unknown-read`. The App made reads the fixture holds no reply for: `" + route + "`.")
+  expect(result.steps[0]?.comment).not.toContain("unknown-read")
+})
+
 test("escapes OCR pipes so they do not add a column to the Qase step comment", async () => {
   const published = await publish()
   expect(published.exitCode, published.stderr).toBe(0)
@@ -124,6 +141,22 @@ test.each([
   expect(published.stderr).toContain(message)
   expect(published.stderr).not.toContain("test-token-sentinel")
   expect(published.stderr).not.toContain("private-response-sentinel")
+})
+
+test("retries the attachment upload once when the first one gets no response", async () => {
+  const published = await publish({ scenario: "attachment-dropped-once" })
+  expect(published.exitCode, published.stderr).toBe(0)
+  const paths = published.calls.map(({ method, path }) => method + " " + path)
+  expect(paths.filter((path) => path === "POST attachment/ORC")).toHaveLength(2)
+  expect(paths.filter((path) => path === "POST result/ORC/92")).toHaveLength(1)
+})
+
+test("names both reasons when the attachment upload gets no response twice and never retries a third time", async () => {
+  const published = await publish({ scenario: "attachment-dropped-twice" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase request failed for attachment (TimeoutError: upload 1 timed out; then TimeoutError: upload 2 timed out).")
+  expect(published.stderr).not.toContain("test-token-sentinel")
+  expect(published.calls.filter(({ path }) => path === "attachment/ORC")).toHaveLength(2)
 })
 
 test.each([

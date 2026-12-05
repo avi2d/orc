@@ -1,8 +1,9 @@
 import type { Stage } from "../manifest"
+import { readFailure } from "../routes"
 import { backlogCases } from "./backlog-cases"
 import { resourcesCases } from "./resources-cases"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
-import { click, clickPoint, contains, inspect, omits, once, visual, type Check, type VisualCase, type VisualFrame } from "./visual-case"
+import { click, clickPoint, contains, inPhase, inspect, omits, once, visual, type Check, type VisualCase, type VisualFrame } from "./visual-case"
 
 const agentsTab = [192, 44] as const
 const inboxIcon = [1312, 44] as const
@@ -19,6 +20,15 @@ const technical = "Technical details"
 const send = "Send answer"
 const evidence = "The export did not finish."
 const queue = "pueue task"
+const runsFailed = "Could not read the runs"
+const runsRereadFailed = "Could not reread the runs"
+const cannotStart = "Could not start orc"
+const lockedHome = readFailure.replace(/\.$/, "")
+const plantRun = "restore the plant"
+const agentsRefreshMs = 4_000
+const inboxRefreshMs = 10_000
+const refreshSlackMs = 4_000
+const retryBeforeRefreshMs = 1_500
 
 const settingsIcon = [1376, 44] as const
 const openSettings = clickPoint(settingsIcon, "Settings", contains("settingsSidebar", "Files"))[0]
@@ -51,6 +61,34 @@ const selectStopped = ({ row, id, checks }: typeof stoppedRuns[number]) =>
   click(["runs", row], contains("runHeader", id), contains("checksLog", checks), omits("thread", "Reading the step's output"), omits("thread", "Reading its steps"))
 
 const visualCases = {
+  "ORC-23": visual("agents-refresh", [
+    clickPoint(agentsTab, "Agents", contains("runs", plantRun), omits("runs", runsRereadFailed)),
+    inPhase(1, agentsRefreshMs + refreshSlackMs, inspect(contains("runs", runsRereadFailed), contains("runs", plantRun))),
+    inPhase(2, retryBeforeRefreshMs, click(["runsRetry", "Retry"], omits("runs", runsRereadFailed), contains("runs", plantRun)))
+  ]),
+  "ORC-44": visual("agents-read", [
+    clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", "exited 1"), omits("runs", plantRun))
+  ]),
+  "ORC-45": visual("inbox-read", [
+    clickPoint(inboxIcon, "Inbox", contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome), omits("inboxView", question))
+  ]),
+  "ORC-62": visual("agents-read", [
+    clickPoint(agentsTab, "Agents", contains("runs", "Reading the runs"), omits("runs", runsFailed), omits("runs", plantRun))
+  ], "before"),
+  "ORC-63": visual("agents-missing", [
+    clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", cannotStart), omits("runs", plantRun))
+  ], "before"),
+  "ORC-64": visual("inbox-read", [
+    clickPoint(inboxIcon, "Inbox", contains("inboxView", "Reading the inbox"), omits("inboxView", question), omits("inboxView", "exited 1"))
+  ], "before"),
+  "ORC-65": visual("inbox-missing", [
+    clickPoint(inboxIcon, "Inbox", contains("inboxView", cannotStart), omits("inboxView", question))
+  ], "before"),
+  "ORC-66": visual("inbox-refresh", [
+    clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
+    inPhase(1, inboxRefreshMs + refreshSlackMs, inspect(contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome))),
+    inPhase(2, inboxRefreshMs + refreshSlackMs, inspect(contains("inbox", question), omits("inboxView", "exited 1")))
+  ]),
   "ORC-11": visual("run-died", [
     selectSettings("Files", contains("settingsSidebar", "Beat status"), contains("settingsSidebar", "Dispatch"), ...fileChecks)
   ], "before"),

@@ -6,11 +6,12 @@ import { readFixture } from "../read"
 import { fixtureDispatch } from "../seed-config"
 import { dispatchMachines } from "../settings"
 import { buildFixtureApp, fixtureLayout } from "./app-build"
-import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
+import { decodeFrame, decodeUnknownReads, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
 import { caseRuns, nativeCase } from "./native-cases"
 import { caseId, evidenceName } from "./pilot"
+import { unknownReadsFile } from "../routes"
 import type { Stage } from "../manifest"
 import reply from "../replies/thread-late.json" with { type: "json" }
 
@@ -88,13 +89,13 @@ const collect = async (directory: string, output: string, theme: Theme, { steps,
 
 const runStage = async (
   lab: FixtureLab, theme: Theme, output: string, stageHome: string, id: string, mode: "case" | "reject", run: CaseRun, archives: string
-): Promise<ThemeResult> => withFixtureHome(async (home) => {
+): Promise<ThemeResult> => withFixtureHome(async (home): Promise<ThemeResult> => {
   const profile = ".config/herdr-app"
   await cp(join(stageHome, profile), join(home, profile), { recursive: true })
   const { situation } = nativeCase(id)
   const layout = fixtureLayout(situation, run.stage, theme, captureLanding(situation, "chat"))
   await Bun.write(join(home, profile, "layouts/orc.json"), JSON.stringify(layout))
-  let outcome: ThemeResult["outcome"] = "passed"
+  let outcome: Exclude<ThemeResult["outcome"], "unknown-read"> = "passed"
   try {
     await runInLab(lab, home, [
       process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode, archives
@@ -108,6 +109,13 @@ const runStage = async (
   }
   const frames = await collect(join(home, "capture"), output, theme, run)
   if (frames.some(({ checks }) => checks.some(({ passed }) => !passed))) outcome = "assertion-failed"
+  const recorded = join(home, "capture", unknownReadsFile)
+  if (await Bun.file(recorded).exists()) {
+    const unknownReads = decodeUnknownReads(await Bun.file(recorded).text())
+    await copyFile(recorded, join(output, unknownReadsFile.replace(/\.json$/, "--" + theme + ".json")))
+    console.error("The App made reads the fixture does not hold: " + unknownReads.join(", "))
+    if (outcome === "passed") return { theme, frames, outcome: "unknown-read", unknownReads }
+  }
   if (outcome === "passed" && frames.length !== run.steps.reduce((sum, step) => sum + step.length, 0)) {
     throw new Error("The native driver omitted a frame.")
   }
@@ -133,9 +141,8 @@ const runThemes = async (
       if (result.status === "rejected") {
         throw result.reason instanceof Error ? result.reason : new Error(String(result.reason))
       }
-      const { theme, frames, outcome } = result.value
-      const index = readings.findIndex((reading) => reading.theme === theme)
-      readings[index] = { theme, frames: [...readings[index].frames, ...frames], outcome }
+      const index = readings.findIndex((reading) => reading.theme === result.value.theme)
+      readings[index] = { ...result.value, frames: [...readings[index].frames, ...result.value.frames] }
     }
   }
   return readings

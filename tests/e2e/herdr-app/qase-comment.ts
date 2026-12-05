@@ -1,6 +1,6 @@
 import type { Frame, Observation, ThemeResult } from "../../fixtures/situations/herdr/case-result"
 
-type ThemeStep = Pick<ThemeResult, "theme" | "frames" | "outcome">
+export type ThemeStep = Pick<ThemeResult, "theme" | "frames" | "outcome"> & { readonly unknownReads: readonly string[] }
 type StepStatus = "passed" | "failed" | "blocked"
 
 const themeName = (theme: ThemeStep["theme"]) => theme === "graphite" ? "Graphite" : "Paper"
@@ -30,10 +30,14 @@ const technical = (theme: ThemeStep["theme"], frames: readonly Frame[]): string 
   return `- **${themeName(theme)}:** ${actions.join("; ")}. Start: ${code(start)}. Duration: ${duration} ms.`
 }
 
-const describe = ({ theme, frames, outcome }: ThemeStep): string => {
+const unknown = ({ outcome, unknownReads }: ThemeStep): string[] => unknownReads.length === 0 ? [] :
+  ["Outcome: " + code(outcome) + ". The App made reads the fixture holds no reply for: " + unknownReads.map(code).join(", ") + "."]
+
+const describe = (reading: ThemeStep): string => {
+  const { theme, frames, outcome } = reading
   const title = "**" + themeName(theme) + "**"
-  if (frames.length === 0) return title + "\n\nStep not reached (" + outcome + ")."
-  return [title, ...frames.map(({ action, checks }) => code(action) + "\n\n" + table(checks))].join("\n\n")
+  if (frames.length === 0) return [title, "Step not reached (" + outcome + ").", ...unknown(reading)].join("\n\n")
+  return [title, ...frames.map(({ action, checks }) => code(action) + "\n\n" + table(checks)), ...unknown(reading)].join("\n\n")
 }
 
 export const stepComment = (readings: readonly ThemeStep[], status: StepStatus): string => {
@@ -41,7 +45,7 @@ export const stepComment = (readings: readonly ThemeStep[], status: StepStatus):
   const passed = checks.filter((check) => check.passed).length
   const count = `${passed} of ${checks.length} ${checks.length === 1 ? "check" : "checks"} passed`
   const verdict = status === "blocked" ? (checks.length === 0 ? "⏸️ Step not reached" : "⏸️ " + count + " (step incomplete)") :
-    (status === "passed" ? "✅ " : "❌ ") + count
+    (status === "passed" ? "✅ " : "❌ ") + count + (readings.some(({ unknownReads }) => unknownReads.length > 0) ? "; unknown App reads" : "")
   const details = readings.filter(({ frames }) => frames.length > 0).map(({ theme, frames }) => technical(theme, frames))
   return [
     "**" + verdict + "**", ...readings.map(describe),

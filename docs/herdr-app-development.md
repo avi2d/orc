@@ -161,6 +161,23 @@ It reads the App screenshots to check the answer heading, the question inside it
 The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in a subdirectory named for each case.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
 Run `bun run fixtures cases` to list the automated Qase case IDs.
+
+### Control App reads
+
+Each case marks every App read the fixture holds no reply for, and a run with such a read ends as `unknown-read`, not `passed`.
+The case output keeps those reads in `fixture-unknown-reads--<theme>.json`.
+When a case ends as `unknown-read`, Qase marks its last step failed and names those reads there.
+These situations control planned reads:
+
+- `backlog-read`, `backlog-refresh` and `backlog-missing` control `orc backlog --json`, which also feeds the Agents and Inbox views.
+- `agents-read`, `agents-refresh` and `agents-missing` control `orc runs --json --local`.
+- `inbox-read`, `inbox-refresh` and `inbox-missing` control `orc attention --json`.
+- `settings-read`, `settings-refresh` and `settings-missing` control `orc app settings --json`.
+- `resources-missing` controls both `orc-dash report subscription-overview` and `orc-dash report machine-overview`.
+
+A controlled read can stay pending, fail with a known reason, fail to start, or give the saved reply.
+All controlled reads share one phase file, and a case step sets it to a numbered phase.
+Each read gives the answer its plan holds for that phase, so a refresh can fail after a good read and succeed again.
 Use `bun run fixtures case <case-id> --output <new-directory>` with a provisioned lab session to run another case on its own.
 The [CI `herdr-app` job](https://github.com/avi2d/orc/actions/workflows/ci.yml) runs all automated cases and saves the captures in its `artifacts-*` artifact, even if a case fails.
 
