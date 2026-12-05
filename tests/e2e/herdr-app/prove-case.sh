@@ -4,16 +4,11 @@ set -euo pipefail
 unset QASE_TESTOPS_API_TOKEN
 repo=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 output=${1:?Pass a new directory for the primary captures.}
-mode=${2:-}
-if [[ $# -gt 2 || ( -n $mode && $mode != --all ) ]]; then
-  printf 'Usage: prove-case.sh NEW_DIRECTORY [--all]\n' >&2
-  exit 2
-fi
 proof=$(mktemp -d "${TMPDIR:-/tmp}/orc-native-proof.XXXXXXXX")
 export FM_HERDR_LAB_STATE_DIR="$proof/lab-state"
 export HERDR_LAB_HELPER=${HERDR_LAB_HELPER:?Set the path to the Herdr lab helper.}
 export HERDR_LAB_SESSION
-HERDR_LAB_SESSION=$("$HERDR_LAB_HELPER" name "${HERDR_LAB_LABEL:-orc-native}")
+HERDR_LAB_SESSION=$("$HERDR_LAB_HELPER" name orc-native)
 ready_to_publish=false
 
 cleanup() {
@@ -44,7 +39,7 @@ started=$(uptime_ms)
 bash "$repo/packages/herdr-app/scripts/scratch-app-archives-linux.sh" "$ORC_SCRATCH_FIXTURE_ARCHIVES"
 printf 'Scratch App archives: %s ms\n' "$(( $(uptime_ms) - started ))"
 cli="$repo/tests/fixtures/situations/herdr/cli.ts"
-if [[ ${GITHUB_ACTIONS:-} == true || $mode == --all ]]; then
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
   case_ids=$(bun --no-env-file "$cli" cases)
 else
   case_ids=ORC-1

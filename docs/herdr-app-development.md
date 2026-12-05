@@ -153,7 +153,6 @@ bash tests/e2e/herdr-app/prove-case.sh /tmp/orc-native-evidence
 The script provisions and tears down its own lab session.
 It downloads the pinned App and core archives once.
 It runs Graphite and Paper on separate private Xvfb displays and prints the build, capture, and case times.
-Add `--all` after the output directory to run every automated case, as CI does.
 The pilot case starts with the saved `thread-late` fixture and never calls a model.
 It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
 It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
