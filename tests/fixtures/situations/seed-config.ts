@@ -8,7 +8,10 @@ export const account = "fixture-account"
 
 const file = Schema.fromJsonString(PueueState)
 
-export const fixtureDispatch = (machines: readonly { readonly name: string; readonly priority?: number }[]) => ({
+export const fixtureDispatch = (machines: readonly { readonly name: string; readonly priority?: number }[]): {
+  readonly machines: readonly { readonly name: string; readonly priority?: number; readonly slots: number; readonly start: readonly string[] }[]
+  readonly quota: { readonly provider: string; readonly command: readonly string[]; readonly accounts: readonly { readonly name: string; readonly kind: string }[]; readonly floorPercent: number }
+} => ({
   machines: machines.map(entry => ({ ...entry, slots: 2, start: ["fixture-denied"] })),
   quota: { provider: "fixture", command: ["fixture-denied"], accounts: [{ name: account, kind: "none" }], floorPercent: 15 }
 })

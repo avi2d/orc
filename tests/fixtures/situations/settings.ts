@@ -3,7 +3,7 @@ import { fixtureTime, type Stage } from "./manifest"
 import { machine } from "./seed-config"
 import { task, writeTask } from "./seed-task"
 
-export const dispatchMachines = (stage: Stage) => [
+export const dispatchMachines = (stage: Stage): readonly { readonly name: string; readonly priority?: number }[] => [
   { name: "fixture-spare" },
   { name: machine, priority: stage === "before" ? 2 : 3 },
   { name: "fixture-relay", priority: 1 }
