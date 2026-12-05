@@ -37,13 +37,15 @@ const groupBounds = (group: readonly Word[]): Bounds => [
   Math.max(...group.map(({ bounds }) => bounds[3]))
 ]
 
+const tokenText = (group: readonly Word[]): string =>
+  group.filter((word, index) => index === 0 || word.bounds !== group[index - 1]?.bounds).map(({ token }) => token).join(" ")
+
 const matching = (lines: readonly Word[][], label: string): readonly Match[] => {
   const needle = words(label)
   return lines.flatMap(line => line.flatMap((_word, start) => {
     const group = line.slice(start, start + needle.length)
     if (group.length === 0 || group.length !== needle.length || !group.every(({ text }, offset) => text === needle[offset])) return []
-    const tokens = group.filter((word, index) => index === 0 || word.bounds !== group[index - 1]?.bounds)
-    return [{ text: tokens.map(({ token }) => token).join(" "), bounds: groupBounds(group) }]
+    return [{ text: tokenText(group), bounds: groupBounds(group) }]
   }))
 }
 
@@ -102,12 +104,10 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
 
 const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   if (check.kind === "blank") {
-    const line = read(check.region).find(line => line.length > 0) ?? []
-    const observed = line.filter((word, index) => index === 0 || word.bounds !== line[index - 1]?.bounds)
-      .map(({ token }) => token).join(" ")
-    const visible = line.length > 0
+    const row = read(check.region).find(candidate => candidate.length > 0) ?? []
+    const visible = row.length > 0
     return { element: check.element, locator: check.region + " OCR", bounds: regions[check.region],
-      expected: "No row text", observed, visible, passed: !visible }
+      expected: "No row text", observed: tokenText(row), visible, passed: !visible }
   }
   const [region, label] = check.target
   const lines = read(region)

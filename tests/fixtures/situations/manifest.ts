@@ -22,8 +22,8 @@ const updateFailure = "The installer refused the release because its checksum di
 
 const taskSituations = {
   "agents-inventory": {
-    title: "Garden work and an orchard run", clock, focus: "after",
-    expected: { before: { runCount: 2 }, after: { runCount: 4 } }
+    title: "Garden work, an orchard run and a meadow run", clock, focus: "after",
+    expected: { before: { runCount: 2 }, after: { runCount: 5 } }
   },
   "run-died": {
     title: "A run died", clock, focus: "after", task: "garden-1", run: "fixture-died",
