@@ -33,9 +33,8 @@ test("selecting rerun in either surface does not answer the Event until Send ans
 
 test("the actionable run failure replaces its matching history entry, not a different run's failure", async () => {
   const { readLocalAgents } = await import("../../../packages/herdr-app/src/agents-read")
-  const { threadShown } = await import("../../../packages/herdr-app/src/agents-thread")
+  const { RunThreadAnswers, threadShown } = await import("../../../packages/herdr-app/src/agents-thread")
   const { ThreadTimeline } = await import("../../../packages/herdr-app/src/thread-timeline")
-  const { InboxAnswers, threadBoxes } = await import("../../../packages/herdr-app/src/inbox-view")
   const { palette } = await import("../../../packages/herdr-app/src/nova-theme")
   const { agents } = await loadAttention()
   const card = agents.cards.find(entry => entry.id === "garden-2")
@@ -46,8 +45,10 @@ test("the actionable run failure replaces its matching history entry, not a diff
     if (local.kind !== "ok") throw new Error("Missing backlog")
     const current = { who: "beat", kind: "question", id: "garden-2.run-died", at: null, text: "The run failed." } as const
     const earlier = { ...current, id: "garden-2.run-died.earlier" }
+    const answers = new RunThreadAnswers(() => undefined)
+    answers.syncCards(cx, agents.cards, agents.events)
     const rows = threadShown(palette(), card, { askMerge: () => undefined, retry: () => undefined }, {
-      local: local.value, answers: new InboxAnswers(() => undefined, threadBoxes), timeline: new ThreadTimeline(),
+      local: local.value, answers, timeline: new ThreadTimeline(),
       told: { of: "garden-2", reading: { kind: "ok", value: { task: "garden-2", entries: [earlier, current] } } }
     })
     expect(rows.rows).toHaveLength(2)

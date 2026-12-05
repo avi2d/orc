@@ -1,6 +1,6 @@
 import type { Backlog, Run, Runs, Step, Task } from "./guard"
 import type { ShownStep } from "./guard-show"
-import { type InboxAnswer, type InboxApproval, type InboxItem, waitsOnLabel } from "./inbox"
+import { type InboxApproval, type InboxItem, type InboxQuestion, waitsOnLabel } from "./inbox"
 import { sentBackLabel } from "./approval-stage"
 import { whoLabel } from "./thread"
 
@@ -13,7 +13,7 @@ export const railLabel = (card: Pick<Card, "id" | "runId">): string => {
 }
 
 export type Standing =
-  | { readonly status: "Awaiting you"; readonly waiting: { readonly on: "answer"; readonly items: ReadonlyArray<InboxAnswer> } | { readonly on: "approval"; readonly item: InboxApproval } }
+  | { readonly status: "Awaiting you"; readonly waiting: { readonly on: "answer"; readonly items: ReadonlyArray<InboxQuestion> } | { readonly on: "approval"; readonly item: InboxApproval } }
   | { readonly status: "Running"; readonly merging?: InboxApproval }
   | { readonly status: Exclude<CardStatus, "Awaiting you" | "Running"> }
 
@@ -59,12 +59,11 @@ export const prNumber = (link: string): string => {
   return number === undefined ? "PR" : `PR #${number}`
 }
 
-const answerLabel = (item: InboxAnswer): string => {
+const answerLabel = (item: InboxQuestion): string => {
   switch (item.kind) {
     case "hold": return "A hold waits on you"
     case "decision": return "A decision waits on you"
     case "question": return `${whoLabel(item)} asks a question`
-    case "event": return "An event waits on you"
   }
 }
 
@@ -94,7 +93,7 @@ const queuedWhere = (task: Task, awaited: ReadonlyArray<string> | undefined): st
 
 type Place = Pick<Card, "standing" | "where"> & { readonly openPr?: string }
 
-const awaitingAnswer = (items: ReadonlyArray<InboxAnswer>): Place | null => {
+const awaitingAnswer = (items: ReadonlyArray<InboxQuestion>): Place | null => {
   const first = items.at(0)
   return first === undefined ? null : {
     standing: { status: "Awaiting you", waiting: { on: "answer", items } },
@@ -182,13 +181,13 @@ const waitingRunByTask = (runs: Runs, byBranch: ReadonlyMap<string, Task>): Map<
 }
 
 // A bare hold parks its task until the event its reason names, and asks the owner nothing.
-const parksTask = (item: InboxAnswer): boolean =>
+const parksTask = (item: InboxQuestion): boolean =>
   item.kind === "hold" && item.action.kind === "answer" && item.action.target.kind === "hold"
 
-const answersByTask = (items: ReadonlyArray<InboxItem>): Map<string, Array<InboxAnswer>> => {
-  const byTask = new Map<string, Array<InboxAnswer>>()
+const answersByTask = (items: ReadonlyArray<InboxItem>): Map<string, Array<InboxQuestion>> => {
+  const byTask = new Map<string, Array<InboxQuestion>>()
   for (const item of items) {
-    if (item.kind === "pr" || parksTask(item)) continue
+    if (item.kind === "pr" || item.kind === "event" || parksTask(item)) continue
     const existing = byTask.get(item.task)
     if (existing === undefined) byTask.set(item.task, [item])
     else existing.push(item)
@@ -213,7 +212,7 @@ const runCard = (run: Run, task: Task | undefined, place: Place, project: string
   ...(task?.merge === undefined ? {} : { merge: task.merge })
 })
 
-const taskCard = (task: Task, active: ReadonlySet<string>, pending: ReadonlyArray<InboxAnswer>, holdsOnTasks: ReadonlyMap<string, ReadonlyArray<string>>): ReadonlyArray<Card> => {
+const taskCard = (task: Task, active: ReadonlySet<string>, pending: ReadonlyArray<InboxQuestion>, holdsOnTasks: ReadonlyMap<string, ReadonlyArray<string>>): ReadonlyArray<Card> => {
   const waiting = awaitingAnswer(pending)
   if (waiting === null && (active.has(task.id) || task.status === "closed")) return []
   const place = waiting ?? { standing: { status: "Queued" } as const, where: queuedWhere(task, holdsOnTasks.get(task.id)) }
@@ -225,7 +224,7 @@ interface CardsInput {
   readonly merged: ReadonlySet<string>
   readonly newest: ReadonlySet<string>
   readonly waitingRuns: ReadonlyMap<string, string>
-  readonly answers: ReadonlyMap<string, ReadonlyArray<InboxAnswer>>
+  readonly answers: ReadonlyMap<string, ReadonlyArray<InboxQuestion>>
   readonly approvals: ReadonlyMap<string, InboxApproval>
   readonly checkoutProject: ReadonlyMap<string, string>
   readonly known: (project: string) => boolean
@@ -241,7 +240,7 @@ const markActive = (active: Set<string>, task: Task | undefined, place: Place): 
   }
 }
 
-const workerAnswers = (run: Run, id: string, input: CardsInput): ReadonlyArray<InboxAnswer> =>
+const workerAnswers = (run: Run, id: string, input: CardsInput): ReadonlyArray<InboxQuestion> =>
   input.waitingRuns.get(id) === run.id ? (input.answers.get(id) ?? []).filter((item) => item.who === "worker") : []
 
 const placeFor = (run: Run, task: Task | undefined, id: string, input: CardsInput): Place =>
@@ -250,7 +249,7 @@ const placeFor = (run: Run, task: Task | undefined, id: string, input: CardsInpu
       ? awaitingAnswer(workerAnswers(run, id, input)) ?? runningPlace(run)
       : finishedPlace(run, task, input.merged, input.newest.has(run.id), input.approvals.get(id)))
 
-const pendingFor = (task: Task, input: CardsInput): ReadonlyArray<InboxAnswer> =>
+const pendingFor = (task: Task, input: CardsInput): ReadonlyArray<InboxQuestion> =>
   (input.answers.get(task.id) ?? []).filter((item) => item.who !== "worker" || !input.waitingRuns.has(task.id))
 
 const remainingCards = (backlog: Backlog, active: ReadonlySet<string>, approvalsShown: ReadonlySet<string>, input: CardsInput): ReadonlyArray<Card> =>
@@ -293,7 +292,7 @@ export const buildCards = (runs: Runs, backlog: Backlog, items: ReadonlyArray<In
   return sortCards([...cards, ...remainingCards(backlog, active, approvalsShown, input)])
 }
 
-export const cardAnswers = (card: Pick<Card, "standing"> | null): ReadonlyArray<InboxAnswer> =>
+export const cardAnswers = (card: Pick<Card, "standing"> | null): ReadonlyArray<InboxQuestion> =>
   card?.standing.status === "Awaiting you" && card.standing.waiting.on === "answer" ? card.standing.waiting.items : []
 
 export const approvalOf = (card: Pick<Card, "standing"> | null): InboxApproval | null =>
