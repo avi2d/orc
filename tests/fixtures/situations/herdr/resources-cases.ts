@@ -1,5 +1,5 @@
 import type { Bounds } from "./case-image"
-import type { VisualCase, VisualFrame } from "./native-cases"
+import type { VisualCase, VisualFrame, VisualStep } from "./native-cases"
 
 type Check = VisualFrame["checks"][number]
 type Checks = VisualFrame["checks"]
@@ -8,10 +8,10 @@ const text = (element: string, expected: string, bounds: Bounds): Check => ({ ki
 const duration = (element: string, expected: string, bounds: Bounds): Check => ({ kind: "duration", element, expected, bounds })
 const line = (element: string, expected: string, y: number, right = 700): Check => text(element, expected, [21, y - 9, right, y + 10])
 
-const open = (first: Check, ...rest: Check[]): readonly [VisualFrame] =>
-  [{ input: { kind: "clickPoint", point: [1280, 44], label: "Resources" }, checks: [first, ...rest] }]
+const open = (first: Check, ...rest: Check[]): VisualStep =>
+  ({ frames: [{ input: { kind: "clickPoint", point: [1280, 44], label: "Resources" }, checks: [first, ...rest] }] })
 
-const inspect = (checks: Checks): readonly [VisualFrame] => [{ input: { kind: "inspect" }, checks }]
+const inspect = (checks: Checks): VisualStep => ({ frames: [{ input: { kind: "inspect" }, checks }] })
 
 const quotaRow = (name: string, y: number, window: string, used: string, resets: string): Checks => [
   text("Account", name, [21, y - 9, 160, y + 10]),
@@ -91,7 +91,9 @@ export const resourcesCases = {
   },
   "ORC-57": {
     driver: "visual", situation: "resources-peer", stage: "after", steps: [
-      open(line("Remote quota warning", "build-box: quota reading is stale", 247))
+      open(line("Remote quota warning", "build-box: quota reading is stale", 247)),
+      { stage: "before", ...open(...quotaRow("peer-codex", 254, "peer-hour", "35%", "1h 0m"),
+        { kind: "omits", target: ["quotaWarning", "build-box: quota reading is stale"] }) }
     ]
   }
 } satisfies Readonly<Record<string, VisualCase>>

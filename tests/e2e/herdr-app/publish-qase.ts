@@ -2,7 +2,8 @@ import { lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { decodeCaseResult, ordinal, type ThemeResult } from "../../fixtures/situations/herdr/case-result"
-import { nativeCase, nativeCaseIds } from "../../fixtures/situations/herdr/native-cases"
+import { nativeCaseIds } from "../../fixtures/situations/herdr/native-cases"
+import { caseRuns } from "../../fixtures/situations/herdr/case-runs"
 import { evidenceName, project } from "../../fixtures/situations/herdr/pilot"
 import { checkCase, qaseClient, QaseReportError, response } from "./qase"
 import { stepComment } from "./qase-comment"
@@ -108,7 +109,7 @@ const verifySteps = (recorded: ReturnType<typeof readPostedResult>["result"], st
 const prepare = async (request: ReturnType<typeof qaseClient>, directory: string, requestedId?: string) => {
   const { caseId, themes } = await readManifest(directory)
   if (requestedId !== undefined && caseId !== requestedId) throw new QaseReportError("Evidence is in the wrong case directory.")
-  const plan: readonly (readonly unknown[])[] = nativeCase(caseId).steps
+  const plan: readonly (readonly unknown[])[] = caseRuns(caseId).flatMap<readonly unknown[]>(run => run.steps)
   if (themes.length !== 2 || new Set(themes.map(({ theme }) => theme)).size !== 2 || !themes.every(theme => validTheme(plan, theme))) {
     throw new QaseReportError("The Qase runner needs ordered Graphite and Paper evidence for " + caseId + ".")
   }

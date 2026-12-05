@@ -1,14 +1,15 @@
 import type { SituationId, Stage } from "../manifest"
 import type { Bounds } from "./case-image"
 import { resourcesCases } from "./resources-cases"
-import { caseId as pilotId, pilotSteps, situation as pilotSituation } from "./pilot"
+import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
 
 export const lineRegions = {
   threadClose: [461, 396, 587, 414],
   inboxClose: [239, 359, 363, 377],
   recommendationLabel: [408, 379, 500, 394],
   inboxSend: [1094, 495, 1182, 514],
-  recordedChoice: [483, 350, 590, 369]
+  recordedChoice: [483, 350, 590, 369],
+  quotaWarning: [21, 272, 700, 291]
 } as const
 
 export const regions = {
@@ -40,26 +41,31 @@ export interface VisualFrame {
   readonly checks: readonly [Check, ...Check[]]
 }
 
+export interface VisualStep {
+  readonly stage?: Stage
+  readonly frames: readonly VisualFrame[]
+}
+
 export interface VisualCase {
   readonly driver: "visual"
   readonly situation: SituationId
   readonly stage?: Stage
-  readonly steps: readonly (readonly VisualFrame[])[]
+  readonly steps: readonly VisualStep[]
 }
 
 const contains = (region: Region, label: string): Check => ({ kind: "contains", target: [region, label] })
 const omits = (region: Region, label: string): Check => ({ kind: "omits", target: [region, label] })
-const click = (target: Target, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
-  [{ input: { kind: "click", target }, checks: [first, ...rest] }]
-const clickPoint = (point: readonly [number, number], label: string, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
-  [{ input: { kind: "clickPoint", point, label }, checks: [first, ...rest] }]
+const click = (target: Target, first: Check, ...rest: Check[]): VisualStep =>
+  ({ frames: [{ input: { kind: "click", target }, checks: [first, ...rest] }] })
+const clickPoint = (point: readonly [number, number], label: string, first: Check, ...rest: Check[]): VisualStep =>
+  ({ frames: [{ input: { kind: "clickPoint", point, label }, checks: [first, ...rest] }] })
 
 const agentsTab = [192, 44] as const
 const inboxIcon = [1312, 44] as const
 const threadTab = [410, 178] as const
 
-const inspect = (first: Check, ...rest: Check[]): readonly [VisualFrame] =>
-  [{ input: { kind: "inspect" }, checks: [first, ...rest] }]
+const inspect = (first: Check, ...rest: Check[]): VisualStep =>
+  ({ frames: [{ input: { kind: "inspect" }, checks: [first, ...rest] }] })
 
 const cause = "The login expired."
 const catalogueRun = "restore the plant"
@@ -82,7 +88,7 @@ const visualCases = {
         contains("thread", "Rerun after signing in"), contains("threadClose", "Leave task closed"),
         contains("thread", technical), omits("thread", "orc log"), omits("thread", queue)),
       click(["thread", technical], contains("thread", "orc log fixture-died"), omits("thread", queue)),
-      [{ input: { kind: "copy", target: ["thread", cause] }, checks: [{ kind: "clipboard", target: ["thread", cause] }] }]
+      { frames: [{ input: { kind: "copy", target: ["thread", cause] }, checks: [{ kind: "clipboard", target: ["thread", cause] }] }] }
     ]
   },
   "ORC-52": {
@@ -115,7 +121,7 @@ const visualCases = {
   }
 } as const satisfies Readonly<Record<string, VisualCase>>
 
-const pilot = { driver: "pilot", situation: pilotSituation, steps: pilotSteps } as const
+const pilot = { driver: "pilot", situation: pilotSituation, stage: pilotStage, steps: pilotSteps } as const
 const registry: ReadonlyMap<string, typeof pilot | VisualCase> = new Map<string, typeof pilot | VisualCase>([
   [pilotId, pilot], ...Object.entries(visualCases), ...Object.entries(resourcesCases)
 ])

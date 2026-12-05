@@ -42,7 +42,12 @@ const mockPeer = (state: LoadedCase, clock: string): string | undefined => {
   if (state.quota !== "unreadable" && state.peerAgeMinutes === undefined) return undefined
   const read = {
     schemaVersion: 1, readAt: Date.parse(clock) - (state.peerAgeMinutes ?? 0) * 60_000,
-    accounts: [{ provider: "opencode-go", title: "opencode-go", keys: ["default"], windows: { kind: "ok", value: [] } }]
+    accounts: state.peerAgeMinutes === undefined
+      ? [{ provider: "opencode-go", title: "opencode-go", keys: ["default"], windows: { kind: "ok", value: [] } }]
+      : [{ provider: "codex", title: "peer-codex", keys: ["build-box-only"], windows: { kind: "ok", value: [{
+        id: "peer-hour", label: "peer-hour", reset: Date.parse(clock) + 60 * 60_000,
+        usedPoints: 35, leftPoints: 65, start: null, elapsedFraction: null
+      }] } }]
   } satisfies typeof SubscriptionReport.Type
   return `printf '%s\\n' '${JSON.stringify(read)}'\n`
 }
