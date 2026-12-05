@@ -125,6 +125,7 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
 
 type Check = VisualFrame["checks"][number]
 type Base = Pick<Observation, "element" | "locator" | "bounds" | "visible">
+type Neighbor = Extract<Check, { neighbor: unknown }>["neighbor"]
 
 const assessBlank = (check: Extract<Check, { kind: "blank" }>, read: ReturnType<typeof reader>): Observation => {
   const row = read(check.region).find(candidate => candidate.length > 0) ?? []
@@ -134,9 +135,9 @@ const assessBlank = (check: Extract<Check, { kind: "blank" }>, read: ReturnType<
 }
 
 const besideObservation = (
-  check: Extract<Check, { kind: "beside" }>, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+  neighbors: Neighbor, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
 ): Observation => {
-  const [neighborRegion, neighborLabel] = check.neighbor
+  const [neighborRegion, neighborLabel] = neighbors
   const { bounds, visible } = base
   const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
     hit !== undefined && candidate[0] >= hit.bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit.bounds)[1]) <= 8)
@@ -148,9 +149,9 @@ const besideObservation = (
 }
 
 const largerObservation = (
-  check: Extract<Check, { kind: "larger" }>, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+  neighbors: Neighbor, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
 ): Observation => {
-  const [neighborRegion, neighborLabel] = check.neighbor
+  const [neighborRegion, neighborLabel] = neighbors
   const { bounds, element, locator, visible } = base
   const neighbor = matching(read(neighborRegion), neighborLabel).at(0)
   const height = bounds[3] - bounds[1]
@@ -213,8 +214,8 @@ const assess = (check: Check, read: ReturnType<typeof reader>, path: string, the
     case "once": return { ...base, expected: "One occurrence",
       observed: matches.length > 1 ? `${seen(matches)} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
-    case "beside": return besideObservation(check, read, hit, base, first)
-    case "larger": return largerObservation(check, read, hit, base, first)
+    case "beside": return besideObservation(check.neighbor, read, hit, base, first)
+    case "larger": return largerObservation(check.neighbor, read, hit, base, first)
     case "radio":
     case "button": return controlObservation(check, path, theme, base)
   }
