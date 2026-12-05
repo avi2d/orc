@@ -65,5 +65,7 @@ export const landings = {
   "inbox-missing": { view: "orc-inbox" },
   "settings-read": { view: "orc-settings" },
   "settings-refresh": { view: "orc-settings" },
-  "settings-missing": { view: "orc-settings" }
+  "settings-missing": { view: "orc-settings" },
+  "settings-waits": { view: "orc-settings" },
+  "settings-dispatch": { view: "orc-settings" }
 } as const satisfies Readonly<Record<SituationId, Landing>>

@@ -13,14 +13,14 @@ interface FixtureResourceRead {
 }
 
 export const fixtureAdapter = (
-  reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, plans: ReadonlyArray<ReadPlan> = []
+  reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, plans: ReadonlyArray<ReadPlan> = [], settingsFromDisk = false
 ): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
     const host = "fixture-host"
     const reportKeys = resources === undefined ? [] : resourceReports.map((report) => JSON.stringify(["orc-dash", "report", report]))
     if (resources !== undefined) {
-      build.onLoad({ filter: /[/]orc-resources[/]main\.ts$/ }, async ({ path }) => ({
+      build.onLoad({ filter: /[/](mods[/]orc-resources[/]main|src[/]settings-view)\.ts$/ }, async ({ path }) => ({
         contents: `const Date = class extends globalThis.Date { static now() { return ${resources.clock} } }\n` + await readFile(path, "utf8"),
         loader: "ts", resolveDir: dirname(path)
       }))
@@ -29,7 +29,7 @@ export const fixtureAdapter = (
     build.onResolve({ filter: /^fixture-host$/ }, () => ({ path: "herdr", external: true }))
     build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
       contents: `
-        import { appHome as hostHome, readTextFile as hostRead, setShared, writeTextFile as hostWrite } from "${host}"
+        import { appHome, exec as hostExec, readTextFile as hostRead, setShared, writeTextFile as hostWrite } from "${host}"
         import { plannedAnswer, savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
         export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
@@ -41,15 +41,19 @@ export const fixtureAdapter = (
         const refuse = (route, command, args) => {
           unknown.add(route)
           const text = JSON.stringify([...unknown])
-          recording = recording.then(() => hostWrite(hostHome() + "/${unknownReadsFile}", text, written)).then(() => { written = text })
+          recording = recording.then(() => hostWrite(appHome() + "/${unknownReadsFile}", text, written)).then(() => { written = text })
           return recording.then(() => savedReply([], command, args))
         }
-        const phase = async () => plans.length === 0 ? 0 : Number(await hostRead(hostHome() + "/${phaseFile}").catch(() => null) ?? 0) || 0
+        const phase = async () => plans.length === 0 ? 0 : Number(await hostRead(appHome() + "/${phaseFile}").catch(() => null) ?? 0) || 0
         export async function exec(command, args = [], options) {
           const route = JSON.stringify([command, ...args])
           if (options?.on != null || options?.cwd !== undefined) return refuse(route, command, args)
           setShared("fixture.read." + route, true)
           if (${resources?.pending === true} && reportKeys.has(route)) return new Promise(() => {})
+          if (${settingsFromDisk} && route === '["orc","app","settings","--json"]') {
+            const profile = appHome()
+            return hostExec("/lab/bin/bun", ["--no-env-file", profile + "/settings-reader.js", profile + "/settings-home"])
+          }
           const answer = plannedAnswer(reads, plans, await phase(), command, args)
           switch (answer.kind) {
             case "reply": return answer.reply
@@ -106,7 +110,8 @@ const installMarker = async (appHome: string): Promise<void> => {
 }
 
 export const buildFixtureApp = async (
-  home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>, landing: Landing = landings[id]
+  home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>,
+  landing: Landing = landings[id], settingsFromDisk = false
 ): Promise<void> => {
   const appHome = join(home, ".config/herdr-app")
   const bundle = join(home, "bundle")
@@ -122,7 +127,7 @@ export const buildFixtureApp = async (
   const plans = "reads" in situation ? situation.reads[stage] : []
   const uninstalled = uninstalledPlans(saved, plans)
   if (uninstalled.length > 0) throw new Error("The fixture plans reads it never installed: " + uninstalled.join(", "))
-  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans)] })
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans, settingsFromDisk)] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),

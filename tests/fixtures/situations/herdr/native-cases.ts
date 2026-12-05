@@ -1,6 +1,6 @@
 import type { SituationId, Stage } from "../manifest"
 import { readFailure } from "../routes"
-import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
+import { caseId as pilotId, pilotSteps, stage as pilotStage, situation as pilotSituation } from "./pilot"
 
 export const lineRegions = {
   threadClose: [461, 396, 587, 414],
@@ -8,6 +8,19 @@ export const lineRegions = {
   recommendationLabel: [408, 379, 500, 394],
   inboxSend: [1094, 495, 1182, 514],
   runsRetry: [275, 242, 331, 270],
+  configLabel: [214, 141, 363, 169],
+  dispatchLabel: [214, 230, 410, 259],
+  projectsLabel: [214, 319, 385, 348],
+  waitLabel: [214, 407, 441, 436],
+  reportBadge: [429, 85, 531, 100],
+  waitTaskOneTitle: [214, 217, 400, 240],
+  waitTaskOneId: [214, 240, 290, 260],
+  waitTaskTwoTitle: [214, 274, 400, 296],
+  waitTaskTwoId: [214, 297, 290, 317],
+  settingsRefresh: [124, 873, 179, 891],
+  firstMachine: [239, 91, 396, 108],
+  secondMachine: [239, 154, 397, 172],
+  thirdMachine: [239, 217, 410, 235],
   recordedChoice: [483, 350, 590, 369],
   checksLog: [378, 270, 610, 292]
 } as const
@@ -18,7 +31,13 @@ export const regions = {
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
   inbox: [180, 64, 1220, 888],
-  inboxView: [0, 64, 1400, 888]
+  inboxView: [0, 64, 1400, 888],
+  settingsSidebar: [4, 65, 185, 150],
+  configRow: [214, 168, 950, 191],
+  dispatchRow: [214, 257, 950, 282],
+  projectsRow: [214, 346, 950, 371],
+  waitRow: [214, 435, 950, 461],
+  waitGroups: [211, 149, 962, 430]
 } as const
 
 type Region = keyof typeof regions
@@ -29,7 +48,7 @@ type Check =
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
 
 export interface VisualFrame {
-  readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy"; readonly target: Target }
+  readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy" | "refreshSettings"; readonly target: Target }
     | { readonly kind: "clickPoint"; readonly point: readonly [number, number]; readonly label: string }
   readonly checks: readonly [Check, ...Check[]]
   readonly phase?: number
@@ -39,7 +58,7 @@ export interface VisualFrame {
 interface VisualCase {
   readonly driver: "visual"
   readonly situation: SituationId
-  readonly stage: Stage
+  readonly stage?: Stage
   readonly steps: readonly (readonly VisualFrame[])[]
 }
 
@@ -80,6 +99,25 @@ const agentsRefreshMs = 4_000
 const inboxRefreshMs = 10_000
 const refreshSlackMs = 4_000
 const retryBeforeRefreshMs = 1_500
+
+const settingsIcon = [1376, 44] as const
+const openSettings = clickPoint(settingsIcon, "Settings", contains("settingsSidebar", "Files"))[0]
+const fileChecks = [
+  { kind: "beside", target: ["configLabel", "settings"], neighbor: ["configLabel", "Read"] },
+  { kind: "beside", target: ["dispatchLabel", "Task dispatch rules"], neighbor: ["dispatchLabel", "Read"] },
+  { kind: "beside", target: ["projectsLabel", "Project settings"], neighbor: ["projectsLabel", "Read"] },
+  { kind: "beside", target: ["waitLabel", "Scheduler wait report"], neighbor: ["waitLabel", "Missing"] },
+  contains("configRow", "Sets providers, default models, and review rules."),
+  contains("dispatchRow", "Sets which machines, accounts, and models can take tasks."),
+  contains("projectsRow", "Lists project checkouts, minimum priorities, and delivery modes."),
+  contains("waitRow", "Records why the scheduler left tasks waiting.")
+] as const satisfies VisualFrame["checks"]
+const selectSettings = (section: "Files" | "Beat status" | "Dispatch", first: Check, ...rest: Check[]) =>
+  [openSettings, click(["settingsSidebar", section], first, ...rest)[0]] as const
+
+const dispatchPriority = (priority: 2 | 3): Check => ({
+  kind: "beside", target: ["secondMachine", "fixture-build"], neighbor: ["secondMachine", "Priority " + priority]
+})
 
 const failed = contains("runs", "Failed 3")
 const stoppedRuns = [
@@ -135,6 +173,40 @@ const visualCases = {
       clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
       inPhase(1, inboxRefreshMs + refreshSlackMs, inspect(contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome))),
       inPhase(2, inboxRefreshMs + refreshSlackMs, inspect(contains("inbox", question), omits("inboxView", "exited 1")))
+    ]
+  },
+  "ORC-11": {
+    driver: "visual", situation: "run-died", stage: "before", steps: [
+      selectSettings("Files", contains("settingsSidebar", "Beat status"), contains("settingsSidebar", "Dispatch"), ...fileChecks)
+    ]
+  },
+  "ORC-32": {
+    driver: "visual", situation: "run-died", stage: "before", steps: [selectSettings("Files", ...fileChecks)]
+  },
+  "ORC-33": {
+    driver: "visual", situation: "settings-waits", stage: "before", steps: [
+      selectSettings("Beat status", contains("reportBadge", "No recent report"))
+    ]
+  },
+  "ORC-34": {
+    driver: "visual", situation: "settings-waits", steps: [
+      selectSettings("Beat status", { kind: "once", target: ["waitGroups", "An account credential was unavailable."] },
+        contains("waitTaskOneTitle", "Prune the pear trees"), contains("waitTaskOneId", "garden-1"),
+        contains("waitTaskTwoTitle", "Sow the spring peas"), contains("waitTaskTwoId", "garden-2"))
+    ]
+  },
+  "ORC-35": {
+    driver: "visual", situation: "settings-dispatch", stage: "before", steps: [
+      selectSettings("Dispatch",
+        { kind: "beside", target: ["firstMachine", "fixture-relay"], neighbor: ["firstMachine", "Priority 1"] },
+        dispatchPriority(2),
+        { kind: "beside", target: ["thirdMachine", "fixture-spare"], neighbor: ["thirdMachine", "No priority"] })
+    ]
+  },
+  "ORC-36": {
+    driver: "visual", situation: "settings-dispatch", stage: "before", steps: [
+      selectSettings("Dispatch", dispatchPriority(2)),
+      [{ input: { kind: "refreshSettings", target: ["settingsRefresh", "Refresh"] }, checks: [dispatchPriority(3)] }]
     ]
   },
   "ORC-51": {

@@ -186,7 +186,7 @@ const runVisual = async (steps: readonly (readonly VisualFrame[])[], app: Return
       const advance = () => {
         if (action.phase !== undefined) writeFileSync(join(app.home, phaseFile), String(action.phase))
       }
-      const input: Input = (capture, path) => visualInput(action.input, path, window, capture, advance)
+      const input: Input = (capture, path) => visualInput(action.input, path, window, capture, app.home, advance)
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
       if (!(await record(input, inspect, index + 1, frame + 1, app, window, action.withinMs))) return false
     }
