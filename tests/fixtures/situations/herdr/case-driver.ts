@@ -5,6 +5,7 @@ import { decodeReply, type SavedExchange } from "./case-schema"
 import type { Frame, Observation } from "./case-result"
 import { command, ocr } from "./case-image"
 import { visualInput, visualObservations } from "./case-visual"
+import { settle } from "./case-settle"
 import { nativeStarts, type VisualFrame } from "./native-cases"
 import { evidenceName, pilotSteps, runId, runLabel } from "./pilot"
 
@@ -111,20 +112,10 @@ const scratchApp = () => {
   return { replyPath, app, pid, out, home, theme, mode }
 }
 
-const settle = async (inspect: () => Nonempty<Observation>) => {
-  const deadline = Date.now() + 6_000
-  let observations = inspect()
-  while (observations.some(({ passed }) => !passed) && Date.now() < deadline) {
-    await Bun.sleep(120)
-    observations = inspect()
-  }
-  return observations
-}
-
 type Input = (capture: () => void, path: string) => readonly [action: string, locator: string]
 type Inspect = (path: string) => Nonempty<Observation>
 
-const record = async (input: Input, inspect: Inspect, number: number, frame: number, app: ReturnType<typeof scratchApp>, window: string) => {
+const record = async (input: Input, inspect: Inspect, number: number, frame: number, app: ReturnType<typeof scratchApp>, window: string, minimumMs = 0) => {
   const screenshot = "/lab/frame.png"
   const startedAt = new Date().toISOString()
   const started = performance.now()
@@ -134,7 +125,7 @@ const record = async (input: Input, inspect: Inspect, number: number, frame: num
   const checks = await settle(() => {
     capture()
     return inspect(screenshot)
-  })
+  }, minimumMs)
   const evidence = evidenceName(number, frame, app.theme)
   const boxes = [...new Set(checks.map(({ bounds }) => bounds))]
   appStatus(command([app.app, "status"]).toString())
@@ -178,7 +169,8 @@ const runVisual = async (steps: readonly (readonly VisualFrame[])[], offset: num
     for (const [frame, action] of step.entries()) {
       const input: Input = (capture, path) => visualInput(action.input, path, window, capture)
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
-      if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window))) return false
+      const minimumMs = action.checks.some(check => check.kind === "badge" && check.text === null) ? 11_000 : 0
+      if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window, minimumMs))) return false
     }
   }
   return true
