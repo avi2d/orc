@@ -22,8 +22,10 @@ const driver = async () => {
 }
 
 const setup = async (home: string, theme: Theme, script: Blob, id: string) => {
-  const { situation } = nativeCase(id)
-  await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"))
+  const selected = nativeCase(id)
+  const { situation } = selected
+  const fixtureStage = selected.driver === "visual" ? selected.stage ?? stage : stage
+  await buildFixtureApp(home, situation, fixtureStage, theme, await readFixture(home, situation, fixtureStage), captureLanding(situation, "chat"))
   const appHome = join(home, ".config/herdr-app")
   await Promise.all([
     Bun.write(join(appHome, "case-driver.js"), script),

@@ -51,5 +51,6 @@ export const landings = {
   "resources-machines": { view: "orc-resources" },
   "resources-read": { view: "orc-resources" },
   "resources-refresh": { view: "orc-resources" },
-  "resources-report": { view: "orc-resources" }
+  "resources-report": { view: "orc-resources" },
+  "resources-peer": { view: "orc-resources" }
 } as const satisfies Readonly<Record<SituationId, Landing>>

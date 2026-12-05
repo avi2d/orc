@@ -1,4 +1,6 @@
-import type { SituationId } from "../manifest"
+import type { SituationId, Stage } from "../manifest"
+import type { Bounds } from "./case-image"
+import { resourcesCases } from "./resources-cases"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation } from "./pilot"
 
 export const lineRegions = {
@@ -20,10 +22,17 @@ export const regions = {
 
 type Region = keyof typeof regions
 type Target = readonly [region: Region, label: string]
-type Check =
+type TargetCheck =
   | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
   | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
+
+type Check = TargetCheck | {
+  readonly kind: "text" | "duration"
+  readonly element: string
+  readonly bounds: Bounds
+  readonly expected: string
+}
 
 export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy"; readonly target: Target }
@@ -31,9 +40,10 @@ export interface VisualFrame {
   readonly checks: readonly [Check, ...Check[]]
 }
 
-interface VisualCase {
+export interface VisualCase {
   readonly driver: "visual"
   readonly situation: SituationId
+  readonly stage?: Stage
   readonly steps: readonly (readonly VisualFrame[])[]
 }
 
@@ -107,7 +117,7 @@ const visualCases = {
 
 const pilot = { driver: "pilot", situation: pilotSituation, steps: pilotSteps } as const
 const registry: ReadonlyMap<string, typeof pilot | VisualCase> = new Map<string, typeof pilot | VisualCase>([
-  [pilotId, pilot], ...Object.entries(visualCases)
+  [pilotId, pilot], ...Object.entries(visualCases), ...Object.entries(resourcesCases)
 ])
 export const nativeCaseIds = [...registry.keys()]
 export const nativeCase = (id: string): typeof pilot | VisualCase => {

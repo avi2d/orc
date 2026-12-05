@@ -39,9 +39,9 @@ const installCommand = async (home: string, name: "subquo" | "ssh", script: stri
 
 const mockPeer = (state: LoadedCase, clock: string): string | undefined => {
   if (state.machines === "offline") return "printf '%s\\n' 'machine is offline' >&2\nexit 1\n"
-  if (state.quota !== "unreadable") return undefined
+  if (state.quota !== "unreadable" && state.peerAgeMinutes === undefined) return undefined
   const read = {
-    schemaVersion: 1, readAt: Date.parse(clock),
+    schemaVersion: 1, readAt: Date.parse(clock) - (state.peerAgeMinutes ?? 0) * 60_000,
     accounts: [{ provider: "opencode-go", title: "opencode-go", keys: ["default"], windows: { kind: "ok", value: [] } }]
   } satisfies typeof SubscriptionReport.Type
   return `printf '%s\\n' '${JSON.stringify(read)}'\n`

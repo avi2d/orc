@@ -56,7 +56,7 @@ const midpoint = (bounds: Bounds): readonly [number, number] =>
   [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
 
 export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void): readonly [string, string] => {
-  if (input.kind === "inspect") return ["inspect visible card", "no input"]
+  if (input.kind === "inspect") return ["inspect", "no input"]
   if (input.kind === "clickPoint") {
     const [x, y] = input.point
     command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
@@ -88,6 +88,17 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
 }
 
 const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
+  if (check.kind === "text" || check.kind === "duration") {
+    const { bounds, element, expected } = check
+    const observed = ocr(path, bounds, "7").trim()
+    const duration = check.kind === "duration"
+    const comparable = duration ? observed.replace(/\bO(?=[dhm]\b)/g, "0") : observed
+    return {
+      element, bounds, expected, observed,
+      locator: duration ? "Bounded field OCR (O before a duration unit reads as 0)" : "Bounded field OCR",
+      visible: observed !== "", passed: comparable === expected
+    }
+  }
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)
