@@ -6,6 +6,7 @@ import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
 import { isTaskSituationId, type SituationId, type Stage } from "./manifest"
 import { orcReadRoutes, type Route, type SavedReply } from "./routes"
+import { seedReviewerWait } from "./reviewer-wait"
 import { seedRunDeath } from "./run-died"
 import { writeConfig } from "./seed-config"
 import { seedLateAnswer } from "./thread-late"
@@ -16,6 +17,7 @@ const seeds = {
   "board-inventory": seedBoardInventory,
   "run-died": seedRunDeath,
   "run-died-unknown": (home: string, stage: Stage) => seedRunDeath(home, stage, "run-died-unknown"),
+  "reviewer-wait": seedReviewerWait,
   "thread-answered": (home: string, stage: Stage) => seedEscalation(home, stage, "thread-answered"),
   "thread-late": seedLateAnswer,
   "task-held": seedHeldTask,

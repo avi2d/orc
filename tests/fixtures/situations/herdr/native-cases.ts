@@ -1,7 +1,7 @@
 import type { Stage } from "../manifest"
 import { backlogCases } from "./backlog-cases"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
-import { click, clickPoint, contains, inspect, omits, visual, type VisualCase } from "./visual-case"
+import { click, clickPoint, contains, inspect, omits, once, visual, type VisualCase } from "./visual-case"
 
 const agentsTab = [192, 44] as const
 const inboxIcon = [1312, 44] as const
@@ -19,10 +19,21 @@ const send = "Send answer"
 const evidence = "The export did not finish."
 const queue = "pueue task"
 
+const failed = contains("runs", "Failed 3")
+const stoppedRuns = [
+  { task: "garden 71", row: "fix roses", id: "fixture-roses", checks: "Rose checks passed" },
+  { task: "garden 72", row: "fix tulips", id: "fixture-tulips", checks: "Tulip checks passed" },
+  { task: "garden 73", row: "fix lilies", id: "fixture-lilies", checks: "Lily checks passed" }
+] as const
+const [roses, ...otherStopped] = stoppedRuns
+const quota = "No reviewer model has quota left"
+const selectStopped = ({ row, id, checks }: typeof stoppedRuns[number]) =>
+  click(["runs", row], contains("runHeader", id), contains("checksLog", checks), omits("thread", "Reading the step's output"), omits("thread", "Reading its steps"))
+
 const visualCases = {
   "ORC-51": visual("run-died", [
-    clickPoint(agentsTab, "Agents", contains("failedRun", catalogueRun)),
-    click(["failedRun", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
+    clickPoint(agentsTab, "Agents", once("runs", catalogueRun), contains("runs", "Failed")),
+    click(["runs", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
     clickPoint(threadTab, "Thread", { kind: "once", target: ["thread", "Run failed"] }, contains("thread", cause),
       contains("thread", "Rerun after signing in"), contains("threadClose", "Leave task closed"),
       contains("thread", technical), omits("thread", "orc log"), omits("thread", queue)),
@@ -50,6 +61,18 @@ const visualCases = {
     clickPoint(threadTab, "Thread", contains("thread", answer), omits("thread", question), omits("thread", send)),
     clickPoint([433, 236], "Recorded choice", contains("thread", question),
       { kind: "radio", target: ["recordedChoice", chosen], active: true })
+  ]),
+  "ORC-60": visual("reviewer-wait", [
+    clickPoint(agentsTab, "Agents", failed, omits("runs", "event"), ...stoppedRuns.map(({ task }) => once("runs", task))),
+    [...click(["runs", roses.row], contains("runHeader", roses.id)),
+      ...clickPoint(threadTab, "Thread", once("thread", "Run failed"), contains("thread", quota))],
+    clickPoint(inboxIcon, "Inbox", contains("inbox", "Run failed"), contains("inbox", quota))
+  ]),
+  "ORC-61": visual("reviewer-wait", [
+    clickPoint(agentsTab, "Agents", failed, ...stoppedRuns.map(({ row }) => contains("runs", row))),
+    [...click(["runs", "Failed 3"], omits("runs", roses.row), ...otherStopped.map(({ row }) => omits("runs", row))),
+      ...click(["runs", "Failed 3"], failed, ...stoppedRuns.map(({ row }) => contains("runs", row)))],
+    ...stoppedRuns.map(selectStopped)
   ])
 }
 

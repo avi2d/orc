@@ -15,6 +15,7 @@ export const lineRegions = {
   recommendationLabel: [408, 379, 500, 394],
   inboxSend: [1094, 495, 1182, 514],
   recordedChoice: [483, 350, 590, 369],
+  checksLog: [378, 270, 610, 292],
   boardAwaitingHeader: [447, 118, 542, 142],
   boardFoldedAwaitingHeader: [347, 118, 442, 142],
   boardPlannedHeader: [190, 118, 256, 142],
@@ -33,7 +34,6 @@ export const lineRegions = {
 export const regions = {
   ...lineRegions,
   runs: [5, 120, 359, 420],
-  failedRun: [46, 194, 274, 225],
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
   inbox: [180, 64, 1220, 888],
@@ -80,6 +80,7 @@ export const beforeAndAfter = (situation: SituationId, before: VisualSteps, afte
 
 export const equals = (region: Region, element: string, label: string): Check => ({ kind: "equals", element, target: [region, label] })
 export const contains = (region: Region, label: string): Check => ({ kind: "contains", target: [region, label] })
+export const once = (region: Region, label: string): Check => ({ kind: "once", target: [region, label] })
 export const omits = (region: Region, label: string): Check => ({ kind: "omits", target: [region, label] })
 export const click = (target: Target, first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "click", target }, checks: [first, ...rest] }]

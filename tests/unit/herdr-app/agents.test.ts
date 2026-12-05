@@ -4,7 +4,7 @@ import { durationLabel, rowFacts, shortModel, shortTitle, vendorOf } from "../..
 import { namedModels, opensTurns, runFacts } from "../../../packages/herdr-app/src/run-agent"
 import { projectMenu } from "../../../packages/herdr-app/src/run-menus"
 import type { Backlog, Run, Runs, Task } from "../../../packages/herdr-app/src/guard"
-import type { InboxAnswer, InboxApproval } from "../../../packages/herdr-app/src/inbox"
+import type { InboxQuestion, InboxApproval } from "../../../packages/herdr-app/src/inbox"
 import { askText } from "../../../packages/herdr-app/src/thread"
 
 const run = (id: string, fields: Partial<Run>): Run => ({
@@ -19,7 +19,7 @@ const runs = (list: ReadonlyArray<Run>): Runs => ({ schema: "orc.runs.v1", runs:
 const backlog = (tasks: ReadonlyArray<Task>, merged: ReadonlyArray<string> = [], projects: Backlog["projects"] = null): Backlog => ({ schema: "orc.backlog.v1", tasks, merged, projects })
 const configured = (...names: ReadonlyArray<string>): Backlog["projects"] => names.map((name) => ({ name, paths: [] }))
 
-const answer = (id: string, who: InboxAnswer["who"] = "worker"): InboxAnswer => ({
+const answer = (id: string, who: InboxQuestion["who"] = "worker"): InboxQuestion => ({
   key: `${id}/question`, kind: "question", task: id, title: `task ${id}`, who, asked: null,
   ask: askText("Which layout?"), recommendation: null, action: { kind: "answer", target: { kind: "question", id: "ask-1" } }
 })
@@ -153,14 +153,14 @@ describe("the runs list", () => {
   })
 
   test("a bare hold the owner set parks its task in Queued, not in Awaiting you", () => {
-    const hold: InboxAnswer = { ...answer("orc-90", "user"), key: "orc-90/hold", kind: "hold", action: { kind: "answer", target: { kind: "hold" } } }
+    const hold: InboxQuestion = { ...answer("orc-90", "user"), key: "orc-90/hold", kind: "hold", action: { kind: "answer", target: { kind: "hold" } } }
     const cards = buildCards(runs([]), backlog([task("orc-90", { hold: 0 })]), [hold])
     expect(cards.map((card) => [card.id, card.standing.status, card.where])).toEqual([["orc-90", "Queued", "Held"]])
   })
 
   test("a hold question and an overdue hold still put their tasks in Awaiting you, not in Queued", () => {
-    const question: InboxAnswer = { ...answer("orc-91", "user"), kind: "hold", action: { kind: "answer", target: { kind: "question", id: "q1" } } }
-    const overdue: InboxAnswer = { ...answer("orc-92", "user"), kind: "hold", action: { kind: "overdue-hold" } }
+    const question: InboxQuestion = { ...answer("orc-91", "user"), kind: "hold", action: { kind: "answer", target: { kind: "question", id: "q1" } } }
+    const overdue: InboxQuestion = { ...answer("orc-92", "user"), kind: "hold", action: { kind: "overdue-hold" } }
     const cards = buildCards(runs([]), backlog([task("orc-91", { hold: 1 }), task("orc-92", { hold: 0 })]), [question, overdue])
     expect(cards.map((card) => [card.id, card.standing.status])).toEqual([["orc-91", "Awaiting you"], ["orc-92", "Awaiting you"]])
   })
@@ -396,7 +396,7 @@ describe("the row of a run", () => {
 
   test("an Awaiting you row names what it waits on instead of leaving the model column blank", () => {
     const asked = "2026-11-25T14:00:00Z"
-    const decision: InboxAnswer = { ...answer("orc-240"), kind: "decision", asked }
+    const decision: InboxQuestion = { ...answer("orc-240"), kind: "decision", asked }
     const now = Date.parse("2026-11-27T14:00:00Z")
     const rows = [
       rowFacts({ id: "orc-240", title: "Scorecard", standing: { status: "Awaiting you", waiting: { on: "answer", items: [decision] } } }, null, now),
