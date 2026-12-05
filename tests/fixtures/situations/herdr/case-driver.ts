@@ -1,12 +1,13 @@
 import { join } from "node:path"
 import { Schema } from "effect"
+import type { Stage } from "../manifest"
 import { themes } from "./captures"
-import { decodeReply, decodeRunIndex, type SavedExchange } from "./case-schema"
-import { caseRuns } from "./case-runs"
+import { decodeReply, type SavedExchange } from "./case-schema"
 import type { Frame, Observation } from "./case-result"
 import { command, ocr } from "./case-image"
 import { visualInput, visualObservations } from "./case-visual"
-import type { VisualFrame } from "./case-types"
+import { caseRuns, nativeCase } from "./native-cases"
+import type { VisualFrame } from "./visual-case"
 import { evidenceName, pilotSteps, runId, runLabel } from "./pilot"
 
 const regions = {
@@ -49,36 +50,38 @@ type Step = (typeof pilotSteps)[number][number]
 type Check = Step["checks"][number]
 
 type Target = { readonly element: string; readonly region: Region; readonly expected: string }
-type Reading = Pick<Observation, "visible" | "passed">
+type Reading = Pick<Observation, "visible" | "passed" | "observed">
 type Nonempty<T> = readonly [T, ...T[]]
 
 const observe = (read: ReturnType<typeof readImage>) =>
   ({ element, region, expected }: Target, assess: (value: string) => Reading): Observation => {
-    const observed = read(region)
-    return { element, locator: region + " OCR", bounds: regions[region], expected, observed, ...assess(observed) }
+    return { element, locator: region + " OCR", bounds: regions[region], expected, ...assess(read(region)) }
   }
 
-const textMatches = (matches: (value: string) => boolean) => (value: string): Reading =>
-  ({ visible: value !== "", passed: matches(value) })
+const presence = (match: (value: string) => string, expectedVisible = true) => (value: string): Reading => {
+  const found = match(value)
+  const visible = found !== ""
+  return { observed: visible ? found : "Not found", visible, passed: visible === expectedVisible }
+}
 
-const presence = (matches: (value: string) => boolean, expectedVisible: boolean) => (value: string): Reading => {
-  const visible = matches(value)
-  return { visible, passed: visible === expectedVisible }
+const phrase = (text: string) => (value: string): string => {
+  const expected = normalize(text)
+  return value.includes(expected) ? expected : ""
 }
 
 const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Nonempty<Observation> => {
   const capture = observe(read)
-  const question = (value: string) => value.includes(normalize(reply.question))
+  const question = phrase(reply.question)
   const answer = "You chose: " + reply.answer
   switch (kind) {
     case "runListed": return [capture({ element: "Run row", region: "runRow", expected: runLabel },
-      textMatches((value) => value.includes(runLabel)))]
+      presence(phrase(runLabel)))]
     case "runId": return [capture({ element: "Run ID", region: "runId", expected: runId },
-      textMatches((value) => value.includes(runId)))]
+      presence(phrase(runId)))]
     case "stopped": return [capture({ element: "Run status", region: "status", expected: "Starts with Stopped" },
-      textMatches((value) => /^stopped\b/.test(value)))]
+      presence((value) => value.match(/^stopped\b/)?.[0] ?? ""))]
     case "answerHeading": return [capture({ element: "Answer heading", region: "heading", expected: answer },
-      textMatches((value) => value === normalize(answer)))]
+      (value) => ({ observed: value, visible: value !== "", passed: value === normalize(answer) }))]
     case "questionHidden": return [
       capture({ element: "Question under the answer", region: "question", expected: "Hidden" }, presence(question, false)),
       capture({ element: "Question in Thread", region: "detail", expected: "Hidden" }, presence(question, false))
@@ -86,7 +89,7 @@ const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExch
     case "questionInside": return [capture({ element: "Question under the answer", region: "question", expected: reply.question },
       presence(question, true))]
     case "noDelivery": return [capture({ element: "Delivery claim", region: "detail", expected: "None" },
-      presence((value) => /\b(deliver\w*|relay\w*|sent)\b/.test(value), false))]
+      presence((value) => value.match(/\b(deliver\w*|relay\w*|sent)\b/)?.[0] ?? "", false))]
   }
 }
 
@@ -174,12 +177,17 @@ const runPilot = async (app: ReturnType<typeof scratchApp>, window: string) => {
   return true
 }
 
-const runVisual = async (steps: readonly (readonly VisualFrame[])[], firstStep: number, app: ReturnType<typeof scratchApp>, window: string) => {
+const runVisual = async (
+  steps: readonly (readonly VisualFrame[])[], offset: number, stage: Stage, app: ReturnType<typeof scratchApp>, window: string
+) => {
   for (const [index, step] of steps.entries()) {
     for (const [frame, action] of step.entries()) {
-      const input: Input = (capture, path) => visualInput(action.input, path, window, capture, app.home)
+      const input: Input = (capture, path) => {
+        const [description, locator] = visualInput(action.input, path, window, capture, app.home)
+        return [offset > 0 && index === 0 && frame === 0 ? "reopen with the " + stage + " fixture, then " + description : description, locator]
+      }
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
-      if (!(await record(input, inspect, firstStep + index + 1, frame + 1, app, window))) return false
+      if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window))) return false
     }
   }
   return true
@@ -187,10 +195,7 @@ const runVisual = async (steps: readonly (readonly VisualFrame[])[], firstStep: 
 
 const main = async (): Promise<void> => {
   const app = scratchApp()
-  const id = (await Bun.file(join(app.home, "case-id")).text()).trim()
-  const runIndex = decodeRunIndex(await Bun.file(join(app.home, "case-run")).text())
-  const selected = caseRuns(id).at(runIndex)
-  if (selected === undefined) throw new Error("The requested case run does not exist.")
+  const selected = nativeCase((await Bun.file(join(app.home, "case-id")).text()).trim())
   const ready = Bun.file(join(app.home, "fixture-ready"))
   const startingViewReady = () => ready.text().then((value) => value === app.theme, () => false)
   for (let poll = 0; poll < 100 && !(await startingViewReady()); poll++) await Bun.sleep(100)
@@ -198,8 +203,15 @@ const main = async (): Promise<void> => {
   const windows = command(["xdotool", "search", "--onlyvisible", "--pid", app.pid]).toString().trim().split("\n")
   if (windows.length !== 1 || !/^[0-9]+$/.test(windows[0])) throw new Error("The scratch App needs one owned window.")
 
-  const passed = selected.driver === "pilot" ? await runPilot(app, windows[0]) : await runVisual(selected.steps, selected.firstStep, app, windows[0])
-  if (!passed) process.exitCode = 1
+  if (selected.driver === "pilot") {
+    if (!(await runPilot(app, windows[0]))) process.exitCode = 1
+    return
+  }
+  const stage = (await Bun.file(join(app.home, "case-stage")).text()).trim()
+  const run = selected.runs.find((candidate) => candidate.stage === stage)
+  if (run === undefined) throw new Error("No visual run for fixture stage " + stage + ".")
+  const offset = caseRuns(selected).find((candidate) => candidate.stage === stage)?.offset ?? 0
+  if (!(await runVisual(run.steps, offset, run.stage, app, windows[0]))) process.exitCode = 1
 }
 
 if (import.meta.main) await main().catch((error: unknown) => {

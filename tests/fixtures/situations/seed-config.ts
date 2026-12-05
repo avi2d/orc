@@ -18,7 +18,8 @@ export const fixtureDispatch = (machines: readonly { readonly name: string; read
 
 export const writeConfig = Effect.fnUntraced(function*(
   home: string, orcHome: string,
-  machines: readonly { readonly name: string; readonly priority?: number }[] = [{ name: machine }, { name: spare }]
+  machines: readonly { readonly name: string; readonly priority?: number }[] = [{ name: machine }, { name: spare }],
+  additionalProjects: readonly string[] = []
 ) {
   const fs = yield* FileSystem.FileSystem
   const backlog = orcHome + "/backlog"
@@ -26,7 +27,9 @@ export const writeConfig = Effect.fnUntraced(function*(
   yield* fs.writeFileString(orcHome + "/config.json", JSON.stringify({ providers: [] }))
   yield* fs.writeFileString(backlog + "/dispatch.json", JSON.stringify(fixtureDispatch(machines)))
   yield* fs.writeFileString(backlog + "/projects.json", JSON.stringify({
-    projects: [{ name: project, checkouts: { [machine]: home + "/checkout", [spare]: home + "/spare" } }]
+    projects: [project, ...additionalProjects].map((name) => ({
+      name, checkouts: { [machine]: home + "/checkout-" + name, [spare]: home + "/spare-" + name }
+    }))
   }))
   const queue = yield* Schema.encodeEffect(file)({ tasks: {} })
   const pueue = home + "/bin/pueue"

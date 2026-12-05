@@ -1,4 +1,6 @@
-import type { Bounds } from "./case-types"
+import type { Observation } from "./case-result"
+
+export type Bounds = Observation["bounds"]
 
 const cropForOcr = `
 import sys
@@ -21,9 +23,11 @@ export const command = (args: readonly string[], stdin?: Uint8Array): Buffer => 
   return result.stdout
 }
 
-export const ocr = (path: string, bounds: Bounds, mode: "7" | "11", format?: "tsv"): string => {
+export const ocr = (path: string, bounds: Bounds, mode: "7" | "11", options?: { readonly format: "tsv"; readonly digitsOnly: boolean }): string => {
   const png = command(["python3", "-c", cropForOcr, path, ...bounds.map(String)])
-  return command(["env", "OMP_THREAD_LIMIT=1", "tesseract", "stdin", "stdout", "--psm", mode, ...(format ? [format] : [])], png).toString()
+  const config = options?.digitsOnly === true ? ["-c", "tessedit_char_whitelist=0123456789"] : []
+  return command(["env", "OMP_THREAD_LIMIT=1", "tesseract", "stdin", "stdout", "--psm", mode, ...config,
+    ...(options ? [options.format] : [])], png).toString()
 }
 
 const primaryFill = `

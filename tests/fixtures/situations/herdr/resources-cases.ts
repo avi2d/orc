@@ -1,4 +1,5 @@
-import type { Bounds, VisualCase, VisualFrame, VisualStep } from "./case-types"
+import type { Bounds } from "./case-image"
+import { afterAndBefore, clickPoint, inspect, visual, type VisualFrame } from "./visual-case"
 
 type Check = VisualFrame["checks"][number]
 type Checks = VisualFrame["checks"]
@@ -7,10 +8,7 @@ const text = (element: string, expected: string, bounds: Bounds): Check => ({ ki
 const duration = (element: string, expected: string, bounds: Bounds): Check => ({ kind: "duration", element, expected, bounds })
 const line = (element: string, expected: string, y: number, right = 700): Check => text(element, expected, [21, y - 9, right, y + 10])
 
-const open = (first: Check, ...rest: Check[]): VisualStep =>
-  ({ frames: [{ input: { kind: "clickPoint", point: [1280, 44], label: "Resources" }, checks: [first, ...rest] }] })
-
-const inspect = (checks: Checks): VisualStep => ({ frames: [{ input: { kind: "inspect" }, checks }] })
+const open = (first: Check, ...rest: Check[]) => clickPoint([1280, 44], "Resources", first, ...rest)
 
 const quotaRow = (name: string, y: number, window: string, used: string, resets: string): Checks => [
   text("Account", name, [21, y - 9, 160, y + 10]),
@@ -36,63 +34,46 @@ const onlineMachines: Checks = [
 ]
 
 export const resourcesCases = {
-  "ORC-8": {
-    driver: "visual", situation: "resources-quota", stage: "before", steps: [
-      open(...quotaRow("claude", 186, "session", "20%", "3h 10m"), ...monthly),
-      inspect(onlineMachines)
-    ]
-  },
-  "ORC-9": {
-    driver: "visual", situation: "resources-report", stage: "before", steps: [
-      open(line("Quota source failure", "orc-dash read no quota:", 164), line("Quota source reason", "No subscription source answered.", 190)),
-      inspect([line("Machine source failure", "orc-dash read no resources:", 304), line("Machine source reason", "No machine source answered.", 330)])
-    ]
-  },
-  "ORC-25": {
-    driver: "visual", situation: "resources-quota", stage: "after", steps: [
-      open(...quotaRow("claude", 186, "session", "95%", "3h 10m"), ...monthly,
-        duration("claude runs out", "0h 5m", [585, 177, 660, 196]))
-    ]
-  },
-  "ORC-26": {
-    driver: "visual", situation: "resources-account", stage: "before", steps: [
-      open(...quotaRow("claude", 186, "session", "100%", "3h 10m"),
-        text("claude runs out", "now", [585, 177, 660, 196]))
-    ]
-  },
-  "ORC-27": {
-    driver: "visual", situation: "resources-account", stage: "after", steps: [
-      open(text("Account", "claude", [21, 177, 160, 196]),
-        text("claude quota reason", "subquo reads main unavailable: auth_required", [177, 177, 658, 196]),
-        text("Account", "codex", [21, 213, 160, 232]),
-        text("codex quota reason", "subquo has no usable windows for codex", [177, 213, 658, 232]),
-        text("Account", "opencode-go", [21, 248, 160, 267]),
-        text("opencode-go quota reason", "the quota report holds no window for it", [177, 248, 658, 267]))
-    ]
-  },
-  "ORC-28": {
-    driver: "visual", situation: "resources-machines", stage: "before", steps: [
-      open(...machineRow("build-box", 409, ["—", "—", "—", "—", "—"]),
-        line("Machine failure reason", "build-box: machine is offline", 466))
-    ]
-  },
-  "ORC-29": {
-    driver: "visual", situation: "resources-machines", stage: "after", steps: [
-      open(line("Subscriptions", "No accounts in the quota report", 164),
-        line("Machines", "No machines in the resource report", 284))
-    ]
-  },
-  "ORC-55": {
-    driver: "visual", situation: "resources-report", stage: "after", steps: [
-      open(line("Quota document error", "orc-dash report subscription-overview printed a document this view cannot read: sources.quota is missing", 134),
-        line("Machine document error", "orc-dash report machine-overview printed a document this view cannot read: sources.resources is missing", 218))
-    ]
-  },
-  "ORC-57": {
-    driver: "visual", situation: "resources-peer", stage: "after", steps: [
-      open(line("Remote quota warning", "build-box: quota reading is stale", 247)),
-      { stage: "before", ...open(...quotaRow("peer-codex", 254, "peer-hour", "35%", "1h 0m"),
-        { kind: "omits", target: ["quotaWarning", "build-box: quota reading is stale"] }) }
-    ]
-  }
-} satisfies Readonly<Record<string, VisualCase>>
+  "ORC-8": visual("resources-quota", [
+    open(...quotaRow("claude", 186, "session", "20%", "3h 10m"), ...monthly),
+    inspect(...onlineMachines)
+  ], "before"),
+  "ORC-9": visual("resources-report", [
+    open(line("Quota source failure", "orc-dash read no quota:", 164), line("Quota source reason", "No subscription source answered.", 190)),
+    inspect(line("Machine source failure", "orc-dash read no resources:", 304), line("Machine source reason", "No machine source answered.", 330))
+  ], "before"),
+  "ORC-25": visual("resources-quota", [
+    open(...quotaRow("claude", 186, "session", "95%", "3h 10m"), ...monthly,
+      duration("claude runs out", "0h 5m", [585, 177, 660, 196]))
+  ]),
+  "ORC-26": visual("resources-account", [
+    open(...quotaRow("claude", 186, "session", "100%", "3h 10m"),
+      text("claude runs out", "now", [585, 177, 660, 196]))
+  ], "before"),
+  "ORC-27": visual("resources-account", [
+    open(text("Account", "claude", [21, 177, 160, 196]),
+      text("claude quota reason", "subquo reads main unavailable: auth_required", [177, 177, 658, 196]),
+      text("Account", "codex", [21, 213, 160, 232]),
+      text("codex quota reason", "subquo has no usable windows for codex", [177, 213, 658, 232]),
+      text("Account", "opencode-go", [21, 248, 160, 267]),
+      text("opencode-go quota reason", "the quota report holds no window for it", [177, 248, 658, 267]))
+  ]),
+  "ORC-28": visual("resources-machines", [
+    open(...machineRow("build-box", 409, ["—", "—", "—", "—", "—"]),
+      line("Machine failure reason", "build-box: machine is offline", 466))
+  ], "before"),
+  "ORC-29": visual("resources-machines", [
+    open(line("Subscriptions", "No accounts in the quota report", 164),
+      line("Machines", "No machines in the resource report", 284))
+  ]),
+  "ORC-55": visual("resources-report", [
+    open(line("Quota document error", "orc-dash report subscription-overview printed a document this view cannot read: sources.quota is missing", 134),
+      line("Machine document error", "orc-dash report machine-overview printed a document this view cannot read: sources.resources is missing", 218))
+  ]),
+  "ORC-57": afterAndBefore("resources-peer", [
+    open(line("Remote quota warning", "build-box: quota reading is stale", 247))
+  ], [
+    open(...quotaRow("peer-codex", 254, "peer-hour", "35%", "1h 0m"),
+      { kind: "omits", target: ["quotaWarning", "build-box: quota reading is stale"] })
+  ])
+}
