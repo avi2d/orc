@@ -1,5 +1,4 @@
 import type { SituationId, Stage } from "../manifest"
-import type { Bounds } from "./case-image"
 
 export const countRegions = {
   boardPlannedCount: [395, 118, 417, 142],
@@ -67,6 +66,8 @@ export const regions = {
 
 export type Region = keyof typeof regions
 type Target = readonly [region: Region, label: string]
+export type Bounds = readonly [number, number, number, number]
+
 interface FieldCheck {
   readonly element: string
   readonly bounds: Bounds

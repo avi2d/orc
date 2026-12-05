@@ -1,9 +1,9 @@
 import { copyFileSync } from "node:fs"
 import { join } from "node:path"
-import { type Bounds, command, hasPrimaryFill, ocr } from "./case-image"
+import { command, hasPrimaryFill, ocr } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
-import { countRegions, lineRegions, regions, type Region, type VisualFrame } from "./visual-case"
+import { countRegions, lineRegions, regions, type Bounds, type Region, type VisualFrame } from "./visual-case"
 
 type OcrWord = { readonly value: string; readonly bounds: Bounds }
 type Word = { readonly text: string; readonly source: OcrWord }

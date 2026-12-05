@@ -1,5 +1,4 @@
-import type { Bounds } from "./case-image"
-import { afterAndBefore, clickPoint, inspect, visual, type VisualFrame } from "./visual-case"
+import { afterAndBefore, clickPoint, inspect, visual, type Bounds, type VisualFrame } from "./visual-case"
 
 type Check = VisualFrame["checks"][number]
 type Checks = VisualFrame["checks"]
