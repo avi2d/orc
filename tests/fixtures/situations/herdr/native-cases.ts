@@ -1,11 +1,13 @@
-import type { SituationId } from "../manifest"
-import { caseId as pilotId, pilotSteps, situation as pilotSituation } from "./pilot"
+import type { SituationId, Stage } from "../manifest"
+import { readFailure } from "../routes"
+import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
 
 export const lineRegions = {
   threadClose: [461, 396, 587, 414],
   inboxClose: [239, 359, 363, 377],
   recommendationLabel: [408, 379, 500, 394],
   inboxSend: [1094, 495, 1182, 514],
+  runsRetry: [275, 242, 331, 270],
   recordedChoice: [483, 350, 590, 369]
 } as const
 
@@ -15,7 +17,8 @@ export const regions = {
   failedRun: [46, 194, 274, 225],
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
-  inbox: [180, 64, 1220, 888]
+  inbox: [180, 64, 1220, 888],
+  inboxView: [0, 64, 1400, 888]
 } as const
 
 type Region = keyof typeof regions
@@ -29,11 +32,14 @@ export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy"; readonly target: Target }
     | { readonly kind: "clickPoint"; readonly point: readonly [number, number]; readonly label: string }
   readonly checks: readonly [Check, ...Check[]]
+  readonly phase?: number
+  readonly withinMs?: number
 }
 
 interface VisualCase {
   readonly driver: "visual"
   readonly situation: SituationId
+  readonly stage: Stage
   readonly steps: readonly (readonly VisualFrame[])[]
 }
 
@@ -50,6 +56,8 @@ const threadTab = [410, 178] as const
 
 const inspect = (first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "inspect" }, checks: [first, ...rest] }]
+const inPhase = (phase: number, withinMs: number, [frame]: readonly [VisualFrame]): readonly [VisualFrame] =>
+  [{ ...frame, phase, withinMs }]
 
 const cause = "The login expired."
 const catalogueRun = "restore the plant"
@@ -62,10 +70,62 @@ const technical = "Technical details"
 const send = "Send answer"
 const evidence = "The export did not finish."
 const queue = "pueue task"
+const runsFailed = "Could not read the runs"
+const runsRereadFailed = "Could not reread the runs"
+const cannotStart = "Could not start orc"
+const lockedHome = readFailure.replace(/\.$/, "")
+const plantRun = "restore the plant"
+const agentsRefreshMs = 4_000
+const inboxRefreshMs = 10_000
+const refreshSlackMs = 4_000
 
 const visualCases = {
+  "ORC-23": {
+    driver: "visual", situation: "agents-refresh", stage: "after", steps: [
+      clickPoint(agentsTab, "Agents", contains("runs", plantRun), omits("runs", runsRereadFailed)),
+      inPhase(1, agentsRefreshMs + refreshSlackMs, inspect(contains("runs", runsRereadFailed), contains("runs", plantRun))),
+      inPhase(2, agentsRefreshMs + refreshSlackMs, click(["runsRetry", "Retry"], omits("runs", runsRereadFailed), contains("runs", plantRun)))
+    ]
+  },
+  "ORC-44": {
+    driver: "visual", situation: "agents-read", stage: "after", steps: [
+      clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", "exited 1"), omits("runs", plantRun))
+    ]
+  },
+  "ORC-45": {
+    driver: "visual", situation: "inbox-read", stage: "after", steps: [
+      clickPoint(inboxIcon, "Inbox", contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome), omits("inboxView", question))
+    ]
+  },
+  "ORC-62": {
+    driver: "visual", situation: "agents-read", stage: "before", steps: [
+      clickPoint(agentsTab, "Agents", contains("runs", "Reading the runs"), omits("runs", runsFailed), omits("runs", plantRun))
+    ]
+  },
+  "ORC-63": {
+    driver: "visual", situation: "agents-missing", stage: "before", steps: [
+      clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", cannotStart), omits("runs", plantRun))
+    ]
+  },
+  "ORC-64": {
+    driver: "visual", situation: "inbox-read", stage: "before", steps: [
+      clickPoint(inboxIcon, "Inbox", contains("inboxView", "Reading the inbox"), omits("inboxView", question), omits("inboxView", "exited 1"))
+    ]
+  },
+  "ORC-65": {
+    driver: "visual", situation: "inbox-missing", stage: "before", steps: [
+      clickPoint(inboxIcon, "Inbox", contains("inboxView", cannotStart), omits("inboxView", question))
+    ]
+  },
+  "ORC-66": {
+    driver: "visual", situation: "inbox-refresh", stage: "after", steps: [
+      clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
+      inPhase(1, inboxRefreshMs + refreshSlackMs, inspect(contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome))),
+      inPhase(2, inboxRefreshMs + refreshSlackMs, inspect(contains("inbox", question), omits("inboxView", "exited 1")))
+    ]
+  },
   "ORC-51": {
-    driver: "visual", situation: "run-died", steps: [
+    driver: "visual", situation: "run-died", stage: "after", steps: [
       clickPoint(agentsTab, "Agents", contains("failedRun", catalogueRun)),
       click(["failedRun", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
       clickPoint(threadTab, "Thread", { kind: "once", target: ["thread", "Run failed"] }, contains("thread", cause),
@@ -76,7 +136,7 @@ const visualCases = {
     ]
   },
   "ORC-52": {
-    driver: "visual", situation: "run-died-unknown", steps: [
+    driver: "visual", situation: "run-died-unknown", stage: "after", steps: [
       clickPoint(inboxIcon, "Inbox", contains("inbox", "Run failed")),
       inspect(contains("inbox", "Cause unknown"), contains("inbox", "Rerun"), contains("inboxClose", "Leave task closed"),
         omits("inbox", evidence)),
@@ -84,7 +144,7 @@ const visualCases = {
     ]
   },
   "ORC-53": {
-    driver: "visual", situation: "decider-escalated", steps: [
+    driver: "visual", situation: "decider-escalated", stage: "after", steps: [
       clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
       inspect(contains("inbox", "Both options leave the same prices in place"),
         { kind: "beside", target: ["inbox", recommend], neighbor: ["recommendationLabel", "Recommended"] },
@@ -95,7 +155,7 @@ const visualCases = {
     ]
   },
   "ORC-54": {
-    driver: "visual", situation: "thread-answered", steps: [
+    driver: "visual", situation: "thread-answered", stage: "after", steps: [
       clickPoint(agentsTab, "Agents", contains("runs", springRun)),
       click(["runs", springRun], contains("runHeader", "fixture-answered")),
       clickPoint(threadTab, "Thread", contains("thread", answer), omits("thread", question), omits("thread", send)),
@@ -105,7 +165,7 @@ const visualCases = {
   }
 } as const satisfies Readonly<Record<string, VisualCase>>
 
-const pilot = { driver: "pilot", situation: pilotSituation, steps: pilotSteps } as const
+const pilot = { driver: "pilot", situation: pilotSituation, stage: pilotStage, steps: pilotSteps } as const
 const registry: ReadonlyMap<string, typeof pilot | VisualCase> = new Map<string, typeof pilot | VisualCase>([
   [pilotId, pilot], ...Object.entries(visualCases)
 ])

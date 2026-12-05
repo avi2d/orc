@@ -157,6 +157,10 @@ It reads the App screenshots to check the answer heading, the question inside it
 The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in an `ORC-1` subdirectory.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
 Run `bun run fixtures cases` to list the automated Qase case IDs.
+Each case marks every App read the fixture holds no reply for, and a run with such a read ends as `unknown-read`, not `passed`.
+The `-read`, `-refresh` and `-missing` situations for Backlog, Agents, Inbox, Settings and Resources control one read of that view.
+A controlled read can stay pending, fail with a known reason, fail to start, or give the saved reply.
+A case step moves such a read to its next answer, so a refresh can fail after a good read and succeed again.
 Use `bun run fixtures case <case-id> --output <new-directory>` with a provisioned lab session to run another case on its own.
 The [CI `herdr-app` job](https://github.com/avi2d/orc/actions/workflows/ci.yml) runs all automated cases and saves the captures in its `artifacts-*` artifact, even if a case fails.
 

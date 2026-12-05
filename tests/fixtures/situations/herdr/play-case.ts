@@ -8,7 +8,8 @@ import { decodeFrame, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
 import { fixtureLab, runInLab, type FixtureLab } from "./lab"
 import { nativeCase } from "./native-cases"
-import { caseId, evidenceName, stage } from "./pilot"
+import { caseId, evidenceName } from "./pilot"
+import { unknownReadsFile } from "../routes"
 import reply from "../replies/thread-late.json" with { type: "json" }
 
 const driver = async () => {
@@ -22,7 +23,7 @@ const driver = async () => {
 }
 
 const setup = async (home: string, theme: Theme, script: Blob, id: string) => {
-  const { situation } = nativeCase(id)
+  const { situation, stage } = nativeCase(id)
   await buildFixtureApp(home, situation, stage, theme, await readFixture(home, situation, stage), captureLanding(situation, "chat"))
   const appHome = join(home, ".config/herdr-app")
   await Promise.all([
@@ -63,6 +64,11 @@ const runTheme = async (
   }
   const frames = await collect(join(home, "capture"), output, theme, steps)
   if (frames.some(({ checks }) => checks.some(({ passed }) => !passed))) outcome = "assertion-failed"
+  const unknownReads = Bun.file(join(home, "capture", unknownReadsFile))
+  if (await unknownReads.exists()) {
+    console.error("The App made reads the fixture does not hold: " + await unknownReads.text())
+    if (outcome === "passed") outcome = "unknown-read"
+  }
   if (outcome === "passed" && frames.length !== steps.reduce((sum, step) => sum + step.length, 0)) throw new Error("The native driver omitted a frame.")
   return { theme, frames, outcome }
 })

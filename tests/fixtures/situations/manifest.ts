@@ -1,3 +1,5 @@
+import { type ReadPlan, type Route, resourceReports } from "./routes"
+
 export const stages = ["before", "after"] as const
 export type Stage = typeof stages[number]
 
@@ -78,7 +80,54 @@ export const resourceCases = {
   "resources-report": resourceChoice("Reports with source failures or invalid documents",
     { reports: "source-failed" }, { reports: "invalid" })
 }
-export const situations = { ...taskSituations, ...resourceCases }
+const readRoutes = {
+  backlog: [{ command: "orc", args: ["backlog", "--json"] }],
+  agents: [{ command: "orc", args: ["runs", "--json", "--local"] }],
+  inbox: [{ command: "orc", args: ["attention", "--json"] }],
+  settings: [{ command: "orc", args: ["app", "settings", "--json"] }],
+  resources: resourceReports.map((report) => ({ command: "orc-dash", args: ["report", report] }))
+} as const satisfies Readonly<Record<string, ReadonlyArray<Route>>>
+
+type ReadArea = keyof typeof readRoutes
+type Phases = ReadPlan["phases"]
+
+const seedOf = {
+  backlog: { situation: "task-held", stage: "before" },
+  agents: { situation: "run-died", stage: "before" },
+  inbox: { situation: "decider-escalated", stage: "after" },
+  settings: null,
+  resources: null
+} as const satisfies Readonly<Record<ReadArea, { readonly situation: TaskSituationId; readonly stage: Stage } | null>>
+
+const readChoice = (area: ReadArea, title: string, focus: Stage, before: Phases, after: Phases) => {
+  const plans = (phases: Phases) => readRoutes[area].map((route) => ({ route, phases }))
+  return { title, clock, focus, seed: seedOf[area], reads: { before: plans(before), after: plans(after) } }
+}
+
+const firstRead = (area: ReadArea, name: string) =>
+  readChoice(area, `The first ${name} read is pending, then fails`, "after", ["pending"], ["failed"])
+const reread = (area: ReadArea, name: string) =>
+  readChoice(area, `A ${name} reread is pending, then fails after a good read`, "after", ["saved", "pending"], ["saved", "failed", "saved"])
+const missing = (area: ReadArea, name: string) =>
+  readChoice(area, `The ${name} command cannot start, then can`, "before", ["unavailable"], ["saved"])
+
+export const readCases = {
+  "backlog-read": firstRead("backlog", "backlog"),
+  "backlog-refresh": reread("backlog", "backlog"),
+  "backlog-missing": missing("backlog", "backlog"),
+  "agents-read": firstRead("agents", "run list"),
+  "agents-refresh": reread("agents", "run list"),
+  "agents-missing": missing("agents", "run list"),
+  "inbox-read": firstRead("inbox", "inbox"),
+  "inbox-refresh": reread("inbox", "inbox"),
+  "inbox-missing": missing("inbox", "inbox"),
+  "settings-read": firstRead("settings", "settings"),
+  "settings-refresh": reread("settings", "settings"),
+  "settings-missing": missing("settings", "settings"),
+  "resources-missing": missing("resources", "resource report")
+}
+
+export const situations = { ...taskSituations, ...resourceCases, ...readCases }
 type TaskSituationId = keyof typeof taskSituations
 export const isTaskSituationId = (value: SituationId): value is TaskSituationId => Object.hasOwn(taskSituations, value)
 export type SituationId = keyof typeof situations

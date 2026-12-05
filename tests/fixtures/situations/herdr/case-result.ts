@@ -17,7 +17,7 @@ const frame = Schema.Struct({
 })
 const themeResult = Schema.Struct({
   theme: Schema.Literals(themes),
-  outcome: Schema.Literals(["passed", "assertion-failed", "launcher-failed"]),
+  outcome: Schema.Literals(["passed", "assertion-failed", "launcher-failed", "unknown-read"]),
   frames: Schema.Array(frame)
 })
 const manifest = Schema.Struct({ caseId: Schema.Literals(nativeCaseIds), themes: Schema.Array(themeResult) })

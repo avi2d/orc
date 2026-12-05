@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { join } from "node:path"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
-import { isTaskSituationId, type SituationId, type Stage } from "./manifest"
+import { isTaskSituationId, situations, type SituationId, type Stage } from "./manifest"
 import { orcReadRoutes, type Route, type SavedReply } from "./routes"
 import { seedRunDeath } from "./run-died"
 import { writeConfig } from "./seed-config"
@@ -38,7 +38,10 @@ export const readFixture = async (home: string, id: SituationId, stage: Stage): 
   const orcHome = fixtureEnv(home)["ORC_HOME"] ?? ""
   const inputs = await Effect.runPromise(Effect.gen(function*() {
     yield* writeConfig(home, orcHome)
-    return isTaskSituationId(id) ? yield* seeds[id](orcHome, stage) : { tasks: [], runs: [] }
+    if (isTaskSituationId(id)) return yield* seeds[id](orcHome, stage)
+    const situation = situations[id]
+    const seed = "seed" in situation ? situation.seed : null
+    return seed === null ? { tasks: [], runs: [] } : yield* seeds[seed.situation](orcHome, seed.stage)
   }).pipe(Effect.provide(BunServices.layer)))
   return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
 }

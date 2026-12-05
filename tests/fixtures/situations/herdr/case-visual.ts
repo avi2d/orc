@@ -55,9 +55,15 @@ const reader = (path: string) => {
 const midpoint = (bounds: Bounds): readonly [number, number] =>
   [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
 
-export const visualInput = (input: VisualFrame["input"], path: string, window: string, capture: () => void): readonly [string, string] => {
-  if (input.kind === "inspect") return ["inspect visible card", "no input"]
+export const visualInput = (
+  input: VisualFrame["input"], path: string, window: string, capture: () => void, beforeInput: () => void
+): readonly [string, string] => {
+  if (input.kind === "inspect") {
+    beforeInput()
+    return ["inspect visible card", "no input"]
+  }
   if (input.kind === "clickPoint") {
+    beforeInput()
     const [x, y] = input.point
     command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
     return ["click " + input.label, `window point (${x}, ${y})`]
@@ -68,6 +74,7 @@ export const visualInput = (input: VisualFrame["input"], path: string, window: s
   if (match === undefined) throw new Error(`Cannot locate ${label} in ${region}.`)
   const [x, y] = midpoint(match)
   const move = (left: number) => ["mousemove", "--window", window, String(left), String(y)]
+  beforeInput()
   if (input.kind === "copy") {
     command(["xdotool", ...move(match[0] + 1), "mousedown", "1", "sleep", "0.1",
       ...move(x), "sleep", "0.1", ...move(match[2] + 6), "sleep", "0.1",

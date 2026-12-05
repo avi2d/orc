@@ -1,4 +1,7 @@
+import { writeFileSync } from "node:fs"
+import { copyFile } from "node:fs/promises"
 import { join } from "node:path"
+import { phaseFile, unknownReadsFile } from "../routes"
 import { Schema } from "effect"
 import { themes } from "./captures"
 import { decodeReply, type SavedExchange } from "./case-schema"
@@ -111,8 +114,8 @@ const scratchApp = () => {
   return { replyPath, app, pid, out, home, theme, mode }
 }
 
-const settle = async (inspect: () => Nonempty<Observation>) => {
-  const deadline = Date.now() + 6_000
+const settle = async (inspect: () => Nonempty<Observation>, withinMs = 6_000) => {
+  const deadline = Date.now() + withinMs
   let observations = inspect()
   while (observations.some(({ passed }) => !passed) && Date.now() < deadline) {
     await Bun.sleep(120)
@@ -124,7 +127,9 @@ const settle = async (inspect: () => Nonempty<Observation>) => {
 type Input = (capture: () => void, path: string) => readonly [action: string, locator: string]
 type Inspect = (path: string) => Nonempty<Observation>
 
-const record = async (input: Input, inspect: Inspect, number: number, frame: number, app: ReturnType<typeof scratchApp>, window: string) => {
+const record = async (
+  input: Input, inspect: Inspect, number: number, frame: number, app: ReturnType<typeof scratchApp>, window: string, withinMs?: number
+) => {
   const screenshot = "/lab/frame.png"
   const startedAt = new Date().toISOString()
   const started = performance.now()
@@ -134,7 +139,7 @@ const record = async (input: Input, inspect: Inspect, number: number, frame: num
   const checks = await settle(() => {
     capture()
     return inspect(screenshot)
-  })
+  }, withinMs)
   const evidence = evidenceName(number, frame, app.theme)
   const boxes = [...new Set(checks.map(({ bounds }) => bounds))]
   appStatus(command([app.app, "status"]).toString())
@@ -176,9 +181,12 @@ const runPilot = async (app: ReturnType<typeof scratchApp>, window: string) => {
 const runVisual = async (steps: readonly (readonly VisualFrame[])[], app: ReturnType<typeof scratchApp>, window: string) => {
   for (const [index, step] of steps.entries()) {
     for (const [frame, action] of step.entries()) {
-      const input: Input = (capture, path) => visualInput(action.input, path, window, capture)
+      const advance = () => {
+        if (action.phase !== undefined) writeFileSync(join(app.home, phaseFile), String(action.phase))
+      }
+      const input: Input = (capture, path) => visualInput(action.input, path, window, capture, advance)
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
-      if (!(await record(input, inspect, index + 1, frame + 1, app, window))) return false
+      if (!(await record(input, inspect, index + 1, frame + 1, app, window, action.withinMs))) return false
     }
   }
   return true
@@ -194,8 +202,13 @@ const main = async (): Promise<void> => {
   const windows = command(["xdotool", "search", "--onlyvisible", "--pid", app.pid]).toString().trim().split("\n")
   if (windows.length !== 1 || !/^[0-9]+$/.test(windows[0])) throw new Error("The scratch App needs one owned window.")
 
-  const passed = selected.driver === "pilot" ? await runPilot(app, windows[0]) : await runVisual(selected.steps, app, windows[0])
-  if (!passed) process.exitCode = 1
+  try {
+    const passed = selected.driver === "pilot" ? await runPilot(app, windows[0]) : await runVisual(selected.steps, app, windows[0])
+    if (!passed) process.exitCode = 1
+  } finally {
+    const unknownReads = join(app.home, unknownReadsFile)
+    if (await Bun.file(unknownReads).exists()) await copyFile(unknownReads, join(app.out, unknownReadsFile))
+  }
 }
 
 if (import.meta.main) await main().catch((error: unknown) => {
