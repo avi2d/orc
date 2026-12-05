@@ -10,7 +10,7 @@ export const lineRegions = {
   dispatchLabel: [214, 230, 410, 259],
   projectsLabel: [214, 319, 385, 348],
   waitLabel: [214, 407, 441, 436],
-  lastReport: [214, 84, 640, 100],
+  reportBadge: [429, 85, 531, 100],
   waitTaskOneTitle: [214, 217, 400, 240],
   waitTaskOneId: [214, 240, 290, 260],
   waitTaskTwoTitle: [214, 274, 400, 296],
@@ -125,7 +125,7 @@ const visualCases = {
   },
   "ORC-33": {
     driver: "visual", situation: "settings-waits", stage: "before", steps: [
-      selectSettings("Beat status", contains("lastReport", "No recent report"))
+      selectSettings("Beat status", contains("reportBadge", "No recent report"))
     ]
   },
   "ORC-34": {
