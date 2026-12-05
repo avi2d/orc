@@ -162,8 +162,8 @@ export const playCase = async (id: string, flags: readonly string[]): Promise<vo
   const { readings, durationMs } = await withFixtureHome(async (home) => {
     const archives = await caseArchives(home)
     const started = performance.now()
-    const readings = await runThemes(lab, output, script, id, mode, archives)
-    return { readings, durationMs: Math.round(performance.now() - started) }
+    const themeReadings = await runThemes(lab, output, script, id, mode, archives)
+    return { readings: themeReadings, durationMs: Math.round(performance.now() - started) }
   })
   const label = values["reject-wrong-assertion"] === true ? id + " negative control" : id
   for (const { theme, outcome } of readings) console.log(`${label} ${theme}: ${outcome}`)
