@@ -207,10 +207,9 @@ const main = async (): Promise<void> => {
     return
   }
   const stage = (await Bun.file(join(app.home, "case-stage")).text()).trim()
-  const runIndex = selected.runs.findIndex((run) => run.stage === stage)
-  const run = selected.runs[runIndex]
+  const run = selected.runs.find((candidate) => candidate.stage === stage)
   if (run === undefined) throw new Error("No visual run for fixture stage " + stage + ".")
-  const offset = caseRuns(selected)[runIndex].offset
+  const offset = caseRuns(selected).find((candidate) => candidate.stage === stage)?.offset ?? 0
   if (!(await runVisual(run.steps, offset, app, windows[0]))) process.exitCode = 1
 }
 

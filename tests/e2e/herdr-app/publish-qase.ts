@@ -121,12 +121,12 @@ const prepare = async (request: ReturnType<typeof qaseClient>, directory: string
 
 const postCase = async (request: ReturnType<typeof qaseClient>, runId: number, reading: Awaited<ReturnType<typeof prepare>>,
   hashes: ReadonlyMap<string, string>) => {
-  const { number, steps, status, caseSteps } = reading
+  const { number, steps, status, caseSteps: catalogSteps } = reading
   const results = "result/" + project
   const accepted = readResultHash(await request(results + "/" + runId, {
     case_id: number, status,
     steps: steps.map((step, index) => ({
-      position: index + 1, action: caseSteps[index].action, status: step.status, comment: step.comment,
+      position: index + 1, action: catalogSteps[index].action, status: step.status, comment: step.comment,
       attachments: step.names.map((name) => hashes.get(name))
     }))
   })).result

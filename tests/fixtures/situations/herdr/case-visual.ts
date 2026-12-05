@@ -57,10 +57,10 @@ const seen = (found: readonly OcrWord[]): string =>
   found.length === 0 ? "Not found" : found.map(({ value }) => value).join(", ")
 
 const reader = (path: string) => {
-  const seen = new Map<Region, readonly Word[][]>()
+  const cache = new Map<Region, readonly Word[][]>()
   return (region: Region) => {
-    const lines = seen.get(region) ?? screenLines(path, region)
-    seen.set(region, lines)
+    const lines = cache.get(region) ?? screenLines(path, region)
+    cache.set(region, lines)
     return lines
   }
 }

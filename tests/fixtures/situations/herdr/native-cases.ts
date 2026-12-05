@@ -1,3 +1,4 @@
+import type { Stage } from "../manifest"
 import { backlogCases } from "./backlog-cases"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
 import { click, clickPoint, contains, inspect, omits, visual, type VisualCase } from "./visual-case"
@@ -66,7 +67,9 @@ export const nativeCase = (id: string): typeof pilot | VisualCase => {
 export const caseSteps = (selected: ReturnType<typeof nativeCase>): readonly (readonly unknown[])[] =>
   selected.driver === "pilot" ? selected.steps : selected.runs.flatMap(({ steps }) => steps)
 
-export const caseRuns = (selected: ReturnType<typeof nativeCase>) => {
+export const caseRuns = (
+  selected: ReturnType<typeof nativeCase>
+): readonly { readonly stage: Stage; readonly steps: readonly (readonly unknown[])[]; readonly offset: number }[] => {
   if (selected.driver === "pilot") return [{ stage: pilotStage, steps: selected.steps, offset: 0 }]
   let offset = 0
   return selected.runs.map(({ stage, steps }) => {
