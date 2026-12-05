@@ -45,8 +45,15 @@ export const fixtureAdapter = (
           return hostRun(name, { layout: { ...root, children: root.children.map((child) => child.id === args.layout.id ? args.layout : child) } })
         }
         export function home() { return chat ? appHome() + "/chat-home" : hostHome() }
-        const chatFile = (path) => chat && path.startsWith(home() + "/.orc/chat/")
-        const chatCommands = new Set(["mkdir", "ls", "sh", "rm"])
+        const chatFolder = () => home() + "/.orc/chat"
+        const chatFile = (path) => chat && typeof path === "string" && path.startsWith(chatFolder() + "/") &&
+          /^drawer-[0-9]+[.]jsonl(?:[.][0-9]+[.][0-9]+[.]open)?$/.test(path.slice(chatFolder().length + 1))
+        const chatExec = (command, args) => args.length === 2 && (
+          command === "mkdir" && args[0] === "-p" && args[1] === chatFolder() ||
+          command === "ls" && args[0] === "-1" && args[1] === chatFolder() ||
+          command === "sh" && args[0] === "-c" && args[1] === "echo $PPID" ||
+          command === "rm" && args[0] === "-f" && chatFile(args[1]) && args[1].endsWith(".open")
+        )
         const reads = ${JSON.stringify(reads)}
         const reportKeys = new Set(${JSON.stringify(reportKeys)})
         const plans = ${JSON.stringify(plans)}
@@ -64,7 +71,7 @@ export const fixtureAdapter = (
         }
         const phase = async () => plans.length === 0 ? 0 : Number(await hostRead(appHome() + "/${phaseFile}").catch(() => null) ?? 0) || 0
         export async function exec(command, args = [], options) {
-          if (chat && options === undefined && chatCommands.has(command)) return hostExec(command, args)
+          if (chat && options === undefined && chatExec(command, args)) return hostExec(command, args)
           const route = JSON.stringify([command, ...args])
           if (options?.on != null || options?.cwd !== undefined) return refuse(route, command, args)
           setShared("fixture.read." + route, true)
@@ -90,8 +97,16 @@ export const fixtureAdapter = (
         }
         export async function hc(args) {
           if (!chat) return { code: 126, stdout: "", stderr: "Read-only fixture: core command refused." }
-          const orc = args.indexOf("orc")
-          return hostHc(orc < 0 ? args : [...args.slice(0, orc), "/lab/bin/bun", "--no-env-file", appHome() + "/fake-chat.js", ...args.slice(orc + 1)])
+          if (args.length === 3 && ["get", "kill", "rm"].includes(args[0]) && args[1] && args[2] === "--json") return hostHc(args)
+          const session = args[14]
+          const lease = args[10]?.slice("ORC_CHAT_DRAWER_LEASE=".length)
+          const launch = ["run", "--bg", "--json", "--no-parent", "--name", "orc-chat-pane", "--cwd", home(), "--", "env",
+            "ORC_CHAT_DRAWER_LEASE=" + lease, "orc", "chat", "--session", session]
+          if (chatFile(session) && !session.endsWith(".open") && chatFile(lease) && lease.startsWith(session + ".") &&
+            lease.endsWith(".open") && JSON.stringify(args) === JSON.stringify(launch)) {
+            return hostHc([...args.slice(0, 11), "/lab/bin/bun", "--no-env-file", appHome() + "/fake-chat.js", ...args.slice(12)])
+          }
+          return refuse(JSON.stringify(["hc", ...args]), "hc", args)
         }
       `,
       loader: "ts",

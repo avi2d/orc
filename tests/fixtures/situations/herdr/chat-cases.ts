@@ -21,7 +21,8 @@ export const chatCases = {
   ])),
   "ORC-14": withChat("saved", visual("decider-escalated", [
     [...clickPoint(chatTab, "Chat", started(1)), ...typeText("/quit", true, chatStopped, contains("chatHeader", "Resume chat")),
-      ...click(["chatHeader", "Resume chat"], started(1), contains("view", savedSessionName))]
+      ...click(["chatHeader", "Resume chat"], started(1), contains("view", savedSessionName),
+        omits("chatHeader", "Resume chat"), omits("chatHeader", "Chat stopped"), omits("chatHeader", "Starting chat"))]
   ])),
   "ORC-15": withChat("saved", visual("decider-escalated", [
     [...clickPoint(chatTab, "Chat", started(1)),
