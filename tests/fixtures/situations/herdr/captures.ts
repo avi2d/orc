@@ -41,6 +41,8 @@ const isLandingView = (option: string): option is keyof typeof landingViews => O
 export const landings = {
   "agents-inventory": { view: "orc-agents" },
   "agents-empty": { view: "orc-agents" },
+  "inbox-questions": { view: "orc-inbox" },
+  "inbox-decision": { view: "orc-inbox" },
   "board-inventory": { view: "orc-board" },
   "run-died": { view: "orc-inbox" },
   "run-died-unknown": { view: "orc-inbox" },

@@ -1,6 +1,6 @@
 import { copyFileSync } from "node:fs"
 import { join } from "node:path"
-import { command, hasPrimaryFill, ocr } from "./case-image"
+import { command, hasPrimaryFill, ocr, readBadge } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
 import { countRegions, lineRegions, regions, type Bounds, type Region, type VisualFrame } from "./visual-case"
@@ -166,6 +166,13 @@ const largerObservation = (
     passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
 }
 
+const assessBadge = (check: Extract<Check, { kind: "badge" }>, path: string, theme: Theme): Observation => {
+  const bounds = regions.inboxBadge
+  const value = readBadge(path, bounds, theme)
+  return { element: "Inbox question badge", locator: "Toolbar badge pixels and OCR", bounds,
+    visible: value !== null, expected: check.text ?? "Hidden", observed: value ?? "", passed: value === check.text }
+}
+
 const controlObservation = (
   check: Extract<Check, { kind: "radio" | "button" }>, path: string, theme: Theme, base: Base,
 ): Observation => {
@@ -193,6 +200,7 @@ const assessField = (check: Extract<Check, { kind: "text" | "duration" }>, path:
 
 const assess = (check: Check, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   if (check.kind === "blank") return assessBlank(check, read)
+  if (check.kind === "badge") return assessBadge(check, path, theme)
   if (check.kind === "text" || check.kind === "duration") return assessField(check, path)
   const [region, label] = check.target
   const lines = read(region)

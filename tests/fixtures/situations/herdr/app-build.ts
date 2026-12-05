@@ -16,7 +16,7 @@ interface FixtureResourceRead {
 
 export const fixtureAdapter = (
   reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, plans: ReadonlyArray<ReadPlan> = [], settingsFromDisk = false,
-  files: Readonly<Record<string, string>> = {}
+  seenDecisions = false, files: Readonly<Record<string, string>> = {}
 ): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
@@ -69,8 +69,12 @@ export const fixtureAdapter = (
           }
         }
         const files = new Map(Object.entries(${JSON.stringify(files)}))
-        export async function readTextFile(path) { return files.get(path) ?? null }
-        export async function writeTextFile() { throw new Error("Read-only fixture: write refused.") }
+        const isSeenDecisions = path => ${seenDecisions} && path === appHome() + "/orc-seen-decisions.json"
+        export async function readTextFile(path) { return files.get(path) ?? (isSeenDecisions(path) ? hostRead(path) : null) }
+        export async function writeTextFile(path, text, previous) {
+          if (!isSeenDecisions(path)) throw new Error("Read-only fixture: write refused.")
+          return hostWrite(path, text, previous)
+        }
         export async function hc() { return { code: 126, stdout: "", stderr: "Read-only fixture: core command refused." } }
       `,
       loader: "ts",
@@ -136,7 +140,7 @@ export const buildFixtureApp = async (
   const plans = "reads" in situation ? situation.reads[stage] : []
   const uninstalled = uninstalledPlans(saved, plans)
   if (uninstalled.length > 0) throw new Error("The fixture plans reads it never installed: " + uninstalled.join(", "))
-  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans, settingsFromDisk, files)] })
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans, settingsFromDisk, id === "inbox-decision", files)] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),
