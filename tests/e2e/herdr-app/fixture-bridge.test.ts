@@ -53,7 +53,10 @@ test("bundled fixture calls never fall through to the host or touch a file outsi
             export const exec = async () => { await Bun.write(file, "exec called"); throw Error("live exec") }
             export const hc = exec
             export const readTextFile = async () => Bun.file(file).text()
-            export const writeTextFile = async (path, text) => { await Bun.write(path, text) }
+            export const writeTextFile = async (path, text) => {
+              const inside = path.startsWith(${JSON.stringify(appHome + "/")})
+              await Bun.write(inside ? path : file, inside ? text : "write called")
+            }
           `
         }))
       }

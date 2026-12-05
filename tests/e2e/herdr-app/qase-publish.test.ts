@@ -129,6 +129,22 @@ test.each([
   expect(published.stderr).not.toContain("private-response-sentinel")
 })
 
+test("retries the attachment upload once when the first one gets no response", async () => {
+  const published = await publish({ scenario: "attachment-dropped-once" })
+  expect(published.exitCode, published.stderr).toBe(0)
+  const paths = published.calls.map(({ method, path }) => method + " " + path)
+  expect(paths.filter((path) => path === "POST attachment/ORC")).toHaveLength(2)
+  expect(paths.filter((path) => path === "POST result/ORC/92")).toHaveLength(1)
+})
+
+test("names both reasons when the attachment upload gets no response twice and never retries a third time", async () => {
+  const published = await publish({ scenario: "attachment-dropped-twice" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase request failed for attachment (TimeoutError: upload 1 timed out; then TimeoutError: upload 2 timed out).")
+  expect(published.stderr).not.toContain("test-token-sentinel")
+  expect(published.calls.filter(({ path }) => path === "attachment/ORC")).toHaveLength(2)
+})
+
 test.each([
   ["missing-case", "Qase returned HTTP 404 for case."],
   ["short-case", "ORC-1 has 2 top-level steps in Qase"]

@@ -40,8 +40,11 @@ export const fixtureAdapter = (
         let recording = Promise.resolve()
         const refuse = (route, command, args) => {
           unknown.add(route)
-          const text = JSON.stringify([...unknown])
-          recording = recording.then(() => hostWrite(appHome() + "/${unknownReadsFile}", text, written)).then(() => { written = text })
+          const home = appHome()
+          if (home !== undefined) {
+            const text = JSON.stringify([...unknown])
+            recording = recording.then(() => hostWrite(home + "/${unknownReadsFile}", text, written)).then(() => { written = text })
+          }
           return recording.then(() => savedReply([], command, args))
         }
         const phase = async () => plans.length === 0 ? 0 : Number(await hostRead(appHome() + "/${phaseFile}").catch(() => null) ?? 0) || 0
