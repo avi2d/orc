@@ -157,6 +157,9 @@ It reads the App screenshots to check the answer heading, the question inside it
 The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in an `ORC-1` subdirectory.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
 Run `bun run fixtures cases` to list the automated Qase case IDs.
+
+### Control App reads
+
 Each case marks every App read the fixture holds no reply for, and a run with such a read ends as `unknown-read`, not `passed`.
 The case output keeps those reads in `fixture-unknown-reads--<theme>.json`.
 When a case ends as `unknown-read`, Qase marks its last step failed and names those reads there.
