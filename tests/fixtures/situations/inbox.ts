@@ -17,14 +17,14 @@ const writeQuestion = Effect.fnUntraced(function*(home: string, index: number, a
       { text: choice, outcome: "Move the pots indoors." },
       { text: "Use the courtyard", outcome: "Leave the pots outside." }
     ],
-    recommendation: choice,
-    answer: answerAt === undefined ? null : { words: choice, at: answerAt, decider: "agent" as const, relayedTo: null }
+    recommendation: choice
   }
+  const answer = answerAt === undefined ? null : { words: choice, at: answerAt, decider: "agent" as const, relayedTo: null }
   const parked = { ...record, parked: {
-    branch: taskBranch(id), origin: { machine, run: "fixture-garden" }, questions: [question]
+    branch: taskBranch(id), origin: { machine, run: "fixture-garden" }, questions: [{ ...question, answer }]
   } }
   yield* writeTask(backlog, parked)
-  yield* openReviewQuestions(backlog, id, [{ ...question, answer: null }])
+  yield* openReviewQuestions(backlog, id, [question])
   const key = reviewQuestionId(id, question.id, asked)
   if (answerAt === undefined) {
     yield* recordDecision(backlog, key, {
