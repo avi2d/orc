@@ -135,6 +135,19 @@ const assessField = (check: Extract<VisualFrame["checks"][number], { kind: "text
   }
 }
 
+type ControlCheck = Extract<VisualFrame["checks"][number], { kind: "radio" | "button" }>
+
+const assessControl = (check: ControlCheck, base: Pick<Observation, "element" | "locator" | "bounds" | "visible">, path: string, theme: Theme): Observation => {
+  const { bounds, visible, locator } = base
+  const [left] = bounds
+  const [, y] = midpoint(bounds)
+  const sample: Bounds = check.kind === "radio" ? [left - 24, y - 7, left - 7, y + 7] : [left - 8, y - 5, left - 2, y + 5]
+  const active = visible && hasPrimaryFill(path, sample, theme)
+  const term = check.kind === "radio" ? "Selected" : "Enabled"
+  return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
+    expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
+}
+
 const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   if (check.kind === "blank") return assessBlank(check, read)
   if (check.kind === "text" || check.kind === "duration") return assessField(check, path)
@@ -174,15 +187,7 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
         observed, passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
     }
     case "radio":
-    case "button": {
-      const [left] = bounds
-      const [, y] = midpoint(bounds)
-      const sample: Bounds = check.kind === "radio" ? [left - 24, y - 7, left - 7, y + 7] : [left - 8, y - 5, left - 2, y + 5]
-      const active = visible && hasPrimaryFill(path, sample, theme)
-      const term = check.kind === "radio" ? "Selected" : "Enabled"
-      return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
-        expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
-    }
+    case "button": return assessControl(check, base, path, theme)
   }
 }
 
