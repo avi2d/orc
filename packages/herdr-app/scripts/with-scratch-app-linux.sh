@@ -69,6 +69,8 @@ height=${BASH_REMATCH[2]}
 [[ $(uname -sm) == 'Linux x86_64' ]] || fail 'This launcher needs x86-64 Linux, including WSL2.'
 [[ -z $fixture || -d $fixture/backlog ]] || fail "No backlog directory in fixture: $fixture"
 fixture_app=${ORC_SCRATCH_FIXTURE_APP:-}
+fixture_archives=${ORC_SCRATCH_FIXTURE_ARCHIVES:-}
+[[ -z $fixture_archives || -n $fixture_app ]] || fail 'Reusing archives requires a saved App profile.'
 if [[ -n $fixture_app ]]; then
   (($#)) || fail 'A saved App profile needs a scratch command.'
   [[ -z $fixture && -z $selected ]] || fail 'A saved App profile supplies its own data and selection.'
@@ -130,17 +132,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$lab"/{archives,app,core,bin,home/.config,orc,state,runtime,out}
-app_version=0.1.18
-core_version=0.1.11
-fetch() {
-  local url=$1 digest=$2 archive=$3
-  curl --proto '=https' -fsSL --retry 2 --max-time 45 "$url" -o "$archive"
-  printf '%s  %s\n' "$digest" "$archive" | sha256sum -c
-}
-fetch "https://releases.herdr.dev/app/$app_version/herdr-app-linux-x86_64.tar.gz" \
-  8a11edd79dd40b349f7286cf51910b62e21136daf8f03005a9fd2c4dc5830f83 "$lab/archives/app.tar.gz"
-fetch "https://releases.herdr.dev/core/$core_version/herdr-core-linux-x86_64.tar.gz" \
-  3985dab684c24ec5429b621c198d36302a4ce66a3682c8f37113a9a5faa8dc39 "$lab/archives/core.tar.gz"
+. "$scripts/scratch-app-archives-linux.sh"
+scratch_app_archives "$lab/archives" "$fixture_archives"
 tar -xzf "$lab/archives/app.tar.gz" -C "$lab/app"
 tar -xzf "$lab/archives/core.tar.gz" -C "$lab/core"
 install -m 700 "$(bun --no-env-file -e 'console.log(process.execPath)')" "$lab/bin/bun"

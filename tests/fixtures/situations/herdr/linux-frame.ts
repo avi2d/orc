@@ -1,4 +1,4 @@
-import { copyFile, readFile } from "node:fs/promises"
+import { copyFile, readFile, writeFile } from "node:fs/promises"
 import { userInfo } from "node:os"
 import { dirname, join } from "node:path"
 import { runFrame } from "./frame-result"
@@ -24,7 +24,9 @@ exit 1
 const nativeProfile = "/lab/home/.config/herdr-app"
 const caseCommand = ["/lab/bin/bun", "--no-env-file", nativeProfile + "/case-driver.js", nativeProfile + "/reply.json"]
 
-const render = async (home: string, theme: "graphite" | "paper", signal: AbortSignal, mode: "case" | "reject" | undefined): Promise<void> => {
+const render = async (
+  home: string, theme: "graphite" | "paper", signal: AbortSignal, mode: "case" | "reject" | undefined, archives: string | undefined
+): Promise<void> => {
   signal.throwIfAborted()
   const out = join(home, "capture")
   const child = Bun.spawn([launcher, "--output", out, "--theme", theme, "--timeout", "90", "--",
@@ -34,16 +36,21 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
       HOME: userInfo().homedir,
       PATH: [dirname(process.execPath), "/usr/local/bin", "/usr/bin", "/bin"].join(":"),
       TMPDIR: join(home, "tmp"),
-      ORC_SCRATCH_FIXTURE_APP: join(home, ".config/herdr-app")
+      ORC_SCRATCH_FIXTURE_APP: join(home, ".config/herdr-app"),
+      ...(archives === undefined ? {} : { ORC_SCRATCH_FIXTURE_ARCHIVES: archives })
     },
     stdin: "ignore",
     stdout: "inherit",
-    stderr: "inherit"
+    stderr: Bun.file(join(home, "launcher-stderr"))
   })
   const stop = () => { child.kill("SIGTERM") }
   signal.addEventListener("abort", stop, { once: true })
   try {
     const code = await child.exited
+    if (code === 90) {
+      await writeFile(join(home, "fleet-guard-failed"), "")
+      throw new Error("The scratch App fleet guard failed.")
+    }
     signal.throwIfAborted()
     if (mode !== undefined) {
       if (code !== 0) throw new Error("The Linux native case did not pass.")
@@ -63,9 +70,9 @@ const render = async (home: string, theme: "graphite" | "paper", signal: AbortSi
 }
 
 const args: (string | undefined)[] = process.argv.slice(2)
-const [home, session, theme, mode] = args
+const [home, session, theme, mode, archives] = args
 if (!home || !session || (theme !== "graphite" && theme !== "paper") || (mode !== undefined && mode !== "case" && mode !== "reject")) {
   throw new Error("The Linux fixture runner needs its lab and fixture paths.")
 }
 
-await runFrame(home, session, (signal) => render(home, theme, signal, mode))
+await runFrame(home, session, (signal) => render(home, theme, signal, mode, archives))

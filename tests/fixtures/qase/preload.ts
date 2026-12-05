@@ -2,6 +2,7 @@ import { appendFile } from "node:fs/promises"
 import { Schema } from "effect"
 
 const readResult = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
+  time_ms: Schema.Int,
   steps: Schema.Array(Schema.Struct({
     status: Schema.Literals(["passed", "failed", "blocked"]), comment: Schema.String, attachments: Schema.Array(Schema.String)
   }))
@@ -13,7 +14,7 @@ if (!log) throw new Error("The Qase fixture needs a request log.")
 
 let attachmentPosts = 0
 const uploads = new Map<string, string>()
-let steps: ReturnType<typeof readResult>["steps"] = []
+let posted: ReturnType<typeof readResult> | undefined
 
 const upload = async (request: Request): Promise<unknown> => {
   const parts = (await request.formData()).getAll("file[]")
@@ -35,11 +36,12 @@ const answer = (path: string, body: string, request: Request): unknown => {
     case "run/ORC": return { id: 92 }
     case "attachment/ORC": return upload(request)
     case "result/ORC/92":
-      steps = readResult(body).steps
+      posted = readResult(body)
       return { case_id: 1, hash: "new-result" }
     case "result/ORC/new-result": return {
       case_id: 1, status,
-      steps: steps.map((step) => ({
+      time_spent_ms: scenario === "wrong-duration" ? 0 : posted?.time_ms,
+      steps: posted?.steps.map((step) => ({
         status: { passed: 1, failed: 2, blocked: 3 }[step.status],
         comment: scenario === "wrong-result" ? "lost step comment" : step.comment,
         attachments: step.attachments.map((hash) => ({ filename: uploads.get(hash) }))
