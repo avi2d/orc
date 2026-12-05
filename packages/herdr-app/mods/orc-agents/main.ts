@@ -50,7 +50,7 @@ export default class OrcAgents extends View {
   told: Keyed<Thread> | null = null
   panel: RunPanel | null = null
   readonly turnRows = new TurnRows()
-  output = new StepOutput()
+  readonly output = new StepOutput()
   openThinking = new Set<string>()
   openCalls = new Set<string>()
   readonly reviewControls = new ReviewControls()
@@ -186,7 +186,6 @@ export default class OrcAgents extends View {
     if (runId === null) {
       this.steps = null
       this.panel = null
-      this.output = new StepOutput()
       return Promise.resolve()
     }
     return readJson("orc", ["show", runId, "--json"], show).then(async (showReading) => {
