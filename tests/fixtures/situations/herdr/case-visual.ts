@@ -1,9 +1,9 @@
 import { copyFileSync } from "node:fs"
 import { join } from "node:path"
-import { type Bounds, command, hasPrimaryFill, ocr, readBadge } from "./case-image"
+import { command, hasPrimaryFill, ocr, readBadge } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
-import { countRegions, lineRegions, regions, type Region, type VisualFrame } from "./visual-case"
+import { countRegions, lineRegions, regions, type Bounds, type Region, type VisualFrame } from "./visual-case"
 
 type OcrWord = { readonly value: string; readonly bounds: Bounds }
 type Word = { readonly text: string; readonly source: OcrWord }
@@ -129,8 +129,21 @@ const assessControl = (
     expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
 }
 
+const assessField = (check: Extract<Frame, { kind: "text" | "duration" }>, path: string): Observation => {
+  const { bounds, element, expected } = check
+  const observed = ocr(path, bounds, "7").trim()
+  const duration = check.kind === "duration"
+  const comparable = duration ? observed.replace(/\bO(?=[dhm]\b)/g, "0") : observed
+  return {
+    element, bounds, expected, observed,
+    locator: duration ? "Bounded field OCR (O before a duration unit reads as 0)" : "Bounded field OCR",
+    visible: observed !== "", passed: comparable === expected
+  }
+}
+
 const assess = (check: Frame, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   if (check.kind === "badge") return assessBadge(check, path, theme)
+  if (check.kind === "text" || check.kind === "duration") return assessField(check, path)
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)
