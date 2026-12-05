@@ -11,6 +11,7 @@ const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
 if (!log) throw new Error("The Qase fixture needs a request log.")
 
+let dropped = false
 const uploads = new Map<string, string>()
 let steps: ReturnType<typeof readResult>["steps"] = []
 
@@ -63,6 +64,10 @@ globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: Re
   const path = url.pathname.replace("/v1/", "")
   const body = request.headers.get("Content-Type") === "application/json" ? await request.text() : ""
   await appendFile(log, JSON.stringify({ method: request.method, path, body }) + "\n")
+  if (scenario === "flaky-upload" && path === "attachment/ORC" && !dropped) {
+    dropped = true
+    throw new TypeError("connection reset")
+  }
   if (scenario === "invalid-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
   if (scenario === "http-error") return new Response("private-response-sentinel", { status: 403 })
   const result = await answer(path, body, request)

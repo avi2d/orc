@@ -10,12 +10,13 @@ export const qaseClient = (token: string) => async (path: string, body?: FormDat
   const resource = path.split("/")[0]
   const headers = new Headers({ Token: token, Accept: "application/json" })
   if (body !== undefined && !(body instanceof FormData)) headers.set("Content-Type", "application/json")
+  const upload = body instanceof FormData
   const send = async () => fetch("https://api.qase.io/v1/" + path, {
-    headers, redirect: "error", signal: AbortSignal.timeout(20_000),
+    headers, redirect: "error", signal: AbortSignal.timeout(upload ? 60_000 : 20_000),
     ...(body === undefined ? {} : { method: "POST", body: body instanceof FormData ? body : JSON.stringify(body) })
   }).catch(() => null)
   let res = await send()
-  if (body === undefined && (res === null || [502, 503, 504].includes(res.status))) {
+  if ((body === undefined || upload) && (res === null || [502, 503, 504].includes(res.status))) {
     await res?.body?.cancel()
     await Bun.sleep(500)
     res = await send()
