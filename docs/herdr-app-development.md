@@ -137,7 +137,7 @@ The flag overrides the environment variable.
 Fixed captures keep their 120-second limit and ignore the command timeout setting.
 If the limit is hit, the launcher reports the timeout, copies completed output files, and exits with an error.
 
-## Run the native Agents case
+## Run the native cases
 
 Install `xdotool`, `xclip`, Pillow for system Python 3, Tesseract with English data, and Fontconfig in addition to the Linux scratch App dependencies.
 Set `HERDR_LAB_HELPER` to the absolute path of `fm-herdr-lab.sh`, as [Provision the lab session](#provision-the-lab-session) describes.
@@ -151,9 +151,11 @@ bash tests/e2e/herdr-app/prove-case.sh /tmp/orc-native-evidence
 
 The script provisions and tears down its own lab session.
 It uses the stock App on a private Xvfb display.
-The case starts with the saved `thread-late` fixture and never calls a model.
+The script runs ORC-1 outside CI and every automated case in CI.
+ORC-1 starts with the saved `thread-late` fixture and never calls a model.
 It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
 It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
+A case that needs more than one fixture state starts the App again for each state, and the steps stay numbered across the starts.
 
 The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in an `ORC-1` subdirectory.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
