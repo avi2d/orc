@@ -3,6 +3,7 @@ import { copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { phaseFile, unknownReadsFile } from "../routes"
 import { Schema } from "effect"
+import type { Stage } from "../manifest"
 import { themes } from "./captures"
 import { decodeReply, type SavedExchange } from "./case-schema"
 import type { Frame, Observation } from "./case-result"
@@ -182,7 +183,7 @@ const runPilot = async (app: ReturnType<typeof scratchApp>, window: string) => {
 }
 
 const runVisual = async (
-  steps: readonly (readonly VisualFrame[])[], offset: number, app: ReturnType<typeof scratchApp>, window: string
+  steps: readonly (readonly VisualFrame[])[], offset: number, stage: Stage, app: ReturnType<typeof scratchApp>, window: string
 ) => {
   for (const [index, step] of steps.entries()) {
     for (const [frame, action] of step.entries()) {
@@ -191,7 +192,7 @@ const runVisual = async (
       }
       const input: Input = (capture, path) => {
         const [description, locator] = visualInput(action.input, path, window, capture, app.home, advance)
-        return [offset > 0 && index === 0 && frame === 0 ? "reopen with the after fixture, then " + description : description, locator]
+        return [offset > 0 && index === 0 && frame === 0 ? "reopen with the " + stage + " fixture, then " + description : description, locator]
       }
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
       if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window, action.withinMs))) return false
@@ -219,7 +220,7 @@ const main = async (): Promise<void> => {
     const run = selected.runs.find((candidate) => candidate.stage === stage)
     if (run === undefined) throw new Error("No visual run for fixture stage " + stage + ".")
     const offset = caseRuns(selected).find((candidate) => candidate.stage === stage)?.offset ?? 0
-    if (!(await runVisual(run.steps, offset, app, windows[0]))) process.exitCode = 1
+    if (!(await runVisual(run.steps, offset, run.stage, app, windows[0]))) process.exitCode = 1
   } finally {
     const unknownReads = join(app.home, unknownReadsFile)
     if (await Bun.file(unknownReads).exists()) await copyFile(unknownReads, join(app.out, unknownReadsFile))

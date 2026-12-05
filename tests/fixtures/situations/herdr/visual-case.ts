@@ -17,6 +17,7 @@ export const lineRegions = {
   runsRetry: [275, 242, 331, 270],
   recordedChoice: [483, 350, 590, 369],
   checksLog: [378, 270, 610, 292],
+  quotaWarning: [21, 272, 700, 291],
   boardAwaitingHeader: [447, 118, 542, 142],
   boardFoldedAwaitingHeader: [347, 118, 442, 142],
   boardPlannedHeader: [190, 118, 256, 142],
@@ -67,7 +68,17 @@ export const regions = {
 
 export type Region = keyof typeof regions
 type Target = readonly [region: Region, label: string]
+export type Bounds = readonly [number, number, number, number]
+
+interface FieldCheck {
+  readonly element: string
+  readonly bounds: Bounds
+  readonly expected: string
+}
+
 export type Check =
+  | (FieldCheck & { readonly kind: "text" })
+  | (FieldCheck & { readonly kind: "duration" })
   | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
   | { readonly kind: "equals"; readonly element: string; readonly target: Target }
   | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
@@ -92,7 +103,9 @@ interface VisualRun {
 export interface VisualCase {
   readonly driver: "visual"
   readonly situation: SituationId
-  readonly runs: readonly [VisualRun] | readonly [VisualRun & { readonly stage: "before" }, VisualRun & { readonly stage: "after" }]
+  readonly runs: readonly [VisualRun]
+    | readonly [VisualRun & { readonly stage: "before" }, VisualRun & { readonly stage: "after" }]
+    | readonly [VisualRun & { readonly stage: "after" }, VisualRun & { readonly stage: "before" }]
 }
 
 export const visual = (situation: SituationId, steps: VisualSteps, stage: Stage = "after"): VisualCase =>
@@ -100,6 +113,9 @@ export const visual = (situation: SituationId, steps: VisualSteps, stage: Stage 
 
 export const beforeAndAfter = (situation: SituationId, before: VisualSteps, after: VisualSteps): VisualCase =>
   ({ driver: "visual", situation, runs: [{ stage: "before", steps: before }, { stage: "after", steps: after }] })
+
+export const afterAndBefore = (situation: SituationId, after: VisualSteps, before: VisualSteps): VisualCase =>
+  ({ driver: "visual", situation, runs: [{ stage: "after", steps: after }, { stage: "before", steps: before }] })
 
 export const equals = (region: Region, element: string, label: string): Check => ({ kind: "equals", element, target: [region, label] })
 export const contains = (region: Region, label: string): Check => ({ kind: "contains", target: [region, label] })

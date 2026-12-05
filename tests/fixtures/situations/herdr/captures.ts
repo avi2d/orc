@@ -67,6 +67,7 @@ export const landings = {
   "settings-read": { view: "orc-settings" },
   "settings-refresh": { view: "orc-settings" },
   "settings-missing": { view: "orc-settings" },
+  "resources-peer": { view: "orc-resources" },
   "settings-waits": { view: "orc-settings" },
   "settings-dispatch": { view: "orc-settings" }
 } as const satisfies Readonly<Record<SituationId, Landing>>

@@ -71,7 +71,7 @@ type Quota = "normal" | "near-limit" | "exhausted" | "unreadable" | "empty"
 type Machines = "online" | "offline" | "empty"
 
 export type ResourceCase =
-  | { readonly quota: Quota; readonly machines: Machines }
+  | { readonly quota: Quota; readonly machines: Machines; readonly peerAgeMinutes?: number }
   | { readonly reports: "pending" | "command-failed"; readonly cached: boolean }
   | { readonly reports: "source-failed" | "invalid" }
 
@@ -91,7 +91,9 @@ export const resourceCases = {
   "resources-refresh": resourceChoice("A pending and a failed refresh of saved readings",
     { reports: "pending", cached: true }, { reports: "command-failed", cached: true }),
   "resources-report": resourceChoice("Reports with source failures or invalid documents",
-    { reports: "source-failed" }, { reports: "invalid" })
+    { reports: "source-failed" }, { reports: "invalid" }),
+  "resources-peer": resourceChoice("A remote quota reading crosses the freshness limit",
+    { quota: "normal", machines: "online", peerAgeMinutes: 5 }, { quota: "normal", machines: "online", peerAgeMinutes: 6 })
 }
 
 const readRoutes = {
