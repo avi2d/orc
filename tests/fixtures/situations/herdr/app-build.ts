@@ -12,13 +12,15 @@ interface FixtureResourceRead {
   readonly pending: boolean
 }
 
-export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead): Bun.BunPlugin => ({
+export const fixtureAdapter = (
+  reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, settingsFromDisk = false
+): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
     const host = "fixture-host"
     const reportKeys = resources === undefined ? [] : resourceReports.map((report) => JSON.stringify(["orc-dash", "report", report]))
     if (resources !== undefined) {
-      build.onLoad({ filter: /[/]orc-resources[/]main\.ts$/ }, async ({ path }) => ({
+      build.onLoad({ filter: /[/](mods[/]orc-resources[/]main|src[/]settings-view)\.ts$/ }, async ({ path }) => ({
         contents: `const Date = class extends globalThis.Date { static now() { return ${resources.clock} } }\n` + await readFile(path, "utf8"),
         loader: "ts", resolveDir: dirname(path)
       }))
@@ -27,7 +29,7 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: Fix
     build.onResolve({ filter: /^fixture-host$/ }, () => ({ path: "herdr", external: true }))
     build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
       contents: `
-        import { setShared } from "${host}"
+        import { appHome, exec as hostExec, setShared } from "${host}"
         import { savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
         export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
@@ -37,6 +39,10 @@ export const fixtureAdapter = (reads: ReadonlyArray<SavedReply>, resources?: Fix
           const route = JSON.stringify([command, ...args])
           setShared("fixture.read." + route, true)
           if (${resources?.pending === true} && reportKeys.has(route)) return new Promise(() => {})
+          if (${settingsFromDisk} && route === '["orc","app","settings","--json"]') {
+            const profile = appHome()
+            return hostExec("/lab/bin/bun", ["--no-env-file", profile + "/settings-reader.js", profile + "/settings-home"])
+          }
           return savedReply(reads, command, args)
         }
         export async function readTextFile() { return null }
@@ -87,7 +93,8 @@ const installMarker = async (appHome: string): Promise<void> => {
 }
 
 export const buildFixtureApp = async (
-  home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>, landing: Landing = landings[id]
+  home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>,
+  landing: Landing = landings[id], settingsFromDisk = false
 ): Promise<void> => {
   const appHome = join(home, ".config/herdr-app")
   const bundle = join(home, "bundle")
@@ -100,7 +107,7 @@ export const buildFixtureApp = async (
     const document: unknown = JSON.parse(reply.stdout)
     return ["orc.resources." + args[1], document]
   }))
-  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead)] })
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, settingsFromDisk)] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),
