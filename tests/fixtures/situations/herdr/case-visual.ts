@@ -201,8 +201,14 @@ const assess = (check: Check, read: ReturnType<typeof reader>, path: string, the
       const neighbor = matching(read(neighborRegion), neighborLabel).at(0)
       const height = bounds[3] - bounds[1]
       const bodyHeight = neighbor === undefined ? 0 : neighbor.bounds[3] - neighbor.bounds[1]
-      return { ...base, locator: locator + " and glyph height", expected: "Taller than " + neighborLabel,
-        observed, passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
+      const measured = (found: boolean, value: number) => found ? value + " px" : "not found"
+      const compared = hit === undefined || neighbor === undefined ? [] : [hit, neighbor]
+      return { ...base, expected: "Taller than " + neighborLabel,
+        locator: locator + " glyph heights (" + label + ": " + measured(visible, height) + "; " +
+          neighborLabel + ": " + measured(neighbor !== undefined, bodyHeight) + ")",
+        bounds: compared.length === 0 ? bounds : groupBounds(compared),
+        observed: seen(neighbor === undefined ? first : [...first, neighbor]),
+        passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
     }
     case "radio":
     case "button": return controlObservation(check, path, theme, base)

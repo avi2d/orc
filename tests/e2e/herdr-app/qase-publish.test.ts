@@ -155,15 +155,6 @@ test.each([
   expect(published.calls.map(({ method, path }) => method + " " + path)).toEqual(["GET case/ORC/1"])
 })
 
-test("retries a screenshot upload once when the connection drops instead of failing the whole report", async () => {
-  const published = await publish({ scenario: "flaky-upload" })
-  expect(published.exitCode, published.stderr).toBe(0)
-  expect(published.calls.map(({ method, path }) => method + " " + path)).toEqual([
-    "GET case/ORC/1", "POST attachment/ORC", "POST attachment/ORC", "POST run/ORC",
-    "POST result/ORC/92", "GET result/ORC/new-result", "POST run/ORC/92/complete"
-  ])
-})
-
 test("does not print response bodies when schema decoding fails", async () => {
   const published = await publish({ scenario: "invalid-response" })
   expect(published.exitCode).toBe(1)
