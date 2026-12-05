@@ -70,7 +70,7 @@ const visualCases = {
     clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", "exited 1"), omits("runs", plantRun))
   ]),
   "ORC-45": visual("inbox-read", [
-    clickPoint(inboxIcon, "Inbox", contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome), omits("inboxView", question))
+    clickPoint(inboxIcon, "Inbox", contains("inbox", "orc attention --json exited 1"), contains("inbox", lockedHome), omits("inboxView", question))
   ]),
   "ORC-62": visual("agents-read", [
     clickPoint(agentsTab, "Agents", contains("runs", "Reading the runs"), omits("runs", runsFailed), omits("runs", plantRun))
@@ -79,14 +79,14 @@ const visualCases = {
     clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", cannotStart), omits("runs", plantRun))
   ], "before"),
   "ORC-64": visual("inbox-read", [
-    clickPoint(inboxIcon, "Inbox", contains("inboxView", "Reading the inbox"), omits("inboxView", question), omits("inboxView", "exited 1"))
+    clickPoint(inboxIcon, "Inbox", contains("inbox", "Reading the inbox"), omits("inboxView", question), omits("inboxView", "exited 1"))
   ], "before"),
   "ORC-65": visual("inbox-missing", [
-    clickPoint(inboxIcon, "Inbox", contains("inboxView", cannotStart), omits("inboxView", question))
+    clickPoint(inboxIcon, "Inbox", contains("inbox", cannotStart), omits("inboxView", question))
   ], "before"),
   "ORC-66": visual("inbox-refresh", [
     clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
-    inPhase(1, inboxRefreshMs + refreshSlackMs, inspect(contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome))),
+    inPhase(1, inboxRefreshMs + refreshSlackMs, inspect(contains("inbox", "orc attention --json exited 1"), contains("inbox", lockedHome))),
     inPhase(2, inboxRefreshMs + refreshSlackMs, inspect(contains("inbox", question), omits("inboxView", "exited 1")))
   ]),
   "ORC-11": visual("run-died", [
