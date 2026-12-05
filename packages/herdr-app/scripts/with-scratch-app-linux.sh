@@ -105,24 +105,13 @@ scripts=$(dirname "$(realpath -- "$0")")
 repo=$(realpath -- "$scripts/../../..")
 lab=$(mktemp -d "$temp_parent/orc-app.XXXXXXXX")
 
-fleet_snapshot() {
-  local sessions
-  for sessions in "$HOME/.config/herdr/sessions" "$config/herdr/sessions"; do
-    if [[ -d $sessions ]]; then
-      find "$sessions" -mindepth 1 -maxdepth 1 -type d -printf 'session %p\n'
-    fi
-  done
-  awk 'NF >= 8 && $4 == "00010000" && $0 ~ /herdr/ { print "socket", $4, $5, $7, substr($0, index($0, $8)) }' /proc/net/unix
-}
+. "$scripts/fleet-snapshot-linux.sh"
 
 cleanup() {
   local result=$1
   trap - EXIT
   if [[ -f $output/fleet-before.txt ]]; then
-    if ! (set -o pipefail; fleet_snapshot | LC_ALL=C sort -u > "$output/fleet-after.txt"); then
-      printf '%s\n' 'Cannot read the final fleet inventory.' >&2
-      result=90
-    elif ! diff -u "$output/fleet-before.txt" "$output/fleet-after.txt"; then
+    if ! fleet_guard "$output"; then
       printf '%s\n' 'Fleet session or socket inventory changed; stop.' >&2
       result=90
     else
