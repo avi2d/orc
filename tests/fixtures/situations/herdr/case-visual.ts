@@ -1,7 +1,7 @@
-import { type Bounds, command, hasPrimaryFill, ocr } from "./case-image"
+import { command, hasPrimaryFill, ocr } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
-import { lineRegions, regions, type VisualFrame } from "./native-cases"
+import { type Bounds, lineRegions, regions, type VisualFrame } from "./case-types"
 
 type Region = keyof typeof regions
 type Word = { readonly text: string; readonly bounds: Bounds }
@@ -87,18 +87,20 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
   }
 }
 
-const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
-  if (check.kind === "text" || check.kind === "duration") {
-    const { bounds, element, expected } = check
-    const observed = ocr(path, bounds, "7").trim()
-    const duration = check.kind === "duration"
-    const comparable = duration ? observed.replace(/\bO(?=[dhm]\b)/g, "0") : observed
-    return {
-      element, bounds, expected, observed,
-      locator: duration ? "Bounded field OCR (O before a duration unit reads as 0)" : "Bounded field OCR",
-      visible: observed !== "", passed: comparable === expected
-    }
+const assessField = (check: Extract<VisualFrame["checks"][number], { kind: "text" | "duration" }>, path: string): Observation => {
+  const { bounds, element, expected } = check
+  const observed = ocr(path, bounds, "7").trim()
+  const duration = check.kind === "duration"
+  const comparable = duration ? observed.replace(/\bO(?=[dhm]\b)/g, "0") : observed
+  return {
+    element, bounds, expected, observed,
+    locator: duration ? "Bounded field OCR (O before a duration unit reads as 0)" : "Bounded field OCR",
+    visible: observed !== "", passed: comparable === expected
   }
+}
+
+const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
+  if (check.kind === "text" || check.kind === "duration") return assessField(check, path)
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)

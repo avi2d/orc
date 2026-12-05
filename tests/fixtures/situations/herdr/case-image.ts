@@ -1,6 +1,4 @@
-import type { Observation } from "./case-result"
-
-export type Bounds = Observation["bounds"]
+import type { Bounds } from "./case-types"
 
 const cropForOcr = `
 import sys

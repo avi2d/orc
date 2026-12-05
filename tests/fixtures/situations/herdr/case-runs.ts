@@ -1,5 +1,6 @@
 import type { SituationId, Stage } from "../manifest"
-import { nativeCase, type VisualFrame } from "./native-cases"
+import type { VisualFrame } from "./case-types"
+import { nativeCase } from "./native-cases"
 import { stage } from "./pilot"
 
 interface VisualRun {
@@ -10,7 +11,9 @@ interface VisualRun {
   readonly steps: Array<readonly VisualFrame[]>
 }
 
-export const caseRuns = (id: string) => {
+type PilotRun = Extract<ReturnType<typeof nativeCase>, { readonly driver: "pilot" }> & { readonly firstStep: number }
+
+export const caseRuns = (id: string): Array<PilotRun | VisualRun> => {
   const selected = nativeCase(id)
   if (selected.driver === "pilot") return [{ ...selected, firstStep: 0 }]
   const runs: VisualRun[] = []

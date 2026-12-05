@@ -1,5 +1,4 @@
-import type { Bounds } from "./case-image"
-import type { VisualCase, VisualFrame, VisualStep } from "./native-cases"
+import type { Bounds, VisualCase, VisualFrame, VisualStep } from "./case-types"
 
 type Check = VisualFrame["checks"][number]
 type Checks = VisualFrame["checks"]

@@ -6,7 +6,7 @@ import { caseRuns } from "./case-runs"
 import type { Frame, Observation } from "./case-result"
 import { command, ocr } from "./case-image"
 import { visualInput, visualObservations } from "./case-visual"
-import type { VisualFrame } from "./native-cases"
+import type { VisualFrame } from "./case-types"
 import { evidenceName, pilotSteps, runId, runLabel } from "./pilot"
 
 const regions = {
