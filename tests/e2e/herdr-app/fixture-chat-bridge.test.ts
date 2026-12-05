@@ -67,7 +67,7 @@ const probe = async (body: string, check: (output: string, home: string) => Prom
     }
     const result = await Bun.build({
       entrypoints: ["fixture-chat-probe"], target: "bun",
-      plugins: [proxy, fixtureAdapter([], undefined, [], false, false, true)]
+      plugins: [proxy, fixtureAdapter([], undefined, [], false, false, {}, true)]
     })
     expect(result.success).toBe(true)
     const output = result.outputs.at(0)

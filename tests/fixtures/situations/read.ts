@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { join } from "node:path"
+import { inventoryProject, seedAgentsInventory } from "./agents-inventory"
 import { archiveProject, seedBoardInventory } from "./board-inventory"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
@@ -16,6 +17,7 @@ import { seedHeldTask } from "./task-held"
 import { seedUpdateFailure } from "./update-failed"
 
 const seeds = {
+  "agents-inventory": seedAgentsInventory,
   "inbox-questions": seedInboxQuestions,
   "inbox-decision": seedInboxDecision,
   "board-inventory": seedBoardInventory,
@@ -42,10 +44,15 @@ const read = async (home: string, id: SituationId, route: Route): Promise<SavedR
   return { ...route, reply: { code, stdout, stderr } }
 }
 
+const extraProjects = (id: SituationId, stage: Stage): readonly string[] => {
+  if (id === "board-inventory") return [archiveProject]
+  return id === "agents-inventory" && stage === "after" ? [inventoryProject] : []
+}
+
 export const readFixture = async (home: string, id: SituationId, stage: Stage): Promise<ReadonlyArray<SavedReply>> => {
   const orcHome = fixtureEnv(home)["ORC_HOME"] ?? ""
   const inputs = await Effect.runPromise(Effect.gen(function*() {
-    yield* writeConfig(home, orcHome, id === "settings-dispatch" ? dispatchMachines(stage) : undefined, id === "board-inventory" ? [archiveProject] : [])
+    yield* writeConfig(home, orcHome, id === "settings-dispatch" ? dispatchMachines(stage) : undefined, extraProjects(id, stage))
     if (isTaskSituationId(id)) return yield* seeds[id](orcHome, stage)
     if (id === "settings-waits") return { tasks: yield* seedSettingsWaits(orcHome, stage), runs: [] }
     const situation = situations[id]

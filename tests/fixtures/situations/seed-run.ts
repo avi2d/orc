@@ -5,6 +5,7 @@ import { machine } from "./seed-config"
 
 type RunEnd =
   | { readonly status: "running" }
+  | { readonly status: "succeeded"; readonly ended: string }
   | { readonly status: "failed" | "stopped"; readonly ended: string; readonly reason: string }
 
 export interface RunSeed {
@@ -25,14 +26,15 @@ export const writeRun = Effect.fnUntraced(function*(home: string, task: TaskReco
   yield* fs.writeFileString(logFile, run.log + "\n")
   return yield* Effect.acquireUseRelease(openDatabase(home), (db) => Effect.gen(function*() {
     const ended = run.end.status === "running" ? null : run.end.ended
+    const stepStatus = run.end.status === "running" ? "running" : run.end.status === "succeeded" ? "passed" : "failed"
     yield* recordRun(db, {
       id: run.id, branch: run.branch, project: task.spec.project, task: task.spec.id, taskFile,
       machine, kind: task.spec.kind, status: run.end.status, started: run.started, ended,
-      endReason: run.end.status === "running" ? null : run.end.reason
+      endReason: "reason" in run.end ? run.end.reason : null
     })
     const step = yield* recordStep(db, {
       runId: run.id, name: "implement", attempt: 1,
-      status: run.end.status === "running" ? "running" : "failed", started: run.started, ended
+      status: stepStatus, started: run.started, ended
     })
     yield* recordEvidence(db, { stepId: step, path: logFile, kind: "log", direction: "out" })
     return { id: run.id, steps: [step] }

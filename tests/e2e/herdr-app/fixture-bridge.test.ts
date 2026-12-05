@@ -11,6 +11,8 @@ for (const seenDecisions of [undefined, false, true]) {
     try {
       const sentinel = join(outside, "sentinel")
       await Bun.write(sentinel, "keep")
+      const reportPath = "/fixture/report.md"
+      const report = "# Saved report"
       const preferences = join(outside, "orc-seen-decisions.json")
       await Bun.write(preferences, "unseen")
       const entry = join(outside, "probe.ts")
@@ -27,12 +29,13 @@ for (const seenDecisions of [undefined, false, true]) {
           hc(["session", "list"])
         ])
         const read = await readTextFile(file)
+        const savedReport = await readTextFile(${JSON.stringify(reportPath)})
         const refused = await writeTextFile(file, "changed", null).then(() => false, () => true)
         const preferences = ${JSON.stringify(preferences)}
         const before = await readTextFile(preferences)
         const preferencesRefused = await writeTextFile(preferences, "seen", null).then(() => false, () => true)
         const seen = await readTextFile(preferences)
-        console.log(JSON.stringify({ replies: replies.map(({code}) => code), read, refused, before, preferencesRefused, seen }))
+        console.log(JSON.stringify({ replies: replies.map(({code}) => code), read, savedReport, refused, before, preferencesRefused, seen }))
       `)
       const proxy: Bun.BunPlugin = {
         name: "sentinel host",
@@ -66,13 +69,13 @@ for (const seenDecisions of [undefined, false, true]) {
       }
       const result = await Bun.build({
         entrypoints: [entry], outdir: join(outside, "bundle"), target: "bun",
-        plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }], undefined, [], false, seenDecisions)]
+        plugins: [proxy, fixtureAdapter([{ command: "orc", args: ["backlog", "--json"], reply: { code: 0, stdout: "saved", stderr: "" } }], undefined, [], false, seenDecisions, { [reportPath]: report })]
       })
       expect(result.success).toBe(true)
       const child = Bun.spawnSync([process.execPath, "--no-env-file", join(outside, "bundle/probe.js")], { stderr: "inherit" })
       expect(child.exitCode).toBe(0)
       expect(JSON.parse(child.stdout.toString())).toEqual({
-        replies: [0, 126, 126, 126, 126, 126, 126], read: null, refused: true,
+        replies: [0, 126, 126, 126, 126, 126, 126], read: null, savedReport: report, refused: true,
         before: seenDecisions ? "unseen" : null, preferencesRefused: !seenDecisions, seen: seenDecisions ? "seen" : null
       })
       expect(await Bun.file(sentinel).text()).toBe("keep")
