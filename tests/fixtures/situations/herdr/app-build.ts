@@ -30,7 +30,7 @@ export const fixtureAdapter = (
     build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
       contents: `
         import { appHome as hostHome, readTextFile as hostRead, setShared, writeTextFile as hostWrite } from "${host}"
-        import { plannedAnswer, refusedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
+        import { plannedAnswer, savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
         export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
         const reads = ${JSON.stringify(reads)}
         const reportKeys = new Set(${JSON.stringify(reportKeys)})
@@ -38,16 +38,16 @@ export const fixtureAdapter = (
         const unknown = new Set()
         let written = null
         let recording = Promise.resolve()
-        const refuse = (route) => {
+        const refuse = (route, command, args) => {
           unknown.add(route)
           const text = JSON.stringify([...unknown])
           recording = recording.then(() => hostWrite(hostHome() + "/${unknownReadsFile}", text, written)).then(() => { written = text })
-          return recording.then(() => refusedReply)
+          return recording.then(() => savedReply([], command, args))
         }
         const phase = async () => plans.length === 0 ? 0 : Number(await hostRead(hostHome() + "/${phaseFile}").catch(() => null) ?? 0) || 0
         export async function exec(command, args = [], options) {
           const route = JSON.stringify([command, ...args])
-          if (options?.on != null || options?.cwd !== undefined) return refuse(route)
+          if (options?.on != null || options?.cwd !== undefined) return refuse(route, command, args)
           setShared("fixture.read." + route, true)
           if (${resources?.pending === true} && reportKeys.has(route)) return new Promise(() => {})
           const answer = plannedAnswer(reads, plans, await phase(), command, args)
@@ -55,7 +55,7 @@ export const fixtureAdapter = (
             case "reply": return answer.reply
             case "pending": return new Promise(() => {})
             case "unavailable": throw new Error("Read-only fixture: " + command + " cannot start.")
-            case "unknown": return refuse(route)
+            case "unknown": return refuse(route, command, args)
           }
         }
         export async function readTextFile() { return null }

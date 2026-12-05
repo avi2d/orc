@@ -94,7 +94,38 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
   }
 }
 
-const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
+type Check = VisualFrame["checks"][number]
+type Base = Pick<Observation, "element" | "locator" | "bounds" | "visible">
+
+const besideObservation = (
+  check: Extract<Check, { kind: "beside" }>, read: ReturnType<typeof reader>, hit: Bounds | undefined, base: Base, missing: string, seen: string,
+): Observation => {
+  const [, label] = check.target
+  const [neighborRegion, neighborLabel] = check.neighbor
+  const { bounds, visible } = base
+  const neighbor = matching(read(neighborRegion), neighborLabel).find(candidate =>
+    hit !== undefined && candidate[0] >= hit[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit)[1]) <= 8)
+  return { ...base, expected: "Beside " + neighborLabel,
+    bounds: neighbor === undefined ? bounds : [bounds[0], Math.min(neighbor[1], bounds[1]), neighbor[2], Math.max(neighbor[3], bounds[3])],
+    observed: neighbor !== undefined ? label + " and " + neighborLabel + " share a row" :
+      visible ? neighborLabel + " not beside " + seen : missing,
+    passed: neighbor !== undefined }
+}
+
+const controlObservation = (
+  check: Extract<Check, { kind: "radio" | "button" }>, path: string, theme: Theme, base: Base,
+): Observation => {
+  const { bounds, visible, locator } = base
+  const [left] = bounds
+  const [, y] = midpoint(bounds)
+  const sample: Bounds = check.kind === "radio" ? [left - 24, y - 7, left - 7, y + 7] : [left - 8, y - 5, left - 2, y + 5]
+  const active = visible && hasPrimaryFill(path, sample, theme)
+  const term = check.kind === "radio" ? "Selected" : "Enabled"
+  return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
+    expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
+}
+
+const assess = (check: Check, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)
@@ -112,26 +143,9 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
     case "once": return { ...base, expected: "One occurrence",
       observed: matches.length > 1 ? `${seen} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
-    case "beside": {
-      const [neighborRegion, neighborLabel] = check.neighbor
-      const neighbor = matching(read(neighborRegion), neighborLabel).find(candidate =>
-        hit !== undefined && candidate[0] >= hit[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit)[1]) <= 8)
-      return { ...base, expected: "Beside " + neighborLabel,
-        bounds: neighbor === undefined ? bounds : [bounds[0], Math.min(neighbor[1], bounds[1]), neighbor[2], Math.max(neighbor[3], bounds[3])],
-        observed: neighbor !== undefined ? label + " and " + neighborLabel + " share a row" :
-          visible ? neighborLabel + " not beside " + seen : missing,
-        passed: neighbor !== undefined }
-    }
+    case "beside": return besideObservation(check, read, hit, base, missing, seen)
     case "radio":
-    case "button": {
-      const [left] = bounds
-      const [, y] = midpoint(bounds)
-      const sample: Bounds = check.kind === "radio" ? [left - 24, y - 7, left - 7, y + 7] : [left - 8, y - 5, left - 2, y + 5]
-      const active = visible && hasPrimaryFill(path, sample, theme)
-      const term = check.kind === "radio" ? "Selected" : "Enabled"
-      return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
-        expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
-    }
+    case "button": return controlObservation(check, path, theme, base)
   }
 }
 

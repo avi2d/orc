@@ -116,7 +116,7 @@ const reread = (area: ReadArea, name: string) =>
 const missing = (area: ReadArea, name: string) =>
   readChoice(area, `The ${name} command cannot start, then can`, "before", ["unavailable"], ["saved"])
 
-export const readCases = {
+const readCases = {
   "backlog-read": firstRead("backlog", "backlog"),
   "backlog-refresh": reread("backlog", "backlog"),
   "backlog-missing": missing("backlog", "backlog"),

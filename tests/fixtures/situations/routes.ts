@@ -34,7 +34,7 @@ export const orcReadRoutes = (
 const sameRoute = (route: Route, command: string, args: ReadonlyArray<string>): boolean =>
   route.command === command && route.args.length === args.length && route.args.every((word, index) => word === args[index])
 
-export const refusedReply: Reply = { code: 126, stdout: "", stderr: "Read-only fixture: command refused." }
+const refusedReply: Reply = { code: 126, stdout: "", stderr: "Read-only fixture: command refused." }
 
 const knownReply = (reads: ReadonlyArray<SavedReply>, command: string, args: ReadonlyArray<string>): Reply | undefined =>
   reads.find((route) => sameRoute(route, command, args))?.reply
@@ -47,7 +47,7 @@ export const phaseFile = "fixture-phase"
 
 export const readFailure = "The Orc home folder is locked by another process."
 
-export type ReadStep = "saved" | "pending" | "failed" | "unavailable"
+type ReadStep = "saved" | "pending" | "failed" | "unavailable"
 
 // The driver advances the phase; a phase past the last step keeps the last step.
 export interface ReadPlan {
