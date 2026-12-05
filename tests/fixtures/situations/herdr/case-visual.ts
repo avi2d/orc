@@ -147,6 +147,24 @@ const besideObservation = (
     passed: neighbor !== undefined }
 }
 
+const largerObservation = (
+  check: Extract<Check, { kind: "larger" }>, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+): Observation => {
+  const [neighborRegion, neighborLabel] = check.neighbor
+  const { bounds, element, locator, visible } = base
+  const neighbor = matching(read(neighborRegion), neighborLabel).at(0)
+  const height = bounds[3] - bounds[1]
+  const bodyHeight = neighbor === undefined ? 0 : neighbor.bounds[3] - neighbor.bounds[1]
+  const measured = (found: boolean, value: number) => found ? value + " px" : "not found"
+  const compared = hit === undefined || neighbor === undefined ? [] : [hit, neighbor]
+  return { ...base, expected: "Taller than " + neighborLabel,
+    locator: locator + " glyph heights (" + element + ": " + measured(visible, height) + "; " +
+      neighborLabel + ": " + measured(neighbor !== undefined, bodyHeight) + ")",
+    bounds: compared.length === 0 ? bounds : groupBounds(compared),
+    observed: seen(neighbor === undefined ? first : [...first, neighbor]),
+    passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
+}
+
 const controlObservation = (
   check: Extract<Check, { kind: "radio" | "button" }>, path: string, theme: Theme, base: Base,
 ): Observation => {
@@ -196,20 +214,7 @@ const assess = (check: Check, read: ReturnType<typeof reader>, path: string, the
       observed: matches.length > 1 ? `${seen(matches)} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
     case "beside": return besideObservation(check, read, hit, base, first)
-    case "larger": {
-      const [neighborRegion, neighborLabel] = check.neighbor
-      const neighbor = matching(read(neighborRegion), neighborLabel).at(0)
-      const height = bounds[3] - bounds[1]
-      const bodyHeight = neighbor === undefined ? 0 : neighbor.bounds[3] - neighbor.bounds[1]
-      const measured = (found: boolean, value: number) => found ? value + " px" : "not found"
-      const compared = hit === undefined || neighbor === undefined ? [] : [hit, neighbor]
-      return { ...base, expected: "Taller than " + neighborLabel,
-        locator: locator + " glyph heights (" + label + ": " + measured(visible, height) + "; " +
-          neighborLabel + ": " + measured(neighbor !== undefined, bodyHeight) + ")",
-        bounds: compared.length === 0 ? bounds : groupBounds(compared),
-        observed: seen(neighbor === undefined ? first : [...first, neighbor]),
-        passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
-    }
+    case "larger": return largerObservation(check, read, hit, base, first)
     case "radio":
     case "button": return controlObservation(check, path, theme, base)
   }
