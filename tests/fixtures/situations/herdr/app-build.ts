@@ -2,6 +2,8 @@ import { cp, readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
+import { reportFile } from "../agents-inventory"
+import { fixtureEnv } from "../home"
 import { situations, type SituationId, type Stage } from "../manifest"
 import { readResourceReports } from "../resource-reports"
 import { phaseFile, type ReadPlan, resourceReports, type SavedReply, uninstalledPlans, unknownReadsFile } from "../routes"
@@ -14,7 +16,7 @@ interface FixtureResourceRead {
 
 export const fixtureAdapter = (
   reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, plans: ReadonlyArray<ReadPlan> = [], settingsFromDisk = false,
-  seenDecisions = false
+  seenDecisions = false, files: Readonly<Record<string, string>> = {}
 ): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
@@ -66,8 +68,9 @@ export const fixtureAdapter = (
             case "unknown": return refuse(route, command, args)
           }
         }
+        const files = new Map(Object.entries(${JSON.stringify(files)}))
         const isSeenDecisions = path => ${seenDecisions} && path === appHome() + "/orc-seen-decisions.json"
-        export async function readTextFile(path) { return isSeenDecisions(path) ? hostRead(path) : null }
+        export async function readTextFile(path) { return files.get(path) ?? (isSeenDecisions(path) ? hostRead(path) : null) }
         export async function writeTextFile(path, text, previous) {
           if (!isSeenDecisions(path)) throw new Error("Read-only fixture: write refused.")
           return hostWrite(path, text, previous)
@@ -132,10 +135,12 @@ export const buildFixtureApp = async (
     const document: unknown = JSON.parse(reply.stdout)
     return ["orc.resources." + args[1], document]
   }))
+  const fixtureReport = reportFile(fixtureEnv(home)["ORC_HOME"] ?? "")
+  const files = id === "agents-inventory" ? { [fixtureReport]: await readFile(fixtureReport, "utf8") } : {}
   const plans = "reads" in situation ? situation.reads[stage] : []
   const uninstalled = uninstalledPlans(saved, plans)
   if (uninstalled.length > 0) throw new Error("The fixture plans reads it never installed: " + uninstalled.join(", "))
-  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans, settingsFromDisk, id === "inbox-decision")] })
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans, settingsFromDisk, id === "inbox-decision", files)] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),

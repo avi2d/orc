@@ -10,14 +10,15 @@ export const qaseClient = (token: string) => async (path: string, body?: FormDat
   const resource = path.split("/")[0]
   const headers = new Headers({ Token: token, Accept: "application/json" })
   if (body !== undefined && !(body instanceof FormData)) headers.set("Content-Type", "application/json")
+  const upload = body instanceof FormData
   const send = async (): Promise<Response | string> => fetch("https://api.qase.io/v1/" + path, {
-    headers, redirect: "error", signal: AbortSignal.timeout(20_000),
+    headers, redirect: "error", signal: AbortSignal.timeout(upload ? 60_000 : 20_000),
     ...(body === undefined ? {} : { method: "POST", body: body instanceof FormData ? body : JSON.stringify(body) })
   }).catch((error: unknown) => error instanceof Error ? error.name + ": " + error.message : String(error))
   const failures: string[] = []
   let res = await send()
   const gatewayError = typeof res !== "string" && body === undefined && [502, 503, 504].includes(res.status)
-  if ((body === undefined || body instanceof FormData) && (typeof res === "string" || gatewayError)) {
+  if ((body === undefined || upload) && (typeof res === "string" || gatewayError)) {
     if (typeof res === "string") failures.push(res)
     else {
       failures.push("HTTP " + res.status)

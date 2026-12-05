@@ -50,12 +50,20 @@ export const lineRegions = {
   settingsRefresh: [124, 873, 179, 891],
   firstMachine: [239, 91, 396, 108],
   secondMachine: [239, 154, 397, 172],
-  thirdMachine: [239, 217, 410, 235]
+  thirdMachine: [239, 217, 410, 235],
+  firstRunGroup: [9, 122, 119, 143],
+  projectSelection: [179, 76, 278, 103],
+  gardenChoice: [115, 145, 169, 161],
+  allRunsChoice: [114, 200, 182, 219],
+  reportTab: [528, 169, 583, 187]
 } as const
 
 export const regions = {
   ...lineRegions,
   runs: [5, 120, 359, 420],
+  runList: [5, 115, 359, 900],
+  report: [374, 205, 1050, 340],
+  emptyRows: [5, 225, 359, 900],
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],
   inbox: [180, 64, 1220, 888],
@@ -89,13 +97,16 @@ export type Check =
   | (FieldCheck & { readonly kind: "duration" })
   | { readonly kind: "contains" | "omits" | "once" | "clipboard"; readonly target: Target }
   | { readonly kind: "equals"; readonly element: string; readonly target: Target }
-  | { readonly kind: "beside"; readonly target: Target; readonly neighbor: Target }
+  | { readonly kind: "beside" | "larger"; readonly target: Target; readonly neighbor: Target }
+  | { readonly kind: "blank"; readonly region: Region; readonly element: string }
   | { readonly kind: "radio" | "button"; readonly target: Target; readonly active: boolean }
   | { readonly kind: "badge"; readonly text: "1" | "9+" | null }
 
 export interface VisualFrame {
   readonly input: { readonly kind: "inspect" } | { readonly kind: "click" | "copy" | "refreshSettings"; readonly target: Target }
     | { readonly kind: "clickPoint"; readonly point: readonly [number, number]; readonly label: string }
+    | { readonly kind: "type"; readonly point: readonly [number, number]; readonly label: string; readonly text: string }
+    | { readonly kind: "clear"; readonly point: readonly [number, number]; readonly label: string }
   readonly checks: readonly [Check, ...Check[]]
   readonly phase?: number
   readonly withinMs?: number

@@ -77,11 +77,20 @@ export const visualInput = (
     beforeInput()
     return ["inspect", "no input"]
   }
-  if (input.kind === "clickPoint") {
+  if ("point" in input) {
     beforeInput()
     const [x, y] = input.point
     command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
-    return ["click " + input.label, `window point (${x}, ${y})`]
+    const locator = `window point (${x}, ${y})`
+    if (input.kind === "type") {
+      command(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", input.text])
+      return [`type "${input.text}" into ${input.label}`, locator]
+    }
+    if (input.kind === "clear") {
+      command(["xdotool", "key", "--clearmodifiers", "ctrl+a", "BackSpace"])
+      return ["clear " + input.label, locator]
+    }
+    return ["click " + input.label, locator]
   }
   const [region, label] = input.target
   capture()
@@ -116,11 +125,19 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
 
 type Check = VisualFrame["checks"][number]
 type Base = Pick<Observation, "element" | "locator" | "bounds" | "visible">
+type Neighbor = Extract<Check, { neighbor: unknown }>["neighbor"]
+
+const assessBlank = (check: Extract<Check, { kind: "blank" }>, read: ReturnType<typeof reader>): Observation => {
+  const row = read(check.region).find(candidate => candidate.length > 0) ?? []
+  const visible = row.length > 0
+  return { element: check.element, locator: check.region + " OCR", bounds: regions[check.region],
+    expected: "No row text", observed: readWords(row), visible, passed: !visible }
+}
 
 const besideObservation = (
-  check: Extract<Check, { kind: "beside" }>, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+  neighbors: Neighbor, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
 ): Observation => {
-  const [neighborRegion, neighborLabel] = check.neighbor
+  const [neighborRegion, neighborLabel] = neighbors
   const { bounds, visible } = base
   const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
     hit !== undefined && candidate[0] >= hit.bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit.bounds)[1]) <= 8)
@@ -129,6 +146,24 @@ const besideObservation = (
     observed: neighbor !== undefined ? seen([...first, neighbor]) :
       visible ? neighborLabel + " not beside " + seen(first) : seen(first),
     passed: neighbor !== undefined }
+}
+
+const largerObservation = (
+  neighbors: Neighbor, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+): Observation => {
+  const [neighborRegion, neighborLabel] = neighbors
+  const { bounds, element, locator, visible } = base
+  const neighbor = matching(read(neighborRegion), neighborLabel).at(0)
+  const height = bounds[3] - bounds[1]
+  const bodyHeight = neighbor === undefined ? 0 : neighbor.bounds[3] - neighbor.bounds[1]
+  const measured = (found: boolean, value: number) => found ? value + " px" : "not found"
+  const compared = hit === undefined || neighbor === undefined ? [] : [hit, neighbor]
+  return { ...base, expected: "Taller than " + neighborLabel,
+    locator: locator + " glyph heights (" + element + ": " + measured(visible, height) + "; " +
+      neighborLabel + ": " + measured(neighbor !== undefined, bodyHeight) + ")",
+    bounds: compared.length === 0 ? bounds : groupBounds(compared),
+    observed: seen(neighbor === undefined ? first : [...first, neighbor]),
+    passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
 }
 
 const assessBadge = (check: Extract<Check, { kind: "badge" }>, path: string, theme: Theme): Observation => {
@@ -148,7 +183,7 @@ const controlObservation = (
   const active = visible && hasPrimaryFill(path, sample, theme)
   const term = check.kind === "radio" ? "Selected" : "Enabled"
   return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
-    expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
+    expected: term + ": " + check.active, observed: term + ": " + active, passed: visible && active === check.active }
 }
 
 const assessField = (check: Extract<Check, { kind: "text" | "duration" }>, path: string): Observation => {
@@ -164,6 +199,7 @@ const assessField = (check: Extract<Check, { kind: "text" | "duration" }>, path:
 }
 
 const assess = (check: Check, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
+  if (check.kind === "blank") return assessBlank(check, read)
   if (check.kind === "badge") return assessBadge(check, path, theme)
   if (check.kind === "text" || check.kind === "duration") return assessField(check, path)
   const [region, label] = check.target
@@ -186,7 +222,8 @@ const assess = (check: Check, read: ReturnType<typeof reader>, path: string, the
     case "once": return { ...base, expected: "One occurrence",
       observed: matches.length > 1 ? `${seen(matches)} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
-    case "beside": return besideObservation(check, read, hit, base, first)
+    case "beside": return besideObservation(check.neighbor, read, hit, base, first)
+    case "larger": return largerObservation(check.neighbor, read, hit, base, first)
     case "radio":
     case "button": return controlObservation(check, path, theme, base)
   }
@@ -195,6 +232,6 @@ const assess = (check: Check, read: ReturnType<typeof reader>, path: string, the
 export const visualObservations = (checks: VisualFrame["checks"], path: string, theme: Theme): readonly [Observation, ...Observation[]] => {
   const read = reader(path)
   const [first, ...rest] = checks
-  const observe = (check: VisualFrame["checks"][number]) => assess(check, read, path, theme)
+  const observe = (check: Check) => assess(check, read, path, theme)
   return [observe(first), ...rest.map(observe)]
 }
