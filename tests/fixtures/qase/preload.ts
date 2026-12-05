@@ -12,6 +12,7 @@ const log = process.env["TEST_QASE_LOG"]
 if (!log) throw new Error("The Qase fixture needs a request log.")
 
 let dropped = false
+let attachmentPosts = 0
 const uploads = new Map<string, string>()
 let steps: ReturnType<typeof readResult>["steps"] = []
 
@@ -67,6 +68,11 @@ globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: Re
   if (scenario === "flaky-upload" && path === "attachment/ORC" && !dropped) {
     dropped = true
     throw new TypeError("connection reset")
+  }
+  if (path === "attachment/ORC") {
+    attachmentPosts += 1
+    const timedOut = scenario === "attachment-dropped-once" ? attachmentPosts === 1 : scenario === "attachment-dropped-twice"
+    if (timedOut) throw Object.assign(new Error("upload " + attachmentPosts + " timed out"), { name: "TimeoutError" })
   }
   if (scenario === "invalid-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
   if (scenario === "http-error") return new Response("private-response-sentinel", { status: 403 })
