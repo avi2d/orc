@@ -116,13 +116,15 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
   }
 }
 
+const assessBlank = (check: Extract<VisualFrame["checks"][number], { kind: "blank" }>, read: ReturnType<typeof reader>): Observation => {
+  const row = read(check.region).find(candidate => candidate.length > 0) ?? []
+  const visible = row.length > 0
+  return { element: check.element, locator: check.region + " OCR", bounds: regions[check.region],
+    expected: "No row text", observed: readWords(row), visible, passed: !visible }
+}
+
 const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
-  if (check.kind === "blank") {
-    const row = read(check.region).find(candidate => candidate.length > 0) ?? []
-    const visible = row.length > 0
-    return { element: check.element, locator: check.region + " OCR", bounds: regions[check.region],
-      expected: "No row text", observed: readWords(row), visible, passed: !visible }
-  }
+  if (check.kind === "blank") return assessBlank(check, read)
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)
@@ -146,9 +148,9 @@ const assess = (check: VisualFrame["checks"][number], read: ReturnType<typeof re
       const [neighborRegion, neighborLabel] = check.neighbor
       const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
         visible && candidate[0] >= bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(bounds)[1]) <= 8)
-      return { ...base, expected: "Beside " + neighborLabel,
-        bounds: neighbor === undefined ? bounds : groupBounds([neighbor, hit ?? neighbor]),
-        observed: neighbor === undefined ? observed : seen([...first, neighbor]), passed: neighbor !== undefined }
+      if (neighbor === undefined) return { ...base, expected: "Beside " + neighborLabel, observed, passed: false }
+      return { ...base, expected: "Beside " + neighborLabel, bounds: groupBounds([neighbor, hit ?? neighbor]),
+        observed: seen([...first, neighbor]), passed: true }
     }
     case "larger": {
       const [neighborRegion, neighborLabel] = check.neighbor
