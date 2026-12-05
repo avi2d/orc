@@ -21,10 +21,13 @@ type Reply =
   | { readonly kind: "overdue-hold" }
   | { readonly kind: "unavailable" }
 
-export interface InboxAnswer extends InboxEntry {
-  readonly kind: "question" | "decision" | "hold" | "event"
+interface InboxReply extends InboxEntry {
   readonly action: Reply
 }
+
+export type InboxQuestion = InboxReply & { readonly kind: "question" | "decision" | "hold" }
+export type InboxEvent = InboxReply & { readonly kind: "event" }
+export type InboxAnswer = InboxQuestion | InboxEvent
 
 export interface InboxApproval extends InboxEntry {
   readonly kind: "pr"
