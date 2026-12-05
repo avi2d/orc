@@ -2,6 +2,7 @@ export const stages = ["before", "after"] as const
 export type Stage = typeof stages[number]
 
 type ExpectedState =
+  | { readonly taskCount: number }
   | { readonly runStatus: "running" | "failed"; readonly deathReported: boolean }
   | { readonly threadEntries: ReadonlyArray<"question" | "answer"> }
   | { readonly waitsOn: string | null }
@@ -19,6 +20,10 @@ const clock = "2026-01-15T12:00:00.000Z"
 const updateFailure = "The installer refused the release because its checksum did not match."
 
 const taskSituations = {
+  "board-inventory": {
+    title: "The backlog board inventory", clock, focus: "after",
+    expected: { before: { taskCount: 0 }, after: { taskCount: 3 } }
+  },
   "run-died": {
     title: "A run died", clock, focus: "after", task: "garden-1", run: "fixture-died",
     expected: { before: { runStatus: "running", deathReported: false }, after: { runStatus: "failed", deathReported: true } }

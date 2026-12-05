@@ -5,7 +5,8 @@ import { decodeReply, type SavedExchange } from "./case-schema"
 import type { Frame, Observation } from "./case-result"
 import { command, ocr } from "./case-image"
 import { visualInput, visualObservations } from "./case-visual"
-import { nativeCase, type VisualFrame } from "./native-cases"
+import { caseRuns, nativeCase } from "./native-cases"
+import type { VisualFrame } from "./visual-case"
 import { evidenceName, pilotSteps, runId, runLabel } from "./pilot"
 
 const regions = {
@@ -48,36 +49,38 @@ type Step = (typeof pilotSteps)[number][number]
 type Check = Step["checks"][number]
 
 type Target = { readonly element: string; readonly region: Region; readonly expected: string }
-type Reading = Pick<Observation, "visible" | "passed">
+type Reading = Pick<Observation, "visible" | "passed" | "observed">
 type Nonempty<T> = readonly [T, ...T[]]
 
 const observe = (read: ReturnType<typeof readImage>) =>
   ({ element, region, expected }: Target, assess: (value: string) => Reading): Observation => {
-    const observed = read(region)
-    return { element, locator: region + " OCR", bounds: regions[region], expected, observed, ...assess(observed) }
+    return { element, locator: region + " OCR", bounds: regions[region], expected, ...assess(read(region)) }
   }
 
-const textMatches = (matches: (value: string) => boolean) => (value: string): Reading =>
-  ({ visible: value !== "", passed: matches(value) })
+const presence = (match: (value: string) => string, expectedVisible = true) => (value: string): Reading => {
+  const observed = match(value)
+  const visible = observed !== ""
+  return { observed, visible, passed: visible === expectedVisible }
+}
 
-const presence = (matches: (value: string) => boolean, expectedVisible: boolean) => (value: string): Reading => {
-  const visible = matches(value)
-  return { visible, passed: visible === expectedVisible }
+const phrase = (text: string) => (value: string): string => {
+  const expected = normalize(text)
+  return value.includes(expected) ? expected : ""
 }
 
 const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExchange): Nonempty<Observation> => {
   const capture = observe(read)
-  const question = (value: string) => value.includes(normalize(reply.question))
+  const question = phrase(reply.question)
   const answer = "You chose: " + reply.answer
   switch (kind) {
     case "runListed": return [capture({ element: "Run row", region: "runRow", expected: runLabel },
-      textMatches((value) => value.includes(runLabel)))]
+      presence(phrase(runLabel)))]
     case "runId": return [capture({ element: "Run ID", region: "runId", expected: runId },
-      textMatches((value) => value.includes(runId)))]
+      presence(phrase(runId)))]
     case "stopped": return [capture({ element: "Run status", region: "status", expected: "Starts with Stopped" },
-      textMatches((value) => /^stopped\b/.test(value)))]
+      presence((value) => value.match(/^stopped\b/)?.[0] ?? ""))]
     case "answerHeading": return [capture({ element: "Answer heading", region: "heading", expected: answer },
-      textMatches((value) => value === normalize(answer)))]
+      (value) => ({ observed: value, visible: value !== "", passed: value === normalize(answer) }))]
     case "questionHidden": return [
       capture({ element: "Question under the answer", region: "question", expected: "Hidden" }, presence(question, false)),
       capture({ element: "Question in Thread", region: "detail", expected: "Hidden" }, presence(question, false))
@@ -85,7 +88,7 @@ const check = (kind: Check, read: ReturnType<typeof readImage>, reply: SavedExch
     case "questionInside": return [capture({ element: "Question under the answer", region: "question", expected: reply.question },
       presence(question, true))]
     case "noDelivery": return [capture({ element: "Delivery claim", region: "detail", expected: "None" },
-      presence((value) => /\b(deliver\w*|relay\w*|sent)\b/.test(value), false))]
+      presence((value) => value.match(/\b(deliver\w*|relay\w*|sent)\b/)?.[0] ?? "", false))]
   }
 }
 
@@ -173,12 +176,17 @@ const runPilot = async (app: ReturnType<typeof scratchApp>, window: string) => {
   return true
 }
 
-const runVisual = async (steps: readonly (readonly VisualFrame[])[], app: ReturnType<typeof scratchApp>, window: string) => {
+const runVisual = async (
+  steps: readonly (readonly VisualFrame[])[], offset: number, app: ReturnType<typeof scratchApp>, window: string
+) => {
   for (const [index, step] of steps.entries()) {
     for (const [frame, action] of step.entries()) {
-      const input: Input = (capture, path) => visualInput(action.input, path, window, capture)
+      const input: Input = (capture, path) => {
+        const [description, locator] = visualInput(action.input, path, window, capture)
+        return [offset > 0 && index === 0 && frame === 0 ? "reopen with the after fixture, then " + description : description, locator]
+      }
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
-      if (!(await record(input, inspect, index + 1, frame + 1, app, window))) return false
+      if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window))) return false
     }
   }
   return true
@@ -194,8 +202,16 @@ const main = async (): Promise<void> => {
   const windows = command(["xdotool", "search", "--onlyvisible", "--pid", app.pid]).toString().trim().split("\n")
   if (windows.length !== 1 || !/^[0-9]+$/.test(windows[0])) throw new Error("The scratch App needs one owned window.")
 
-  const passed = selected.driver === "pilot" ? await runPilot(app, windows[0]) : await runVisual(selected.steps, app, windows[0])
-  if (!passed) process.exitCode = 1
+  if (selected.driver === "pilot") {
+    if (!(await runPilot(app, windows[0]))) process.exitCode = 1
+    return
+  }
+  const stage = (await Bun.file(join(app.home, "case-stage")).text()).trim()
+  const runIndex = selected.runs.findIndex((run) => run.stage === stage)
+  const run = selected.runs[runIndex]
+  if (run === undefined) throw new Error("No visual run for fixture stage " + stage + ".")
+  const offset = caseRuns(selected)[runIndex].offset
+  if (!(await runVisual(run.steps, offset, app, windows[0]))) process.exitCode = 1
 }
 
 if (import.meta.main) await main().catch((error: unknown) => {

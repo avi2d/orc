@@ -39,6 +39,7 @@ export const captureLanding = (id: SituationId, option: string | undefined): Lan
 const isLandingView = (option: string): option is keyof typeof landingViews => Object.hasOwn(landingViews, option)
 
 export const landings = {
+  "board-inventory": { view: "orc-board" },
   "run-died": { view: "orc-inbox" },
   "run-died-unknown": { view: "orc-inbox" },
   "thread-answered": { view: "orc-agents", run: situations["thread-answered"].run, task: situations["thread-answered"].task, tab: "thread" },

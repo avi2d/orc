@@ -8,7 +8,7 @@ export const account = "fixture-account"
 
 const file = Schema.fromJsonString(PueueState)
 
-export const writeConfig = Effect.fnUntraced(function*(home: string, orcHome: string) {
+export const writeConfig = Effect.fnUntraced(function*(home: string, orcHome: string, additionalProjects: readonly string[] = []) {
   const fs = yield* FileSystem.FileSystem
   const backlog = orcHome + "/backlog"
   const dispatch = {
@@ -19,7 +19,9 @@ export const writeConfig = Effect.fnUntraced(function*(home: string, orcHome: st
   yield* fs.writeFileString(orcHome + "/config.json", JSON.stringify({ providers: [] }))
   yield* fs.writeFileString(backlog + "/dispatch.json", JSON.stringify(dispatch))
   yield* fs.writeFileString(backlog + "/projects.json", JSON.stringify({
-    projects: [{ name: project, checkouts: { [machine]: home + "/checkout", [spare]: home + "/spare" } }]
+    projects: [project, ...additionalProjects].map((name) => ({
+      name, checkouts: { [machine]: home + "/checkout-" + name, [spare]: home + "/spare-" + name }
+    }))
   }))
   const queue = yield* Schema.encodeEffect(file)({ tasks: {} })
   const pueue = home + "/bin/pueue"
