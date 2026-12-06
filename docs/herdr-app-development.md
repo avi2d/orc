@@ -73,6 +73,8 @@ On macOS, the bundle copy and each App control command, such as the layout switc
 The launcher serves only the reads listed for the case and uses the saved fixture date for Inbox ages.
 The `agents-inventory` case also serves its saved run report as its one readable file, and every other file read returns nothing.
 It refuses Orc writes, including answers, and never falls back to an installed `orc`.
+A Chat case instead keeps the real Chat view and starts a fixture chat process in place of `orc chat`, so it needs no model or host credential.
+The process answers one saved prompt, and the launcher forwards only the Chat folder, session file and chat pane calls to the lab.
 The `inbox-decision` fixture can save which decisions you opened in its scratch App profile.
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
 The `herdr/` subdirectory maps those cases to App views.

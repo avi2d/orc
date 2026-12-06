@@ -5,6 +5,7 @@ import { withFixtureHome } from "../home"
 import { readFixture } from "../read"
 import { fixtureDispatch } from "../seed-config"
 import { dispatchMachines } from "../settings"
+import { savedSession, savedSessionName } from "../chat-session"
 import { buildFixtureApp, fixtureLayout } from "./app-build"
 import { decodeFrame, decodeUnknownReads, type Frame, type ThemeResult } from "./case-result"
 import { captureLanding, themes, type Theme } from "./captures"
@@ -50,9 +51,11 @@ const setup = async (home: string, script: Blob, id: string, stage: Stage) => {
   const landing = stageLanding(selected, stage)
   const settingsFromDisk = selected.driver === "visual" &&
     selected.runs.some(run => run.stage === stage && run.steps.some(step => step.some(({ input }) => input.kind === "refreshSettings")))
+  const chat = selected.driver === "visual" ? selected.chat : undefined
   await buildFixtureApp(home, situation, stage, "graphite", await readFixture(home, situation, stage),
-    captureLanding(situation, landing), settingsFromDisk)
+    captureLanding(situation, landing), settingsFromDisk, chat !== undefined)
   const appHome = join(home, ".config/herdr-app")
+  if (chat !== undefined) await installFakeChat(appHome, chat)
   if (settingsFromDisk) {
     const { outputs } = await Bun.build({ entrypoints: [join(import.meta.dir, "settings-reader.ts")], target: "bun" })
     const reader = outputs.at(0)
@@ -68,6 +71,18 @@ const setup = async (home: string, script: Blob, id: string, stage: Stage) => {
     Bun.write(join(appHome, "reply.json"), JSON.stringify(reply)),
     Bun.write(join(appHome, "case-id"), id),
     Bun.write(join(appHome, "case-stage"), stage)
+  ])
+}
+
+const installFakeChat = async (appHome: string, chat: "new" | "saved") => {
+  const { outputs } = await Bun.build({ entrypoints: [join(import.meta.dir, "fake-chat.ts")], target: "bun" })
+  const program = outputs.at(0)
+  if (program === undefined) throw new Error("Could not build the fixture chat.")
+  const folder = join(appHome, "chat-home/.orc/chat")
+  await mkdir(folder, { recursive: true })
+  await Promise.all([
+    Bun.write(join(appHome, "fake-chat.js"), program),
+    ...(chat === "saved" ? [Bun.write(join(folder, savedSessionName), savedSession)] : [])
   ])
 }
 
@@ -98,7 +113,8 @@ const runStage = async (
   await cp(join(stageHome, profile), join(home, profile), { recursive: true })
   const selected = nativeCase(id)
   const { situation } = selected
-  const layout = fixtureLayout(situation, run.stage, theme, captureLanding(situation, stageLanding(selected, run.stage)))
+  const layout = fixtureLayout(situation, run.stage, theme, captureLanding(situation, stageLanding(selected, run.stage)),
+    selected.driver === "visual" && selected.chat !== undefined)
   await Bun.write(join(home, profile, "layouts/orc.json"), JSON.stringify(layout))
   let outcome: Exclude<ThemeResult["outcome"], "unknown-read"> = "passed"
   try {

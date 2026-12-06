@@ -24,8 +24,15 @@ const regions = {
 } as const
 
 const appStatus = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
-  layout: Schema.Literal("orc"), errors: Schema.Tuple([]), overlays: Schema.Tuple([])
+  layout: Schema.Literal("orc"), errors: Schema.Tuple([]), overlays: Schema.Array(Schema.Unknown)
 })))
+
+const checkStatus = (text: string, dialogOpen: boolean): void => {
+  const { overlays } = appStatus(text)
+  if (overlays.length !== (dialogOpen ? 1 : 0)) {
+    throw new Error("The App shows " + String(overlays.length) + " overlays; this frame expects " + (dialogOpen ? "one dialog." : "none."))
+  }
+}
 
 const isTheme = Schema.is(Schema.Literals(themes))
 
@@ -123,7 +130,7 @@ type Input = (capture: () => void, path: string) => readonly [action: string, lo
 type Inspect = (path: string) => Nonempty<Observation>
 
 const record = async (
-  input: Input, inspect: Inspect, number: number, frame: number, app: ReturnType<typeof scratchApp>, window: string, minimumMs = 0, withinMs?: number
+  input: Input, inspect: Inspect, number: number, frame: number, app: ReturnType<typeof scratchApp>, window: string, minimumMs = 0, withinMs?: number, dialogOpen = false
 ) => {
   const screenshot = "/lab/frame.png"
   const startedAt = new Date().toISOString()
@@ -137,7 +144,7 @@ const record = async (
   }, minimumMs, withinMs)
   const evidence = evidenceName(number, frame, app.theme)
   const boxes = [...new Set(checks.map(({ bounds }) => bounds))]
-  appStatus(command([app.app, "status"]).toString())
+  checkStatus(command([app.app, "status"]).toString(), dialogOpen)
   command(["python3", "-c", outline, screenshot, join(app.out, evidence), JSON.stringify(boxes)])
   const reading = {
     step: number, frame, action, locator, checks,
@@ -187,7 +194,7 @@ const runVisual = async (
       }
       const inspect: Inspect = path => visualObservations(action.checks, path, app.theme)
       const minimumMs = action.checks.some(item => item.kind === "badge" && item.text === null) ? 11_000 : 0
-      if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window, minimumMs, action.withinMs))) return false
+      if (!(await record(input, inspect, offset + index + 1, frame + 1, app, window, minimumMs, action.withinMs, action.dialogOpen === true))) return false
     }
   }
   return true
