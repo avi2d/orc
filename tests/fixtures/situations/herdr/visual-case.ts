@@ -24,6 +24,7 @@ export const lineRegions = {
   boardPlannedHeader: [190, 118, 256, 142],
   boardRunningHeader: [712, 118, 779, 142],
   boardDoneHeader: [972, 118, 1018, 142],
+  boardTaskMissing: [949, 74, 1310, 105],
   boardTaskTitle: [951, 99, 1210, 125],
   boardTaskTabs: [947, 136, 1186, 167],
   boardTaskId: [951, 75, 1017, 98],

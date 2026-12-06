@@ -59,6 +59,7 @@ export const landings = {
   "resources-refresh": { view: "orc-resources" },
   "resources-report": { view: "orc-resources" },
   "resources-missing": { view: "orc-resources" },
+  "backlog-task-removed": { view: "orc-board" },
   "backlog-read": { view: "orc-board" },
   "backlog-refresh": { view: "orc-board" },
   "backlog-missing": { view: "orc-board" },

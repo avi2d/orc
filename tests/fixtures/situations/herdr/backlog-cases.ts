@@ -1,10 +1,13 @@
-import { beforeAndAfter, click, clickPoint, contains, equals, omits, visual } from "./visual-case"
+import { situations } from "../manifest"
+import { readFailure } from "../routes"
+import { beforeAndAfter, click, clickPoint, contains, equals, inPhase, inspect, omits, visual } from "./visual-case"
 
 const plannedTitle = "Label the seed trays"
 const planned = contains("boardPlanned", plannedTitle)
 const running = contains("boardRunning", "garden-12")
 const done = contains("boardDone", "archive-1")
-const held = contains("boardPlanned", "garden-3")
+const heldTask = situations["task-held"].task
+const held = contains("boardPlanned", heldTask)
 const waitStatus = "Waits on garden-4"
 const boardShown = contains("boardPlannedHeader", "Planned")
 const backlogTab = [112, 44] as const
@@ -43,10 +46,23 @@ export const backlogCases = {
     ],
     click(["boardPlanned", plannedTitle], planned, omits("boardTaskTabs", "Description"), omits("boardTaskTitle", plannedTitle))
   ]),
+  "ORC-19": visual("backlog-task-removed", [
+    [
+      ...clickPoint(backlogTab, "Backlog", held),
+      ...click(["boardPlanned", heldTask], contains("boardTaskId", heldTask), contains("boardTaskTabs", "Description"))
+    ],
+    [
+      ...inPhase(1, 14_000, inspect(contains("boardTaskMissing", heldTask + " was not in the latest backlog read"), omits("boardPlanned", heldTask))),
+      ...clickPoint([1372, 88], "Close task", boardShown, omits("boardTaskMissing", heldTask))
+    ]
+  ]),
   "ORC-20": visual("decider-escalated", [
     clickPoint([1312, 44], "Inbox", contains("inboxWaiting", "Waiting on you"),
       contains("inboxQuestion", "When should the spring catalogue go live?")),
     clickPoint(backlogTab, "Backlog", contains("boardAwaitingHeader", "Awaiting you"), contains("boardAwaiting", "garden-5"))
+  ]),
+  "ORC-43": visual("backlog-read", [
+    clickPoint(backlogTab, "Backlog", contains("view", readFailure))
   ]),
   "ORC-47": visual("board-inventory", [
     clickPoint(backlogTab, "Backlog", boardShown, equals("boardBacklogCount", "Backlog count", "0"),
