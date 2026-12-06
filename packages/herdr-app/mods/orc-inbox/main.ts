@@ -81,18 +81,22 @@ export default class OrcInbox extends View {
     if (detail !== null) {
       return root.child(v_flex().id("decision-scroll").flex_1().min_h_0().items_center().overflow_y_scrollbar().p(inboxPadding).child(detail))
     }
-    if (this.reading.kind === "failed") return root.child(div().p(16).text_color(t.blocked).child(this.reading.reason))
-    if (this.reading.kind === "reading") return root.child(div().p(16).text_color(t.muted).child("Reading the inbox"))
+    const column = (content: Iterable<Element>): Element =>
+      root.child(v_flex().id("items").flex_1().min_h_0().items_center().overflow_y_scrollbar().track_scroll(this.scroll).p(inboxPadding)
+        .child(v_flex().w_full().max_w(inboxWidth).gap(inboxGap)
+          .child(v_flex().gap(space(1))
+            .child(novaText("Inbox", "base", "semibold").text_size(nova.size["2xl"]).line_height(`${nova.lineHeight["2xl"]}px`))
+            .child(novaText("Answer questions that need you. Review decisions already made.").text_color(t.muted)))
+          .children(content)))
+    if (this.reading.kind === "failed") return column([div().text_color(t.blocked).child(this.reading.reason)])
+    if (this.reading.kind === "reading") return column([div().text_color(t.muted).child("Reading the inbox")])
     const { items, decisions } = this.reading.value
     const row = this.window.rows(this.scroll, items)
-    return root.child(v_flex().id("items").flex_1().min_h_0().items_center().overflow_y_scrollbar().track_scroll(this.scroll).p(inboxPadding)
-      .child(v_flex().w_full().max_w(inboxWidth).gap(inboxGap)
-        .child(v_flex().gap(space(1))
-          .child(novaText("Inbox", "base", "semibold").text_size(nova.size["2xl"]).line_height(`${nova.lineHeight["2xl"]}px`))
-          .child(novaText("Answer questions that need you. Review decisions already made.").text_color(t.muted)))
-        .child(inboxGroupLabel(t, "Waiting on you", items.length))
-        .children(items.length === 0 ? [div().text_color(t.muted).child("No task awaits you")] : items.map((item) =>
-          row(item.key, () => this.answers.item(t, item, (approval) => this.askMerge(approval)))))
-        .child(decisionsGroup(t, this.decisionReview.unseen(decisions), this.decisionReview))))
+    return column([
+      inboxGroupLabel(t, "Waiting on you", items.length),
+      ...(items.length === 0 ? [div().text_color(t.muted).child("No task awaits you")] : items.map((item) =>
+        row(item.key, () => this.answers.item(t, item, (approval) => this.askMerge(approval))))),
+      decisionsGroup(t, this.decisionReview.unseen(decisions), this.decisionReview)
+    ])
   }
 }
