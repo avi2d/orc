@@ -16,6 +16,7 @@ export const ClosedTask = Schema.Struct({
   pr: Schema.NullOr(Schema.String),
   report: Schema.NullOr(Schema.String),
   answer: Schema.NullOr(DecisionAnswer),
+  closedAt: Schema.String,
   postedAt: Schema.NullOr(Schema.String)
 })
 export type ClosedTask = typeof ClosedTask.Type

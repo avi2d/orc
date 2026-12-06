@@ -1,6 +1,6 @@
 import { Data, Duration, Effect, FileSystem } from "effect"
 import { parseTaskFile, type TaskFileError, type TaskRecord } from "./task-record"
-import { BacklogError, backlogPaths, grabbedTaskId, heldTaskId, readIfPresent, readNames, recoverGrabs } from "./backlog-write"
+import { BacklogError, backlogPaths, grabbedTaskId, heldTaskId, readIfPresent, readNames } from "./backlog-write"
 
 export class GrabHeld extends Data.TaggedError("GrabHeld") {}
 
@@ -50,13 +50,13 @@ export const requestedClose = (root: string, id: string): Effect.Effect<string, 
     Effect.flatMap((closedAt) => closedAt === null ? Effect.fail(movedWhileRead(id)) : Effect.succeed(closedAt))
   )
 
+// Recovery here could link a dead writer's old grab back while a live writer holds the newer record, so a missed grab only waits.
 export const missedGrab = (
   root: string,
   folder: "new" | "taken" | "closed",
   id: string
 ): Effect.Effect<never, BacklogError | GrabHeld, FileSystem.FileSystem> =>
   folder !== "closed" ? Effect.fail(movedWhileRead(id)) : Effect.gen(function*() {
-    yield* recoverGrabs(root)
     if (!listedInClosed(yield* readNames(backlogPaths(root).folder("closed")), id)) {
       return yield* movedWhileRead(id)
     }

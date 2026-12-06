@@ -27,14 +27,15 @@ const isUnpostedClosed = (task: BacklogTask, isOpen: () => boolean): task is Clo
 
 interface Post {
   readonly key: string
+  readonly sent: string
   readonly text: string
   readonly deliver: Deliver
 }
 
 const deliverOnce = (state: PostState, post: Post): void => {
-  if (!state.delivered.has(post.key)) {
+  if (!state.delivered.has(post.sent)) {
     post.deliver(post.text)
-    state.delivered.add(post.key)
+    state.delivered.add(post.sent)
   }
 }
 
@@ -51,7 +52,7 @@ const postOne = (runOrc: RunOrc, state: PostState, post: Post): Effect.Effect<st
     if (typeof marked === "string") {
       return marked
     }
-    state.delivered.delete(post.key)
+    state.delivered.delete(post.sent)
     return null
   })
 
@@ -84,8 +85,8 @@ export const postUnposted = (runOrc: RunOrc, isOpen: () => boolean, deliverAs: (
     const backlog = yield* readBacklog(runOrc)
     const deliver = deliverAs("closed")
     const posts: ReadonlyArray<Post> = [
-      ...backlog.tasks.filter((task) => isUnpostedClosed(task, isOpen)).map((task) => ({ key: task.id, text: closedLine(task), deliver })),
-      ...backlog.events.map((event) => ({ key: event.key, text: event.text, deliver: deliverAs("event") }))
+      ...backlog.tasks.filter((task) => isUnpostedClosed(task, isOpen)).map((task) => ({ key: task.id, sent: task.id + " " + task.closedAt, text: closedLine(task), deliver })),
+      ...backlog.events.map((event) => ({ key: event.key, sent: event.key, text: event.text, deliver: deliverAs("event") }))
     ]
     let markProblem: string | null = null
     for (const post of posts) {
