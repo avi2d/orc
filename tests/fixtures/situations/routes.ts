@@ -47,7 +47,7 @@ export const phaseFile = "fixture-phase"
 
 export const readFailure = "The Orc home folder is locked by another process."
 
-type ReadStep = "saved" | "pending" | "failed" | "unavailable"
+type ReadStep = "saved" | "pending" | "failed" | "unavailable" | Reply
 
 // The driver advances the phase; a phase past the last step keeps the last step.
 export interface ReadPlan {
@@ -64,6 +64,7 @@ export const plannedAnswer = (
 ): PlannedAnswer => {
   const plan = plans.find(({ route }) => sameRoute(route, command, args))
   const step = plan === undefined ? "saved" : plan.phases[Math.min(phase, plan.phases.length - 1)] ?? plan.phases[0]
+  if (typeof step !== "string") return { kind: "reply", reply: step }
   switch (step) {
     case "pending":
     case "unavailable": return { kind: step }

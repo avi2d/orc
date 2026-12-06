@@ -1,4 +1,4 @@
-import { type ReadPlan, type Route, resourceReports } from "./routes"
+import { type ReadPlan, type Reply, type Route, resourceReports } from "./routes"
 
 export const stages = ["before", "after"] as const
 export type Stage = typeof stages[number]
@@ -142,7 +142,14 @@ const reread = (area: ReadArea, name: string) =>
 const missing = (area: ReadArea, name: string) =>
   readChoice(area, `The ${name} command cannot start, then can`, "before", ["unavailable"], ["saved"])
 
+const emptyBacklog = {
+  code: 0,
+  stdout: JSON.stringify({ schema: "orc.backlog.v1", tasks: [], events: [], merged: [], projects: [{ name: "garden" }], room: null }),
+  stderr: ""
+} satisfies Reply
+
 const readCases = {
+  "backlog-task-removed": readChoice("backlog", "The selected task disappears from the backlog", "after", ["saved"], ["saved", emptyBacklog]),
   "backlog-read": firstRead("backlog", "backlog"),
   "backlog-refresh": reread("backlog", "backlog"),
   "backlog-missing": missing("backlog", "backlog"),
