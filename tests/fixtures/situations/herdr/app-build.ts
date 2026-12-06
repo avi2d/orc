@@ -86,7 +86,7 @@ export const fixtureAdapter = (
           switch (answer.kind) {
             case "reply": return answer.reply
             case "pending": return new Promise(() => {})
-            case "unavailable": throw new Error("Read-only fixture: " + command + " cannot start.")
+            case "unavailable": throw new Error("\`herdr.exec\`: cannot run " + command + ": No such file or directory (os error 2)")
             case "unknown": return refuse(route, command, args)
           }
         }
