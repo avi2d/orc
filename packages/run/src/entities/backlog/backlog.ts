@@ -1,10 +1,10 @@
-import { Array as Arr, Duration, Effect, FileSystem } from "effect"
+import { Array as Arr, Effect, FileSystem } from "effect"
 import { TaskId, taskIdPattern } from "../../shared/lib/index"
 import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Parked, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { closedAgain, closedAtOf, missedGrab } from "./closed-wait"
+import { closedAgain, closedAtOf, missedGrab, requestedClose, untilFree } from "./closed-wait"
 import { BacklogError, backlogPaths, grabbedTaskId, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab, tryGrabIn } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
@@ -297,7 +297,7 @@ const rewriteIn = (folder: "new" | "taken" | "closed") => <A>(
   const attempt = (bound: string | null) => Effect.gen(function*() {
     const grab = yield* tryGrabIn(root, folder, id)
     if (grab === null) {
-      return yield* missedGrab(root, folder, id, bound)
+      return yield* missedGrab(root, folder, id)
     }
     const { fs, paths, file, grabbed, putBack, read } = grab
     const settle = Effect.gen(function*() {
@@ -329,11 +329,9 @@ const rewriteIn = (folder: "new" | "taken" | "closed") => <A>(
     }
     return settled.result
   }).pipe(Effect.uninterruptible)
-  // recoverGrabs puts back the record of a dead holder, so only a live holder keeps a writer waiting.
-  const waitFor = (bound: string | null, waits: number): Effect.Effect<A, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-    attempt(bound).pipe(Effect.catchTag("GrabHeld", (held) =>
-      Effect.sleep(Duration.millis(Math.min(10 * 2 ** waits, 1000))).pipe(Effect.andThen(waitFor(held.closedAt, waits + 1)))))
-  return waitFor(null, 0)
+  return folder === "closed"
+    ? requestedClose(root, id).pipe(Effect.flatMap((bound) => untilFree(id, attempt(bound))))
+    : untilFree(id, attempt(null))
 }
 
 export const rewriteNew = rewriteIn("new")

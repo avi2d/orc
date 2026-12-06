@@ -80,7 +80,7 @@ export const backlogVerbHelp: Record<BacklogVerb, HelpEntry> = {
   posted: {
     usage: ["orc backlog posted <task-id|event-key>"],
     summary: "Mark a closed task or an event as posted to the chat",
-    about: "Records that the chat posted a closed task or an event, so no later chat posts it again.",
+    about: "Records that the chat posted a closed task or an event, so no later chat posts it again. If the task closes again before the mark is written, orc refuses it and leaves the new close unposted, because the chat posted only the earlier close. Fetch and post the new close, then mark it.",
     options: [],
     examples: ["orc backlog posted orc-9"]
   },

@@ -386,7 +386,9 @@ Examples:
 Usage: orc backlog posted <task-id|event-key>
 
 Records that the chat posted a closed task or an event, so no later chat posts
-it again.
+it again. If the task closes again before the mark is written, orc refuses it
+and leaves the new close unposted, because the chat posted only the earlier
+close. Fetch and post the new close, then mark it.
 
 Examples:
   orc backlog posted orc-9

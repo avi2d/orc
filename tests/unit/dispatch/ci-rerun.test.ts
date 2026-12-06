@@ -3,13 +3,13 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Deferred, Effect, Fiber, FileSystem, Layer, Result } from "effect"
+import { Deferred, Effect, Fiber, FileSystem, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { openItems } from "../../../packages/run/src/entities/attention/attention"
 import { routePullRequestWithRetry } from "../../../packages/run/src/entities/attention/pull-request-retry"
 import { routePullRequest } from "../../../packages/run/src/entities/attention/beat-items"
-import { claimTask, closeStartedTask, findTask, markCiRerun, markPosted, writeTaken } from "../../../packages/run/src/entities/backlog/index"
+import { type BacklogError, claimTask, closeStartedTask, findTask, markCiRerun, markPosted, type TaskFileError, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { unpostedEvents } from "../../../packages/run/src/entities/events/index"
 import { sendBackClosedTask } from "../../../packages/run/src/entities/parked-runs/index"
 import { redRuns, type PullRequestView } from "../../../packages/run/src/entities/pull-request/pr-view"
@@ -228,33 +228,36 @@ describe("a red check on a ship task's PR", () => {
     })
   })
 
-  test.each(["posting", "rerun"])("does not lose state when %s holds the closed-task grab", async (writer) => {
+  test.each(["posting", "rerun"])("a writer that misses the grab %s holds waits for it and keeps both changes", async (writer) => {
     await withBacklog(async (root) => {
       await closeWithPr(root)
       const marker = { pr, runs: ["4242"], at: "2026-10-27T12:00:00.000Z" }
       await run(Effect.gen(function*() {
         const fs = yield* FileSystem.FileSystem
-        let overlapped = false
+        const missed = yield* Deferred.make<void>()
+        const contenders: Array<Fiber.Fiber<boolean, BacklogError | TaskFileError>> = []
+        const contenderFs = {
+          ...fs,
+          rename: (from: string, to: string) => fs.rename(from, to).pipe(Effect.tapError(() => Deferred.succeed(missed, undefined)))
+        } satisfies FileSystem.FileSystem
         const grabbedFs = {
           ...fs,
           readFileString: (path: string, options?: Parameters<typeof fs.readFileString>[1]) =>
             fs.readFileString(path, options).pipe(Effect.tap(() => {
-              if (!path.startsWith(join(root, "closed") + "/")) {
+              if (contenders.length > 0 || !path.includes(".grab-")) {
                 return Effect.void
               }
               return Effect.gen(function*() {
-                overlapped = true
-                const attempt = yield* (writer === "posting" ? markCiRerun(root, "orc-1", marker) : markPosted(root, "orc-1", marker.at)).pipe(
-                  Effect.provideService(FileSystem.FileSystem, fs),
-                  Effect.result
-                )
-                expect(Result.isFailure(attempt)).toBe(true)
+                contenders.push(yield* (writer === "posting" ? markCiRerun(root, "orc-1", marker) : markPosted(root, "orc-1", marker.at)).pipe(
+                  Effect.provideService(FileSystem.FileSystem, contenderFs),
+                  Effect.forkChild
+                ))
+                yield* Deferred.await(missed)
               })
             }))
         } satisfies FileSystem.FileSystem
         expect(yield* (writer === "posting" ? markPosted(root, "orc-1", marker.at) : markCiRerun(root, "orc-1", marker)).pipe(Effect.provideService(FileSystem.FileSystem, grabbedFs))).toBe(true)
-        expect(overlapped).toBe(true)
-        expect(yield* (writer === "posting" ? markCiRerun(root, "orc-1", marker) : markPosted(root, "orc-1", marker.at))).toBe(true)
+        expect(yield* Effect.forEach(contenders, Fiber.join)).toEqual([true])
       }))
       const task = await run(findTask(root, "orc-1"))
       expect(task.ciReruns).toEqual([marker])

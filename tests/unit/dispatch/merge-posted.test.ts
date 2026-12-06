@@ -10,7 +10,7 @@ import { closeWithPr, pr, run } from "../../lib/closed-task"
 const postedAt = "2026-10-27T12:00:00.000Z"
 const approved = { head: "a".repeat(40), green: ["ci / test"] }
 
-test("a merge stage that misses the grab markPosted then releases retries and keeps both changes", async () => {
+test("a merge stage that finds markPosted holding the grab waits for it and keeps both changes", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-merge-posted-"))
   try {
     await closeWithPr(root)
@@ -27,17 +27,16 @@ test("a merge stage that misses the grab markPosted then releases retries and ke
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const missed = yield* Deferred.make<void>()
-      const posted = yield* Deferred.make<void>()
       const stageFs = {
         ...fs,
-        rename: (from: string, to: string) => fs.rename(from, to).pipe(Effect.tapError(() => Deferred.succeed(missed, undefined).pipe(Effect.andThen(Deferred.await(posted)))))
+        rename: (from: string, to: string) => fs.rename(from, to).pipe(Effect.tapError(() => Deferred.succeed(missed, undefined)))
       } satisfies FileSystem.FileSystem
       const stages: Array<Fiber.Fiber<void>> = []
       const postingFs = {
         ...fs,
         readFileString: (file: string, options?: Parameters<typeof fs.readFileString>[1]) =>
           fs.readFileString(file, options).pipe(Effect.tap(() => {
-            if (stages.length > 0 || !file.startsWith(join(root, "closed") + "/")) {
+            if (stages.length > 0 || !file.includes(".grab-")) {
               return Effect.void
             }
             return Effect.gen(function*() {
@@ -51,7 +50,6 @@ test("a merge stage that misses the grab markPosted then releases retries and ke
           }))
       } satisfies FileSystem.FileSystem
       expect(yield* markPosted(root, "orc-1", postedAt).pipe(Effect.provideService(FileSystem.FileSystem, postingFs))).toBe(true)
-      yield* Deferred.succeed(posted, undefined)
       expect(stages).toHaveLength(1)
       yield* Effect.forEach(stages, Fiber.join)
     }))
