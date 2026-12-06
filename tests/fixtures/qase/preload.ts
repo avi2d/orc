@@ -30,18 +30,20 @@ const upload = async (request: Request): Promise<unknown> => {
   })
 }
 
+const answerCase = (request: Request): unknown => {
+  if (scenario === "missing-case") return undefined
+  if (request.method === "PATCH") {
+    if (scenario === "failed-automation") return new Response("private-response-sentinel", { status: 403 })
+    if (scenario === "invalid-automation-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
+    if (scenario !== "dropped-automation") automation = 2
+    return { id: 1 }
+  }
+  return { id: 1, automation, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
+}
+
 const answer = (path: string, body: string, request: Request): unknown => {
   switch (path) {
-    case "case/ORC/1": {
-      if (scenario === "missing-case") return undefined
-      if (request.method === "PATCH") {
-        if (scenario === "failed-automation") return new Response("private-response-sentinel", { status: 403 })
-        if (scenario === "invalid-automation-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
-        if (scenario !== "dropped-automation") automation = 2
-        return { id: 1 }
-      }
-      return { id: 1, automation, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
-    }
+    case "case/ORC/1": return answerCase(request)
     case "run/ORC": return { id: 92 }
     case "attachment/ORC": return upload(request)
     case "result/ORC/92":

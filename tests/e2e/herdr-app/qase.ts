@@ -52,7 +52,7 @@ const readCase = response(Schema.Struct({
 
 const casePath = (id: number) => "case/" + project + "/" + id
 
-export const checkCase = async (request: ReturnType<typeof qaseClient>, number: number, count: number) => {
+export const checkCase = async (request: ReturnType<typeof qaseClient>, number: number, count: number): Promise<ReturnType<typeof readCase>["result"]> => {
   const entry = readCase(await request(casePath(number))).result
   const { id, steps } = entry
   if (id !== number) throw new QaseReportError("Qase returned a different case ID.")

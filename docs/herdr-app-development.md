@@ -207,7 +207,7 @@ The command sends each case's elapsed time in milliseconds and checks that Qase 
 After it publishes, the command prints the new Qase run URL.
 Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
 Publishing completes the run before changing any case metadata.
-Only GitHub Actions pushes to `refs/heads/main` mark verified passed cases as automated.
+Only [GitHub Actions](https://github.com/features/actions) pushes to `refs/heads/main` mark verified passed cases as automated.
 Pull requests, pushes to other refs, and local proof leave case metadata unchanged.
 If an automation mark fails or Qase drops it, the command warns in the job log without failing the completed report.
 
