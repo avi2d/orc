@@ -90,6 +90,7 @@ export default defineConfig({
   test: {
     extraLocalFiles: ["tests/e2e/retired-name.test.ts"],
     affected: {
+      "packages/herdr-app/**": ["tests/e2e/pack.test.ts"],
       "packages/run/{agents,src}/**": bundleTests,
       "packages/run/scripts/bundle.ts": bundleTests,
       "tests/e2e/bundle.ts": ["tests/e2e/e2e-bundle.test.ts"],
