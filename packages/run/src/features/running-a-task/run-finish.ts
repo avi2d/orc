@@ -172,7 +172,9 @@ const openPullRequest = Effect.fnUntraced(function*(
 ): Effect.fn.Return<DirectPrRecord, OrcRunError> {
   yield* checkpoints.pullRequestStart(new Date().toISOString())
   const logged = yield* runGit(run.spawner, run.git, ["log", "-1", "--format=%H%n%s", run.branch], run.worktreeDir)
-  const [head, subject] = logged.stdout.trim().split("\n")
+  const lines = logged.stdout.trim().split("\n")
+  const head = lines.at(0)
+  const subject = lines.at(1)
   if (logged.exitCode !== 0 || !head) {
     return yield* new OrcRunError({ message: "orc: cannot read the PR head of " + run.branch })
   }

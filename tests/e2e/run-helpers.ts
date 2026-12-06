@@ -182,6 +182,16 @@ const stubGh = async (forgeBodyFile?: string) => {
 
 type ForgeOutcome = StepOutcome & { readonly ghCalls: string; readonly ghBody: string | null }
 
+const withForgeStub = async (forgeBodyFile: string | undefined, run: (extraPath: string) => Promise<StepOutcome>): Promise<ForgeOutcome> => {
+  const gh = await stubGh(forgeBodyFile)
+  try {
+    const outcome = await run(gh.dir + ":")
+    return { ...outcome, ghCalls: await Bun.file(gh.calls).text(), ghBody: await gh.body() }
+  } finally {
+    await rm(gh.dir, { recursive: true, force: true })
+  }
+}
+
 const fixtureGit: typeof hostGitShim = (fs, path, realGit) =>
   Effect.gen(function*() {
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "orc-fixture-git-" })
@@ -206,37 +216,22 @@ export const runStepAs = (dir: string, home: string, sandbox: FakeAgent, facts: 
   runStepWith(dir, home, withEmptyReview(sandbox), unexpectedChecks, [], hostGitShim, () => fixtureDelivery, "", facts)
 
 export const runDirectPrStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewers: ReviewTurns = fixedReviewers(reviewer), facts: Pick<RunFacts, "implementerModel"> & { readonly forgeBodyFile?: string } = {}): Promise<ForgeOutcome> => {
-  const gh = await stubGh(facts.forgeBodyFile)
-  try {
-    const outcome = await runStepWith(dir, home, sandbox, execCheck, [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
-      ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewers }), gh.dir + ":", { ...handRunFacts, ...facts })
-    return { ...outcome, ghCalls: await Bun.file(gh.calls).text(), ghBody: await gh.body() }
-  } finally {
-    await rm(gh.dir, { recursive: true, force: true })
-  }
+  return withForgeStub(facts.forgeBodyFile, (extraPath) =>
+    runStepWith(dir, home, sandbox, execCheck, [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
+      ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewers }), extraPath, { ...handRunFacts, ...facts }))
 }
 
 export const runOrcDeliveryStep = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, reviewers: ReviewTurns = fixedReviewers(reviewer), options: Pick<RunFacts, "worktreeDir" | "implementerModel" | "fixerModel"> & { readonly resumeRun?: string; readonly runId?: string; readonly answers?: ReadonlyArray<QuestionAnswer>; readonly forgeBodyFile?: string } = {}): Promise<ForgeOutcome> => {
   const config = await Effect.runPromise(readOrcConfig(home).pipe(Effect.provide(BunServices.layer)))
-  const gh = await stubGh(options.forgeBodyFile)
-  try {
-    const outcome = await runStepWith(dir, home, sandbox, execCheck, options.answers ?? [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
-      ({ kind: "orc", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir: options.worktreeDir ?? worktreeDir, branch: "orc/test" }), reviewers, maxFixRounds: config.review.maxFixRounds }), gh.dir + ":", { ...handRunFacts, ...options }, options.resumeRun === undefined ? null : { runId: options.runId ?? "step-run-2", resumeRun: options.resumeRun })
-    return { ...outcome, ghCalls: await Bun.file(gh.calls).text(), ghBody: await gh.body() }
-  } finally {
-    await rm(gh.dir, { recursive: true, force: true })
-  }
+  return withForgeStub(options.forgeBodyFile, (extraPath) =>
+    runStepWith(dir, home, sandbox, execCheck, options.answers ?? [], fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
+      ({ kind: "orc", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir: options.worktreeDir ?? worktreeDir, branch: "orc/test" }), reviewers, maxFixRounds: config.review.maxFixRounds }), extraPath, { ...handRunFacts, ...options }, options.resumeRun === undefined ? null : { runId: options.runId ?? "step-run-2", resumeRun: options.resumeRun }))
 }
 
 export const runDirectPrResume = async (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, answers: ReadonlyArray<QuestionAnswer>, forgeBodyFile?: string): Promise<ForgeOutcome> => {
-  const gh = await stubGh(forgeBodyFile)
-  try {
-    const outcome = await runStepWith(dir, home, sandbox, execCheck, answers, fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
-      ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewers: fixedReviewers(reviewer) }), gh.dir + ":", handRunFacts, { runId: "step-run-2", resumeRun: "step-run-1" })
-    return { ...outcome, ghCalls: await Bun.file(gh.calls).text(), ghBody: await gh.body() }
-  } finally {
-    await rm(gh.dir, { recursive: true, force: true })
-  }
+  return withForgeStub(forgeBodyFile, (extraPath) =>
+    runStepWith(dir, home, sandbox, execCheck, answers, fixtureGit, (spawner, hostGit, pathEnv, worktreeDir) =>
+      ({ kind: "direct-PR", opener: subprocessPullRequestOpener({ spawner, git: hostGit, gh: "gh", pathEnv, worktreeDir, branch: "orc/test" }), reviewers: fixedReviewers(reviewer) }), extraPath, handRunFacts, { runId: "step-run-2", resumeRun: "step-run-1" }))
 }
 
 const runStepWith = (dir: string, home: string, sandbox: FakeAgent, execCheck: FakeCheck, answers: ReadonlyArray<QuestionAnswer>, prepareGit: typeof hostGitShim, deliver: DelivererFor, extraPath: string, facts: RunFacts = handRunFacts, resume: { readonly runId: string; readonly resumeRun: string } | null = null): Promise<StepOutcome> =>

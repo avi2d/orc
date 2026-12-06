@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 import { collectOutput } from "../../shared/process/index"
 import { hostGitSafetyEnv } from "../../shared/sandbox/index"
@@ -70,7 +70,7 @@ const refreshOpenPr = Effect.fnUntraced(function*<E>(opener: PullRequestOpener, 
   const live = yield* opener.readBody(url)
   if (live.exitCode !== 0) return "gh pr view failed: " + firstLine(live) + "."
   const decoded = decodeBody(live.stdout)
-  if (decoded._tag === "None") return "gh pr view did not return a readable body."
+  if (Option.isNone(decoded)) return "gh pr view did not return a readable body."
   const current = decoded.value.body
   const refreshed = replaceValidationRecord(current, publication.validation)
   if (refreshed.kind === "invalid") return "The Orc Validation record is edited or ambiguous."

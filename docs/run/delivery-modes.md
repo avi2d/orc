@@ -125,7 +125,7 @@ The closed Validation record names the checked commit, the local checks, and the
 A failed review is not a clean review.
 If a later reviewer fails, the record keeps earlier findings and names the failure.
 The record lists open findings with their severity, location, description, action, and the fix loop's reason for leaving them.
-It does not report live GitHub checks.
+It does not report live [GitHub](https://github.com) checks.
 
 On reuse, Orc reads the current PR body and replaces only its own Validation record.
 It keeps edits to the author sections byte for byte, including the CRLF line endings that GitHub's web editor saves, and leaves other publishers' records alone.
