@@ -23,6 +23,8 @@ const modFiles = [
   "icons/keyboard.svg",
   "icons/message-circle.svg",
   "icons/monitor.svg",
+  "icons/opencode-graphite.svg",
+  "icons/opencode-paper.svg",
   "icons/right.svg",
   "icons/settings.svg",
   "icons/user-round.svg",
