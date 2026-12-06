@@ -171,7 +171,7 @@ export class GalleryExample {
       }
       case "statusDot": return h_flex().gap(6).items_center().child(statusDot(t, story.status)).child(story.status)
       case "checkIcon": return h_flex().gap(6).items_center().child(checkIcon(t, story.state)).child(story.label)
-      case "vendorLogo": return h_flex().gap(6).items_center().child(vendorLogo(story.vendor)).child(story.label)
+      case "vendorLogo": return h_flex().gap(6).items_center().child(vendorLogo(t, story.vendor)).child(story.label)
       case "alert": return alert(t, story.id, { ...story.shown, actions: (story.shown.actions ?? []).map((label, index) => ({
         id: `${story.id}-action-${index}`,
         label,

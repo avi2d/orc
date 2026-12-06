@@ -27,12 +27,27 @@ type IconName = "circle-check" | "circle-x" | "circle-alert" | "circle-dashed" |
 const statusIcon = (name: IconName, size: number, colour: Color): Element =>
   name === "spinner" ? novaSpinner(colour, size) : novaIcon(name, size, colour)
 
-export type Vendor = "claude" | "openai"
+export type Vendor = "claude" | "openai" | "opencode"
+export type VendorMark = Vendor | "unknown"
 
 const logoSize = 14
 
-export const vendorLogo = (vendor: Vendor | null): Element =>
-  vendor === null ? div().size(logoSize).flex_none() : image(vendor === "claude" ? "icons/claude.svg" : "icons/codex.svg").w(logoSize).h(logoSize).flex_none()
+const builtInLogos = {
+  claude: "icons/claude.svg",
+  openai: "icons/codex.svg"
+} as const satisfies Record<Exclude<Vendor, "opencode">, string>
+
+const opencodeLogos = {
+  light: "mods/orc-design-system/icons/opencode-paper.svg",
+  dark: "mods/orc-design-system/icons/opencode-graphite.svg"
+} as const
+
+export const vendorLogo = (t: Palette, vendor: VendorMark | null): Element => {
+  if (vendor === null) return div().size(logoSize).flex_none()
+  if (vendor === "unknown") return novaIcon("bot", logoSize, t.muted)
+  const path = vendor === "opencode" ? opencodeLogos[t.mode] : builtInLogos[vendor]
+  return image(path).w(logoSize).h(logoSize).flex_none()
+}
 
 export type CheckState = "running" | "passed" | "failed"
 
@@ -103,7 +118,7 @@ export const groupRow = (t: Palette, id: string, label: string, count: number, f
 
 export interface RunRowShown {
   readonly status: CardStatus
-  readonly vendor: Vendor | null
+  readonly vendor: VendorMark | null
   readonly title: string
   readonly detail: string | null
   readonly duration: string | null
@@ -112,7 +127,7 @@ export interface RunRowShown {
 export const runRow = (t: Palette, id: string, shown: RunRowShown, selected: boolean): Element =>
   novaItemRow(t.mode, selected).id(id).h(listRowHeight).px(8).gap(8).text_size(13)
     .child(statusDot(t, shown.status).tooltip(shown.status))
-    .child(vendorLogo(shown.vendor))
+    .child(vendorLogo(t, shown.vendor))
     .child(div().flex_1().min_w_0().truncate().text_color(t.foreground).child(shown.title))
     .child(div().flex_none().text_size(12).text_color(t.muted).child(shown.detail ?? ""))
     .child(div().w(30).flex_none().flex().justify_end().text_size(12).text_color(t.muted).child(shown.duration ?? ""))
