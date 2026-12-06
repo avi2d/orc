@@ -211,10 +211,13 @@ Only [GitHub Actions](https://github.com/features/actions) pushes to `refs/heads
 Pull requests, pushes to other refs, and local proof leave case metadata unchanged.
 If an automation mark fails or Qase drops it, the command warns in the job log without failing the completed report.
 
+### Publish in CI
+
 In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
 The Qase token is available only to the step that checks the case and publishes the result.
 Each attempt that publishes gets one Qase run for all automated cases.
-When a rerun repeats only the `qase` job, the current attempt has no `herdr-app` artifact, so the job reads the artifact of the latest earlier attempt that has one.
+When a rerun repeats only the `qase` job, the job reads an earlier artifact only if the Herdr App job has the same start time in both attempts.
+If the job ran again without producing evidence, publishing fails instead of using older evidence.
 The job stops without publishing when an artifact lookup or download fails, or when an attempt has more than one `herdr-app` job.
 An attachment upload times out after 180 seconds and retries up to three times, with waits of 1, 2 and 4 seconds.
 The command stops with an error after 20 minutes in total, and the error names the step it was on.

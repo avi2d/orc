@@ -33,10 +33,10 @@ const run = async (scenario: string) => {
   }
 }
 
-test("a Qase-only rerun uses the previous Herdr artifact instead of failing on the missing job", async () => {
+test("refuses an absent Herdr job instead of publishing unverified earlier evidence", async () => {
   const result = await run("missing-job")
-  expect(result.exitCode, result.stderr).toBe(0)
-  expect(result.stdout).toContain("published evidence from artifacts-101")
+  expect(result.exitCode).toBe(1)
+  expect(result.stdout).not.toContain("published evidence")
 })
 
 test("confirmed artifact absence permits fallback instead of failing the Qase-only rerun", async () => {
@@ -44,6 +44,15 @@ test("confirmed artifact absence permits fallback instead of failing the Qase-on
   expect(result.exitCode, result.stderr).toBe(0)
   expect(result.stdout).toContain("published evidence from artifacts-101")
 })
+
+test.each(["failed-job", "new-success"])(
+  "a rerun after a new Herdr App job does not publish stale passing evidence: %s", async (scenario) => {
+    const result = await run(scenario)
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr).toContain("Nothing was published to Qase.")
+    expect(result.stdout).not.toContain("published evidence")
+  }
+)
 
 test("a current artifact publishes current evidence instead of an older attempt", async () => {
   const result = await run("available")

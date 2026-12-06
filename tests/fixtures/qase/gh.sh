@@ -6,13 +6,15 @@ if [[ $1 == api ]]; then
     */attempts/2/jobs?*)
       case ${TEST_QASE_CI_SCENARIO:?} in
         missing-job) exit 0 ;;
-        ambiguous-job) printf '202\n203\n' ;;
-        *) printf '202\n' ;;
+        ambiguous-job) printf '202|2026-12-06T10:00:00Z|success\n203|2026-12-06T10:00:00Z|success\n' ;;
+        failed-job) printf '202|2026-12-06T11:00:00Z|failure\n' ;;
+        new-success) printf '202|2026-12-06T11:00:00Z|success\n' ;;
+        *) printf '202|2026-12-06T10:00:00Z|success\n' ;;
       esac ;;
-    */attempts/1/jobs?*) printf '101\n' ;;
+    */attempts/1/jobs?*) printf '101|2026-12-06T10:00:00Z|success\n' ;;
     */artifacts?name=artifacts-202)
       case ${TEST_QASE_CI_SCENARIO:?} in
-        missing-artifact) printf '0\n' ;;
+        missing-artifact|failed-job|new-success) printf '0\n' ;;
         query-error) printf 'artifact query failed\n' >&2; exit 1 ;;
         *) printf '1\n' ;;
       esac ;;
