@@ -1,5 +1,5 @@
 import type { CardStatus } from "./agents"
-import type { AlertShown, ButtonLook, CheckState, ControlSize, RunRowShown, Vendor } from "./nova-orc"
+import type { AlertShown, ButtonLook, CheckState, ControlSize, RunRowShown, VendorMark } from "./nova-orc"
 import type { AskOption, Thread, ThreadCard, ThreadLine } from "./thread"
 
 const novaSpecimens = [
@@ -35,7 +35,7 @@ type Example =
   | { readonly component: "radio"; readonly checked: boolean }
   | { readonly component: "statusDot"; readonly status: CardStatus }
   | { readonly component: "checkIcon"; readonly state: CheckState }
-  | { readonly component: "vendorLogo"; readonly vendor: Vendor | null }
+  | { readonly component: "vendorLogo"; readonly vendor: VendorMark | null }
   | { readonly component: "alert"; readonly shown: AlertExample }
   | { readonly component: "uniformRows"; readonly rows: ReadonlyArray<GalleryRow> }
   | { readonly component: "linkedText"; readonly text: string }
@@ -126,6 +126,8 @@ export const galleryStories: ReadonlyArray<GalleryStory> = [
   { id: "check-icon.failed", label: "Failed", component: "checkIcon", state: "failed" },
   { id: "vendor-logo.claude", label: "Claude", component: "vendorLogo", vendor: "claude" },
   { id: "vendor-logo.openai", label: "OpenAI", component: "vendorLogo", vendor: "openai" },
+  { id: "vendor-logo.opencode", label: "OpenCode", component: "vendorLogo", vendor: "opencode" },
+  { id: "vendor-logo.unknown", label: "Unknown provider", component: "vendorLogo", vendor: "unknown" },
   { id: "vendor-logo.empty", label: "No vendor", component: "vendorLogo", vendor: null },
   { id: "alert.neutral", label: "Title only", component: "alert", shown: { tone: "neutral", title: "No matching runs" } },
   { id: "alert.info", label: "Waiting for data", component: "alert", shown: { tone: "info", title: "Reading the runs", body: "Waiting for the run list." } },

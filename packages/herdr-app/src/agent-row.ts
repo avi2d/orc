@@ -1,11 +1,11 @@
 import { type Card, type Standing, prNumber } from "./agents"
-import type { Vendor } from "./nova-orc"
+import type { Vendor, VendorMark } from "./nova-orc"
 import type { RunFacts, StepAgent } from "./run-agent"
 
 export interface RowFacts {
   readonly title: string
   readonly model: string | null
-  readonly vendor: Vendor | null
+  readonly vendor: VendorMark | null
   readonly duration: string | null
   readonly waits: string | null
 }
@@ -21,11 +21,23 @@ export const shortModel = (agent: StepAgent): string => {
 }
 
 export const vendorOf = (model: string): Vendor | null => {
-  const provider = model.includes("/") ? model.slice(0, model.indexOf("/")) : ""
-  const name = bareModel(model)
-  if (name.startsWith("claude") || provider === "anthropic" || provider === "claude-bridge") return "claude"
-  if (name.startsWith("gpt") || provider.startsWith("openai")) return "openai"
-  return null
+  const slash = model.indexOf("/")
+  if (slash === -1) {
+    if (model.startsWith("claude-")) return "claude"
+    if (model.startsWith("gpt-")) return "openai"
+    return null
+  }
+  switch (model.slice(0, slash)) {
+    case "anthropic":
+    case "claude-bridge":
+    case "claude": return "claude"
+    case "openai":
+    case "openai-codex":
+    case "codex": return "openai"
+    case "opencode":
+    case "opencode-go": return "opencode"
+    default: return null
+  }
 }
 
 const titleWords = 3
@@ -105,7 +117,7 @@ export const rowFacts = (card: Pick<Card, "id" | "title" | "standing">, facts: R
   return {
     title: shortTitle(card.id, card.title),
     model: agent === null ? null : shortModel(agent),
-    vendor: agent === null ? null : vendorOf(agent.model),
+    vendor: agent === null ? null : vendorOf(agent.model) ?? "unknown",
     duration: rowDuration(card, facts, now),
     waits: waitsOn(card.standing)
   }

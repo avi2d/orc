@@ -33,10 +33,10 @@ const statusMark = (t: Palette, status: StepStatus): Element => {
 
 export const reviewModel = (t: Palette, step: Pick<ShownStep, "model" | "thinking">): ReadonlyArray<Element> => {
   if (step.model === null) return []
-  const vendor = vendorOf(step.model)
+  const vendor = vendorOf(step.model) ?? "unknown"
   const model = modelLabel(step.model)
   return [h_flex().gap(6).items_start().min_w_0()
-    .child(vendor === null ? novaIcon("bot", 14, t.muted).flex_none() : vendorLogo(vendor))
+    .child(vendorLogo(t, vendor))
     .child(novaText(step.thinking === null ? model : `${model} · ${step.thinking} thinking`, "xs").min_w_0().text_color(t.muted))]
 }
 
