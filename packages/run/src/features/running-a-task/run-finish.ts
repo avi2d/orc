@@ -1,15 +1,15 @@
 import { type Array as Arr, Effect } from "effect"
-import { type DirectPrRecord, openDirectPr, type PullRequestOpener } from "../../entities/pull-request/index"
-import { branchCommits, runGit } from "../../shared/process/index"
-import { isAgentFailureReason, OrcRunError } from "../../shared/lib/index"
+import { type DirectPrRecord, openDirectPr, type PullRequestOpener, validationRecord } from "../../entities/pull-request/index"
+import { runGit } from "../../shared/process/index"
+import { OrcRunError } from "../../shared/lib/index"
 import type { LongSessionCounts, PiTokenUse } from "../../entities/agent/index"
 import { prBodyFileName, type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
-import { type DiagramTurnResult, runDiagramTurn } from "./diagram-turn"
+import { type PrDraft, runPrDraft } from "./pr-draft"
+import { prAuthorBody, prRunResults, type ReviewSection } from "./pr-body"
 import type { PickedReviewer, ResumePlan, ReviewEligibility, ReviewerPick, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
-import { failedReviewSentence, reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
+import { reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
 import { type FailedReview, type ReviewOutcome, type ReviewFinding, reviewFailureOf } from "./review-outcome"
-import { beatReadsChecks } from "./checks"
-import { leftFindings, leftReasonLine, reviewStopReason, sameFinding, type LeftFinding, type ReviewStop } from "./left-findings"
+import { leftFindings, reviewStopReason, sameFinding, type ReviewStop } from "./left-findings"
 import type { NoReviewerRoom } from "./reviewer-map"
 import { writeReviewWait } from "./review-wait"
 
@@ -21,11 +21,6 @@ type OrcLoopEnd =
     readonly stop: ReviewStop
     readonly askUserFindings: ReadonlyArray<ReviewFinding>
   }
-
-type ReviewSection =
-  | { readonly kind: "failed"; readonly reason: string }
-  | { readonly kind: "unfixed"; readonly findings: ReadonlyArray<ReviewFinding>; readonly failedReview?: FailedReview | undefined }
-  | { readonly kind: "left"; readonly findings: ReadonlyArray<LeftFinding>; readonly failedReview?: FailedReview | undefined }
 
 const reviewSignIn = (review: ReviewOutcome): Pick<OrcRunReport, "signInNeeded"> => {
   const signInNeeded = reviewFailureOf(review)?.signInNeeded
@@ -47,7 +42,7 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
     const checked = "Pi made " + commits.length.toString() + (commits.length === 1 ? " commit" : " commits") + " on " + run.branch + (rounds.at(-1)?.passed === true ? ", and the checks passed. " : ". No local checks ran. ")
     const settled = { ...base, commits, checksRounds: rounds, fixes, fixAttempts: fixes.length }
     const eligibility = yield* reviewEligibility(run, plan, checkpoints)
-    const drawDiagram = drawWithFirstReviewer(run, run.delivery.reviewers, runAgent, eligibility)
+    const draftBody = draftWithFirstReviewer(run, run.delivery.reviewers, runAgent, eligibility)
     if (run.delivery.kind === "orc") {
       if (orcLoop === undefined) {
         return yield* new OrcRunError({ message: "orc: an orc delivery run reached its PR without the review fix loop" })
@@ -57,7 +52,7 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
         return { ...settled, ...reviewSignIn(orcLoop.review), completed: false, prLink: null, endReason: reviewed }
       }
       const left = leftFindings(orcLoop.review.findings, orcLoop.sentPerRound, orcLoop.stop, orcLoop.askUserFindings)
-      const pr = yield* openPullRequest(run, run.delivery.opener, drawDiagram, rounds, checkpoints, { kind: "left", findings: left, failedReview: orcLoop.review.failedReview })
+      const pr = yield* openPullRequest(run, run.delivery.opener, draftBody, rounds, checkpoints, { kind: "left", findings: left, failedReview: orcLoop.review.failedReview })
       return { ...settled, ...reviewSignIn(orcLoop.review), completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + "The review fix loop stopped because " + reviewStopReason(orcLoop.stop) + ". " + pr.result }
     }
     const { opener, reviewers } = run.delivery
@@ -67,7 +62,7 @@ export const finishAfterChecks = (run: HistoryRun, base: { readonly runId: strin
         const at = new Date().toISOString()
         yield* checkpoints.reviewDone(null, 1, review, at, at)
       }
-      const pr = yield* openPullRequest(run, opener, drawDiagram, rounds, checkpoints, unfixedSection(review))
+      const pr = yield* openPullRequest(run, opener, draftBody, rounds, checkpoints, unfixedSection(review))
       const reviewed = checked + reviewSentence(review)
       return { ...settled, ...reviewSignIn(review), completed: pr.status === "opened", prLink: pr.prLink, endReason: reviewed + pr.result }
     }).pipe(
@@ -156,115 +151,49 @@ const pickedRound = (
     return yield* mergedReview(run, round, findings, null)
   })
 
-const findingLine = (finding: ReviewFinding): string =>
-  "- " + finding.severity + " `" + finding.id + "` at `" + finding.file + (finding.line === null ? "" : ":" + finding.line.toString()) + "`: " + finding.description + " Action: " + finding.action
-
-const leftFindingLines = (left: LeftFinding): string =>
-  findingLine(left.finding) + "\n  - " + leftReasonLine(left.reason)
-
-export interface PrBodyInput {
-  readonly why: string | null
-  readonly taskText: string
-  readonly subjects: ReadonlyArray<string>
-  readonly diagram: string | null
-  readonly passed: ReadonlyArray<string>
-  readonly review: ReviewSection
-}
-
-const checkedSentence = (passed: ReadonlyArray<string>): string =>
-  passed.length === 0
-    ? "orc opened this PR without local checks. " + beatReadsChecks
-    : "orc opened this PR after " + passed.join(", ") + " passed."
-
-const openCountLine = (findings: ReadonlyArray<unknown>, subject: string, none: string): string =>
-  findings.length === 0
-    ? none
-    : subject + " left " + findings.length.toString() + (findings.length === 1 ? " finding" : " findings") + " open, listed below."
-
-const reviewStatusLine = (section: ReviewSection): string => {
-  if (section.kind === "failed") {
-    return "The review turn failed, so this PR lists no review findings." + (isAgentFailureReason(section.reason) ? " " + section.reason.replace(/\s+/g, " ").trim() : "")
-  }
-  if (section.failedReview === undefined) {
-    return openCountLine(section.findings, "The review", "The review found nothing.")
-  }
-  return failedReviewSentence(section.failedReview) + "\n" + openCountLine(section.findings, "The reviews before it", "The reviews before it found nothing.")
-}
-
-const openFindingLines = (section: ReviewSection): string => {
-  if (section.kind === "failed" || section.findings.length === 0) {
-    return ""
-  }
-  if (section.kind === "unfixed") return "\n## Open review findings\n\n" + section.findings.map(findingLine).join("\n") + "\n"
-  const open = section.findings.filter((left) => left.finding.action !== "ask-user")
-  const needsPerson = section.findings.filter((left) => left.finding.action === "ask-user")
-  const openSection = open.length === 0 ? "" : "\n## Open review findings\n\n" + open.map(leftFindingLines).join("\n") + "\n"
-  const personSection = needsPerson.length === 0 ? "" : "\n## Findings that need a person\n\n" + needsPerson.map(leftFindingLines).join("\n") + "\n"
-  return openSection + personSection
-}
-
-const reasonFallback = "No reason was recorded for this change; see What changed."
-
-const normalizedWords = (text: string): Array<string> =>
-  text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-
-const repeatsTaskText = (text: string, taskText: string): boolean => {
-  const words = normalizedWords(text)
-  const normalizedTask = " " + normalizedWords(taskText).join(" ") + " "
-  const copiedRun = words.some((_, index) =>
-    index + 8 <= words.length && normalizedTask.includes(" " + words.slice(index, index + 8).join(" ") + " ")
-  )
-  return copiedRun
-}
-
-export const prBody = (input: PrBodyInput): string => {
-  const reason = input.why?.trim() ?? ""
-  const why = reason === "" || repeatsTaskText(reason, input.taskText) ? reasonFallback : reason
-  const chart = input.diagram !== null && repeatsTaskText(input.diagram, input.taskText) ? null : input.diagram
-  const changed = input.subjects.length === 0
-    ? "No commits landed on the branch."
-    : input.subjects.map((subject) => "- " + subject).join("\n")
-  const diagram = chart === null ? "" : "\n## How it fits\n\n```mermaid\n" + chart + "\n```\n"
-  return "## Why\n\n" + why + "\n\n## What changed\n\n" + changed + "\n" + diagram + "\n## How it was checked\n\n" + checkedSentence(input.passed) + "\n" + reviewStatusLine(input.review) + "\n" + openFindingLines(input.review)
-}
-
-const drawWithFirstReviewer = (run: HistoryRun, turns: ReviewTurns, runAgent: SandboxOps["runAgent"], eligibility: ReviewEligibility): Effect.Effect<DiagramTurnResult> =>
+const draftWithFirstReviewer = (run: HistoryRun, turns: ReviewTurns, runAgent: SandboxOps["runAgent"], eligibility: ReviewEligibility): Effect.Effect<PrDraft | null> =>
   Effect.flatMap(turns, ([first]) => first(runAgent, eligibility)).pipe(
-    Effect.flatMap((picked) => runDiagramTurn(run, picked.runAgent, picked.reviewer)),
+    Effect.flatMap((picked) => runPrDraft(run, picked.runAgent, picked.reviewer)),
     Effect.catchTags({
-      NoReviewerRoom: () => Effect.succeed({ diagram: { kind: "none" }, why: null } as const),
-      OrcRunError: () => Effect.succeed({ diagram: { kind: "none" }, why: null } as const)
+      NoReviewerRoom: () => Effect.succeed(null),
+      OrcRunError: () => Effect.succeed(null)
     })
   )
 
-const openPullRequest = (
+const markdownBytes = (body: string): number => new TextEncoder().encode(body).byteLength
+
+const openPullRequest = Effect.fnUntraced(function*(
   run: HistoryRun,
   opener: PullRequestOpener,
-  drawDiagram: Effect.Effect<DiagramTurnResult>,
+  draftBody: Effect.Effect<PrDraft | null>,
   rounds: ReadonlyArray<ChecksRoundSummary>,
   checkpoints: RunCheckpoints,
   review: ReviewSection
-): Effect.Effect<DirectPrRecord, OrcRunError> =>
-  Effect.gen(function*() {
-    yield* checkpoints.pullRequestStart(new Date().toISOString())
-    const head = yield* runGit(run.spawner, run.git, ["log", "-1", "--format=%s", run.branch], run.worktreeDir).pipe(
-      Effect.map((logged) => logged.stdout.trim()),
-      Effect.catchTag("OrcRunError", () => Effect.succeed(""))
-    )
-    const listed = yield* branchCommits(run.spawner, run.git, run.branch, run.projectDir).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed([] as Array<OrcRunCommit>)))
-    const subjects = listed.map((commit) => commit.subject.trim()).filter((subject) => subject !== "")
-    const bodySubjects = subjects.length > 0 ? subjects : (head !== "" ? [head] : [])
-    const prepareBody = Effect.gen(function*() {
-      const drawn = yield* drawDiagram
-      const diagram = drawn.diagram.kind === "mermaid" ? drawn.diagram.chart : null
-      const taskText = yield* run.fs.readFileString(run.taskPath).pipe(Effect.catchTag("PlatformError", () => Effect.succeed("")))
-      const bodyFile = run.path.join(run.runDir, prBodyFileName)
-      yield* run.fs.writeFileString(bodyFile, prBody({ why: drawn.why, taskText, subjects: bodySubjects, diagram, passed: rounds.at(-1)?.checks.map((check) => check.name) ?? [], review })).pipe(
-        Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot write " + bodyFile + ": " + String(cause) }))
-      )
-      return bodyFile
-    })
-    const pr = yield* openDirectPr(opener, run.branch, head !== "" ? head : run.branch, prepareBody)
-    yield* checkpoints.pullRequestDone(pr)
-    return pr
+): Effect.fn.Return<DirectPrRecord, OrcRunError> {
+  yield* checkpoints.pullRequestStart(new Date().toISOString())
+  const logged = yield* runGit(run.spawner, run.git, ["log", "-1", "--format=%H%n%s", run.branch], run.worktreeDir)
+  const lines = logged.stdout.trim().split("\n")
+  const head = lines.at(0)
+  const subject = lines.at(1)
+  if (logged.exitCode !== 0 || !head) {
+    return yield* new OrcRunError({ message: "orc: cannot read the PR head of " + run.branch })
+  }
+  const authorBody = Effect.gen(function*() {
+    const draft = yield* draftBody
+    const taskText = yield* run.fs.readFileString(run.taskPath).pipe(Effect.catchTag("PlatformError", () => Effect.succeed("")))
+    const author = prAuthorBody(draft, taskText)
+    if (markdownBytes(author) > 8 * 1024) yield* Effect.logWarning("Orc's PR draft exceeds the 8 KiB author body budget.")
+    return author
   })
+  const bodyFile = run.path.join(run.runDir, prBodyFileName)
+  const writeBody = Effect.fnUntraced(function*(body: string) {
+    yield* run.fs.writeFileString(bodyFile, body).pipe(
+      Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot write " + bodyFile + ": " + String(cause) }))
+    )
+    return bodyFile
+  })
+  const validation = validationRecord(prRunResults(head, rounds.at(-1)?.checks ?? [], review))
+  const pr = yield* openDirectPr(opener, run.branch, subject?.trim() || run.branch, { authorBody, validation, writeBody })
+  yield* checkpoints.pullRequestDone(pr)
+  return pr
+})
