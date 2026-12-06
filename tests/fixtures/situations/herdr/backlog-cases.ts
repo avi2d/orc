@@ -77,5 +77,9 @@ export const backlogCases = {
         omits("boardPlanned", plannedTitle))
     ],
     click(["boardPlannedHeader", "Planned"], contains("boardAwaitingHeader", "Awaiting you"), planned)
-  ])
+  ]),
+  "ORC-67": visual("backlog-read", [
+    clickPoint(backlogTab, "Backlog", contains("boardReadStatus", "Reading the backlog"),
+      { kind: "blank", region: "boardLanes", element: "Backlog lanes" })
+  ], "before")
 }
