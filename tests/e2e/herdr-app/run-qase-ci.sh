@@ -18,7 +18,7 @@ jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts"
 scratch_root=$(mktemp -d "${RUNNER_TEMP:?}/orc-qase.XXXXXXXX")
 trap 'rm -rf -- "$scratch_root"' EXIT
 downloaded=false
-started_at=
+execution=
 for ((attempt=GITHUB_RUN_ATTEMPT; attempt>=1; attempt--)); do
   job=$(gh api "$jobs/$attempt/jobs?per_page=100" --paginate \
     --jq '.jobs[] | select(.name == "herdr-app") | [(.check_run_url | split("/") | last), .started_at, .conclusion] | join("|")')
@@ -27,21 +27,14 @@ for ((attempt=GITHUB_RUN_ATTEMPT; attempt>=1; attempt--)); do
     exit 1
   fi
   check_run=${BASH_REMATCH[1]}
-  job_started=${BASH_REMATCH[2]}
-  conclusion=${BASH_REMATCH[3]}
-  if [[ -z $started_at ]]; then started_at=$job_started; fi
-  if [[ $job_started != "$started_at" ]]; then
+  job_execution="${BASH_REMATCH[2]}|${BASH_REMATCH[3]}"
+  if [[ -z $execution ]]; then execution=$job_execution; fi
+  if [[ $job_execution != "$execution" ]]; then
     printf 'Herdr App ran again without evidence. Nothing was published to Qase.\n' >&2
     exit 1
   fi
   artifact_count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=artifacts-$check_run" --jq '.total_count')
-  if [[ $artifact_count == 0 ]]; then
-    if [[ $conclusion != success ]]; then
-      printf 'Herdr App failed without evidence. Nothing was published to Qase.\n' >&2
-      exit 1
-    fi
-    continue
-  fi
+  if [[ $artifact_count == 0 ]]; then continue; fi
   mkdir -p "$scratch_root/$attempt"
   gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "artifacts-$check_run" --dir "$scratch_root/$attempt"
   downloaded=true
