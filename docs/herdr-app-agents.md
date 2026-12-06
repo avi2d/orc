@@ -120,8 +120,9 @@ When the beat retries a run that finished with a PR but whose task then failed, 
 
 ### Read a run's changes
 
-The Changes column lists changed files and their added and deleted lines.
-Select a file to read its diff.
+The Changes column groups changed files by folder and shows each file's added and deleted lines.
+A chain of folders with no other entries appears on one row.
+Select a file to read its diff below the tree.
 The diff compares the branch with the commit where it left `origin/HEAD`.
 The column is absent when no files changed or the worktree is unavailable.
 
