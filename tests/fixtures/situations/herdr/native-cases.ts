@@ -105,6 +105,10 @@ const visualCases = {
     inPhase(1, inboxRefreshMs + refreshSlackMs, inspect(contains("inboxView", "orc attention --json exited 1"), contains("inboxView", lockedHome))),
     inPhase(2, inboxRefreshMs + refreshSlackMs, inspect(contains("inbox", question), omits("inboxView", "exited 1")))
   ]),
+  "ORC-68": visual("settings-read", [
+    clickPoint(settingsIcon, "Settings", contains("settingsReadStatus", "Reading local Orc settings"),
+      { kind: "blank", region: "settingsFileList", element: "Settings file list" })
+  ], "before"),
   "ORC-11": visual("run-died", [
     selectSettings("Files", contains("settingsSidebar", "Beat status"), contains("settingsSidebar", "Dispatch"), ...fileChecks)
   ], "before"),
