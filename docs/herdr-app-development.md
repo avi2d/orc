@@ -214,6 +214,10 @@ If an automation mark fails or Qase drops it, the command warns in the job log w
 In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
 The Qase token is available only to the step that checks the case and publishes the result.
 Each attempt that publishes gets one Qase run for all automated cases.
+When a rerun repeats only the `qase` job, the current attempt has no `herdr-app` artifact, so the job reads the artifact of the latest earlier attempt that has one.
+The job stops without publishing when an artifact lookup or download fails, or when an attempt has more than one `herdr-app` job.
+An attachment upload times out after 180 seconds and retries up to three times, with waits of 1, 2 and 4 seconds.
+The command stops with an error after 20 minutes in total, and the error names the step it was on.
 When `herdr-app` leaves only diagnostics, the `qase` job fails and publishes nothing.
 A run without the token, such as a pull request from a fork, skips publishing and says so in the job summary.
 Open that run from the `qase` job summary.
