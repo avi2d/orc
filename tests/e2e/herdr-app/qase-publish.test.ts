@@ -232,14 +232,27 @@ test("recovers when two attachment requests time out instead of abandoning the u
   expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(true)
 }, 15_000)
 
-test("fails after four attachment timeouts instead of retrying indefinitely", async () => {
+test("reports every exhausted attachment timeout instead of only the last failure", async () => {
   const published = await publish({ scenario: "attachment-slow-always" })
   expect(published.exitCode).toBe(1)
-  expect(published.stderr).toContain("Qase request failed for attachment (TimeoutError:")
+  const attempts = published.calls.filter(({ path }) => path === "attachment/ORC").length
+  expect(attempts).toBeGreaterThan(1)
+  expect(published.stderr).toContain("Qase request failed for attachment (" +
+    Array.from({ length: attempts }, () => "TimeoutError: The operation timed out.").join("; then ") + ").")
   expect(published.stderr).not.toContain("test-token-sentinel")
-  expect(published.calls.filter(({ path }) => path === "attachment/ORC")).toHaveLength(4)
   expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
 }, 15_000)
+
+test("a stalled upload hits the publish deadline with its case instead of waiting for CI cancellation", async () => {
+  const published = await publish({ scenario: "publish-deadline" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase publishing deadline exceeded while uploading batch: ORC-1.")
+  const deadline = published.calls.find(({ method, path }) => method === "CLOCK" && path === "setTimeout")
+  expect(Number(deadline?.body)).toBeGreaterThan(0)
+  expect(Number(deadline?.body)).toBeLessThan(30 * 60_000)
+  expect(published.calls.some(({ path }) => path === "attachment/ORC")).toBe(true)
+  expect(published.calls.some(({ path }) => path === "run/ORC")).toBe(false)
+})
 
 test.each([
   ["missing-case", "Qase returned HTTP 404 for case."],

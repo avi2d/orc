@@ -21,12 +21,17 @@ downloaded=false
 for ((attempt=GITHUB_RUN_ATTEMPT; attempt>=1; attempt--)); do
   check_run=$(gh api "$jobs/$attempt/jobs?per_page=100" --paginate \
     --jq '.jobs[] | select(.name == "herdr-app") | .check_run_url | split("/") | last')
-  [[ $check_run =~ ^[1-9][0-9]*$ ]] || continue
-  mkdir -p "$scratch_root/$attempt"
-  if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "artifacts-$check_run" --dir "$scratch_root/$attempt"; then
-    downloaded=true
-    break
+  [[ -n $check_run ]] || continue
+  if [[ ! $check_run =~ ^[1-9][0-9]*$ ]]; then
+    printf 'No unique Herdr App job in attempt %s. Nothing was published to Qase.\n' "$attempt" >&2
+    exit 1
   fi
+  artifact_count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=artifacts-$check_run" --jq '.total_count')
+  [[ $artifact_count != 0 ]] || continue
+  mkdir -p "$scratch_root/$attempt"
+  gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "artifacts-$check_run" --dir "$scratch_root/$attempt"
+  downloaded=true
+  break
 done
 if [[ $downloaded != true ]]; then
   printf 'Could not download Herdr App evidence from any attempt. Rerun the whole workflow.\n' >&2

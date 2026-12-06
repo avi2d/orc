@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs"
 import { appendFile } from "node:fs/promises"
 import { Schema } from "effect"
 
@@ -15,6 +16,14 @@ if (scenario === "attachment-slow-twice" || scenario === "attachment-slow-always
 const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
 if (!log) throw new Error("The Qase fixture needs a request log.")
+
+if (scenario === "publish-deadline") {
+  const timer = globalThis.setTimeout
+  globalThis.setTimeout = Object.assign((...args: Parameters<typeof timer>) => {
+    appendFileSync(log, JSON.stringify({ method: "CLOCK", path: "setTimeout", body: String(args[1]) }) + "\n")
+    return timer(args[0], Math.min(args[1] ?? 0, 1_000), ...args.slice(2))
+  }, timer)
+}
 
 let automation = scenario === "already-automated" ? 2 : 1
 let attachmentPosts = 0
@@ -91,6 +100,7 @@ globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: Re
     attachmentPosts += 1
     const dropped = scenario === "attachment-dropped-once" && attachmentPosts === 1
     if (dropped) throw Object.assign(new Error("upload " + attachmentPosts + " timed out"), { name: "TimeoutError" })
+    if (scenario === "publish-deadline") await Bun.sleep(2_000)
     if (scenario === "attachment-slow-always" || (scenario === "attachment-slow-twice" && attachmentPosts <= 2)) {
       const signal = init?.signal
       if (!signal) throw new Error("Missing timeout signal")

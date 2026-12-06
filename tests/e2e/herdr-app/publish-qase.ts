@@ -146,11 +146,15 @@ const postCase = async (request: ReturnType<typeof qaseClient>, runId: number, r
   verifySteps(recorded, steps)
 }
 
-const inBatches = async <A, B>(items: readonly A[], work: (item: A) => Promise<B>): Promise<B[]> => {
+const inBatches = async <A, B>(
+  items: readonly A[], work: (item: A) => Promise<B>, reportBatch: (batch: readonly A[]) => void
+): Promise<B[]> => {
   const results: B[] = []
   const concurrency = 4
   for (let offset = 0; offset < items.length; offset += concurrency) {
-    const batch = await Promise.allSettled(items.slice(offset, offset + concurrency).map(work))
+    const entries = items.slice(offset, offset + concurrency)
+    reportBatch(entries)
+    const batch = await Promise.allSettled(entries.map(work))
     for (const result of batch) {
       if (result.status === "rejected") {
         throw result.reason instanceof Error ? result.reason : new Error(String(result.reason))
@@ -168,38 +172,55 @@ const main = async (): Promise<void> => {
     return
   }
   const started = performance.now()
-  const { directory, group, title, description } = source()
-  const request = qaseClient(token)
-  const cases = group
-    ? await inBatches(nativeCaseIds, (id) => prepare(request, join(directory, id), id))
-    : [await prepare(request, directory)]
-  const uploading = performance.now()
-  const receipts = await inBatches(cases, async (reading) => {
-    const hashes = await uploadFiles(request, reading.directory, reading.steps.flatMap(({ names }) => names))
-    return { reading, hashes }
-  })
-  await summary(`Qase attachment upload: ${Math.round(performance.now() - uploading)} ms`)
-  const runs = "run/" + project
-  const label = group ? "Orc native Herdr App" : cases[0].caseId + " native Herdr App"
-  const runId = readRunId(await request(runs, {
-    method: "POST",
-    body: { title: label + " (" + title + ")", description, cases: cases.map(({ catalogCase }) => catalogCase.id), is_autotest: true }
-  })).result.id
-  const runLink = "https://app.qase.io/run/" + project + "/dashboard/" + runId
-  await inBatches(receipts, ({ reading, hashes }) => postCase(request, runId, reading, hashes))
-  readAccepted(await request(runs + "/" + runId + "/complete", { method: "POST", body: {} }))
-  if (process.env["GITHUB_ACTIONS"] === "true" && process.env["GITHUB_EVENT_NAME"] === "push" && process.env["GITHUB_REF"] === "refs/heads/main") {
-    await inBatches(cases.filter(({ status }) => status === "passed"), async ({ caseId, catalogCase }) => {
-      try {
-        await markCaseAutomated(request, catalogCase)
-      } catch {
-        console.warn(`Warning: Qase run ${runId} is complete, but ${caseId} could not be marked automated.`)
-      }
-    })
+  let progress = "reading publish arguments"
+  const deadline = setTimeout(() => {
+    console.error("Qase publishing deadline exceeded while " + progress + ".")
+    console.error("Qase reporting failed.")
+    process.exit(1)
+  }, 20 * 60_000)
+  try {
+    const { directory, group, title, description } = source()
+    progress = "preparing evidence from " + directory
+    const request = qaseClient(token)
+    const cases = group
+      ? await inBatches(nativeCaseIds, (id) => prepare(request, join(directory, id), id),
+        (batch) => { progress = "preparing batch: " + batch.join(", ") })
+      : [await prepare(request, directory)]
+    const uploading = performance.now()
+    const receipts = await inBatches(cases, async (reading) => {
+      const hashes = await uploadFiles(request, reading.directory, reading.steps.flatMap(({ names }) => names))
+      return { reading, hashes }
+    }, (batch) => { progress = "uploading batch: " + batch.map(({ caseId }) => caseId).join(", ") })
+    progress = "writing upload summary"
+    await summary(`Qase attachment upload: ${Math.round(performance.now() - uploading)} ms`)
+    const runs = "run/" + project
+    const label = group ? "Orc native Herdr App" : cases[0].caseId + " native Herdr App"
+    progress = "creating run for " + cases.map(({ caseId }) => caseId).join(", ")
+    const runId = readRunId(await request(runs, {
+      method: "POST",
+      body: { title: label + " (" + title + ")", description, cases: cases.map(({ catalogCase }) => catalogCase.id), is_autotest: true }
+    })).result.id
+    const runLink = "https://app.qase.io/run/" + project + "/dashboard/" + runId
+    await inBatches(receipts, ({ reading, hashes }) => postCase(request, runId, reading, hashes),
+      (batch) => { progress = "posting batch: " + batch.map(({ reading }) => reading.caseId).join(", ") })
+    progress = "completing run " + runId
+    readAccepted(await request(runs + "/" + runId + "/complete", { method: "POST", body: {} }))
+    if (process.env["GITHUB_ACTIONS"] === "true" && process.env["GITHUB_EVENT_NAME"] === "push" && process.env["GITHUB_REF"] === "refs/heads/main") {
+      await inBatches(cases.filter(({ status }) => status === "passed"), async ({ caseId, catalogCase }) => {
+        try {
+          await markCaseAutomated(request, catalogCase)
+        } catch {
+          console.warn(`Warning: Qase run ${runId} is complete, but ${caseId} could not be marked automated.`)
+        }
+      }, (batch) => { progress = "marking automated batch: " + batch.map(({ caseId }) => caseId).join(", ") })
+    }
+    progress = "writing run " + runId + " summary"
+    await summary("Qase [run " + runId + "](" + runLink + "): " +
+      cases.map(({ caseId, durationMs, status }) => `${caseId} ${status} (${durationMs} ms)`).join(", "))
+    await summary(`Qase publishing: ${Math.round(performance.now() - started)} ms`)
+  } finally {
+    clearTimeout(deadline)
   }
-  await summary("Qase [run " + runId + "](" + runLink + "): " +
-    cases.map(({ caseId, durationMs, status }) => `${caseId} ${status} (${durationMs} ms)`).join(", "))
-  await summary(`Qase publishing: ${Math.round(performance.now() - started)} ms`)
 }
 
 if (import.meta.main) await main().catch((error: unknown) => {
