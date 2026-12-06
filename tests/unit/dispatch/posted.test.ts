@@ -16,7 +16,7 @@ const spec = { title: "Fix the thing", project: "orc", kind: "ship" as const, in
 const claim = { beat: "beat-1", machine: "mac", account: "main", takenAt: "2026-10-27T10:01:00.000Z" }
 
 describe("marking a close posted", () => {
-  test("concurrent marks refuse contention instead of overwriting a posted record", async () => {
+  test("concurrent marks wait for each other instead of overwriting a posted record", async () => {
     const root = await mkdtemp(join(tmpdir(), "orc-posted-"))
     try {
       const record = await run(addTask(root, spec))
