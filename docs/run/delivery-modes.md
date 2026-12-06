@@ -38,9 +38,10 @@ Orc writes the diff between the branch heads before and after the fix to `fix-di
 The prompt lists the files the fix touched, one path per line.
 Orc copies the findings of the review before the fix to `earlier-findings.json` in the session folder, and the prompt names that copy.
 The reviewer reports an earlier finding again when the fix did not resolve it.
-When orc cannot read either branch head or the fix diff, the review reads the whole branch diff and still gets the earlier findings.
-A run that waits for a reviewer after a fix round keeps the earlier findings and both heads in `reviewer-wait.json`.
-Its resumed review reads the same fix diff, even after the resume rebases the branch.
+When orc cannot read either branch head, the fix diff or its file list, the run stops with that error instead of reviewing the whole branch.
+A run that waits for a reviewer after a fix round keeps the earlier findings, the fix diff and its file list in `reviewer-wait.json`.
+The resumed run rebases the branch, and its local checks can fail and start more fixes.
+Its review reads the saved fix diff with the diff of those check fixes added, and the file list holds the files both touched.
 [No reviewer room](#no-reviewer-room) describes the resume.
 A new send-back drops them, so its first review reads the whole branch again.
 

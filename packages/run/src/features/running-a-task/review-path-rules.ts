@@ -57,8 +57,8 @@ export const readChangedFiles = (
   })
 
 export const projectPathRules = (
-  run: Pick<HistoryRun, "fs" | "path" | "spawner" | "git" | "projectDir" | "worktreeDir">,
-  range: string
+  run: Pick<HistoryRun, "fs" | "path" | "worktreeDir">,
+  changedFiles: Effect.Effect<ReadonlyArray<string>, OrcRunError>
 ): Effect.Effect<ReadonlyArray<PathRule>, OrcRunError> =>
   Effect.gen(function*() {
     const text = yield* run.fs.readFileString(run.path.join(run.worktreeDir, configFile)).pipe(
@@ -66,5 +66,5 @@ export const projectPathRules = (
     )
     const review = yield* readReviewConfig(text, configFile)
     const rules = review?.path_instructions ?? []
-    return rules.length === 0 ? [] : rulesForChangedFiles(rules, yield* readChangedFiles(run, range))
+    return rules.length === 0 ? [] : rulesForChangedFiles(rules, yield* changedFiles)
   })

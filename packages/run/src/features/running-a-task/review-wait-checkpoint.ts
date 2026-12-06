@@ -9,7 +9,8 @@ const ReviewWaitCheckpoint = Schema.Struct({
   askUserFindings: RecordedReview.fields.findings,
   repeat: Schema.optional(Schema.Struct({
     earlierFindings: RecordedReview.fields.findings,
-    fix: Schema.NullOr(Schema.Struct({ base: Schema.String, head: Schema.String }))
+    diff: Schema.String,
+    touched: Schema.Array(Schema.String)
   }))
 })
 export type ReviewWaitCheckpoint = typeof ReviewWaitCheckpoint.Type

@@ -12,6 +12,7 @@ import { freshFixOf, releaseGuidanceOf, resumedFix } from "./fix-guidance"
 import { finishAfterChecks } from "./run-finish"
 import { rebaseDelivery, runRebase } from "./rebase-delivery"
 import { finishChecked, runRecordedChecks } from "./review-loop"
+import { branchHead } from "./review-turn"
 import { readFailure } from "../../shared/config/index"
 import { countSessionSize, handoverImplementPrompt } from "../../entities/agent/index"
 import { type AgentOutcome, type AgentRun, type AgentRunResult, type AgentStep, type ResumePlan, type RunCheckpoints, type SandboxOps, agentStepLabel } from "./run-ops"
@@ -274,13 +275,14 @@ const runChecksFixLoop = (
   checkpoints: RunCheckpoints
 ): Effect.Effect<OrcRunReport, OrcRunError | RunStopped> =>
   Effect.gen(function*() {
+    const checksBase = plan.reviewWait?.repeat === undefined ? "" : yield* branchHead(run)
     const resumed = yield* retryParkedFix(run, ops, base, rounds, fixes, commits, plan, checkpoints)
     if (resumed !== null) {
       return resumed
     }
     const readChecks = (number: number) => readProjectChecks(run, number)
     const finish = () => finishChecked({
-      run, ops, base, rounds, fixes, commits, plan, checkpoints, readChecks,
+      run, ops, base, rounds, fixes, commits, plan, checkpoints, readChecks, checksBase,
       fixReview: (evidence, attempt) => fixOnce(run, ops.runAgent, evidence, attempt, null, checkpoints, null, true)
     })
     for (let round = 1; round <= maxFixAttempts + 1; round += 1) {
