@@ -1,13 +1,11 @@
 import { expect, spyOn, test } from "bun:test"
 import fixture from "../../fixtures/attention/herdr-app.json"
 import { type AsyncContext } from "gpui-kit"
-import { appLayout, cx, documents, find, setAttentionDocuments, spawned, wordsUnder } from "./gpui-fakes"
+import { appLayout, cx, documents, executed, find, setAttentionDocuments, spawned, wordsUnder } from "./gpui-fakes"
 
-test("the Inbox badge refreshes on the Board without counting events, PRs, or agent decisions", async () => {
+const badgeWithTicks = async () => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const view = new OrcTabs()
-  const previous = appLayout.current
-  const clock = spyOn(Date, "now").mockReturnValue(50_000)
   const ticks: Array<(cx: AsyncContext) => void> = []
   const context = Object.assign(class extends cx {}, {
     timer: { ...cx.timer, every: (_ms: number, tick: (cx: AsyncContext) => void) => {
@@ -15,7 +13,18 @@ test("the Inbox badge refreshes on the Board without counting events, PRs, or ag
       return { cancel: () => undefined, is_done: () => false }
     } }
   })
-  const badge = (): ReadonlyArray<string> => wordsUnder(view.render(cx), "inbox-question-badge")
+  const tickAll = async (): Promise<void> => {
+    const first = spawned.length
+    for (const tick of ticks) tick(cx)
+    await Promise.all(spawned.slice(first))
+  }
+  return { view, context, tickAll, badge: (): ReadonlyArray<string> => wordsUnder(view.render(cx), "inbox-question-badge") }
+}
+
+test("the Inbox badge refreshes on the Board without counting events, PRs, or agent decisions", async () => {
+  const { view, context, tickAll, badge } = await badgeWithTicks()
+  const previous = appLayout.current
+  const clock = spyOn(Date, "now").mockReturnValue(50_000)
   setAttentionDocuments()
   const start = spawned.length
   try {
@@ -25,13 +34,10 @@ test("the Inbox badge refreshes on the Board without counting events, PRs, or ag
     await spawned[start]
     expect(badge()).toEqual(["2"])
 
-    expect(ticks).toHaveLength(1)
     const refresh = async (items: ReadonlyArray<typeof fixture.items[number]>) => {
-      const firstRead = spawned.length
       documents.set("orc attention --json", { ...fixture, items })
       clock.mockReturnValue(Date.now() + 60_000)
-      for (const tick of ticks) tick(cx)
-      await Promise.all(spawned.slice(firstRead))
+      await tickAll()
     }
 
     await refresh(fixture.items.filter(item => item.id !== "garden-7.question-3.2026-11-25T07_00_00_000Z"))
@@ -51,24 +57,6 @@ const twelveQuestions = Array.from({ length: 12 }, (_, index) => ({
   kind: "worker-question", task: "garden-8", text: "How wide should the herb bed be?",
   asked: "2026-11-25T07:48:00.000Z", owner: "user", ageSeconds: 720, overdue: true
 }))
-
-const badgeWithTicks = async () => {
-  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
-  const view = new OrcTabs()
-  const ticks: Array<(cx: AsyncContext) => void> = []
-  const context = Object.assign(class extends cx {}, {
-    timer: { ...cx.timer, every: (_ms: number, tick: (cx: AsyncContext) => void) => {
-      ticks.push(tick)
-      return { cancel: () => undefined, is_done: () => false }
-    } }
-  })
-  const tickAll = async (): Promise<void> => {
-    const first = spawned.length
-    for (const tick of ticks) tick(cx)
-    await Promise.all(spawned.slice(first))
-  }
-  return { view, context, tickAll, badge: (): ReadonlyArray<string> => wordsUnder(view.render(cx), "inbox-question-badge") }
-}
 
 test("a failed Inbox badge count is read again within the 6 s visual settle window instead of waiting the 10 s refresh", async () => {
   const { view, context, tickAll, badge } = await badgeWithTicks()
@@ -119,11 +107,7 @@ test("a permanently failing Inbox badge count falls back to the 10 s refresh aft
 })
 
 test("the Inbox badge shows 9+ instead of growing with the full count", async () => {
-  const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
-  const view = new OrcTabs()
-  const context = Object.assign(class extends cx {}, {
-    timer: { ...cx.timer, every: () => ({ cancel: () => undefined, is_done: () => false }) }
-  })
+  const { view, context } = await badgeWithTicks()
   setAttentionDocuments()
   documents.set("orc attention --json", { ...fixture, items: twelveQuestions })
   const start = spawned.length
