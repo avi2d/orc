@@ -15,6 +15,7 @@ import { runFull } from "../../packages/run/src/features/running-a-task/run-loop
 import type { ResumePlan, RunCheckpoints } from "../../packages/run/src/features/running-a-task/run-ops"
 import type { HistoryRun, RecordedFixAttempt } from "../../packages/run/src/features/running-a-task/run-record"
 import { type FakeAgent, type FakeCheck, fakeOps } from "../lib/fake-ops"
+import { unexpectedBodyCalls } from "../lib/fixture-delivery"
 import { freshPlan, historyFor, openDb, withHome } from "../lib/run-loop-helpers"
 import { cleanFinish, commitOnBranch, git, reviewer, sessionEnding, withPushedBase, withRepo } from "./run-helpers"
 
@@ -49,7 +50,7 @@ const withRun = (use: (fixture: RunFixture) => Promise<void>): Promise<void> =>
     const reply = Effect.succeed({ stdout: "", stderr: "", exitCode: 0 })
     const run: HistoryRun = {
       ...base, branch, account: "work", agent: { ...base.agent, model }, fixer: { ...base.fixer, model },
-      delivery: { kind: "orc", maxFixRounds: 1, reviewers: fixedReviewers({ ...reviewer, model }), opener: { fetch: reply, push: reply, existing: reply, create: () => reply } }
+      delivery: { kind: "orc", maxFixRounds: 1, reviewers: fixedReviewers({ ...reviewer, model }), opener: { fetch: reply, push: reply, existing: reply, create: () => reply, ...unexpectedBodyCalls } }
     }
     const rebases = async () => (await readFile(calls, "utf8")).split("\n").filter((line) => line.startsWith("rebase "))
     await use({ run, sha, home, rebases })

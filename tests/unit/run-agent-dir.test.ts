@@ -9,7 +9,7 @@ import { ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { askSetupFor } from "../../packages/run/src/entities/agent/index"
 import { openDatabase, reportFileName } from "../../packages/run/src/entities/run-history/index"
-import { fixtureDelivery } from "../lib/fixture-delivery"
+import { fixtureDelivery, unexpectedBodyCalls } from "../lib/fixture-delivery"
 import { fixedReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
 import type { QuestionAnswer } from "../../packages/run/src/entities/review-gate/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
@@ -39,7 +39,15 @@ const stubGit = async (dir: string): Promise<string> => {
   const bin = join(dir, "git-bin")
   await mkdir(bin, { recursive: true })
   const git = join(bin, "git")
-  await writeFile(git, "#!/bin/sh\nexit 0\n")
+  const head = "a".repeat(40)
+  await writeFile(git, [
+    "#!/bin/sh",
+    'case "$*" in',
+    '  "log -1 --format=%H%n%s "*) printf "%s\\n%s\\n" ' + head + ' "Add a sample widget" ;;',
+    "esac",
+    "exit 0",
+    ""
+  ].join("\n"))
   await chmod(git, 0o755)
   return git
 }
@@ -126,7 +134,7 @@ describe("the Pi agent folder after a run ends", () => {
         const session = await writeSession(run, "pr-1")
         await writeFile(session, JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ORC_COMPLETE" }] } }) + "\n")
         const ok = Effect.succeed({ stdout: "", stderr: "", exitCode: 0 })
-        const opener = { fetch: ok, push: ok, existing: ok, create: () => Effect.succeed({ stdout: "https://example.com/project/pull/1", stderr: "", exitCode: 0 }) }
+        const opener = { fetch: ok, push: ok, existing: ok, create: () => Effect.succeed({ stdout: "https://example.com/project/pull/1", stderr: "", exitCode: 0 }), ...unexpectedBodyCalls }
         const report = await Effect.runPromise(runWithHistory(db, { ...run, delivery: { kind: "direct-PR", opener, reviewers: fixedReviewers(agentFile("implementer")) } }, fakeOps({
           runAgent: async () => ({ sessionId: "pr-1", commits: [{ sha: "abc1234" }] }),
           execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })
