@@ -130,7 +130,8 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
         const fixBase = yield* branchHead(run)
         const failure = yield* runOneRound(loop, sent, round)
         if (failure !== null) return stopReport(loop, failure)
-        repeat = fixBase === "" ? null : { fixBase, earlierFile: review.file }
+        const fixHead = yield* branchHead(run)
+        repeat = { earlierFindings: review.findings, fix: fixBase === "" || fixHead === "" ? null : { base: fixBase, head: fixHead } }
         review = yield* reviewNext()
       }
       return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan, { review })

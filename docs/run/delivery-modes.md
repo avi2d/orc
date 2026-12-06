@@ -30,16 +30,32 @@ The run does not wait for a CI verdict.
 ## Review the branch
 After local checks pass, orc writes the branch diff to `diff.md` in the session folder.
 A [Pi](https://pi.dev) reviewer reads the diff and task file.
-In `orc` delivery, each review after a fix round reads only the fix instead.
-Orc writes the diff from the branch head before the fix to `fix-diff.md` in the session folder.
-The prompt names the files the fix touched and the previous round's findings file.
+In `orc` delivery, this full-branch review is the first review of each review cycle.
+
+## Review after a fix round
+In `orc` delivery, each review after a fix round reads only the fix.
+Orc writes the diff between the branch heads before and after the fix to `fix-diff.md` in the session folder.
+The prompt lists the files the fix touched, one path per line.
+Orc copies the findings of the review before the fix to `earlier-findings.json` in the session folder, and the prompt names that copy.
 The reviewer reports an earlier finding again when the fix did not resolve it.
-When orc cannot read the branch head before the fix, the next review reads the whole branch diff.
-A run that waits for a reviewer after a fix round keeps the fix base in `reviewer-wait.json`, so its resumed review reads the same fix diff.
+When orc cannot read either branch head or the fix diff, the review reads the whole branch diff and still gets the earlier findings.
+A run that waits for a reviewer after a fix round keeps the earlier findings and both heads in `reviewer-wait.json`.
+Its resumed review reads the same fix diff, even after the resume rebases the branch.
+[No reviewer room](#no-reviewer-room) describes the resume.
+A new send-back drops them, so its first review reads the whole branch again.
+
+A custom reviewer agent file receives the same prompt ending.
+Write its body to read the diff that orc names at the end of the prompt, instead of the branch diff.
+In a review after a fix round, that diff is the fix diff, and the file list names the files to read in full.
+
+## Path rules
 In `orc` delivery, orc also reads the `path_instructions` list under `review` in `.no-mistakes.yaml` in the run's worktree.
 Each entry holds a `path` glob and its `instructions`.
-Orc adds each entry whose glob matches a changed file to the review prompt, and the reviewer names that glob in each finding the entry raises.
+Orc adds each entry whose glob matches a file in the review's diff to the review prompt, and the reviewer names that glob in each finding the entry raises.
+In a review after a fix round, the glob matches only the files the fix touched.
 An entry missing either string fails the review turn.
+
+## Review findings
 Orc decodes the findings JSON array from the reviewer's last reply.
 It writes the array to the run folder as `review.json`, then `review-2.json`, `review-3.json` and so on in later turns.
 An unreadable reply gets one rerun on the same session, and a second one fails the review turn.
@@ -47,6 +63,8 @@ The run's end reason names the finding count or the review failure.
 The run history records the turn as the `review` step with its times and the reviewer's model.
 A passed `review` step names its findings file as evidence and gives the finding count as the `review-findings` signal.
 A failed `review` step gives the failure as the `review-failure` signal.
+
+## Direct-PR review checkpoint
 In `direct-PR` delivery, the review turn fixes nothing, and a review failure does not block opening the PR.
 After a successful `direct-PR` review, if orc can read the branch head, it writes `review-checkpoint.json` in the run folder with the head and findings.
 A resumed direct-PR run reads the previous run's checkpoint and reuses the completed review when the branch head is unchanged.

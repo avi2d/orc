@@ -293,7 +293,11 @@ const reviewWaitOf = (
   if (reviewWait === null || reviewWait === undefined) {
     return {}
   }
-  return { reviewWait: replaysSendBack ? { ...reviewWait, sentPerRound: [], askUserFindings: [] } : reviewWait }
+  if (!replaysSendBack) {
+    return { reviewWait }
+  }
+  const { repeat: _repeat, ...fresh } = reviewWait
+  return { reviewWait: { ...fresh, sentPerRound: [], askUserFindings: [] } }
 }
 
 export const buildResumePlan = (db: Database, run: HistoryRun): Effect.Effect<ResumePlan, OrcRunError> =>

@@ -16,7 +16,7 @@ const lateError = { topic: "handle-leak", id: "late", file: "other.txt", line: 3
 
 type Finding = Omit<typeof error, "line"> & { line: number | null }
 
-const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramReply = "no diagram", taskText = "Do the thing.\n", limit?: number, projectConfig?: string) => {
+const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramReply = "no diagram", taskText = "Do the thing.\n", limit?: number, projectConfig?: string, ownWorktree = false) => {
   let result = { report: undefined as OrcRunReport | undefined, kinds: [] as Array<string>, evidence: [] as Array<string>, body: "", checks: 0, completed: false, endReason: "", prLink: null as string | null, prCreated: false, steps: [] as unknown, metrics: [] as ReadonlyArray<unknown>, reviewEvidence: [] as ReadonlyArray<{ readonly file: string | undefined; readonly log: string }>, reviewInputs: [] as Array<{ readonly prompt: string; readonly diff: string; readonly earlier: string | null }> }
   await withRepo(async (dir) => {
     await withHome(async (home) => {
@@ -30,7 +30,13 @@ const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramR
         const sha = await readyToCheck(dir, home)
         if (limit !== undefined) await writeFile(join(home, "config.json"), JSON.stringify({ providers: [], review: { maxFixRounds: limit } }))
         if (projectConfig !== undefined) await writeFile(join(dir, ".no-mistakes.yaml"), projectConfig)
-        git(dir, ["checkout", "-q", "orc/test"])
+        const worktreeDir = ownWorktree ? join(home, "worktree") : dir
+        if (ownWorktree) {
+          git(dir, ["worktree", "add", "-q", worktreeDir, "orc/test"])
+          await writeFile(join(worktreeDir, ".no-mistakes.yaml"), await readFile(join(dir, ".no-mistakes.yaml"), "utf8"))
+        } else {
+          git(dir, ["checkout", "-q", "orc/test"])
+        }
         const kinds: Array<string> = []
         const evidence: Array<string> = []
         const reviewInputs: Array<{ readonly prompt: string; readonly diff: string; readonly earlier: string | null }> = []
@@ -56,18 +62,19 @@ const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramR
           if (run.agent.kind === "fixer") {
             const path = /(?:in|at) ([^\n]+)\./.exec(run.prompt)?.[1]
             if (path !== undefined) evidence.push(await readFile(path, "utf8"))
-            await writeFile(join(dir, "fix-" + evidence.length.toString()), "fixed\n")
-            git(dir, ["add", "."])
-            git(dir, ["commit", "-qm", "fix review"])
+            const fixFile = "fix-" + evidence.length.toString()
+            await writeFile(join(worktreeDir, fixFile), "fixed\n")
+            git(worktreeDir, ["add", ownWorktree ? fixFile : "."])
+            git(worktreeDir, ["commit", "-qm", "fix review"])
             const sessionFile = join(sessionsDir, "fix-script-" + evidence.length.toString() + ".jsonl")
             await writeFile(sessionFile, sessionEnding(cleanFinish))
-            return { sessionFile, commits: [{ sha: git(dir, ["rev-parse", "HEAD"]) }] }
+            return { sessionFile, commits: [{ sha: git(worktreeDir, ["rev-parse", "HEAD"]) }] }
           }
           return sandboxResult(sha)(run, sessionsDir)
         }, async () => {
           checks += 1
           return { stdout: "ok", stderr: "", exitCode: 0 }
-        })
+        }, undefined, ownWorktree ? { worktreeDir } : {})
         const reviewEvidence = await Effect.runPromise(
           Effect.acquireUseRelease(
             openDatabase(home),
@@ -133,15 +140,16 @@ test("a cleared first fix does not start a second round", async () => {
 }, 60_000)
 
 test("a repeat review does not read a file only the implementation changed and keeps the earlier findings", async () => {
-  const result = await exercise([[error], []])
+  const result = await exercise([[error], []], undefined, undefined, undefined, undefined, true)
   expect(result.reviewInputs).toHaveLength(2)
   const [first, repeat] = result.reviewInputs
   expect(first.diff).toContain("work.txt")
   expect(first.earlier).toBeNull()
-  expect(repeat.prompt).toContain("Review only the files the fix touched: fix-1.")
+  expect(repeat.prompt).toContain("Review only the files the fix touched, one path per line:\nfix-1\n")
   expect(repeat.diff).toContain("fix-1")
   expect(repeat.diff).not.toContain("work.txt")
   expect(repeat.earlier).toContain('"id": "e"')
+  expect(repeat.prompt).toContain(join("step-run-1", "session", "earlier-findings.json"))
 }, 60_000)
 
 test("a review whose findings one fix round clears counts one gate stop rather than none, and records both review turns", async () => {

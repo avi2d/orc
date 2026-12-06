@@ -44,19 +44,21 @@ export const pathRulesSection = (rules: ReadonlyArray<PathRule>): string =>
       ...rules.flatMap((rule) => ["", "Rule for " + rule.path + ":", rule.instructions.trim()])
     ].join("\n")
 
-const readChangedFiles = (
-  run: Pick<HistoryRun, "spawner" | "git" | "projectDir" | "branch">
+export const readChangedFiles = (
+  run: Pick<HistoryRun, "spawner" | "git" | "projectDir">,
+  range: string
 ): Effect.Effect<ReadonlyArray<string>, OrcRunError> =>
   Effect.gen(function*() {
-    const listed = yield* runGit(run.spawner, run.git, ["diff", "--name-only", "-z", "--no-renames", "HEAD..." + run.branch, "--"], run.projectDir)
+    const listed = yield* runGit(run.spawner, run.git, ["diff", "--name-only", "-z", "--no-renames", range, "--"], run.projectDir)
     if (listed.exitCode !== 0) {
-      return yield* new OrcRunError({ message: "orc cannot list the branch's changed files: " + listed.stderr.trim() })
+      return yield* new OrcRunError({ message: "orc cannot list the files changed in " + range + ": " + listed.stderr.trim() })
     }
     return listed.stdout.split("\0").filter((line) => line !== "")
   })
 
 export const projectPathRules = (
-  run: Pick<HistoryRun, "fs" | "path" | "spawner" | "git" | "projectDir" | "worktreeDir" | "branch">
+  run: Pick<HistoryRun, "fs" | "path" | "spawner" | "git" | "projectDir" | "worktreeDir">,
+  range: string
 ): Effect.Effect<ReadonlyArray<PathRule>, OrcRunError> =>
   Effect.gen(function*() {
     const text = yield* run.fs.readFileString(run.path.join(run.worktreeDir, configFile)).pipe(
@@ -64,5 +66,5 @@ export const projectPathRules = (
     )
     const review = yield* readReviewConfig(text, configFile)
     const rules = review?.path_instructions ?? []
-    return rules.length === 0 ? [] : rulesForChangedFiles(rules, yield* readChangedFiles(run))
+    return rules.length === 0 ? [] : rulesForChangedFiles(rules, yield* readChangedFiles(run, range))
   })
