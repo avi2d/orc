@@ -9,7 +9,7 @@ const readResult = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct(
   }))
 })))
 const scenario = process.env["TEST_QASE_SCENARIO"]
-const timeout = AbortSignal.timeout
+const timeout = AbortSignal.timeout.bind(AbortSignal)
 if (scenario === "attachment-slow-twice" || scenario === "attachment-slow-always") {
   AbortSignal.timeout = () => timeout(5)
 }
@@ -90,25 +90,26 @@ const requestOf = (input: string | URL | Request, init: RequestInit | ShellFetch
   return new Request(input, narrowed)
 }
 
+const delayAttachment = async (signal: AbortSignal | null | undefined): Promise<void> => {
+  attachmentPosts += 1
+  const dropped = scenario === "attachment-dropped-once" && attachmentPosts === 1
+  if (dropped) throw Object.assign(new Error("upload " + attachmentPosts + " timed out"), { name: "TimeoutError" })
+  if (scenario === "publish-deadline") await Bun.sleep(2_000)
+  if (scenario === "attachment-slow-always" || (scenario === "attachment-slow-twice" && attachmentPosts <= 2)) {
+    if (!signal) throw new Error("Missing timeout signal")
+    await new Promise<never>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+    })
+  }
+}
+
 globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit | ShellFetchOptions) => {
   const request = requestOf(input, init)
   const url = new URL(request.url)
   const path = url.pathname.replace("/v1/", "")
   const body = request.headers.get("Content-Type") === "application/json" ? await request.text() : ""
   await appendFile(log, JSON.stringify({ method: request.method, path, body }) + "\n")
-  if (path === "attachment/ORC") {
-    attachmentPosts += 1
-    const dropped = scenario === "attachment-dropped-once" && attachmentPosts === 1
-    if (dropped) throw Object.assign(new Error("upload " + attachmentPosts + " timed out"), { name: "TimeoutError" })
-    if (scenario === "publish-deadline") await Bun.sleep(2_000)
-    if (scenario === "attachment-slow-always" || (scenario === "attachment-slow-twice" && attachmentPosts <= 2)) {
-      const signal = init?.signal
-      if (!signal) throw new Error("Missing timeout signal")
-      await new Promise<never>((_resolve, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
-      })
-    }
-  }
+  if (path === "attachment/ORC") await delayAttachment(init !== undefined && "signal" in init ? init.signal : undefined)
   if (scenario === "invalid-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
   if (scenario === "http-error") return new Response("private-response-sentinel", { status: 403 })
   const result = await answer(path, body, request)
