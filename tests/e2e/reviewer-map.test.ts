@@ -279,7 +279,7 @@ describe("each change gets two reviews from the approved reviewer map, each in i
         const report = await Effect.runPromise(finishChecked({
           run, ops: { runAgent: unexpectedTurn, execCheck: unexpectedTurn }, checkpoints: { ...runLoopCheckpoints(db, run), reviewStart: unexpectedTurn }, plan: freshPlan,
           base: { ...failedReport(run, ""), prLink: null, implementPassed: true, markerVerified: true },
-          rounds: [], fixes: [], commits: [], fixReview: unexpectedTurn, readChecks: unexpectedTurn
+          rounds: [], fixes: [], commits: [], checksBase: "", fixReview: unexpectedTurn, readChecks: unexpectedTurn
         }))
         expect(report.waitingForReviewer).toBe(true)
         expect(report.endReason).toContain("review 2 (same family)")
@@ -560,8 +560,13 @@ describe("reviewer quota resumes preserve the review cycle and checks budget", (
 
       rooms.beta = room
       checks = 0
+      const reviewInputs: Array<{ readonly prompt: string; readonly diff: string }> = []
       const fixChecksThenReview = recordingKinds(async (run, sessionsDir) => {
-        if (run.agent.kind === "reviewer") return passReview(sessionsDir)
+        if (run.agent.kind === "reviewer") {
+          const diffFile = /fix diff sits in ([^\n]+)\./.exec(run.prompt)?.[1]
+          reviewInputs.push({ prompt: run.prompt, diff: diffFile === undefined ? "" : await Bun.file(diffFile).text() })
+          return passReview(sessionsDir)
+        }
         expect(run.agent.kind).toBe("fixer")
         fixes += 1
         return commitFix(worktreeDir, sessionsDir, "fix-" + fixes.toString())
@@ -574,8 +579,16 @@ describe("reviewer quota resumes preserve the review cycle and checks budget", (
       expect(resumed.report.fixes.map(({ attempt }) => attempt)).toEqual([1, 2, 3, 4, 5])
       expect(checks).toBe(3)
       expect(resumed.report.completed).toBe(recover)
-      if (recover) expect(resumed.ghCalls).toContain("pr create --head orc/test")
-      else {
+      if (recover) {
+        expect(resumed.ghCalls).toContain("pr create --head orc/test")
+        expect(reviewInputs.length).toBeGreaterThan(0)
+        for (const { prompt, diff } of reviewInputs) {
+          expect(prompt.split("\n")).toEqual(expect.arrayContaining(["fix-3.txt", "fix-4.txt", "fix-5.txt"]))
+          expect(prompt).not.toContain("main-update.txt")
+          for (const name of ["fix-3", "fix-4", "fix-5"]) expect(diff).toContain("b/" + name + ".txt")
+          expect(diff).not.toContain("main-update.txt")
+        }
+      } else {
         expect(resumed.ghCalls).not.toContain("pr create")
         expect(resumed.report.endReason).toContain("still failed after 3 fix attempts")
       }

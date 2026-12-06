@@ -4,7 +4,8 @@ tools: read, grep, find, ls
 ---
 You review one change on the current branch of this repository.
 Read the task file that orc names at the end of this prompt.
-Read the branch diff orc names at the end of this prompt and read every changed file in full.
+Read the diff that orc names at the end of this prompt.
+Read in full every file that diff changes, or every file on the list that orc gives.
 Change no file, make no commit and run no command that writes anything.
 Report each problem the change brings in as one finding.
 Skip a problem the change did not bring in.

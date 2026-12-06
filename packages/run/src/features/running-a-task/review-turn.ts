@@ -1,11 +1,11 @@
-import { Effect, Option, Result, Schema } from "effect"
+import { Array as Arr, Effect, Option, Result, Schema } from "effect"
 import { finalReplyText, type AgentFile } from "../../entities/agent/index"
 import { runGit } from "../../shared/process/index"
 import type { HistoryRun } from "./run-record"
 import { OrcRunError } from "../../shared/lib/index"
 import type { AgentRun, AgentRunResult, SandboxOps } from "./run-ops"
 import { agentProviderFailure, readAgentSession, type RunAccount } from "./agent-failure"
-import { pathRulesSection, projectPathRules } from "./review-path-rules"
+import { pathRulesSection, projectPathRules, readChangedFiles } from "./review-path-rules"
 import { decodeOrcReviewFindings, type FailedReview, RecordedReview, ReviewFindings, type ReviewFinding, type ReviewOutcome, type ReviewAtHeadOutcome } from "./review-outcome"
 
 const ReviewCheckpoint = Schema.Struct({ head: Schema.String, outcome: RecordedReview })
@@ -34,23 +34,94 @@ const readFindings = (reply: string | null, mode: "direct-PR" | "orc"): Result.R
 
 const diffFileName = "diff.md"
 
-export const readDiff = (
-  run: Pick<HistoryRun, "fs" | "path" | "piSessionDir" | "spawner" | "git" | "projectDir" | "branch">
-): Effect.Effect<string, OrcRunError> =>
+const fixDiffFileName = "fix-diff.md"
+
+const earlierFindingsFileName = "earlier-findings.json"
+
+export interface RepeatScope {
+  readonly earlierFindings: ReadonlyArray<ReviewFinding>
+  readonly diff: string
+  readonly touched: ReadonlyArray<string>
+}
+
+type DiffRun = Pick<HistoryRun, "fs" | "path" | "piSessionDir" | "spawner" | "git" | "projectDir" | "branch">
+
+const writeSessionFile = (run: DiffRun, fileName: string, text: string): Effect.Effect<string, OrcRunError> => {
+  const file = run.path.join(run.piSessionDir, fileName)
+  return run.fs.writeFileString(file, text).pipe(
+    Effect.as(file),
+    Effect.mapError((cause) => new OrcRunError({ message: "orc cannot write " + file + ": " + String(cause) }))
+  )
+}
+
+const readGitDiff = (run: DiffRun, range: string, what: string): Effect.Effect<string, OrcRunError> =>
   Effect.gen(function*() {
-    const diffed = yield* runGit(run.spawner, run.git, ["diff", "HEAD..." + run.branch, "--"], run.projectDir)
+    const diffed = yield* runGit(run.spawner, run.git, ["diff", range, "--"], run.projectDir)
     if (diffed.exitCode !== 0) {
-      return yield* new OrcRunError({ message: "orc cannot read the branch diff: " + diffed.stderr.trim() })
+      return yield* new OrcRunError({ message: "orc cannot read " + what + ": " + diffed.stderr.trim() })
     }
-    const file = run.path.join(run.piSessionDir, diffFileName)
-    yield* run.fs.writeFileString(file, diffed.stdout).pipe(
-      Effect.mapError((cause) => new OrcRunError({ message: "orc cannot write " + file + ": " + String(cause) }))
-    )
-    return file
+    return diffed.stdout
+  })
+
+const branchRange = (run: Pick<HistoryRun, "branch">): string => "HEAD..." + run.branch
+
+export const readDiff = (run: DiffRun): Effect.Effect<string, OrcRunError> =>
+  readGitDiff(run, branchRange(run), "the branch diff").pipe(Effect.flatMap((diff) => writeSessionFile(run, diffFileName, diff)))
+
+export const branchHead = (run: Pick<HistoryRun, "spawner" | "git" | "worktreeDir" | "branch">): Effect.Effect<string> =>
+  runGit(run.spawner, run.git, ["rev-parse", "--verify", run.branch], run.worktreeDir).pipe(
+    Effect.map((result) => result.exitCode === 0 ? result.stdout.trim() : ""),
+    Effect.catchTag("OrcRunError", () => Effect.succeed(""))
+  )
+
+export const addFixRange = (run: DiffRun, scope: RepeatScope, base: string, head: string): Effect.Effect<RepeatScope, OrcRunError> =>
+  Effect.gen(function*() {
+    if (base === "" || head === "") {
+      return yield* new OrcRunError({ message: "orc cannot read the branch head around a fix, so the next review has no fix diff to read" })
+    }
+    if (base === head) return scope
+    const range = base + ".." + head
+    const diff = yield* readGitDiff(run, range, "the fix diff " + range)
+    const touched = yield* readChangedFiles(run, range)
+    return { earlierFindings: scope.earlierFindings, diff: scope.diff + diff, touched: Arr.dedupe([...scope.touched, ...touched]) }
   })
 
 const reviewPrompt = (reviewer: AgentFile, taskFile: string, diffFile: string): string =>
-  [reviewer.body, "", "The task sits in " + taskFile + ".", "The branch diff sits in " + diffFile + "."].join("\n")
+  [
+    reviewer.body,
+    "",
+    "The task sits in " + taskFile + ".",
+    "The branch diff sits in " + diffFile + "."
+  ].join("\n")
+
+const repeatPrompt = (reviewer: AgentFile, taskFile: string, diffFile: string, touched: ReadonlyArray<string>, earlierFile: string): string =>
+  [
+    reviewer.body,
+    "",
+    "The task sits in " + taskFile + ".",
+    "A fix round changed the branch after the earlier review.",
+    "The fix diff sits in " + diffFile + ".",
+    ...(touched.length === 0 ? ["The fix touched no files."] : ["Review only the files the fix touched, one path per line:", ...touched]),
+    "The earlier findings sit in " + earlierFile + ".",
+    "Report an earlier finding again, with its topic, when the fix did not resolve it."
+  ].join("\n")
+
+interface ReviewInputs {
+  readonly prompt: string
+  readonly changedFiles: Effect.Effect<ReadonlyArray<string>, OrcRunError>
+}
+
+const reviewInputs = (run: DiffRun, reviewer: AgentFile, scope: RepeatScope | null): Effect.Effect<ReviewInputs, OrcRunError> =>
+  Effect.gen(function*() {
+    const taskFile = run.path.join(run.piSessionDir, "task.md")
+    if (scope === null) {
+      const diffFile = yield* readDiff(run)
+      return { prompt: reviewPrompt(reviewer, taskFile, diffFile), changedFiles: readChangedFiles(run, branchRange(run)) }
+    }
+    const earlierFile = yield* writeSessionFile(run, earlierFindingsFileName, JSON.stringify(scope.earlierFindings, null, 2) + "\n")
+    const diffFile = yield* writeSessionFile(run, fixDiffFileName, scope.diff)
+    return { prompt: repeatPrompt(reviewer, taskFile, diffFile, scope.touched, earlierFile), changedFiles: Effect.succeed(scope.touched) }
+  })
 
 const topicRule = "\nAdd a topic field to each finding: a short stable slug for the problem. Keep the same topic for the same problem across review rounds and across reviewers."
 
@@ -84,19 +155,20 @@ export const runReviewTurn = (
   reviewer: AgentFile,
   mode: "direct-PR" | "orc" = "direct-PR",
   attempt = 1,
-  account: RunAccount = { agent: reviewer }
+  account: RunAccount = { agent: reviewer },
+  scope: RepeatScope | null = null
 ): Effect.Effect<ReviewOutcome> =>
   Effect.gen(function*() {
-    const diffed = yield* readDiff(run).pipe(Effect.result)
-    if (Result.isFailure(diffed)) {
-      return { status: "failed", reason: diffed.failure.message }
+    const inputs = yield* reviewInputs(run, reviewer, scope).pipe(Effect.result)
+    if (Result.isFailure(inputs)) {
+      return { status: "failed", reason: inputs.failure.message }
     }
-    const rules = mode === "orc" ? yield* projectPathRules(run).pipe(Effect.result) : Result.succeed([])
+    const rules = mode === "orc" ? yield* projectPathRules(run, inputs.success.changedFiles).pipe(Effect.result) : Result.succeed([])
     if (Result.isFailure(rules)) {
       return { status: "failed", reason: rules.failure.message }
     }
     const step = `review step ${attempt}`
-    const first = reviewPrompt(reviewer, run.path.join(run.piSessionDir, "task.md"), diffed.success) + topicRule + (mode === "orc" ? orcRules : "") + pathRulesSection(rules.success)
+    const first = inputs.success.prompt + topicRule + (mode === "orc" ? orcRules : "") + pathRulesSection(rules.success)
     let prompt = first
     let resumeSession: string | null = null
     let problem = ""
@@ -130,10 +202,7 @@ export const reviewAtHead = <E>(
   review: Effect.Effect<ReviewOutcome, E>
 ): Effect.Effect<ReviewAtHeadOutcome, E> =>
   Effect.gen(function*() {
-    const head = yield* runGit(run.spawner, run.git, ["rev-parse", "--verify", run.branch], run.worktreeDir).pipe(
-      Effect.map((result) => result.exitCode === 0 ? result.stdout.trim() : ""),
-      Effect.catchTag("OrcRunError", () => Effect.succeed(""))
-    )
+    const head = yield* branchHead(run)
     const saved = priorDir === null ? null : yield* run.fs.readFileString(run.path.join(priorDir, checkpointFileName)).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
     const decoded = saved === null ? Option.none() : decodeCheckpoint(saved)
     const reusable = head !== "" && Option.isSome(decoded) && decoded.value.head === head ? decoded.value : null
