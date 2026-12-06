@@ -15,20 +15,24 @@ if [[ ! ${GITHUB_REPOSITORY:-} =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ||
 fi
 
 jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts"
-check_run=
+scratch_root=$(mktemp -d "${RUNNER_TEMP:?}/orc-qase.XXXXXXXX")
+trap 'rm -rf -- "$scratch_root"' EXIT
+downloaded=false
 for ((attempt=GITHUB_RUN_ATTEMPT; attempt>=1; attempt--)); do
   check_run=$(gh api "$jobs/$attempt/jobs?per_page=100" --paginate \
     --jq '.jobs[] | select(.name == "herdr-app") | .check_run_url | split("/") | last')
-  [[ -z $check_run ]] || break
+  [[ $check_run =~ ^[1-9][0-9]*$ ]] || continue
+  mkdir -p "$scratch_root/$attempt"
+  if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "artifacts-$check_run" --dir "$scratch_root/$attempt"; then
+    downloaded=true
+    break
+  fi
 done
-if [[ ! $check_run =~ ^[1-9][0-9]*$ ]]; then
-  printf 'No unique Herdr App job found in this workflow run.\n' >&2
+if [[ $downloaded != true ]]; then
+  printf 'Could not download Herdr App evidence from any attempt. Rerun the whole workflow.\n' >&2
   exit 1
 fi
-
-scratch=$(mktemp -d "${RUNNER_TEMP:?}/orc-qase.XXXXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
-gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "artifacts-$check_run" --dir "$scratch"
+scratch="$scratch_root/$attempt"
 unset GH_TOKEN
 if [[ ! -f $scratch/herdr-evidence/complete ]]; then
   printf '%s\n' 'Herdr App produced no publishable evidence. Nothing was published to Qase.' \

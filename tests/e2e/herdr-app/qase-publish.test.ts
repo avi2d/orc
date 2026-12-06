@@ -225,13 +225,21 @@ test("stops after three retries of HTTP 429 and never completes the run", async 
   expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
 })
 
-test("names both reasons when the attachment upload gets no response twice and never retries a third time", async () => {
-  const published = await publish({ scenario: "attachment-dropped-twice" })
+test("recovers when two attachment requests time out instead of abandoning the upload", async () => {
+  const published = await publish({ scenario: "attachment-slow-twice" })
+  expect(published.exitCode, published.stderr).toBe(0)
+  expect(published.calls.filter(({ path }) => path === "attachment/ORC")).toHaveLength(3)
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(true)
+}, 15_000)
+
+test("fails after four attachment timeouts instead of retrying indefinitely", async () => {
+  const published = await publish({ scenario: "attachment-slow-always" })
   expect(published.exitCode).toBe(1)
-  expect(published.stderr).toContain("Qase request failed for attachment (TimeoutError: upload 1 timed out; then TimeoutError: upload 2 timed out).")
+  expect(published.stderr).toContain("Qase request failed for attachment (TimeoutError:")
   expect(published.stderr).not.toContain("test-token-sentinel")
-  expect(published.calls.filter(({ path }) => path === "attachment/ORC")).toHaveLength(2)
-})
+  expect(published.calls.filter(({ path }) => path === "attachment/ORC")).toHaveLength(4)
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
+}, 15_000)
 
 test.each([
   ["missing-case", "Qase returned HTTP 404 for case."],

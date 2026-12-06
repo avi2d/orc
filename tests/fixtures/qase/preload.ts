@@ -8,6 +8,10 @@ const readResult = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct(
   }))
 })))
 const scenario = process.env["TEST_QASE_SCENARIO"]
+const timeout = AbortSignal.timeout
+if (scenario === "attachment-slow-twice" || scenario === "attachment-slow-always") {
+  AbortSignal.timeout = () => timeout(5)
+}
 const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
 if (!log) throw new Error("The Qase fixture needs a request log.")
@@ -85,8 +89,15 @@ globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: Re
   await appendFile(log, JSON.stringify({ method: request.method, path, body }) + "\n")
   if (path === "attachment/ORC") {
     attachmentPosts += 1
-    const dropped = scenario === "attachment-dropped-once" ? attachmentPosts === 1 : scenario === "attachment-dropped-twice"
+    const dropped = scenario === "attachment-dropped-once" && attachmentPosts === 1
     if (dropped) throw Object.assign(new Error("upload " + attachmentPosts + " timed out"), { name: "TimeoutError" })
+    if (scenario === "attachment-slow-always" || (scenario === "attachment-slow-twice" && attachmentPosts <= 2)) {
+      const signal = init?.signal
+      if (!signal) throw new Error("Missing timeout signal")
+      await new Promise<never>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    }
   }
   if (scenario === "invalid-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
   if (scenario === "http-error") return new Response("private-response-sentinel", { status: 403 })
