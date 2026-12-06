@@ -174,13 +174,14 @@ The case output keeps those reads in `fixture-unknown-reads--<theme>.json`.
 When a case ends as `unknown-read`, Qase marks its last step failed and names those reads there.
 These situations control planned reads:
 
-- `backlog-read`, `backlog-refresh` and `backlog-missing` control `orc backlog --json`, which also feeds the Agents and Inbox views.
+- `backlog-read`, `backlog-refresh`, `backlog-missing`, and `backlog-task-removed` control `orc backlog --json`, which also feeds the Agents and Inbox views.
 - `agents-read`, `agents-refresh` and `agents-missing` control `orc runs --json --local`.
 - `inbox-read`, `inbox-refresh` and `inbox-missing` control `orc attention --json`.
 - `settings-read`, `settings-refresh` and `settings-missing` control `orc app settings --json`.
 - `resources-missing` controls both `orc-dash report subscription-overview` and `orc-dash report machine-overview`.
 
-A controlled read can stay pending, fail with a known reason, fail to start, or give the saved reply.
+A controlled read can stay pending, fail with a known reason, fail to start, give the saved reply, or give a reply defined by the plan.
+`backlog-task-removed` gives the saved backlog in phase 0 and an empty backlog in phase 1.
 All controlled reads share one phase file, and a case step sets it to a numbered phase.
 Each read gives the answer its plan holds for that phase, so a refresh can fail after a good read and succeed again.
 Use `bun run fixtures case <case-id> --output <new-directory>` with a provisioned lab session to run another case on its own.
@@ -205,7 +206,10 @@ If either check fails, it makes no writes to Qase.
 The command sends each case's elapsed time in milliseconds and checks that Qase saved it.
 After it publishes, the command prints the new Qase run URL.
 Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
-Publishing creates a run but does not change the case.
+Publishing completes the run before changing any case metadata.
+Only GitHub Actions pushes to `refs/heads/main` mark verified passed cases as automated.
+Pull requests, pushes to other refs, and local proof leave case metadata unchanged.
+If an automation mark fails or Qase drops it, the command warns in the job log without failing the completed report.
 
 In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
 The Qase token is available only to the step that checks the case and publishes the result.

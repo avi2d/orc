@@ -1,5 +1,6 @@
 import { situations } from "../manifest"
 import { readFailure } from "../routes"
+import { backlogRefreshMs, refreshSlackMs } from "./refresh-timing"
 import { beforeAndAfter, click, clickPoint, contains, equals, inPhase, inspect, omits, visual } from "./visual-case"
 
 const plannedTitle = "Label the seed trays"
@@ -52,7 +53,7 @@ export const backlogCases = {
       ...click(["boardPlanned", heldTask], contains("boardTaskId", heldTask), contains("boardTaskTabs", "Description"))
     ],
     [
-      ...inPhase(1, 14_000, inspect(contains("boardTaskMissing", heldTask + " was not in the latest backlog read"), omits("boardPlanned", heldTask))),
+      ...inPhase(1, backlogRefreshMs + refreshSlackMs, inspect(contains("boardTaskMissing", heldTask + " was not in the latest backlog read"), omits("boardPlanned", heldTask))),
       ...clickPoint([1372, 88], "Close task", boardShown, omits("boardTaskMissing", heldTask))
     ]
   ]),

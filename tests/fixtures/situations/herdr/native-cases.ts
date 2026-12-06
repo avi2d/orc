@@ -1,6 +1,7 @@
 import type { Stage } from "../manifest"
 import { readFailure } from "../routes"
 import { backlogCases } from "./backlog-cases"
+import { agentsRefreshMs, inboxRefreshMs, refreshSlackMs } from "./refresh-timing"
 import { inboxCases } from "./inbox-cases"
 import { keybindingCases } from "./keybinding-cases"
 import { chatCases } from "./chat-cases"
@@ -29,9 +30,6 @@ const runsFailed = "Could not read the runs"
 const runsRereadFailed = "Could not reread the runs"
 const cannotStart = "Could not start orc"
 const lockedHome = readFailure.replace(/\.$/, "")
-const agentsRefreshMs = 4_000
-const inboxRefreshMs = 10_000
-const refreshSlackMs = 4_000
 const retryBeforeRefreshMs = 1_500
 
 const groups = ["Awaiting you", "Running", "Queued", "Failed", "Done"] as const

@@ -35,6 +35,8 @@ const answer = (path: string, body: string, request: Request): unknown => {
     case "case/ORC/1": {
       if (scenario === "missing-case") return undefined
       if (request.method === "PATCH") {
+        if (scenario === "failed-automation") return new Response("private-response-sentinel", { status: 403 })
+        if (scenario === "invalid-automation-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
         if (scenario !== "dropped-automation") automation = 2
         return { id: 1 }
       }
@@ -54,7 +56,8 @@ const answer = (path: string, body: string, request: Request): unknown => {
         attachments: step.attachments.map((hash) => ({ filename: uploads.get(hash) }))
       }))
     }
-    case "run/ORC/92/complete": return Response.json({ status: true })
+    case "run/ORC/92/complete": return scenario === "failed-completion"
+      ? new Response("", { status: 403 }) : Response.json({ status: true })
     default: return undefined
   }
 }

@@ -144,7 +144,6 @@ const postCase = async (request: ReturnType<typeof qaseClient>, runId: number, r
   }
   if (recorded.time_spent_ms !== durationMs) throw new QaseReportError("Qase did not return the submitted case duration.")
   verifySteps(recorded, steps)
-  if (status === "passed") await markCaseAutomated(request, catalogCase)
 }
 
 const inBatches = async <A, B>(items: readonly A[], work: (item: A) => Promise<B>): Promise<B[]> => {
@@ -189,6 +188,15 @@ const main = async (): Promise<void> => {
   const runLink = "https://app.qase.io/run/" + project + "/dashboard/" + runId
   await inBatches(receipts, ({ reading, hashes }) => postCase(request, runId, reading, hashes))
   readAccepted(await request(runs + "/" + runId + "/complete", { method: "POST", body: {} }))
+  if (process.env["GITHUB_ACTIONS"] === "true" && process.env["GITHUB_EVENT_NAME"] === "push" && process.env["GITHUB_REF"] === "refs/heads/main") {
+    await inBatches(cases.filter(({ status }) => status === "passed"), async ({ caseId, catalogCase }) => {
+      try {
+        await markCaseAutomated(request, catalogCase)
+      } catch {
+        console.warn(`Warning: Qase run ${runId} is complete, but ${caseId} could not be marked automated.`)
+      }
+    })
+  }
   await summary("Qase [run " + runId + "](" + runLink + "): " +
     cases.map(({ caseId, durationMs, status }) => `${caseId} ${status} (${durationMs} ms)`).join(", "))
   await summary(`Qase publishing: ${Math.round(performance.now() - started)} ms`)
