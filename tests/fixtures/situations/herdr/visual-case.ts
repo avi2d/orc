@@ -58,7 +58,11 @@ export const lineRegions = {
   projectSelection: [179, 76, 278, 103],
   gardenChoice: [115, 145, 169, 161],
   allRunsChoice: [114, 200, 182, 219],
-  reportTab: [528, 169, 583, 187]
+  reportTab: [528, 169, 583, 187],
+  changesFileTotal: [1016, 75, 1062, 98],
+  changesAddedTotal: [1322, 75, 1364, 98],
+  changesDeletedTotal: [1364, 75, 1396, 98],
+  changesFirstAddedLine: [950, 440, 1250, 459]
 } as const
 
 export const regions = {
@@ -66,6 +70,8 @@ export const regions = {
   runs: [5, 120, 359, 420],
   runList: [5, 115, 359, 900],
   report: [374, 205, 1050, 340],
+  changesFiles: [967, 108, 1270, 398],
+  changesDiff: [950, 309, 1260, 600],
   emptyRows: [5, 225, 359, 900],
   runHeader: [375, 70, 1380, 161],
   thread: [375, 200, 1392, 888],

@@ -1,6 +1,7 @@
 import type { Stage } from "../manifest"
 import { readFailure } from "../routes"
 import { backlogCases } from "./backlog-cases"
+import { changesCases } from "./changes-case"
 import { agentsRefreshMs, inboxRefreshMs, refreshSlackMs } from "./refresh-timing"
 import { inboxCases } from "./inbox-cases"
 import { keybindingCases } from "./keybinding-cases"
@@ -216,7 +217,7 @@ const visualCases = {
 const pilot = { driver: "pilot", situation: pilotSituation, steps: pilotSteps } as const
 const registry: ReadonlyMap<string, typeof pilot | VisualCase> = new Map<string, typeof pilot | VisualCase>([
   [pilotId, pilot], ...Object.entries(visualCases), ...Object.entries(backlogCases), ...Object.entries(inboxCases),
-  ...Object.entries(resourcesCases), ...Object.entries(keybindingCases), ...Object.entries(chatCases)
+  ...Object.entries(resourcesCases), ...Object.entries(keybindingCases), ...Object.entries(chatCases), ...Object.entries(changesCases)
 ])
 export const nativeCaseIds = [...registry.keys()]
 export const nativeCase = (id: string): typeof pilot | VisualCase => {
