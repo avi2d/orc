@@ -122,26 +122,29 @@ test("Chat takes the first tab's page and Backlog the second instead of keeping 
   expect(setting(childAt(tabs, 0), "pressed")).toBe(true)
 })
 
-test("tooltips and the shortcuts dialog use Ctrl instead of Cmd on Windows and Linux without adding tab labels", async () => {
+test.each([
+  ["macos", "Cmd", "Ctrl"],
+  ["linux", "Ctrl", "Cmd"],
+  ["windows", "Ctrl", "Cmd"]
+] as const)("tooltips and the shortcuts dialog on %s show %s instead of %s without adding tab labels", async platform => {
   const { default: OrcTabs } = await import("../../../packages/herdr-app/mods/orc-tabs/main")
   const { default: OrcKeybindings } = await import("../../../packages/herdr-app/mods/orc-keybindings/main")
   const previous = appPlatform.current
   try {
-    for (const platform of ["macos", "linux", "windows"] as const) {
-      appPlatform.current = platform
-      const page = new OrcTabs().render(cx)
-      const words = shown(new OrcKeybindings().render())
-      expect(words).toContain("Tabs Chat")
-      expect(words).toContain("Toolbar Resources")
-      for (const [id, label, mac, other] of shortcuts) {
-        const key = platform === "macos" ? mac : other
-        const tab = find(page, "tab-" + id)
-        if (tab === null) throw new Error("Missing tab " + label)
-        expect(tab.kids.every(kid => typeof kid === "object" || kid === label)).toBe(true)
-        expect(setting(tab, "tooltip")).toBe(`${label} (${key})`)
-        expect(words).toContain(`${label} ${key}`)
-      }
+    appPlatform.current = platform
+    const page = new OrcTabs().render(cx)
+    const words = shown(new OrcKeybindings().render())
+    expect(words).toContain("Tabs Chat")
+    expect(words).toContain("Toolbar Resources")
+    for (const [id, label, mac, other] of shortcuts) {
+      const key = platform === "macos" ? mac : other
+      const tab = find(page, "tab-" + id)
+      if (tab === null) throw new Error("Missing tab " + label)
+      expect(tab.kids.every(kid => typeof kid === "object" || kid === label)).toBe(true)
+      expect(setting(tab, "tooltip")).toBe(`${label} (${key})`)
+      expect(words).toContain(`${label} ${key}`)
     }
+    expect(words).not.toContain(platform === "macos" ? "Ctrl+" : "⌘")
   } finally {
     appPlatform.current = previous
   }
