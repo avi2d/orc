@@ -39,7 +39,15 @@ const stubGit = async (dir: string): Promise<string> => {
   const bin = join(dir, "git-bin")
   await mkdir(bin, { recursive: true })
   const git = join(bin, "git")
-  await writeFile(git, "#!/bin/sh\nexit 0\n")
+  const head = "a".repeat(40)
+  await writeFile(git, [
+    "#!/bin/sh",
+    'case "$*" in',
+    '  "log -1 --format=%H%n%s "*) printf "%s\\n%s\\n" ' + head + ' "Add a sample widget" ;;',
+    "esac",
+    "exit 0",
+    ""
+  ].join("\n"))
   await chmod(git, 0o755)
   return git
 }
