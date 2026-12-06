@@ -12,6 +12,8 @@ const scenario = process.env["TEST_QASE_SCENARIO"]
 const timeout = AbortSignal.timeout.bind(AbortSignal)
 if (scenario === "attachment-slow-twice" || scenario === "attachment-slow-always") {
   AbortSignal.timeout = () => timeout(5)
+  const sleep = Bun.sleep
+  Bun.sleep = (duration) => sleep(typeof duration === "number" ? Math.min(duration, 5) : duration)
 }
 const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
