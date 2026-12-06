@@ -4,6 +4,7 @@ export { readPullRequest, checkRefusals, CommitSha, gh, prPattern, greenChecks, 
 export type { PullRequestView } from "./pr-view"
 export type { DirectPrRecord, PullRequestOpener } from "./direct-pr"
 export { subprocessPullRequestOpener, openDirectPr } from "./direct-pr"
+export { validationRecord } from "./validation"
 export { ciWaitingQuestionId } from "./ci-verdict"
 export { ownerWordChanges, readChangedFiles } from "./changed-files"
 export type { ChangedFile } from "./changed-files"

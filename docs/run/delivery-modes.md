@@ -109,21 +109,29 @@ Orc keeps the body as `pr-body.md` in the run folder and records the step as `pr
 To resume a direct-PR run, add `--delivery direct-PR` to the resume command, because a resume without it uses `orc`.
 
 ## The PR body
-The body keeps the same headings in the same order on every run.
-`## Why` holds the one sentence that the diagram turn writes from the branch diff, never text from the task file.
-When the turn returns no such sentence, or the sentence repeats eight consecutive words from the task file, it holds `No reason was recorded for this change; see What changed.`
-When the task file cannot be read, the reason is kept.
-`## What changed` lists the branch's commits.
-`## How it fits` carries a `mermaid` diagram when the change alters a flow, a structure or a boundary, and the run leaves the heading out otherwise.
-A further Pi turn writes the `## Why` sentence and draws that diagram after the push, and only when `gh pr create` is about to run.
-A run that opens no PR, and a run that reuses an open PR, skip it.
-A reply without a `mermaid` fence leaves the heading out, and so does a diagram that repeats eight consecutive words from the task file.
-When the task file cannot be read, the diagram is kept.
-`## How it was checked` names the local checks that passed and the review result.
-A review with no findings gives the line `The review found nothing.`, and a failed review turn gives `The review turn failed, so this PR lists no review findings.`
-A reviewer that could not sign in or hit a limit adds its step, account and cause.
-`## Open review findings` lists each open finding with its severity, id, file and line, description and action, and the run leaves the heading out when no finding is open.
-`## Findings that need a person` follows it and lists each open `ask-user` finding the same way, and the run leaves the heading out when none is open.
+Both delivery modes write the same five author sections in this order.
+
+1. `## Why` explains the problem.
+2. `## What changed` describes the final change and includes a Mermaid diagram when a flow needs one.
+3. `## Before and After` compares the old and new behavior or names missing evidence.
+4. `## How it was checked` holds author-supplied proof, such as a link to a CI or Qase run.
+5. `## What is out of scope or left` names what stays unchanged and what still needs work.
+
+After the push, a read-only Pi turn drafts these sections from the task and branch diff, and Orc fills missing sections without inventing results.
+Orc leaves out draft text that repeats eight consecutive words from the task.
+The draft targets 350 words, and Orc warns if the author portion exceeds 8 KiB of UTF-8 Markdown.
+Orc refuses to publish a body over 64 KiB rather than cutting text.
+
+The closed Validation record names the checked commit, the local checks, and the review outcome.
+A failed review is not a clean review.
+If a later reviewer fails, the record keeps earlier findings and names the failure.
+The record lists open findings with their severity, location, description, action, and the fix loop's reason for leaving them.
+It does not report live GitHub checks.
+
+On reuse, Orc reads the current PR body and replaces only its own Validation record.
+It keeps edits to the author sections and leaves other publishers' records alone.
+If the body has no Orc record, Orc leaves it as it is.
+If the record has been edited or appears more than once, Orc reports the refresh failure without editing the body.
 
 ## Findings left open
 After a successful review and any fix rounds, an `orc` run opens its PR the same way, with the remaining findings.

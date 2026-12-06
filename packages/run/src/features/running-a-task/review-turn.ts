@@ -35,10 +35,11 @@ const readFindings = (reply: string | null, mode: "direct-PR" | "orc"): Result.R
 const diffFileName = "diff.md"
 
 export const readDiff = (
-  run: Pick<HistoryRun, "fs" | "path" | "piSessionDir" | "spawner" | "git" | "projectDir" | "branch">
+  run: Pick<HistoryRun, "fs" | "path" | "piSessionDir" | "spawner" | "git" | "projectDir" | "branch">,
+  base = "HEAD"
 ): Effect.Effect<string, OrcRunError> =>
   Effect.gen(function*() {
-    const diffed = yield* runGit(run.spawner, run.git, ["diff", "HEAD..." + run.branch, "--"], run.projectDir)
+    const diffed = yield* runGit(run.spawner, run.git, ["diff", base + "..." + run.branch, "--"], run.projectDir)
     if (diffed.exitCode !== 0) {
       return yield* new OrcRunError({ message: "orc cannot read the branch diff: " + diffed.stderr.trim() })
     }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { runStatus } from "../../packages/run/src/entities/run-history/index"
+import type { FakeAgent } from "../lib/fake-ops"
 import { capturedSession, cleanFinish, commitOnBranch, ghPrLink, git, readyToCheck, recordingKinds, runDirectPrResume, runDirectPrStep, runOrcDeliveryStep, sandboxResult, sessionEnding, withHome, withOrigin, withPushedBase, withRepo } from "./run-helpers"
 
 const branchOn = (origin: string): string | null => {
@@ -72,6 +73,71 @@ describe("orc delivery", () => {
   })
 })
 
+test.each(["orc", "direct-PR"] as const)("%s publishes all five author sections and refreshes only one Validation record", async (mode) => {
+  await withRepo(async (dir) => {
+    await withHome(async (home) => {
+      await withPushedBase(dir, async () => {
+        const sha = await readyToCheck(dir, home)
+        git(dir, ["checkout", "-q", "orc/test"])
+        const forgeBodyFile = join(home, "forge.md")
+        const run = (runHome: string) => {
+          const agent: FakeAgent = async (request, sessionsDir) => {
+            if (request.agent.kind !== "reviewer") return sandboxResult(sha)(request, sessionsDir)
+            const sessionFile = join(sessionsDir, request.logFile + ".jsonl")
+            const drafting = request.logFile === "pr-draft.log"
+            if (drafting) {
+              expect(request.prompt).toContain("task.md")
+              expect(await readFile(join(runHome, "runs", "step-run-1", "session", "diff.md"), "utf8")).toContain("+work")
+            }
+            const text = drafting ? JSON.stringify({
+              why: "The fixture had no work file.",
+              whatChanged: "- Add the work file.",
+              beforeAfter: "Before, the file was absent. After, it contains work.",
+              howChecked: "",
+              outOfScope: "The seed file stays the same.",
+              diagram: "flowchart LR\n  task --> work"
+            }) : "[]"
+            await writeFile(sessionFile, sessionEnding({ role: "assistant", content: [{ type: "text", text }], stopReason: "stop", usage: { input: 1, output: 1 } }))
+            return { sessionFile, commits: [] }
+          }
+          return mode === "orc"
+            ? runOrcDeliveryStep(dir, runHome, agent, lintPasses, undefined, { forgeBodyFile })
+            : runDirectPrStep(dir, runHome, agent, lintPasses, undefined, { forgeBodyFile })
+        }
+        const created = await run(home)
+        expect(created.report.prLink).toBe(ghPrLink)
+        if (created.ghBody === null) throw new Error("the forge did not get a body")
+        const author = [
+          "## Why\n\nThe fixture had no work file.",
+          "## What changed\n\n- Add the work file.\n\n```mermaid\nflowchart LR\n  task --> work\n```",
+          "## Before and After\n\nBefore, the file was absent. After, it contains work.",
+          "## How it was checked\n\nNo separate author checks were recorded. See Orc's Validation record below.",
+          "## What is out of scope or left\n\nThe seed file stays the same."
+        ].join("\n\n")
+        expect(created.ghBody).toStartWith(author + "\n\n")
+        expect(created.ghBody.match(/^## .+$/gm)).toHaveLength(5)
+        expect(created.ghBody).toContain("- lint: passed")
+        const edited = author.replace("The seed file stays the same.", "The author checked that the seed file stayed the same.  ")
+        await writeFile(forgeBodyFile, created.ghBody.replace(author, edited))
+        await writeFile(join(dir, ".no-mistakes.yaml"), "commands:\n  typecheck: bun run typecheck\n")
+
+        await withHome(async (nextHome) => {
+          await capturedSession(nextHome, sessionEnding(cleanFinish))
+          const refreshed = await run(nextHome)
+          expect(refreshed.report.prLink).toBe(ghPrLink)
+          expect(refreshed.ghCalls).not.toContain("pr create")
+          expect(refreshed.ghCalls).toContain("pr edit " + ghPrLink + " --body-file ")
+          expect(refreshed.ghBody).toStartWith(edited + "\n\n")
+          expect(refreshed.ghBody?.match(/^<details>\n<summary>Validation<\/summary>$/gm)).toHaveLength(1)
+          expect(refreshed.ghBody).toContain("Orc results for `" + sha + "`.")
+          expect(refreshed.ghBody).toContain("- typecheck: passed")
+          expect(refreshed.ghBody).not.toContain("- lint: passed")
+        })
+      })
+    })
+  })
+}, 60_000)
+
 describe("a direct-PR run opens its own PR after the checks", () => {
   test("pushes the branch before opening its PR", async () => {
     await withRepo(async (dir) => {
@@ -97,10 +163,10 @@ describe("a direct-PR run opens its own PR after the checks", () => {
           expect(outcome.steps).toContainEqual({ name: "pr", status: "passed" })
           expect(outcome.steps).not.toContainEqual(expect.objectContaining({ name: "no-mistakes" }))
           const body = await readFile(bodyFile, "utf8")
-          expect(body).toContain("work")
-          expect(body).toContain("after lint passed.")
+          expect(outcome.ghBody).toBe(body)
+          expect(body).toContain("- lint: passed")
           expect(body).not.toContain("Do the thing.")
-          expect(body).toContain("## Why\n\nNo reason was recorded for this change; see What changed.\n\n## What changed")
+          expect(body).toContain("## Why\n\nNo reason was recorded for this change. See What changed.\n\n## What changed")
         })
       })
     })
@@ -122,7 +188,7 @@ describe("a direct-PR run opens its own PR after the checks", () => {
           expect(runStatus(outcome.report)).toBe("completed")
           expect(outcome.report.endReason).toContain("No local checks ran.")
           expect(outcome.report.endReason).not.toContain("checks passed")
-          expect(await readFile(join(home, "runs", "step-run-1", "pr-body.md"), "utf8")).toContain("without local checks.")
+          expect(await readFile(join(home, "runs", "step-run-1", "pr-body.md"), "utf8")).toContain("No local checks ran.")
           const resumed = await runDirectPrResume(dir, home, sandboxResult(sha), async () => {
             throw new Error("a resumed skipped test command must not start")
           }, [])

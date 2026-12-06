@@ -174,7 +174,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/review-turn.ts` | The direct-PR review turn: the branch diff, the reviewer run and its findings |
 | `packages/run/src/features/running-a-task/reviewer-map.ts` | The pick of each review's model from the reviewer map by quota room, and `NoReviewerRoom` |
 | `packages/run/src/features/running-a-task/review-wait.ts` | The `reviewer-wait.json` a run writes when no reviewer has room, and the checkpoint a resume reads |
-| `packages/run/src/features/running-a-task/diagram-turn.ts` | The Pi turn that writes a PR body's Why line and `mermaid` diagram |
+| `packages/run/src/features/running-a-task/pr-draft.ts` | The Pi turn that drafts the five author sections of the PR body |
 | `packages/run/src/features/running-a-task/review-path-rules.ts` | The `review.path_instructions` entries of `.no-mistakes.yaml` that match a changed file, and the review prompt section they make |
 | `packages/run/src/features/running-a-task/review-wait-checkpoint.ts` | The shape of the checkpoint `reviewer-wait.json` holds |
 
