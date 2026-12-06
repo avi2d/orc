@@ -1,10 +1,8 @@
-import { createHash } from "node:crypto"
-
 const start = "<!-- orc-validation:v1 "
 const end = "<!-- /orc-validation:v1 -->"
 const opening = "<details>\n<summary>Validation</summary>\n\n"
 const closing = "\n\n</details>"
-const digest = (text: string): string => createHash("sha256").update(text).digest("hex")
+const digest = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex")
 const lf = (text: string): string => text.replace(/\r\n/g, "\n")
 
 export const validationRecord = (results: string): string => {

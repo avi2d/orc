@@ -9,7 +9,7 @@ import { ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { askSetupFor } from "../../packages/run/src/entities/agent/index"
 import { openDatabase, reportFileName } from "../../packages/run/src/entities/run-history/index"
-import { fixtureDelivery } from "../lib/fixture-delivery"
+import { fixtureDelivery, unexpectedBodyCalls } from "../lib/fixture-delivery"
 import { fixedReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
 import type { QuestionAnswer } from "../../packages/run/src/entities/review-gate/index"
 import { runWithHistory } from "../../packages/run/src/features/running-a-task/run"
@@ -126,7 +126,7 @@ describe("the Pi agent folder after a run ends", () => {
         const session = await writeSession(run, "pr-1")
         await writeFile(session, JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ORC_COMPLETE" }] } }) + "\n")
         const ok = Effect.succeed({ stdout: "", stderr: "", exitCode: 0 })
-        const opener = { fetch: ok, push: ok, existing: ok, create: () => Effect.succeed({ stdout: "https://example.com/project/pull/1", stderr: "", exitCode: 0 }) }
+        const opener = { fetch: ok, push: ok, existing: ok, create: () => Effect.succeed({ stdout: "https://example.com/project/pull/1", stderr: "", exitCode: 0 }), ...unexpectedBodyCalls }
         const report = await Effect.runPromise(runWithHistory(db, { ...run, delivery: { kind: "direct-PR", opener, reviewers: fixedReviewers(agentFile("implementer")) } }, fakeOps({
           runAgent: async () => ({ sessionId: "pr-1", commits: [{ sha: "abc1234" }] }),
           execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 })

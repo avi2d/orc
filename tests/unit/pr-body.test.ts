@@ -68,7 +68,7 @@ test("a draft missing a section or giving it the wrong type is not accepted", ()
 })
 
 const head = "2b2827db588f081ea54710f02cc1710762202334b"
-const finding = { topic: "stale-cache", id: "stale-cache", file: "src/cache.ts", line: 42, severity: "error", action: "Clear the cache on write.", description: "A write leaves the old value in the cache." }
+const finding = { topic: "stale-cache", id: "stale-cache", file: "src/cache.ts", line: 42, severity: "error" as const, action: "Clear the cache on write.", description: "A write leaves the old value in the cache." }
 
 test("a failed second review does not erase the first review's finding or report a clean review", () => {
   const results = prRunResults(head, [{ name: "lint", passed: true }], {

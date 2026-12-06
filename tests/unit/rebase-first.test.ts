@@ -8,6 +8,7 @@ import type { HistoryRun } from "../../packages/run/src/features/running-a-task/
 import { runFull } from "../../packages/run/src/features/running-a-task/run-loop"
 import { fixedReviewers } from "../../packages/run/src/features/running-a-task/run-deliverer"
 import { fakeOps } from "../lib/fake-ops"
+import { unexpectedBodyCalls } from "../lib/fixture-delivery"
 import { historyFor, openDb, runLoopCheckpoints, stubGit, withHome } from "../lib/run-loop-helpers"
 
 const freshPlan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, allow: [], answers: [], inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
@@ -46,7 +47,7 @@ describe("a rebase-first run", () => {
         "esac"
       ].join("\n") + "\n")
       const reply = { stdout: "", stderr: "", exitCode: 0 }
-      const opener = { fetch: Effect.succeed(reply), push: Effect.succeed(reply), existing: Effect.succeed(reply), create: () => Effect.succeed(reply) }
+      const opener = { fetch: Effect.succeed(reply), push: Effect.succeed(reply), existing: Effect.succeed(reply), create: () => Effect.succeed(reply), ...unexpectedBodyCalls }
       const run = { ...normal, delivery: { kind: "orc" as const, maxFixRounds: 2, opener, reviewers: fixedReviewers({ ...normal.agent, kind: "reviewer" as const }) }, rebase: { head: "a".repeat(40), pr: "https://github.com/example/orc/pull/7" } }
       const ops = fakeOps({ runAgent: async () => ({ commits: [] }), execCheck: async () => ({ stdout: "", stderr: "", exitCode: 0 }) }, run.hostSessionsDir)
       const exit = await Effect.runPromiseExit(runFull(run, ops, freshPlan, runLoopCheckpoints(db, run)))
@@ -70,7 +71,7 @@ describe("a rebase-first run", () => {
         "esac"
       ].join("\n") + "\n")
       const reply = { stdout: "", stderr: "", exitCode: 0 }
-      const opener = { fetch: Effect.succeed(reply), push: Effect.succeed(reply), existing: Effect.succeed(reply), create: () => Effect.succeed(reply) }
+      const opener = { fetch: Effect.succeed(reply), push: Effect.succeed(reply), existing: Effect.succeed(reply), create: () => Effect.succeed(reply), ...unexpectedBodyCalls }
       const run = { ...normal, delivery: { kind: "orc" as const, maxFixRounds: 2, opener, reviewers: fixedReviewers({ ...normal.agent, kind: "reviewer" as const }) }, rebase: { head: "a".repeat(40), pr: "https://github.com/example/orc/pull/7" } }
       let agents = 0
       const ops = fakeOps({
@@ -102,7 +103,7 @@ describe("a rebase-first run", () => {
         "esac"
       ].join("\n") + "\n")
       const reply = { stdout: "", stderr: "", exitCode: 0 }
-      const opener = { fetch: Effect.succeed(reply), push: Effect.succeed(reply), existing: Effect.succeed(reply), create: () => Effect.succeed(reply) }
+      const opener = { fetch: Effect.succeed(reply), push: Effect.succeed(reply), existing: Effect.succeed(reply), create: () => Effect.succeed(reply), ...unexpectedBodyCalls }
       const run = { ...normal, delivery: { kind: "orc" as const, maxFixRounds: 2, opener, reviewers: fixedReviewers({ ...normal.agent, kind: "reviewer" as const }) }, rebase: { head: "a".repeat(40), pr: "https://github.com/example/orc/pull/7" } }
       let agents = 0
       const ops = fakeOps({
