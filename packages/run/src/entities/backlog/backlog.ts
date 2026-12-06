@@ -1,9 +1,10 @@
-import { Array as Arr, Data, Effect, FileSystem, Schedule } from "effect"
+import { Array as Arr, Duration, Effect, FileSystem } from "effect"
 import { TaskId, taskIdPattern } from "../../shared/lib/index"
 import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Parked, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
+import { closedAgain, closedAtOf, missedGrab } from "./closed-wait"
 import { BacklogError, backlogPaths, grabbedTaskId, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab, tryGrabIn } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
@@ -287,30 +288,25 @@ const readTaken = (
 
 export type Rewrite<A> = { readonly kind: "write"; readonly record: TaskRecord; readonly result: A } | { readonly kind: "keep"; readonly result: A }
 
-class GrabHeld extends Data.TaggedError("GrabHeld")<{}> {}
-
-const movedWhileRead = (id: string): BacklogError => new BacklogError({ detail: id + " moved while orc read it, so run the command again" })
-
-// The merge stage, posted_at and CI reruns all rewrite one closed record, so a writer that finds it grabbed waits rather than drop its change.
-const missedGrab = (root: string, folder: "new" | "taken" | "closed", id: string): Effect.Effect<never, BacklogError | GrabHeld, FileSystem.FileSystem> =>
-  Effect.flatMap(readNames(backlogPaths(root).folder(folder)), (names) =>
-    Effect.fail(folder === "closed" && names.some((name) => grabbedTaskId(name) === id) ? new GrabHeld() : movedWhileRead(id)))
-
 // rename(2) takes the one task file at most once, so a hold, an answer, a beat's claim and a park never hold the same file together.
 const rewriteIn = (folder: "new" | "taken" | "closed") => <A>(
   root: string,
   id: string,
   decide: (fresh: TaskRecord) => Effect.Effect<Rewrite<A>, BacklogError, FileSystem.FileSystem>
-): Effect.Effect<A, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
+): Effect.Effect<A, BacklogError | TaskFileError, FileSystem.FileSystem> => {
+  const attempt = (bound: string | null) => Effect.gen(function*() {
     const grab = yield* tryGrabIn(root, folder, id)
     if (grab === null) {
-      return yield* missedGrab(root, folder, id)
+      return yield* missedGrab(root, folder, id, bound)
     }
     const { fs, paths, file, grabbed, putBack, read } = grab
     const settle = Effect.gen(function*() {
       const text = yield* read
-      const rewrite = yield* decide(yield* parseTaskFile(file, folder, text))
+      const fresh = yield* parseTaskFile(file, folder, text)
+      if (bound !== null && closedAtOf(fresh) !== bound) {
+        return yield* closedAgain(id)
+      }
+      const rewrite = yield* decide(fresh)
       if (rewrite.kind === "keep") {
         yield* putBack
         return { result: rewrite.result, published: false } as const
@@ -332,11 +328,13 @@ const rewriteIn = (folder: "new" | "taken" | "closed") => <A>(
       yield* fs.remove(grabbed).pipe(Effect.mapError(platformFailure("remove " + grabbed)))
     }
     return settled.result
-  }).pipe(
-    Effect.uninterruptible,
-    Effect.retry({ while: (error) => error instanceof GrabHeld, schedule: Schedule.spaced("10 millis"), times: 100 }),
-    Effect.catchTag("GrabHeld", () => Effect.fail(movedWhileRead(id)))
-  )
+  }).pipe(Effect.uninterruptible)
+  // recoverGrabs puts back the record of a dead holder, so only a live holder keeps a writer waiting.
+  const waitFor = (bound: string | null, waits: number): Effect.Effect<A, BacklogError | TaskFileError, FileSystem.FileSystem> =>
+    attempt(bound).pipe(Effect.catchTag("GrabHeld", (held) =>
+      Effect.sleep(Duration.millis(Math.min(10 * 2 ** waits, 1000))).pipe(Effect.andThen(waitFor(held.closedAt, waits + 1)))))
+  return waitFor(null, 0)
+}
 
 export const rewriteNew = rewriteIn("new")
 

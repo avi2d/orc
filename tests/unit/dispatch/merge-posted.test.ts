@@ -10,7 +10,7 @@ import { closeWithPr, pr, run } from "../../lib/closed-task"
 const postedAt = "2026-10-27T12:00:00.000Z"
 const approved = { head: "a".repeat(40), green: ["ci / test"] }
 
-test("a merge stage written while markPosted holds the closed record waits and keeps both changes", async () => {
+test("a merge stage that misses the grab markPosted then releases retries and keeps both changes", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-merge-posted-"))
   try {
     await closeWithPr(root)
@@ -27,9 +27,10 @@ test("a merge stage written while markPosted holds the closed record waits and k
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const missed = yield* Deferred.make<void>()
+      const posted = yield* Deferred.make<void>()
       const stageFs = {
         ...fs,
-        rename: (from: string, to: string) => fs.rename(from, to).pipe(Effect.tapError(() => Deferred.succeed(missed, undefined)))
+        rename: (from: string, to: string) => fs.rename(from, to).pipe(Effect.tapError(() => Deferred.succeed(missed, undefined).pipe(Effect.andThen(Deferred.await(posted)))))
       } satisfies FileSystem.FileSystem
       const stages: Array<Fiber.Fiber<void>> = []
       const postingFs = {
@@ -50,6 +51,7 @@ test("a merge stage written while markPosted holds the closed record waits and k
           }))
       } satisfies FileSystem.FileSystem
       expect(yield* markPosted(root, "orc-1", postedAt).pipe(Effect.provideService(FileSystem.FileSystem, postingFs))).toBe(true)
+      yield* Deferred.succeed(posted, undefined)
       expect(stages).toHaveLength(1)
       yield* Effect.forEach(stages, Fiber.join)
     }))

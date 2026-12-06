@@ -3,9 +3,9 @@ import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, Result } from "effect"
+import { Deferred, Effect, Fiber, FileSystem } from "effect"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
-import { addTask, claimTask, closeStartedTask, listTasks, markPosted, writeTaken } from "../../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, closeStartedTask, listTasks, markPosted, rewriteClosed, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { markEventPosted, recordEvent, unpostedEvents } from "../../../packages/run/src/entities/events/index"
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
@@ -23,17 +23,61 @@ describe("marking a close posted", () => {
       await run(claimTask(root, record.spec.id))
       await run(writeTaken(root, { spec: record.spec, hold: null, parked: null, state: { kind: "started", claim, started: { at: "2026-10-27T10:02:00.000Z", log: root + "/logs/orc-1.log" } } }))
       await run(closeStartedTask(root, record.spec.id, "done", "", { pr: null, report: null }, "2026-10-27T11:00:00.000Z"))
-      const marks = await run(Effect.all(Array.from({ length: 8 }, () => markPosted(root, "orc-1", "2026-10-27T11:01:00.000Z").pipe(Effect.result)), { concurrency: "unbounded" }))
-      expect(marks.filter((mark) => Result.isSuccess(mark) && mark.success)).toHaveLength(1)
-      for (const mark of marks) {
-        if (Result.isFailure(mark)) {
-          expect(mark.failure).toMatchObject({ _tag: "BacklogError", detail: "orc-1 moved while orc read it, so run the command again" })
-        }
-      }
+      const marks = await run(Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const holding = yield* Deferred.make<void>()
+        const misses = yield* Effect.forEach(Array.from({ length: 7 }), () => Deferred.make<void>())
+        const holderFs = {
+          ...fs,
+          readFileString: (file: string, options?: Parameters<typeof fs.readFileString>[1]) => file.includes(".grab-")
+            ? Deferred.succeed(holding, undefined).pipe(Effect.andThen(Effect.forEach(misses, Deferred.await)), Effect.andThen(fs.readFileString(file, options)))
+            : fs.readFileString(file, options)
+        } satisfies FileSystem.FileSystem
+        const missingFs = (missed: Deferred.Deferred<void>) => ({
+          ...fs,
+          rename: (from: string, to: string) => fs.rename(from, to).pipe(Effect.tapError(() => Deferred.succeed(missed, undefined)))
+        } satisfies FileSystem.FileSystem)
+        const holder = yield* markPosted(root, "orc-1", "2026-10-27T11:01:00.000Z").pipe(Effect.provideService(FileSystem.FileSystem, holderFs), Effect.forkChild)
+        yield* Deferred.await(holding)
+        const waiters = yield* Effect.forEach(misses, (missed) => markPosted(root, "orc-1", "2026-10-27T11:01:30.000Z").pipe(Effect.provideService(FileSystem.FileSystem, missingFs(missed))), { concurrency: "unbounded" })
+        return [yield* Fiber.join(holder), ...waiters]
+      }))
+      expect(marks).toEqual([true, false, false, false, false, false, false, false])
       expect((await run(listTasks(root))).map((task) => task.state.kind === "closed" ? task.state.postedAt : null)).toEqual(["2026-10-27T11:01:00.000Z"])
       expect(await readdir(join(root, "closed"))).toEqual(["orc-1.md"])
       expect(await run(markPosted(root, "orc-1", "2026-10-27T11:02:00.000Z"))).toBe(false)
       expect((await run(listTasks(root))).map((task) => task.state.kind === "closed" ? task.state.postedAt : null)).toEqual(["2026-10-27T11:01:00.000Z"])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("a mark that waits through a later close of the same task leaves that close unposted", async () => {
+    const root = await mkdtemp(join(tmpdir(), "orc-posted-"))
+    try {
+      const record = await run(addTask(root, spec))
+      await run(claimTask(root, record.spec.id))
+      await run(writeTaken(root, { spec: record.spec, hold: null, parked: null, state: { kind: "started", claim, started: { at: "2026-10-27T10:02:00.000Z", log: root + "/logs/orc-1.log" } } }))
+      await run(closeStartedTask(root, record.spec.id, "done", "", { pr: null, report: null }, "2026-10-27T11:00:00.000Z"))
+      const mark = await run(Effect.gen(function*() {
+        const fs = yield* FileSystem.FileSystem
+        const holding = yield* Deferred.make<void>()
+        const seen = yield* Deferred.make<void>()
+        const reclose = yield* rewriteClosed(root, "orc-1", (fresh) => Deferred.succeed(holding, undefined).pipe(Effect.andThen(Deferred.await(seen)), Effect.as(fresh.state.kind === "closed"
+          ? { kind: "write" as const, record: { ...fresh, state: { ...fresh.state, closedAt: "2026-10-27T12:00:00.000Z" } }, result: undefined }
+          : { kind: "keep" as const, result: undefined }))).pipe(Effect.forkChild)
+        const waitingFs = {
+          ...fs,
+          readFileString: (file: string, options?: Parameters<typeof fs.readFileString>[1]) =>
+            fs.readFileString(file, options).pipe(Effect.tap(() => file.includes(".grab-") ? Deferred.succeed(seen, undefined) : Effect.void))
+        } satisfies FileSystem.FileSystem
+        yield* Deferred.await(holding)
+        const marked = yield* markPosted(root, "orc-1", "2026-10-27T11:01:00.000Z").pipe(Effect.provideService(FileSystem.FileSystem, waitingFs), Effect.result)
+        yield* Fiber.join(reclose)
+        return marked
+      }))
+      expect(mark).toMatchObject({ failure: { _tag: "BacklogError", detail: "orc-1 was closed again while orc waited for it, so orc left the new close unchanged" } })
+      expect((await run(listTasks(root))).map((task) => task.state.kind === "closed" ? [task.state.closedAt, task.state.postedAt] : null)).toEqual([["2026-10-27T12:00:00.000Z", null]])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
