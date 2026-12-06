@@ -78,7 +78,8 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     expect(published.exitCode, published.stderr).toBe(0)
     expect(published.calls.map(({ method, path }) => method + " " + path)).toEqual([
       "GET case/ORC/1", ...(status === "passed" ? ["POST attachment/ORC"] : []), "POST run/ORC",
-      "POST result/ORC/92", "GET result/ORC/new-result", "POST run/ORC/92/complete"
+      "POST result/ORC/92", "GET result/ORC/new-result",
+      ...(status === "passed" ? ["PATCH case/ORC/1", "GET case/ORC/1"] : []), "POST run/ORC/92/complete"
     ])
     expect(runBody(published.calls.find(({ path }) => path === "run/ORC")?.body ?? "").title)
       .toContain("GitHub run 123, attempt " + attempt)
@@ -90,6 +91,27 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     if (status === "passed") expect(result.steps.map(({ comment }) => comment.split("\n")[0]))
       .toEqual(["**✅ 2 of 2 checks passed**", "**✅ 2 of 2 checks passed**", "**✅ 4 of 4 checks passed**"])
   }
+})
+
+test("marks a verified passed case automated without patching other case fields", async () => {
+  const published = await publish()
+  expect(published.exitCode, published.stderr).toBe(0)
+  expect(published.calls.filter(({ method }) => method === "PATCH")).toEqual([
+    { method: "PATCH", path: "case/ORC/1", body: '{"automation":2}' }
+  ])
+})
+
+test("does not patch cases already marked automated", async () => {
+  const published = await publish({ scenario: "already-automated" })
+  expect(published.exitCode, published.stderr).toBe(0)
+  expect(published.calls.some(({ method }) => method === "PATCH")).toBe(false)
+})
+
+test("does not complete the Qase run when Qase acknowledges but drops the automation mark", async () => {
+  const published = await publish({ scenario: "dropped-automation" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase did not mark ORC-1 as automated.")
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
 })
 
 test("posts the case wall time in milliseconds instead of summing frame times", async () => {

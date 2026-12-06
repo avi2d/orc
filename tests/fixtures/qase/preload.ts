@@ -12,6 +12,7 @@ const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
 if (!log) throw new Error("The Qase fixture needs a request log.")
 
+let automation = scenario === "already-automated" ? 2 : 1
 let attachmentPosts = 0
 const uploads = new Map<string, string>()
 let posted: ReturnType<typeof readResult> | undefined
@@ -31,8 +32,14 @@ const upload = async (request: Request): Promise<unknown> => {
 
 const answer = (path: string, body: string, request: Request): unknown => {
   switch (path) {
-    case "case/ORC/1": return scenario === "missing-case" ? undefined :
-      { id: 1, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
+    case "case/ORC/1": {
+      if (scenario === "missing-case") return undefined
+      if (request.method === "PATCH") {
+        if (scenario !== "dropped-automation") automation = 2
+        return { id: 1 }
+      }
+      return { id: 1, automation, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
+    }
     case "run/ORC": return { id: 92 }
     case "attachment/ORC": return upload(request)
     case "result/ORC/92":
