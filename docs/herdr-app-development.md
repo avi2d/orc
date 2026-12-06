@@ -71,7 +71,11 @@ On macOS, the App keeps the login `HOME` for Keychain, with separate Orc, App, a
 The launcher copies the macOS App bundle because startup can apply a staged update beside it.
 On macOS, the bundle copy and each App control command, such as the layout switch and the screenshot, stop after 30 seconds, or when the capture is cancelled, and the capture fails.
 The launcher serves only the reads listed for the case and uses the saved fixture date for Inbox ages.
-It refuses writes, including answers, and never falls back to an installed `orc`.
+The `agents-inventory` case also serves its saved run report as its one readable file, and every other file read returns nothing.
+It refuses Orc writes, including answers, and never falls back to an installed `orc`.
+A Chat case instead keeps the real Chat view and starts a fixture chat process in place of `orc chat`, so it needs no model or host credential.
+The process answers one saved prompt, and the launcher forwards only the Chat folder, session file and chat pane calls to the lab.
+The `inbox-decision` fixture can save which decisions you opened in its scratch App profile.
 The seeds and expected states in `tests/fixtures/situations/` do not depend on Herdr.
 The `herdr/` subdirectory maps those cases to App views.
 
@@ -138,7 +142,7 @@ The flag overrides the environment variable.
 Fixed captures keep their 120-second limit and ignore the command timeout setting.
 If the limit is hit, the launcher reports the timeout, copies completed output files, and exits with an error.
 
-## Run the native Agents case
+## Run the native cases
 
 Install `xdotool`, `xclip`, Pillow for system Python 3, Tesseract with English data, and Fontconfig in addition to the Linux scratch App dependencies.
 Set `HERDR_LAB_HELPER` to the absolute path of `fm-herdr-lab.sh`, as [Provision the lab session](#provision-the-lab-session) describes.
@@ -151,12 +155,15 @@ bash tests/e2e/herdr-app/prove-case.sh /tmp/orc-native-evidence
 ```
 
 The script provisions and tears down its own lab session.
-It uses the stock App on a private Xvfb display.
-The case starts with the saved `thread-late` fixture and never calls a model.
+It downloads the pinned App and core archives once.
+It runs Graphite and Paper on separate private Xvfb displays and prints the build, capture, and case times.
+The script runs ORC-1 outside CI and every automated case in CI.
+ORC-1 starts with the saved `thread-late` fixture and never calls a model.
 It clicks Agents, selects the stopped run, opens Thread, and expands the answer.
 It reads the App screenshots to check the answer heading, the question inside it, and the absence of a delivery claim.
+A case that needs more than one fixture state starts the App again for each state, and the steps stay numbered across the starts.
 
-The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in an `ORC-1` subdirectory.
+The script writes outlined screenshots for each step in Graphite and Paper, plus `result.json`, in a subdirectory named for each case.
 It checks that the case runner fails when asked to find the question before the answer is expanded.
 Run `bun run fixtures cases` to list the automated Qase case IDs.
 
@@ -167,13 +174,14 @@ The case output keeps those reads in `fixture-unknown-reads--<theme>.json`.
 When a case ends as `unknown-read`, Qase marks its last step failed and names those reads there.
 These situations control planned reads:
 
-- `backlog-read`, `backlog-refresh` and `backlog-missing` control `orc backlog --json`, which also feeds the Agents and Inbox views.
+- `backlog-read`, `backlog-refresh`, `backlog-missing`, and `backlog-task-removed` control `orc backlog --json`, which also feeds the Agents and Inbox views.
 - `agents-read`, `agents-refresh` and `agents-missing` control `orc runs --json --local`.
 - `inbox-read`, `inbox-refresh` and `inbox-missing` control `orc attention --json`.
 - `settings-read`, `settings-refresh` and `settings-missing` control `orc app settings --json`.
 - `resources-missing` controls both `orc-dash report subscription-overview` and `orc-dash report machine-overview`.
 
-A controlled read can stay pending, fail with a known reason, fail to start, or give the saved reply.
+A controlled read can stay pending, fail with a known reason, fail to start, give the saved reply, or give a reply defined by the plan.
+`backlog-task-removed` gives the saved backlog in phase 0 and an empty backlog in phase 1.
 All controlled reads share one phase file, and a case step sets it to a numbered phase.
 Each read gives the answer its plan holds for that phase, so a refresh can fail after a good read and succeed again.
 Use `bun run fixtures case <case-id> --output <new-directory>` with a provisioned lab session to run another case on its own.
@@ -195,9 +203,13 @@ QASE_TESTOPS_PROJECT=ORC bun --no-env-file tests/e2e/herdr-app/publish-qase.ts \
 
 Before it publishes, the command checks that each case exists in Qase and that its step count matches the automation.
 If either check fails, it makes no writes to Qase.
+The command sends each case's elapsed time in milliseconds and checks that Qase saved it.
 After it publishes, the command prints the new Qase run URL.
 Each step result shows which action and checks ran, what the App displayed, and the outlined screenshots for both themes.
-Publishing creates a run but does not change the case.
+Publishing completes the run before changing any case metadata.
+Only [GitHub Actions](https://github.com/features/actions) pushes to `refs/heads/main` mark verified passed cases as automated.
+Pull requests, pushes to other refs, and local proof leave case metadata unchanged.
+If an automation mark fails or Qase drops it, the command warns in the job log without failing the completed report.
 
 In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
 The Qase token is available only to the step that checks the case and publishes the result.

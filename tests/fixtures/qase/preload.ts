@@ -2,6 +2,7 @@ import { appendFile } from "node:fs/promises"
 import { Schema } from "effect"
 
 const readResult = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
+  time_ms: Schema.Int,
   steps: Schema.Array(Schema.Struct({
     status: Schema.Literals(["passed", "failed", "blocked"]), comment: Schema.String, attachments: Schema.Array(Schema.String)
   }))
@@ -11,9 +12,11 @@ const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
 if (!log) throw new Error("The Qase fixture needs a request log.")
 
+let automation = scenario === "already-automated" ? 2 : 1
 let attachmentPosts = 0
+let resultPosts = 0
 const uploads = new Map<string, string>()
-let steps: ReturnType<typeof readResult>["steps"] = []
+let posted: ReturnType<typeof readResult> | undefined
 
 const upload = async (request: Request): Promise<unknown> => {
   const parts = (await request.formData()).getAll("file[]")
@@ -28,24 +31,40 @@ const upload = async (request: Request): Promise<unknown> => {
   })
 }
 
+const answerCase = (request: Request): unknown => {
+  if (scenario === "missing-case") return undefined
+  if (request.method === "PATCH") {
+    if (scenario === "failed-automation") return new Response("private-response-sentinel", { status: 403 })
+    if (scenario === "invalid-automation-response") return Response.json({ status: true, result: { code: "private-response-sentinel" } })
+    if (scenario !== "dropped-automation") automation = 2
+    return { id: 1 }
+  }
+  return { id: 1, automation, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
+}
+
 const answer = (path: string, body: string, request: Request): unknown => {
   switch (path) {
-    case "case/ORC/1": return scenario === "missing-case" ? undefined :
-      { id: 1, steps: Array.from({ length: scenario === "short-case" ? 2 : 3 }, () => ({ action: "Qase action" })) }
+    case "case/ORC/1": return answerCase(request)
     case "run/ORC": return { id: 92 }
     case "attachment/ORC": return upload(request)
     case "result/ORC/92":
-      steps = readResult(body).steps
+      resultPosts += 1
+      if (scenario === "rate-limited-once" ? resultPosts === 1 : scenario === "rate-limited-always") {
+        return new Response("private-response-sentinel", { status: 429, headers: { "Retry-After": "0" } })
+      }
+      posted = readResult(body)
       return { case_id: 1, hash: "new-result" }
     case "result/ORC/new-result": return {
       case_id: 1, status,
-      steps: steps.map((step) => ({
+      time_spent_ms: scenario === "wrong-duration" ? 0 : posted?.time_ms,
+      steps: posted?.steps.map((step) => ({
         status: { passed: 1, failed: 2, blocked: 3 }[step.status],
         comment: scenario === "wrong-result" ? "lost step comment" : step.comment,
         attachments: step.attachments.map((hash) => ({ filename: uploads.get(hash) }))
       }))
     }
-    case "run/ORC/92/complete": return Response.json({ status: true })
+    case "run/ORC/92/complete": return scenario === "failed-completion"
+      ? new Response("", { status: 403 }) : Response.json({ status: true })
     default: return undefined
   }
 }

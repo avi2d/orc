@@ -15,7 +15,7 @@ const requests = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Sch
 }))))
 const runBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ title: Schema.String })))
 const resultBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
-  case_id: Schema.Int, status: Schema.String,
+  case_id: Schema.Int, status: Schema.String, time_ms: Schema.Int,
   steps: Schema.Array(Schema.Struct({
     position: Schema.Int, status: Schema.String, comment: Schema.String, attachments: Schema.Array(Schema.String)
   }))
@@ -23,6 +23,7 @@ const resultBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct(
 
 const publish = async (options: {
   attempt?: string; status?: "passed" | "failed"; scenario?: string; project?: string;
+  githubActions?: string; event?: string; ref?: string;
   themes?: readonly string[]; invalidStep?: number; png?: Uint8Array; unknownReads?: readonly string[]
 } = {}) => {
   const directory = await mkdtemp(join(root, ".qase-test-"))
@@ -32,7 +33,7 @@ const publish = async (options: {
       ? { outcome: status === "passed" ? "passed" : "launcher-failed" }
       : { outcome: "unknown-read", unknownReads: options.unknownReads }
     await writeFile(join(directory, "result.json"), JSON.stringify({
-      caseId: "ORC-1",
+      caseId: "ORC-1", durationMs: 12_345,
       themes: (options.themes ?? ["graphite", "paper"]).map((theme) => ({
         theme, ...ending,
         frames: status === "failed" && options.unknownReads === undefined ? [] : shots.map(([step, frame]) => ({
@@ -56,7 +57,9 @@ const publish = async (options: {
       cwd: root, stdout: "pipe", stderr: "pipe",
       env: {
         PATH: process.env["PATH"], QASE_TESTOPS_API_TOKEN: "test-token-sentinel",
-        QASE_TESTOPS_PROJECT: options.project ?? "ORC", GITHUB_ACTIONS: "true", GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: options.attempt ?? "2",
+        QASE_TESTOPS_PROJECT: options.project ?? "ORC", GITHUB_ACTIONS: options.githubActions ?? "true",
+        GITHUB_EVENT_NAME: options.event ?? "push", GITHUB_REF: options.ref ?? "refs/heads/main",
+        GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: options.attempt ?? "2",
         GITHUB_REPOSITORY: "example/orc", TEST_QASE_LOG: log, TEST_QASE_STATUS: status,
         TEST_QASE_SCENARIO: options.scenario
       }
@@ -78,7 +81,8 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     expect(published.exitCode, published.stderr).toBe(0)
     expect(published.calls.map(({ method, path }) => method + " " + path)).toEqual([
       "GET case/ORC/1", ...(status === "passed" ? ["POST attachment/ORC"] : []), "POST run/ORC",
-      "POST result/ORC/92", "GET result/ORC/new-result", "POST run/ORC/92/complete"
+      "POST result/ORC/92", "GET result/ORC/new-result", "POST run/ORC/92/complete",
+      ...(status === "passed" ? ["PATCH case/ORC/1", "GET case/ORC/1"] : [])
     ])
     expect(runBody(published.calls.find(({ path }) => path === "run/ORC")?.body ?? "").title)
       .toContain("GitHub run 123, attempt " + attempt)
@@ -90,6 +94,73 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     if (status === "passed") expect(result.steps.map(({ comment }) => comment.split("\n")[0]))
       .toEqual(["**✅ 2 of 2 checks passed**", "**✅ 2 of 2 checks passed**", "**✅ 4 of 4 checks passed**"])
   }
+})
+
+test("marks a verified main-push pass only after completing its report, without patching other fields", async () => {
+  const published = await publish()
+  expect(published.exitCode, published.stderr).toBe(0)
+  expect(published.calls.filter(({ method }) => method === "PATCH")).toEqual([
+    { method: "PATCH", path: "case/ORC/1", body: '{"automation":2}' }
+  ])
+  const paths = published.calls.map(({ method, path }) => method + " " + path)
+  expect(paths.indexOf("PATCH case/ORC/1")).toBeGreaterThan(paths.indexOf("POST run/ORC/92/complete"))
+})
+
+test.each([
+  { event: "pull_request", ref: "refs/pull/7/merge" },
+  { event: "pull_request_target" },
+  { event: "workflow_dispatch" },
+  { ref: "refs/heads/feature" },
+  { ref: "refs/tags/v1.0.0" },
+  { event: "" },
+  { ref: "" },
+  { githubActions: "false" }
+])("publishes without changing case metadata outside a main push: %j", async (options) => {
+  const published = await publish(options)
+  expect(published.exitCode, published.stderr).toBe(0)
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(true)
+  expect(published.calls.some(({ method }) => method === "PATCH")).toBe(false)
+})
+
+test("does not patch cases already marked automated", async () => {
+  const published = await publish({ scenario: "already-automated" })
+  expect(published.exitCode, published.stderr).toBe(0)
+  expect(published.calls.some(({ method }) => method === "PATCH")).toBe(false)
+})
+
+test.each(["dropped-automation", "failed-automation", "invalid-automation-response"])(
+  "keeps the report completed and warns instead of failing when an automation mark fails: %s", async (scenario) => {
+    const published = await publish({ scenario })
+    expect(published.exitCode, published.stderr).toBe(0)
+    expect(published.stderr).toContain("Warning: Qase run 92 is complete, but ORC-1 could not be marked automated.")
+    expect(published.stderr).not.toContain("private-response-sentinel")
+    expect(published.stderr).not.toContain("test-token-sentinel")
+    const paths = published.calls.map(({ method, path }) => method + " " + path)
+    expect(paths.indexOf("POST run/ORC/92/complete")).toBeGreaterThan(-1)
+    expect(paths.indexOf("PATCH case/ORC/1")).toBeGreaterThan(paths.indexOf("POST run/ORC/92/complete"))
+  }
+)
+
+test.each(["wrong-result", "wrong-duration", "failed-completion"])(
+  "does not mark a case when its report cannot be verified or completed: %s", async (scenario) => {
+    const published = await publish({ scenario })
+    expect(published.exitCode).toBe(1)
+    expect(published.calls.some(({ method }) => method === "PATCH")).toBe(false)
+  }
+)
+
+test("posts the case wall time in milliseconds instead of summing frame times", async () => {
+  const published = await publish()
+  expect(published.exitCode, published.stderr).toBe(0)
+  const result = resultBody(published.calls.find(({ path }) => path === "result/ORC/92")?.body ?? "")
+  expect(result.time_ms).toBe(12_345)
+})
+
+test("does not complete a Qase run when Qase drops the recorded case duration", async () => {
+  const published = await publish({ scenario: "wrong-duration" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase did not return the submitted case duration.")
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
 })
 
 test("an unknown App read fails the last Qase step and names the read, not three passed steps", async () => {
@@ -135,6 +206,23 @@ test("retries the attachment upload once when the first one gets no response", a
   const paths = published.calls.map(({ method, path }) => method + " " + path)
   expect(paths.filter((path) => path === "POST attachment/ORC")).toHaveLength(2)
   expect(paths.filter((path) => path === "POST result/ORC/92")).toHaveLength(1)
+})
+
+test("retries a result post once after HTTP 429 instead of failing the run", async () => {
+  const published = await publish({ scenario: "rate-limited-once" })
+  expect(published.exitCode, published.stderr).toBe(0)
+  const paths = published.calls.map(({ method, path }) => method + " " + path)
+  expect(paths.filter((path) => path === "POST result/ORC/92")).toHaveLength(2)
+  expect(paths).toContain("POST run/ORC/92/complete")
+})
+
+test("stops after three retries of HTTP 429 and never completes the run", async () => {
+  const published = await publish({ scenario: "rate-limited-always" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase returned HTTP 429 for result.")
+  expect(published.stderr).not.toContain("private-response-sentinel")
+  expect(published.calls.filter(({ path }) => path === "result/ORC/92")).toHaveLength(4)
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
 })
 
 test("names both reasons when the attachment upload gets no response twice and never retries a third time", async () => {

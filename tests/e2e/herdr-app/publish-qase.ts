@@ -1,10 +1,10 @@
 import { lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
-import { decodeCaseResult, ordinal, type ThemeResult } from "../../fixtures/situations/herdr/case-result"
+import { decodeCaseResult, duration, ordinal, type ThemeResult } from "../../fixtures/situations/herdr/case-result"
 import { caseSteps, nativeCase, nativeCaseIds } from "../../fixtures/situations/herdr/native-cases"
 import { evidenceName, project } from "../../fixtures/situations/herdr/pilot"
-import { checkCase, qaseClient, QaseReportError, response } from "./qase"
+import { checkCase, markCaseAutomated, qaseClient, QaseReportError, response } from "./qase"
 import { stepComment, type ThemeStep } from "./qase-comment"
 
 const fileHash = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]+$/))
@@ -12,7 +12,7 @@ const readRunId = response(Schema.Struct({ id: ordinal }))
 const readUploads = response(Schema.Array(Schema.Struct({ filename: Schema.String, hash: fileHash })))
 const readResultHash = response(Schema.Struct({ case_id: ordinal, hash: fileHash }))
 const readPostedResult = response(Schema.Struct({
-  case_id: ordinal, status: Schema.String,
+  case_id: ordinal, status: Schema.String, time_spent_ms: duration,
   steps: Schema.Array(Schema.Struct({
     status: Schema.Int, comment: Schema.String,
     attachments: Schema.optional(Schema.Array(Schema.Struct({ filename: Schema.String })))
@@ -91,7 +91,7 @@ const uploadFiles = async (request: ReturnType<typeof qaseClient>, directory: st
   if (names.length === 0) return new Map<string, string>()
   const form = new FormData()
   for (const name of names) form.append("file[]", await png(join(directory, name)), name)
-  const uploads = readUploads(await request("attachment/" + project, form)).result
+  const uploads = readUploads(await request("attachment/" + project, { method: "POST", body: form })).result
   const hashes = new Map(uploads.map(({ filename, hash }) => [filename, hash]))
   if (uploads.length !== names.length || names.some((name) => !hashes.has(name))) {
     throw new QaseReportError("Qase did not acknowledge each PNG.")
@@ -110,35 +110,55 @@ const verifySteps = (recorded: ReturnType<typeof readPostedResult>["result"], st
 }
 
 const prepare = async (request: ReturnType<typeof qaseClient>, directory: string, requestedId?: string) => {
-  const { caseId, themes } = await readManifest(directory)
+  const { caseId, durationMs, themes } = await readManifest(directory)
   if (requestedId !== undefined && caseId !== requestedId) throw new QaseReportError("Evidence is in the wrong case directory.")
   const plan = caseSteps(nativeCase(caseId))
   if (themes.length !== 2 || new Set(themes.map(({ theme }) => theme)).size !== 2 || !themes.every(theme => validTheme(plan, theme))) {
     throw new QaseReportError("The Qase runner needs ordered Graphite and Paper evidence for " + caseId + ".")
   }
   const number = Number(caseId.slice(project.length + 1))
-  const catalogSteps = await checkCase(request, number, plan.length)
+  const catalogCase = await checkCase(request, number, plan.length)
   const steps = plan.map((frames, index) => stepEvidence(index + 1, frames.length, themes, index === plan.length - 1))
   const status = themes.every(({ outcome }) => outcome === "passed") ? "passed" : "failed"
-  return { caseId, directory, number, caseSteps: catalogSteps, steps, status } as const
+  return { caseId, directory, durationMs, catalogCase, steps, status } as const
 }
 
 const postCase = async (request: ReturnType<typeof qaseClient>, runId: number, reading: Awaited<ReturnType<typeof prepare>>,
   hashes: ReadonlyMap<string, string>) => {
-  const { number, steps, status, caseSteps: catalogSteps } = reading
+  const { durationMs, steps, status, catalogCase } = reading
+  const { id: number, steps: catalogSteps } = catalogCase
   const results = "result/" + project
   const accepted = readResultHash(await request(results + "/" + runId, {
-    case_id: number, status,
-    steps: steps.map((step, index) => ({
-      position: index + 1, action: catalogSteps[index].action, status: step.status, comment: step.comment,
-      attachments: step.names.map((name) => hashes.get(name))
-    }))
+    method: "POST",
+    body: {
+      case_id: number, status, time_ms: durationMs,
+      steps: steps.map((step, index) => ({
+        position: index + 1, action: catalogSteps[index].action, status: step.status, comment: step.comment,
+        attachments: step.names.map((name) => hashes.get(name))
+      }))
+    }
   })).result
   const recorded = readPostedResult(await request(results + "/" + accepted.hash)).result
   if (accepted.case_id !== number || recorded.case_id !== number || recorded.status !== status) {
     throw new QaseReportError("Qase did not return the submitted case and status.")
   }
+  if (recorded.time_spent_ms !== durationMs) throw new QaseReportError("Qase did not return the submitted case duration.")
   verifySteps(recorded, steps)
+}
+
+const inBatches = async <A, B>(items: readonly A[], work: (item: A) => Promise<B>): Promise<B[]> => {
+  const results: B[] = []
+  const concurrency = 4
+  for (let offset = 0; offset < items.length; offset += concurrency) {
+    const batch = await Promise.allSettled(items.slice(offset, offset + concurrency).map(work))
+    for (const result of batch) {
+      if (result.status === "rejected") {
+        throw result.reason instanceof Error ? result.reason : new Error(String(result.reason))
+      }
+      results.push(result.value)
+    }
+  }
+  return results
 }
 
 const main = async (): Promise<void> => {
@@ -147,28 +167,39 @@ const main = async (): Promise<void> => {
     await summary("Skipped Qase reporting: QASE_TESTOPS_API_TOKEN is not available.")
     return
   }
+  const started = performance.now()
   const { directory, group, title, description } = source()
   const request = qaseClient(token)
-  const cases = []
-  if (group) {
-    for (const id of nativeCaseIds) cases.push(await prepare(request, join(directory, id), id))
-  } else {
-    cases.push(await prepare(request, directory))
-  }
-  const receipts = []
-  for (const reading of cases) {
+  const cases = group
+    ? await inBatches(nativeCaseIds, (id) => prepare(request, join(directory, id), id))
+    : [await prepare(request, directory)]
+  const uploading = performance.now()
+  const receipts = await inBatches(cases, async (reading) => {
     const hashes = await uploadFiles(request, reading.directory, reading.steps.flatMap(({ names }) => names))
-    receipts.push({ reading, hashes })
-  }
+    return { reading, hashes }
+  })
+  await summary(`Qase attachment upload: ${Math.round(performance.now() - uploading)} ms`)
   const runs = "run/" + project
   const label = group ? "Orc native Herdr App" : cases[0].caseId + " native Herdr App"
   const runId = readRunId(await request(runs, {
-    title: label + " (" + title + ")", description, cases: cases.map(({ number }) => number), is_autotest: true
+    method: "POST",
+    body: { title: label + " (" + title + ")", description, cases: cases.map(({ catalogCase }) => catalogCase.id), is_autotest: true }
   })).result.id
   const runLink = "https://app.qase.io/run/" + project + "/dashboard/" + runId
-  for (const { reading, hashes } of receipts) await postCase(request, runId, reading, hashes)
-  readAccepted(await request(runs + "/" + runId + "/complete", {}))
-  await summary("Qase [run " + runId + "](" + runLink + "): " + cases.map(({ caseId, status }) => caseId + " " + status).join(", "))
+  await inBatches(receipts, ({ reading, hashes }) => postCase(request, runId, reading, hashes))
+  readAccepted(await request(runs + "/" + runId + "/complete", { method: "POST", body: {} }))
+  if (process.env["GITHUB_ACTIONS"] === "true" && process.env["GITHUB_EVENT_NAME"] === "push" && process.env["GITHUB_REF"] === "refs/heads/main") {
+    await inBatches(cases.filter(({ status }) => status === "passed"), async ({ caseId, catalogCase }) => {
+      try {
+        await markCaseAutomated(request, catalogCase)
+      } catch {
+        console.warn(`Warning: Qase run ${runId} is complete, but ${caseId} could not be marked automated.`)
+      }
+    })
+  }
+  await summary("Qase [run " + runId + "](" + runLink + "): " +
+    cases.map(({ caseId, durationMs, status }) => `${caseId} ${status} (${durationMs} ms)`).join(", "))
+  await summary(`Qase publishing: ${Math.round(performance.now() - started)} ms`)
 }
 
 if (import.meta.main) await main().catch((error: unknown) => {

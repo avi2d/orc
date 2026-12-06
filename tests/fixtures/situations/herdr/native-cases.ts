@@ -1,6 +1,10 @@
 import type { Stage } from "../manifest"
 import { readFailure } from "../routes"
 import { backlogCases } from "./backlog-cases"
+import { agentsRefreshMs, inboxRefreshMs, refreshSlackMs } from "./refresh-timing"
+import { inboxCases } from "./inbox-cases"
+import { keybindingCases } from "./keybinding-cases"
+import { chatCases } from "./chat-cases"
 import { resourcesCases } from "./resources-cases"
 import { caseId as pilotId, pilotSteps, situation as pilotSituation, stage as pilotStage } from "./pilot"
 import { click, clickPoint, contains, inPhase, inspect, omits, once, visual, type Check, type VisualCase, type VisualFrame } from "./visual-case"
@@ -8,6 +12,8 @@ import { click, clickPoint, contains, inPhase, inspect, omits, once, visual, typ
 const agentsTab = [192, 44] as const
 const inboxIcon = [1312, 44] as const
 const threadTab = [410, 178] as const
+const searchField = [80, 90] as const
+const searchLabel = "Find a run"
 
 const cause = "The login expired."
 const catalogueRun = "restore the plant"
@@ -24,11 +30,16 @@ const runsFailed = "Could not read the runs"
 const runsRereadFailed = "Could not reread the runs"
 const cannotStart = "Could not start orc"
 const lockedHome = readFailure.replace(/\.$/, "")
-const plantRun = "restore the plant"
-const agentsRefreshMs = 4_000
-const inboxRefreshMs = 10_000
-const refreshSlackMs = 4_000
 const retryBeforeRefreshMs = 1_500
+
+const groups = ["Awaiting you", "Running", "Queued", "Failed", "Done"] as const
+const inventoryGroups = groups.map(group => contains("runList", group + (group === "Done" ? " (2)" : " (1)")))
+const runningRow = "prune the hedge"
+const surveyedRow = "survey the greenhouse"
+const otherRow = "count the apple"
+const meadowRow = "mow the meadow"
+const reportHeading = "Greenhouse survey"
+const reportBody = "The south vent needs a new latch."
 
 const settingsIcon = [1376, 44] as const
 const openSettings = clickPoint(settingsIcon, "Settings", contains("settingsSidebar", "Files"))[0]
@@ -61,22 +72,27 @@ const selectStopped = ({ row, id, checks }: typeof stoppedRuns[number]) =>
   click(["runs", row], contains("runHeader", id), contains("checksLog", checks), omits("thread", "Reading the step's output"), omits("thread", "Reading its steps"))
 
 const visualCases = {
+  "ORC-4": visual("run-died", [
+    clickPoint(agentsTab, "Agents", contains("firstRunGroup", "Failed (1)"),
+      omits("runList", "Could not read the runs"), omits("runList", "Could not reread the runs")),
+    inspect(contains("firstRunGroup", "Failed (1)"), once("runList", catalogueRun))
+  ]),
   "ORC-23": visual("agents-refresh", [
-    clickPoint(agentsTab, "Agents", contains("runs", plantRun), omits("runs", runsRereadFailed)),
-    inPhase(1, agentsRefreshMs + refreshSlackMs, inspect(contains("runs", runsRereadFailed), contains("runs", plantRun))),
-    inPhase(2, retryBeforeRefreshMs, click(["runsRetry", "Retry"], omits("runs", runsRereadFailed), contains("runs", plantRun)))
+    clickPoint(agentsTab, "Agents", contains("runs", catalogueRun), omits("runs", runsRereadFailed)),
+    inPhase(1, agentsRefreshMs + refreshSlackMs, inspect(contains("runs", runsRereadFailed), contains("runs", catalogueRun))),
+    inPhase(2, retryBeforeRefreshMs, click(["runsRetry", "Retry"], omits("runs", runsRereadFailed), contains("runs", catalogueRun)))
   ]),
   "ORC-44": visual("agents-read", [
-    clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", "exited 1"), omits("runs", plantRun))
+    clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", "exited 1"), omits("runs", catalogueRun))
   ]),
   "ORC-45": visual("inbox-read", [
     clickPoint(inboxIcon, "Inbox", contains("inbox", "orc attention --json exited 1"), contains("inbox", lockedHome), omits("inboxView", question))
   ]),
   "ORC-62": visual("agents-read", [
-    clickPoint(agentsTab, "Agents", contains("runs", "Reading the runs"), omits("runs", runsFailed), omits("runs", plantRun))
+    clickPoint(agentsTab, "Agents", contains("runs", "Reading the runs"), omits("runs", runsFailed), omits("runs", catalogueRun))
   ], "before"),
   "ORC-63": visual("agents-missing", [
-    clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", cannotStart), omits("runs", plantRun))
+    clickPoint(agentsTab, "Agents", contains("runs", runsFailed), contains("runs", cannotStart), omits("runs", catalogueRun))
   ], "before"),
   "ORC-64": visual("inbox-read", [
     clickPoint(inboxIcon, "Inbox", contains("inbox", "Reading the inbox"), omits("inboxView", question), omits("inboxView", "exited 1"))
@@ -111,6 +127,29 @@ const visualCases = {
     selectSettings("Dispatch", dispatchPriority(2)),
     [{ input: { kind: "refreshSettings", target: ["settingsRefresh", "Refresh"] }, checks: [dispatchPriority(3)] }]
   ], "before"),
+  "ORC-21": visual("agents-inventory", [
+    clickPoint(agentsTab, "Agents", contains("runList", runningRow), ...inventoryGroups),
+    [...click(["runList", "Running (1)"], contains("runList", "Running (1)"), omits("runList", runningRow),
+      contains("runList", surveyedRow)),
+      ...click(["runList", "Running (1)"], contains("runList", runningRow))]
+  ]),
+  "ORC-22": visual("agents-inventory", [
+    [...clickPoint(agentsTab, "Agents", contains("runs", surveyedRow), contains("runs", runningRow)),
+      { input: { kind: "type", point: searchField, label: searchLabel, text: "Survey the greenhouse" },
+        checks: [contains("runs", surveyedRow), omits("runs", runningRow)] }],
+    [{ input: { kind: "clear", point: searchField, label: searchLabel },
+      checks: [contains("runs", surveyedRow), contains("runs", runningRow)] }]
+  ], "before"),
+  "ORC-24": visual("agents-inventory", [
+    [...clickPoint(agentsTab, "Agents", contains("runList", surveyedRow)),
+      ...click(["runList", surveyedRow], contains("reportTab", "Report"), contains("report", reportBody),
+        { kind: "larger", target: ["report", reportHeading], neighbor: ["report", reportBody] })]
+  ]),
+  "ORC-48": visual("agents-empty", [
+    clickPoint(agentsTab, "Agents", contains("runList", "No runs on this machine yet"),
+      { kind: "blank", region: "emptyRows", element: "Run and queued task rows" },
+      ...groups.map(group => omits("runList", group)))
+  ]),
   "ORC-51": visual("run-died", [
     clickPoint(agentsTab, "Agents", once("runs", catalogueRun), contains("runs", "Failed")),
     click(["runs", catalogueRun], contains("runHeader", "fixture-died"), contains("runs", "Failed")),
@@ -127,13 +166,13 @@ const visualCases = {
     click(["inbox", technical], contains("inbox", evidence), contains("inbox", "fixture-unknown"), omits("inbox", queue))
   ]),
   "ORC-53": visual("decider-escalated", [
-    clickPoint(inboxIcon, "Inbox", contains("inbox", question)),
-    inspect(contains("inbox", "Both options leave the same prices in place"),
-      { kind: "beside", target: ["inbox", recommend], neighbor: ["recommendationLabel", "Recommended"] },
-      { kind: "radio", target: ["inbox", recommend], active: false },
+    clickPoint(inboxIcon, "Inbox", contains("inboxQuestion", question)),
+    inspect(contains("springContextEnd", "Both options leave the same prices in place"),
+      { kind: "beside", target: ["recommendedChoice", recommend], neighbor: ["recommendationLabel", "Recommended"] },
+      { kind: "radio", target: ["recommendedChoice", recommend], active: false },
       { kind: "button", target: ["inboxSend", send], active: false }),
-    click(["inbox", recommend], { kind: "radio", target: ["inbox", recommend], active: true },
-      { kind: "button", target: ["inboxSend", send], active: true }, omits("inbox", "Answer recorded"))
+    click(["recommendedChoice", recommend], { kind: "radio", target: ["recommendedChoice", recommend], active: true },
+      { kind: "button", target: ["inboxSend", send], active: true }, contains("inboxQuestion", question))
   ]),
   "ORC-54": visual("thread-answered", [
     clickPoint(agentsTab, "Agents", contains("runs", springRun)),
@@ -141,6 +180,16 @@ const visualCases = {
     clickPoint(threadTab, "Thread", contains("thread", answer), omits("thread", question), omits("thread", send)),
     clickPoint([433, 236], "Recorded choice", contains("thread", question),
       { kind: "radio", target: ["recordedChoice", chosen], active: true })
+  ]),
+  "ORC-59": visual("agents-inventory", [
+    [...clickPoint(agentsTab, "Agents", contains("projectSelection", "All"), contains("runList", surveyedRow),
+      contains("runList", meadowRow), omits("runList", otherRow)),
+      ...click(["projectSelection", "All"], contains("gardenChoice", "garden"), contains("allRunsChoice", "All runs")),
+      ...click(["gardenChoice", "garden"], contains("projectSelection", "garden"), contains("runList", surveyedRow),
+        omits("runList", meadowRow), omits("runList", otherRow))],
+    [...click(["projectSelection", "garden"], contains("allRunsChoice", "All runs")),
+      ...click(["allRunsChoice", "All runs"], contains("projectSelection", "All runs"), contains("runList", otherRow),
+        contains("runList", surveyedRow), contains("runList", meadowRow))]
   ]),
   "ORC-60": visual("reviewer-wait", [
     clickPoint(agentsTab, "Agents", failed, omits("runs", "event"), ...stoppedRuns.map(({ task }) => once("runs", task))),
@@ -158,7 +207,8 @@ const visualCases = {
 
 const pilot = { driver: "pilot", situation: pilotSituation, steps: pilotSteps } as const
 const registry: ReadonlyMap<string, typeof pilot | VisualCase> = new Map<string, typeof pilot | VisualCase>([
-  [pilotId, pilot], ...Object.entries(visualCases), ...Object.entries(backlogCases), ...Object.entries(resourcesCases)
+  [pilotId, pilot], ...Object.entries(visualCases), ...Object.entries(backlogCases), ...Object.entries(inboxCases),
+  ...Object.entries(resourcesCases), ...Object.entries(keybindingCases), ...Object.entries(chatCases)
 ])
 export const nativeCaseIds = [...registry.keys()]
 export const nativeCase = (id: string): typeof pilot | VisualCase => {

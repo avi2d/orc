@@ -1,6 +1,6 @@
 import { copyFileSync } from "node:fs"
 import { join } from "node:path"
-import { command, hasPrimaryFill, ocr } from "./case-image"
+import { command, hasPrimaryFill, ocr, readBadge } from "./case-image"
 import type { Observation } from "./case-result"
 import type { Theme } from "./captures"
 import { countRegions, lineRegions, regions, type Bounds, type Region, type VisualFrame } from "./visual-case"
@@ -70,19 +70,39 @@ const reader = (path: string) => {
 const midpoint = (bounds: Bounds): readonly [number, number] =>
   [Math.round((bounds[0] + bounds[2]) / 2), Math.round((bounds[1] + bounds[3]) / 2)]
 
-export const visualInput = (
-  input: VisualFrame["input"], path: string, window: string, capture: () => void, appHome: string, beforeInput: () => void
-): readonly [string, string] => {
-  if (input.kind === "inspect") {
-    beforeInput()
-    return ["inspect", "no input"]
+type Input = VisualFrame["input"]
+type Pointed = Extract<Input, { point: unknown }>
+type Targeted = Extract<Input, { target: unknown }>
+type Described = readonly [string, string]
+
+const keyed = (input: Extract<Input, { kind: "key" | "typeKeys" }>, window: string): Described => {
+  if (input.kind === "key") {
+    command(["xdotool", "key", "--window", window, "--clearmodifiers", input.chord])
+    return ["press " + input.chord, "X11 key event to the App window"]
   }
-  if (input.kind === "clickPoint") {
-    beforeInput()
-    const [x, y] = input.point
-    command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
-    return ["click " + input.label, `window point (${x}, ${y})`]
+  command(["xdotool", "type", "--window", window, "--delay", "40", input.text])
+  if (input.enter) command(["xdotool", "key", "--window", window, "Return"])
+  return ["type " + JSON.stringify(input.text) + (input.enter ? " and press Return" : ""), "X11 key events to the App window"]
+}
+
+const pointed = (input: Pointed, window: string): Described => {
+  const [x, y] = input.point
+  command(["xdotool", "mousemove", "--window", window, String(x), String(y), "click", "1"])
+  const locator = `window point (${x}, ${y})`
+  if (input.kind === "type") {
+    command(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", input.text])
+    return [`type "${input.text}" into ${input.label}`, locator]
   }
+  if (input.kind === "clear") {
+    command(["xdotool", "key", "--clearmodifiers", "ctrl+a", "BackSpace"])
+    return ["clear " + input.label, locator]
+  }
+  return ["click " + input.label, locator]
+}
+
+const targeted = (
+  input: Targeted, path: string, window: string, capture: () => void, appHome: string, beforeInput: () => void
+): Described => {
   const [region, label] = input.target
   capture()
   const match = matching(screenLines(path, region), label).at(0)
@@ -105,6 +125,24 @@ export const visualInput = (
   return [action + label, `window point (${x}, ${y}) from ${region} OCR`]
 }
 
+export const visualInput = (
+  input: Input, path: string, window: string, capture: () => void, appHome: string, beforeInput: () => void
+): Described => {
+  if (input.kind === "inspect") {
+    beforeInput()
+    return ["inspect", "no input"]
+  }
+  if (input.kind === "key" || input.kind === "typeKeys") {
+    beforeInput()
+    return keyed(input, window)
+  }
+  if ("point" in input) {
+    beforeInput()
+    return pointed(input, window)
+  }
+  return targeted(input, path, window, capture, appHome, beforeInput)
+}
+
 const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> => {
   try {
     const observed = command(["xclip", "-out", "-selection", "clipboard"]).toString().trim()
@@ -116,11 +154,19 @@ const clipboard = (expected: string): Pick<Observation, "observed" | "passed"> =
 
 type Check = VisualFrame["checks"][number]
 type Base = Pick<Observation, "element" | "locator" | "bounds" | "visible">
+type Neighbor = Extract<Check, { neighbor: unknown }>["neighbor"]
+
+const assessBlank = (check: Extract<Check, { kind: "blank" }>, read: ReturnType<typeof reader>): Observation => {
+  const row = read(check.region).find(candidate => candidate.length > 0) ?? []
+  const visible = row.length > 0
+  return { element: check.element, locator: check.region + " OCR", bounds: regions[check.region],
+    expected: "No row text", observed: readWords(row), visible, passed: !visible }
+}
 
 const besideObservation = (
-  check: Extract<Check, { kind: "beside" }>, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+  neighbors: Neighbor, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
 ): Observation => {
-  const [neighborRegion, neighborLabel] = check.neighbor
+  const [neighborRegion, neighborLabel] = neighbors
   const { bounds, visible } = base
   const neighbor = matching(read(neighborRegion), neighborLabel).find(({ bounds: candidate }) =>
     hit !== undefined && candidate[0] >= hit.bounds[2] && Math.abs(midpoint(candidate)[1] - midpoint(hit.bounds)[1]) <= 8)
@@ -129,6 +175,31 @@ const besideObservation = (
     observed: neighbor !== undefined ? seen([...first, neighbor]) :
       visible ? neighborLabel + " not beside " + seen(first) : seen(first),
     passed: neighbor !== undefined }
+}
+
+const largerObservation = (
+  neighbors: Neighbor, read: ReturnType<typeof reader>, hit: OcrWord | undefined, base: Base, first: readonly OcrWord[],
+): Observation => {
+  const [neighborRegion, neighborLabel] = neighbors
+  const { bounds, element, locator, visible } = base
+  const neighbor = matching(read(neighborRegion), neighborLabel).at(0)
+  const height = bounds[3] - bounds[1]
+  const bodyHeight = neighbor === undefined ? 0 : neighbor.bounds[3] - neighbor.bounds[1]
+  const measured = (found: boolean, value: number) => found ? value + " px" : "not found"
+  const compared = hit === undefined || neighbor === undefined ? [] : [hit, neighbor]
+  return { ...base, expected: "Taller than " + neighborLabel,
+    locator: locator + " glyph heights (" + element + ": " + measured(visible, height) + "; " +
+      neighborLabel + ": " + measured(neighbor !== undefined, bodyHeight) + ")",
+    bounds: compared.length === 0 ? bounds : groupBounds(compared),
+    observed: seen(neighbor === undefined ? first : [...first, neighbor]),
+    passed: visible && bodyHeight > 0 && height >= bodyHeight * 1.5 }
+}
+
+const assessBadge = (check: Extract<Check, { kind: "badge" }>, path: string, theme: Theme): Observation => {
+  const bounds = regions.inboxBadge
+  const value = readBadge(path, bounds, theme)
+  return { element: "Inbox question badge", locator: "Toolbar badge pixels and OCR", bounds,
+    visible: value !== null, expected: check.text ?? "Hidden", observed: value ?? "", passed: value === check.text }
 }
 
 const controlObservation = (
@@ -141,23 +212,27 @@ const controlObservation = (
   const active = visible && hasPrimaryFill(path, sample, theme)
   const term = check.kind === "radio" ? "Selected" : "Enabled"
   return { ...base, locator: locator + " and control pixels", bounds: visible ? sample : bounds,
-    expected: `${term}: ${check.active}`, observed: `${term}: ${active}`, passed: visible && active === check.active }
+    expected: term + ": " + check.active, observed: term + ": " + active, passed: visible && active === check.active }
 }
 
-const assessField = (check: Extract<Check, { kind: "text" | "duration" }>, path: string): Observation => {
+const thinStrokes = (text: string) => text.replace(/[iIl!|]/g, "l")
+const fieldReadings = {
+  text: { locator: "Bounded field OCR", comparable: (text: string) => text },
+  duration: { locator: "Bounded field OCR (O before a duration unit reads as 0)", comparable: (text: string) => text.replace(/\bO(?=[dhm]\b)/g, "0") },
+  keys: { locator: "Bounded field OCR (i, I, l, ! and | read as one thin stroke)", comparable: thinStrokes }
+} as const
+
+const assessField = (check: Extract<Check, { kind: keyof typeof fieldReadings }>, path: string): Observation => {
   const { bounds, element, expected } = check
   const observed = ocr(path, bounds, "7").trim()
-  const duration = check.kind === "duration"
-  const comparable = duration ? observed.replace(/\bO(?=[dhm]\b)/g, "0") : observed
-  return {
-    element, bounds, expected, observed,
-    locator: duration ? "Bounded field OCR (O before a duration unit reads as 0)" : "Bounded field OCR",
-    visible: observed !== "", passed: comparable === expected
-  }
+  const { locator, comparable } = fieldReadings[check.kind]
+  return { element, bounds, expected, observed, locator, visible: observed !== "", passed: comparable(observed) === comparable(expected) }
 }
 
 const assess = (check: Check, read: ReturnType<typeof reader>, path: string, theme: Theme): Observation => {
-  if (check.kind === "text" || check.kind === "duration") return assessField(check, path)
+  if (check.kind === "blank") return assessBlank(check, read)
+  if (check.kind === "badge") return assessBadge(check, path, theme)
+  if (check.kind === "text" || check.kind === "duration" || check.kind === "keys") return assessField(check, path)
   const [region, label] = check.target
   const lines = read(region)
   const matches = matching(lines, label)
@@ -178,7 +253,16 @@ const assess = (check: Check, read: ReturnType<typeof reader>, path: string, the
     case "once": return { ...base, expected: "One occurrence",
       observed: matches.length > 1 ? `${seen(matches)} (${matches.length} occurrences)` : observed, passed: matches.length === 1 }
     case "clipboard": return { ...base, locator: "X11 clipboard", expected: label, ...clipboard(label) }
-    case "beside": return besideObservation(check, read, hit, base, first)
+    case "beside": return besideObservation(check.neighbor, read, hit, base, first)
+    case "larger": return largerObservation(check.neighbor, read, hit, base, first)
+    case "below": {
+      const [neighborRegion, neighborLabel] = check.neighbor
+      const above = matching(read(neighborRegion), neighborLabel).at(0)
+      const passed = hit !== undefined && above !== undefined && above.bounds[3] <= hit.bounds[1]
+      return { ...base, expected: "Below " + neighborLabel,
+        bounds: above === undefined || hit === undefined ? bounds : groupBounds([above, hit]),
+        observed: seen([...(above === undefined ? [] : [above]), ...first]), passed }
+    }
     case "radio":
     case "button": return controlObservation(check, path, theme, base)
   }
@@ -187,6 +271,6 @@ const assess = (check: Check, read: ReturnType<typeof reader>, path: string, the
 export const visualObservations = (checks: VisualFrame["checks"], path: string, theme: Theme): readonly [Observation, ...Observation[]] => {
   const read = reader(path)
   const [first, ...rest] = checks
-  const observe = (check: VisualFrame["checks"][number]) => assess(check, read, path, theme)
+  const observe = (check: Check) => assess(check, read, path, theme)
   return [observe(first), ...rest.map(observe)]
 }

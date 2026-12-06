@@ -367,6 +367,7 @@ void mock.module("herdr", () => ({
   run: (name: string, args: unknown) => ran.push({ name, args }),
   appHome: () => "/scratch/herdr-app",
   home: () => "/scratch",
+  hc: () => Promise.resolve({ code: 126, stdout: "", stderr: "No core command in the fakes" }),
   props: () => undefined,
   window: () => appWindow.ready ? { platform: appPlatform.current, titlebar: "system", buttons: true, maximized: false, fullscreen: false, active: true } : null,
   readTextFile: (file: string) => Promise.resolve(sessionFiles.get(file) ?? null),

@@ -6,18 +6,35 @@ export class QaseReportError extends Error {}
 export const response = <S extends Schema.ConstraintDecoder<unknown>>(result: S): ((input: unknown) => Schema.Struct.Type<{ readonly status: Schema.Literal<true>; readonly result: S }>) =>
   Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ status: Schema.Literal(true), result })))
 
-export const qaseClient = (token: string) => async (path: string, body?: FormData | object): Promise<string> => {
+type WriteRequest =
+  | { readonly method: "POST"; readonly body: FormData | object }
+  | { readonly method: "PATCH"; readonly body: object }
+
+const retryRateLimit = async (send: () => Promise<Response | string>): Promise<Response | string> => {
+  let res = await send()
+  for (let limited = 0; typeof res !== "string" && res.status === 429 && limited < 3; limited++) {
+    const wait = Number(res.headers.get("Retry-After") ?? 1)
+    await res.body?.cancel()
+    await Bun.sleep(Number.isFinite(wait) && wait >= 0 ? Math.min(wait, 10) * 1000 : 1000)
+    res = await send()
+  }
+  return res
+}
+
+export const qaseClient = (token: string) => async (path: string, write?: WriteRequest): Promise<string> => {
+  const body = write?.body
   const resource = path.split("/")[0]
   const headers = new Headers({ Token: token, Accept: "application/json" })
   if (body !== undefined && !(body instanceof FormData)) headers.set("Content-Type", "application/json")
+  const upload = body instanceof FormData
   const send = async (): Promise<Response | string> => fetch("https://api.qase.io/v1/" + path, {
-    headers, redirect: "error", signal: AbortSignal.timeout(20_000),
-    ...(body === undefined ? {} : { method: "POST", body: body instanceof FormData ? body : JSON.stringify(body) })
+    headers, redirect: "error", signal: AbortSignal.timeout(upload ? 60_000 : 20_000),
+    ...(write === undefined ? {} : { method: write.method, body: write.body instanceof FormData ? write.body : JSON.stringify(write.body) })
   }).catch((error: unknown) => error instanceof Error ? error.name + ": " + error.message : String(error))
   const failures: string[] = []
-  let res = await send()
+  let res = await retryRateLimit(send)
   const gatewayError = typeof res !== "string" && body === undefined && [502, 503, 504].includes(res.status)
-  if ((body === undefined || body instanceof FormData) && (typeof res === "string" || gatewayError)) {
+  if ((body === undefined || upload) && (typeof res === "string" || gatewayError)) {
     if (typeof res === "string") failures.push(res)
     else {
       failures.push("HTTP " + res.status)
@@ -34,18 +51,36 @@ export const qaseClient = (token: string) => async (path: string, body?: FormDat
   return res.text()
 }
 
+const automated = 2
+const caseId = response(Schema.Struct({ id: Schema.Int }))
 const readCase = response(Schema.Struct({
   id: Schema.Int,
+  automation: Schema.Literals([0, 1, automated]),
   steps: Schema.Array(Schema.Struct({
     action: Schema.NonEmptyString, steps: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown)))
   }))
 }))
 
-export const checkCase = async (request: ReturnType<typeof qaseClient>, number: number, count: number): Promise<ReturnType<typeof readCase>["result"]["steps"]> => {
-  const { id, steps } = readCase(await request("case/" + project + "/" + number)).result
+const casePath = (id: number) => "case/" + project + "/" + id
+
+export const checkCase = async (request: ReturnType<typeof qaseClient>, number: number, count: number): Promise<ReturnType<typeof readCase>["result"]> => {
+  const entry = readCase(await request(casePath(number))).result
+  const { id, steps } = entry
   if (id !== number) throw new QaseReportError("Qase returned a different case ID.")
   if (steps.length !== count || steps.some((step) => (step.steps?.length ?? 0) > 0)) {
     throw new QaseReportError(`${project}-${number} has ${steps.length} top-level steps in Qase; the automation needs ${count} steps without substeps.`)
   }
-  return steps
+  return entry
+}
+
+export const markCaseAutomated = async (
+  request: ReturnType<typeof qaseClient>, { id, automation }: Pick<ReturnType<typeof readCase>["result"], "id" | "automation">
+): Promise<void> => {
+  if (automation === automated) return
+  const path = casePath(id)
+  const accepted = caseId(await request(path, { method: "PATCH", body: { automation: automated } })).result
+  const updated = readCase(await request(path)).result
+  if (accepted.id !== id || updated.id !== id || updated.automation !== automated) {
+    throw new QaseReportError(`Qase did not mark ${project}-${id} as automated.`)
+  }
 }

@@ -2,6 +2,8 @@ import { cp, readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { buildMods } from "../../../../packages/herdr-app/scripts/build-mods"
 import layout from "../../../../packages/herdr-app/layouts/orc.json" with { type: "json" }
+import { reportFile } from "../agents-inventory"
+import { fixtureEnv } from "../home"
 import { situations, type SituationId, type Stage } from "../manifest"
 import { readResourceReports } from "../resource-reports"
 import { phaseFile, type ReadPlan, resourceReports, type SavedReply, uninstalledPlans, unknownReadsFile } from "../routes"
@@ -13,7 +15,8 @@ interface FixtureResourceRead {
 }
 
 export const fixtureAdapter = (
-  reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, plans: ReadonlyArray<ReadPlan> = [], settingsFromDisk = false
+  reads: ReadonlyArray<SavedReply>, resources?: FixtureResourceRead, plans: ReadonlyArray<ReadPlan> = [], settingsFromDisk = false,
+  seenDecisions = false, files: Readonly<Record<string, string>> = {}, chat = false
 ): Bun.BunPlugin => ({
   name: "read-only fixture",
   setup(build) {
@@ -29,9 +32,30 @@ export const fixtureAdapter = (
     build.onResolve({ filter: /^fixture-host$/ }, () => ({ path: "herdr", external: true }))
     build.onLoad({ filter: /^fixture-herdr$/, namespace: "fixture" }, () => ({
       contents: `
-        import { appHome, exec as hostExec, readTextFile as hostRead, setShared, writeTextFile as hostWrite } from "${host}"
+        import { appHome, exec as hostExec, hc as hostHc, home as hostHome, layout as hostLayout, readTextFile as hostRead, run as hostRun, setShared, writeTextFile as hostWrite } from "${host}"
         import { plannedAnswer, savedReply } from ${JSON.stringify(join(import.meta.dir, "../routes.ts"))}
-        export { appHome, closeOverlay, home, layout, nextCommand, notify, openOverlay, props, run, setShared, settings, shared, theme, themes, window } from "${host}"
+        export { appHome, closeOverlay, nextCommand, notify, openOverlay, props, setShared, settings, shared, theme, themes, window } from "${host}"
+        const chat = ${chat}
+        // The App reads the views stack as the layout root; the fixture label column wraps it.
+        export function layout() {
+          const root = hostLayout()
+          return chat ? root.children.find((child) => child.id === "${layout.id}") : root
+        }
+        export function run(name, args) {
+          if (!chat || name !== "layout.set") return hostRun(name, args)
+          const root = hostLayout()
+          return hostRun(name, { layout: { ...root, children: root.children.map((child) => child.id === args.layout.id ? args.layout : child) } })
+        }
+        export function home() { return chat ? appHome() + "/chat-home" : hostHome() }
+        const chatFolder = () => home() + "/.orc/chat"
+        const chatFile = (path) => chat && typeof path === "string" && path.startsWith(chatFolder() + "/") &&
+          /^drawer-[0-9]+[.]jsonl(?:[.][0-9]+[.][0-9]+[.]open)?$/.test(path.slice(chatFolder().length + 1))
+        const chatExec = (command, args) => args.length === 2 && (
+          command === "mkdir" && args[0] === "-p" && args[1] === chatFolder() ||
+          command === "ls" && args[0] === "-1" && args[1] === chatFolder() ||
+          command === "sh" && args[0] === "-c" && args[1] === "echo $PPID" ||
+          command === "rm" && args[0] === "-f" && chatFile(args[1]) && args[1].endsWith(".open")
+        )
         const reads = ${JSON.stringify(reads)}
         const reportKeys = new Set(${JSON.stringify(reportKeys)})
         const plans = ${JSON.stringify(plans)}
@@ -49,6 +73,7 @@ export const fixtureAdapter = (
         }
         const phase = async () => plans.length === 0 ? 0 : Number(await hostRead(appHome() + "/${phaseFile}").catch(() => null) ?? 0) || 0
         export async function exec(command, args = [], options) {
+          if (chat && options === undefined && chatExec(command, args)) return hostExec(command, args)
           const route = JSON.stringify([command, ...args])
           if (options?.on != null || options?.cwd !== undefined) return refuse(route, command, args)
           setShared("fixture.read." + route, true)
@@ -65,9 +90,27 @@ export const fixtureAdapter = (
             case "unknown": return refuse(route, command, args)
           }
         }
-        export async function readTextFile() { return null }
-        export async function writeTextFile() { throw new Error("Read-only fixture: write refused.") }
-        export async function hc() { return { code: 126, stdout: "", stderr: "Read-only fixture: core command refused." } }
+        const files = new Map(Object.entries(${JSON.stringify(files)}))
+        const isSeenDecisions = path => ${seenDecisions} && path === appHome() + "/orc-seen-decisions.json"
+        const writable = path => isSeenDecisions(path) || chatFile(path)
+        export async function readTextFile(path) { return files.get(path) ?? (writable(path) ? hostRead(path) : null) }
+        export async function writeTextFile(path, text, previous) {
+          if (!writable(path)) throw new Error("Read-only fixture: write refused.")
+          return hostWrite(path, text, previous)
+        }
+        export async function hc(args) {
+          if (!chat) return { code: 126, stdout: "", stderr: "Read-only fixture: core command refused." }
+          if (args.length === 3 && ["get", "kill", "rm"].includes(args[0]) && args[1] && args[2] === "--json") return hostHc(args)
+          const session = args[14]
+          const lease = args[10]?.slice("ORC_CHAT_DRAWER_LEASE=".length)
+          const launch = ["run", "--bg", "--json", "--no-parent", "--name", "orc-chat-pane", "--cwd", home(), "--", "env",
+            "ORC_CHAT_DRAWER_LEASE=" + lease, "orc", "chat", "--session", session]
+          if (chatFile(session) && !session.endsWith(".open") && chatFile(lease) && lease.startsWith(session + ".") &&
+            lease.endsWith(".open") && JSON.stringify(args) === JSON.stringify(launch)) {
+            return hostHc([...args.slice(0, 11), "/lab/bin/bun", "--no-env-file", appHome() + "/fake-chat.js", ...args.slice(12)])
+          }
+          return refuse(JSON.stringify(["hc", ...args]), "hc", args)
+        }
       `,
       loader: "ts",
       resolveDir: import.meta.dir
@@ -75,9 +118,9 @@ export const fixtureAdapter = (
   }
 })
 
-const assembleFixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Landing) => {
+const assembleFixtureLayout = (id: SituationId, stage: Stage, theme: Theme, landing: Landing, chat = false) => {
   const children = layout.children.map((child) => {
-    if (child.id === "orc-chat") return { id: child.id, type: "block", content: { mod: "orc-chat", props: { view: "unavailable" } } }
+    if (child.id === "orc-chat" && !chat) return { id: child.id, type: "block", content: { mod: "orc-chat", props: { view: "unavailable" } } }
     if (child.id === "orc-board" && landing.view === "orc-board" && landing.task !== undefined) {
       return { ...child, children: child.children?.map((pane) => pane.id === "orc-task"
         ? { ...pane, content: { ...pane.content, props: { initialThreadTask: landing.task } } }
@@ -114,7 +157,7 @@ const installMarker = async (appHome: string): Promise<void> => {
 
 export const buildFixtureApp = async (
   home: string, id: SituationId, stage: Stage, theme: Theme, reads: ReadonlyArray<SavedReply>,
-  landing: Landing = landings[id], settingsFromDisk = false
+  landing: Landing = landings[id], settingsFromDisk = false, chat = false
 ): Promise<void> => {
   const appHome = join(home, ".config/herdr-app")
   const bundle = join(home, "bundle")
@@ -127,14 +170,16 @@ export const buildFixtureApp = async (
     const document: unknown = JSON.parse(reply.stdout)
     return ["orc.resources." + args[1], document]
   }))
+  const fixtureReport = reportFile(fixtureEnv(home)["ORC_HOME"] ?? "")
+  const files = id === "agents-inventory" ? { [fixtureReport]: await readFile(fixtureReport, "utf8") } : {}
   const plans = "reads" in situation ? situation.reads[stage] : []
   const uninstalled = uninstalledPlans(saved, plans)
   if (uninstalled.length > 0) throw new Error("The fixture plans reads it never installed: " + uninstalled.join(", "))
-  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans, settingsFromDisk)] })
+  await buildMods(bundle, { plugins: [fixtureAdapter(saved, resourceRead, plans, settingsFromDisk, id === "inbox-decision", files, chat)] })
   await cp(bundle, appHome, { recursive: true })
   await Promise.all([
     installMarker(appHome),
-    Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme, landing))),
+    Bun.write(appHome + "/layouts/orc.json", JSON.stringify(fixtureLayout(id, stage, theme, landing, chat))),
     Bun.write(appHome + "/shared.json", JSON.stringify({
       ...cached,
       "frame.welcomed": "finished",

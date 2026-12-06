@@ -1,14 +1,17 @@
-import { type ReadPlan, type Route, resourceReports } from "./routes"
+import { type ReadPlan, type Reply, type Route, resourceReports } from "./routes"
 
 export const stages = ["before", "after"] as const
 export type Stage = typeof stages[number]
 
 type ExpectedState =
+  | { readonly openQuestions: number }
+  | { readonly agentDecisions: number }
   | { readonly board: ReadonlyArray<readonly [task: string, project: string, lane: "Planned" | "Running" | "Done"]> }
   | { readonly runStatus: "running" | "failed"; readonly deathReported: boolean }
   | { readonly reviewerWaits: number; readonly attentionEvents: number }
   | { readonly threadEntries: ReadonlyArray<"question" | "answer"> }
   | { readonly waitsOn: string | null }
+  | { readonly runCount: number }
   | { readonly updateFailure: string | null }
   | { readonly questionOwner: "decider" | "user"; readonly recommendation: string | null }
 
@@ -23,6 +26,18 @@ const clock = "2026-01-15T12:00:00.000Z"
 const updateFailure = "The installer refused the release because its checksum did not match."
 
 const taskSituations = {
+  "agents-inventory": {
+    title: "Garden work, an orchard run and a meadow run", clock, focus: "after",
+    expected: { before: { runCount: 2 }, after: { runCount: 5 } }
+  },
+  "inbox-questions": {
+    title: "Open questions about garden pots", clock, focus: "after",
+    expected: { before: { openQuestions: 2 }, after: { openQuestions: 10 } }
+  },
+  "inbox-decision": {
+    title: "An agent chose a place for the pots", clock, focus: "after",
+    expected: { before: { agentDecisions: 1 }, after: { agentDecisions: 1 } }
+  },
   "board-inventory": {
     title: "The backlog board inventory", clock, focus: "after",
     expected: {
@@ -127,7 +142,14 @@ const reread = (area: ReadArea, name: string) =>
 const missing = (area: ReadArea, name: string) =>
   readChoice(area, `The ${name} command cannot start, then can`, "before", ["unavailable"], ["saved"])
 
+const emptyBacklog = {
+  code: 0,
+  stdout: JSON.stringify({ schema: "orc.backlog.v1", tasks: [], events: [], merged: [], projects: [{ name: "garden" }], room: null }),
+  stderr: ""
+} satisfies Reply
+
 const readCases = {
+  "backlog-task-removed": readChoice("backlog", "The selected task disappears from the backlog", "after", ["saved"], ["saved", emptyBacklog]),
   "backlog-read": firstRead("backlog", "backlog"),
   "backlog-refresh": reread("backlog", "backlog"),
   "backlog-missing": missing("backlog", "backlog"),
@@ -148,7 +170,14 @@ const settingsCases = {
   "settings-dispatch": { title: "Machine priorities", clock, focus: "before" }
 } as const
 
-export const situations = { ...taskSituations, ...resourceCases, ...readCases, ...settingsCases }
+const agentsCases = {
+  "agents-empty": {
+    title: "No runs or tasks", clock, focus: "after",
+    expected: { before: { runCount: 0 }, after: { runCount: 0 } }
+  }
+} as const
+
+export const situations = { ...taskSituations, ...resourceCases, ...readCases, ...settingsCases, ...agentsCases }
 type TaskSituationId = keyof typeof taskSituations
 export const isTaskSituationId = (value: SituationId): value is TaskSituationId => Object.hasOwn(taskSituations, value)
 export type SituationId = keyof typeof situations
