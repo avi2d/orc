@@ -6,7 +6,8 @@ const ReviewWaitCheckpoint = Schema.Struct({
   ...ReviewerWait.fields,
   appliedSendBackIds: Schema.Array(Schema.String),
   sentPerRound: Schema.Array(RecordedReview.fields.findings),
-  askUserFindings: RecordedReview.fields.findings
+  askUserFindings: RecordedReview.fields.findings,
+  repeat: Schema.optional(Schema.Struct({ fixBase: Schema.String, earlierFile: Schema.String }))
 })
 export type ReviewWaitCheckpoint = typeof ReviewWaitCheckpoint.Type
 export { ReviewWaitCheckpoint }

@@ -17,7 +17,7 @@ const lateError = { topic: "handle-leak", id: "late", file: "other.txt", line: 3
 type Finding = Omit<typeof error, "line"> & { line: number | null }
 
 const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramReply = "no diagram", taskText = "Do the thing.\n", limit?: number, projectConfig?: string) => {
-  let result = { report: undefined as OrcRunReport | undefined, kinds: [] as Array<string>, evidence: [] as Array<string>, body: "", checks: 0, completed: false, endReason: "", prLink: null as string | null, prCreated: false, steps: [] as unknown, metrics: [] as ReadonlyArray<unknown>, reviewEvidence: [] as ReadonlyArray<{ readonly file: string | undefined; readonly log: string }> }
+  let result = { report: undefined as OrcRunReport | undefined, kinds: [] as Array<string>, evidence: [] as Array<string>, body: "", checks: 0, completed: false, endReason: "", prLink: null as string | null, prCreated: false, steps: [] as unknown, metrics: [] as ReadonlyArray<unknown>, reviewEvidence: [] as ReadonlyArray<{ readonly file: string | undefined; readonly log: string }>, reviewInputs: [] as Array<{ readonly prompt: string; readonly diff: string; readonly earlier: string | null }> }
   await withRepo(async (dir) => {
     await withHome(async (home) => {
       const origin = await mkdtemp(join(tmpdir(), "orc-loop-origin-"))
@@ -33,6 +33,7 @@ const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramR
         git(dir, ["checkout", "-q", "orc/test"])
         const kinds: Array<string> = []
         const evidence: Array<string> = []
+        const reviewInputs: Array<{ readonly prompt: string; readonly diff: string; readonly earlier: string | null }> = []
         let review = 0
         let checks = 0
         const outcome = await runOrcDeliveryStep(dir, home, async (run, sessionsDir) => {
@@ -45,6 +46,9 @@ const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramR
               await writeFile(sessionFile, sessionEnding({ role: "assistant", content: [{ type: "text", text: diagramReply }], stopReason: "stop", usage: { input: 1, output: 1 } }))
               return { sessionFile, commits: [] }
             }
+            const diffFile = /diff sits in ([^\n]+)\./.exec(run.prompt)?.[1]
+            const earlierFile = /earlier findings sit in ([^\n]+)\./.exec(run.prompt)?.[1]
+            reviewInputs.push({ prompt: run.prompt, diff: diffFile === undefined ? "" : await readFile(diffFile, "utf8"), earlier: earlierFile === undefined ? null : await readFile(earlierFile, "utf8") })
             const sessionFile = join(sessionsDir, "review-script-" + review.toString() + ".jsonl")
             await writeFile(sessionFile, sessionEnding({ role: "assistant", content: [{ type: "text", text: JSON.stringify(reviews[review++] ?? []) }], stopReason: "stop", usage: { input: 1, output: 1 } }))
             return { sessionFile, commits: [] }
@@ -79,7 +83,7 @@ const exercise = async (reviews: ReadonlyArray<ReadonlyArray<Finding>>, diagramR
             (db) => Effect.sync(() => db.close())
           ).pipe(Effect.provide(BunServices.layer))
         )
-        result = { report: outcome.report, kinds, evidence, reviewEvidence, body: outcome.report.prLink === null ? "" : await readFile(join(home, "runs", "step-run-1", "pr-body.md"), "utf8"), checks, completed: outcome.report.completed, endReason: outcome.report.endReason, steps: outcome.steps, prLink: outcome.report.prLink, prCreated: outcome.ghCalls.includes("pr create"), metrics: await recordedMetrics(home) }
+        result = { report: outcome.report, kinds, evidence, reviewEvidence, reviewInputs, body: outcome.report.prLink === null ? "" : await readFile(join(home, "runs", "step-run-1", "pr-body.md"), "utf8"), checks, completed: outcome.report.completed, endReason: outcome.report.endReason, steps: outcome.steps, prLink: outcome.report.prLink, prCreated: outcome.ghCalls.includes("pr create"), metrics: await recordedMetrics(home) }
       } finally {
         await rm(origin, { recursive: true, force: true })
       }
@@ -126,6 +130,18 @@ test("a cleared first fix does not start a second round", async () => {
   expect(result.evidence[0]).toContain('"id": "e"')
   expect(result.evidence[0]).toContain('"id": "w"')
   expect(result.checks).toBe(2)
+}, 60_000)
+
+test("a repeat review does not read a file only the implementation changed and keeps the earlier findings", async () => {
+  const result = await exercise([[error], []])
+  expect(result.reviewInputs).toHaveLength(2)
+  const [first, repeat] = result.reviewInputs
+  expect(first.diff).toContain("work.txt")
+  expect(first.earlier).toBeNull()
+  expect(repeat.prompt).toContain("Review only the files the fix touched: fix-1.")
+  expect(repeat.diff).toContain("fix-1")
+  expect(repeat.diff).not.toContain("work.txt")
+  expect(repeat.earlier).toContain('"id": "e"')
 }, 60_000)
 
 test("a review whose findings one fix round clears counts one gate stop rather than none, and records both review turns", async () => {

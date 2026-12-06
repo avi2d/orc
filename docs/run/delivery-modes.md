@@ -30,6 +30,12 @@ The run does not wait for a CI verdict.
 ## Review the branch
 After local checks pass, orc writes the branch diff to `diff.md` in the session folder.
 A [Pi](https://pi.dev) reviewer reads the diff and task file.
+In `orc` delivery, each review after a fix round reads only the fix instead.
+Orc writes the diff from the branch head before the fix to `fix-diff.md` in the session folder.
+The prompt names the files the fix touched and the previous round's findings file.
+The reviewer reports an earlier finding again when the fix did not resolve it.
+When orc cannot read the branch head before the fix, the next review reads the whole branch diff.
+A run that waits for a reviewer after a fix round keeps the fix base in `reviewer-wait.json`, so its resumed review reads the same fix diff.
 In `orc` delivery, orc also reads the `path_instructions` list under `review` in `.no-mistakes.yaml` in the run's worktree.
 Each entry holds a `path` glob and its `instructions`.
 Orc adds each entry whose glob matches a changed file to the review prompt, and the reviewer names that glob in each finding the entry raises.

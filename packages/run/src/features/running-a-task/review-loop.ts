@@ -3,7 +3,7 @@ import { OrcRunError } from "../../shared/lib/index"
 import { runChecksRound, summarizeChecksRound, type ChecksCommand } from "./checks"
 import { finishAfterChecks, reviewEligibility, reviewRound } from "./run-finish"
 import { type ReviewFinding, type ReviewOutcome, reviewFailureOf } from "./review-outcome"
-import { reviewSentence } from "./review-turn"
+import { branchHead, type RepeatScope, reviewSentence } from "./review-turn"
 import { passesRoundTwoBar, sameFinding, type ReviewStop } from "./left-findings"
 import type { RunStopped } from "./loop-pause"
 import { writeReviewWait } from "./review-wait"
@@ -108,9 +108,10 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
     const reviewers = run.delivery.reviewers
     const sentPerRound = [...plan.reviewWait?.sentPerRound ?? []]
     const askUserFindings = [...plan.reviewWait?.askUserFindings ?? []]
+    let repeat: RepeatScope | null = plan.reviewWait?.repeat ?? null
     let reviewNeedingSignIn: ReviewOutcome | undefined
     const reviewNext = () =>
-      Effect.flatMap(reviewEligibility(run, plan, checkpoints), (eligibility) => reviewRound(run, reviewers, checkpoints, ops.runAgent, eligibility, "orc", sentPerRound.length + 1)).pipe(
+      Effect.flatMap(reviewEligibility(run, plan, checkpoints), (eligibility) => reviewRound(run, reviewers, checkpoints, ops.runAgent, eligibility, "orc", sentPerRound.length + 1, repeat)).pipe(
         Effect.tap((review) => Effect.sync(() => {
           if (reviewFailureOf(review)?.signInNeeded !== undefined) reviewNeedingSignIn = review
         }))
@@ -126,14 +127,16 @@ export const finishChecked = (loop: ReviewLoop): Effect.Effect<OrcRunReport, Orc
         }
         const sent = findingsForRound(review.findings, round)
         sentPerRound.push(sent)
+        const fixBase = yield* branchHead(run)
         const failure = yield* runOneRound(loop, sent, round)
         if (failure !== null) return stopReport(loop, failure)
+        repeat = fixBase === "" ? null : { fixBase, earlierFile: review.file }
         review = yield* reviewNext()
       }
       return yield* finishAfterChecks(run, base, commits, rounds, fixes, checkpoints, ops.runAgent, plan, { review })
     }).pipe(
       Effect.catchTag("NoReviewerRoom", (error) =>
-        writeReviewWait(run, plan, error, { sentPerRound, askUserFindings }).pipe(
+        writeReviewWait(run, plan, error, { sentPerRound, askUserFindings, ...(repeat === null ? {} : { repeat }) }).pipe(
           Effect.as({ ...stopReport(loop, error.message), waitingForReviewer: true as const })
         )
       ),

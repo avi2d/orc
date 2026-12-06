@@ -21,7 +21,7 @@ export const writeReviewWait = (
   run: HistoryRun,
   plan: ResumePlan,
   error: NoReviewerRoom,
-  carried: Pick<ReviewWaitCheckpoint, "sentPerRound" | "askUserFindings">
+  carried: Pick<ReviewWaitCheckpoint, "sentPerRound" | "askUserFindings" | "repeat">
 ): Effect.Effect<void, OrcRunError> => {
   const file = run.path.join(run.runDir, reviewerWaitFileName)
   const checkpoint: ReviewWaitCheckpoint = {

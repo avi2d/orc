@@ -6,7 +6,7 @@ import type { LongSessionCounts, PiTokenUse } from "../../entities/agent/index"
 import { prBodyFileName, type ChecksRoundSummary, type HistoryRun, type OrcRunCommit, type OrcRunReport, type RecordedFixAttempt } from "./run-record"
 import { type DiagramTurnResult, runDiagramTurn } from "./diagram-turn"
 import type { PickedReviewer, ResumePlan, ReviewEligibility, ReviewerPick, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
-import { failedReviewSentence, reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
+import { failedReviewSentence, type RepeatScope, reviewSentence, reviewAtHead, runReviewTurn } from "./review-turn"
 import { type FailedReview, type ReviewOutcome, type ReviewFinding, reviewFailureOf } from "./review-outcome"
 import { beatReadsChecks } from "./checks"
 import { leftFindings, leftReasonLine, reviewStopReason, sameFinding, type LeftFinding, type ReviewStop } from "./left-findings"
@@ -86,13 +86,14 @@ const recordedTurn = (
   checkpoints: RunCheckpoints,
   mode: "direct-PR" | "orc",
   attempt: number,
-  picked: PickedReviewer
+  picked: PickedReviewer,
+  scope: RepeatScope | null
 ): Effect.Effect<ReviewOutcome, OrcRunError> =>
   Effect.gen(function*() {
     const started = new Date().toISOString()
     yield* checkpoints.reviewStart(picked.reviewer, attempt, started)
     const account = { agent: run.agent, account: picked.runsOnTaskAccount ? run.account : undefined }
-    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt, account)
+    const review = yield* runReviewTurn(run, picked.runAgent, picked.reviewer, mode, attempt, account, scope)
     yield* checkpoints.reviewDone(picked.reviewer, attempt, { ...review, reusedFrom: null }, started, new Date().toISOString())
     return review
   })
@@ -114,11 +115,12 @@ export const reviewRound = (
   runAgent: SandboxOps["runAgent"],
   eligibility: ReviewEligibility,
   mode: "direct-PR" | "orc",
-  round: number
+  round: number,
+  scope: RepeatScope | null = null
 ): Effect.Effect<ReviewOutcome, OrcRunError | NoReviewerRoom> =>
   Effect.flatMap(turns, (picks) => {
     const firstAttempt = (round - 1) * picks.length + 1
-    return pickedRound(run, picks, checkpoints, runAgent, eligibility, mode, round, firstAttempt).pipe(
+    return pickedRound(run, picks, checkpoints, runAgent, eligibility, mode, round, firstAttempt, scope).pipe(
       Effect.catchTag("NoReviewerRoom", (error) => {
         const at = new Date().toISOString()
         return checkpoints.reviewDone(null, firstAttempt, { status: "failed", reason: error.message, reusedFrom: null }, at, at).pipe(Effect.andThen(Effect.fail(error)))
@@ -134,19 +136,20 @@ const pickedRound = (
   eligibility: ReviewEligibility,
   mode: "direct-PR" | "orc",
   round: number,
-  firstAttempt: number
+  firstAttempt: number,
+  scope: RepeatScope | null
 ): Effect.Effect<ReviewOutcome, OrcRunError | NoReviewerRoom> =>
   Effect.gen(function*() {
     const [firstTurn, ...laterTurns] = picks
     const firstPicked = yield* firstTurn(runAgent, eligibility)
     const laterPicked = yield* Effect.forEach(laterTurns, (pick) => pick(runAgent, eligibility))
-    const first = yield* recordedTurn(run, checkpoints, mode, firstAttempt, firstPicked)
+    const first = yield* recordedTurn(run, checkpoints, mode, firstAttempt, firstPicked, scope)
     if (first.status === "failed" || laterPicked.length === 0) {
       return first
     }
     const findings = [...first.findings]
     for (const [index, picked] of laterPicked.entries()) {
-      const later = yield* recordedTurn(run, checkpoints, mode, firstAttempt + index + 1, picked)
+      const later = yield* recordedTurn(run, checkpoints, mode, firstAttempt + index + 1, picked, scope)
       if (later.status === "failed") {
         const { reason, signInNeeded } = later
         return yield* mergedReview(run, round, findings, { review: index + 2, reason, ...(signInNeeded === undefined ? {} : { signInNeeded }) })
