@@ -29,7 +29,7 @@ export const prAuthorBody = (draft: PrDraft | null, taskText: string): string =>
   }
   const section = (text: string | undefined, fallback: string): string => {
     const safe = publicText(text)
-    return safe === null || /^ {0,3}(?:#{1,2}(?:\s|$)|={2,}\s*$|-{2,}\s*$|[~`]{3}|<)/m.test(safe) || /<!--|<\/?details\b/i.test(safe)
+    return safe === null || /^ {0,3}(?:(?:>|[-+*]|\d{1,9}[.)])[ \t]*)*(?:#{1,2}(?:\s|$)|=+\s*$|-+\s*$|[~`]{3}|<)/m.test(safe) || /<!--|<\/?details\b/i.test(safe)
       ? fallback
       : safe
   }
@@ -37,7 +37,7 @@ export const prAuthorBody = (draft: PrDraft | null, taskText: string): string =>
   const changed = section(draft?.whatChanged, "See the branch diff in Files changed.")
   return [
     "## Why\n\n" + section(draft?.why, "No reason was recorded for this change. See What changed."),
-    "## What changed\n\n" + changed + (diagram === null || /[`<]/.test(diagram) ? "" : "\n\n```mermaid\n" + diagram + "\n```"),
+    "## What changed\n\n" + changed + (diagram === null || /```|<!--/.test(diagram) ? "" : "\n\n```mermaid\n" + diagram + "\n```"),
     "## Before and After\n\n" + section(draft?.beforeAfter, "No before and after comparison was recorded."),
     "## How it was checked\n\n" + section(draft?.howChecked, "No separate author checks were recorded. See Orc's Validation record below."),
     "## What is out of scope or left\n\n" + section(draft?.outOfScope, "No scope notes were recorded.")

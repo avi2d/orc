@@ -86,7 +86,7 @@ test.each(["orc", "direct-PR"] as const)("%s publishes all five author sections 
             const sessionFile = join(sessionsDir, request.logFile + ".jsonl")
             const drafting = request.logFile === "pr-draft.log"
             if (drafting) {
-              expect(request.prompt).toContain("task.md")
+              expect(request.prompt).not.toContain("task.md")
               expect(await readFile(join(runHome, "runs", "step-run-1", "session", "diff.md"), "utf8")).toContain("+work")
             }
             const text = drafting ? JSON.stringify({

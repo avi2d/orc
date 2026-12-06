@@ -117,10 +117,9 @@ Both delivery modes write the same five author sections in this order.
 4. `## How it was checked` holds author-supplied proof, such as a link to a CI or Qase run.
 5. `## What is out of scope or left` names what stays unchanged and what still needs work.
 
-After the push, a read-only Pi turn drafts these sections from the task and branch diff, and Orc fills missing sections without inventing results.
+After the push, a read-only Pi turn drafts these sections from the branch diff and the changed files, never from the task file, and Orc fills missing sections without inventing results.
 Orc leaves out draft text that repeats eight consecutive words from the task.
-The draft targets 350 words, and Orc warns if the author portion exceeds 8 KiB of UTF-8 Markdown.
-Orc refuses to publish a body over 64 KiB rather than cutting text.
+The draft targets 350 words, and Orc warns if the author portion exceeds 8 KiB of UTF-8 Markdown, without cutting text.
 
 The closed Validation record names the checked commit, the local checks, and the review outcome.
 A failed review is not a clean review.
@@ -129,7 +128,7 @@ The record lists open findings with their severity, location, description, actio
 It does not report live GitHub checks.
 
 On reuse, Orc reads the current PR body and replaces only its own Validation record.
-It keeps edits to the author sections and leaves other publishers' records alone.
+It keeps edits to the author sections byte for byte, including the CRLF line endings that GitHub's web editor saves, and leaves other publishers' records alone.
 If the body has no Orc record, Orc leaves it as it is.
 If the record has been edited or appears more than once, Orc reports the refresh failure without editing the body.
 

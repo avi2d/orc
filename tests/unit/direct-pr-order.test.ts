@@ -56,6 +56,26 @@ test("body preparation waits for the push and does not redraft or append a secon
   expect(forge.liveBody()).toBe(refreshed)
 })
 
+test("a body saved as CRLF by GitHub's web editor is refreshed instead of rejected, and its author bytes stay CRLF", async () => {
+  const forge = fixture()
+  await forge.publish("lint: passed")
+  const initial = forge.liveBody()
+  if (initial === null) throw new Error("create did not publish a body")
+  const crlf = (text: string) => text.replace(/\n/g, "\r\n")
+  const edited = crlf(author.replace("Avoid stale reads.", "Keep reads fresh after a write."))
+  const foreign = "\r\n## Issues\r\n\r\nCloses #42\r\n"
+  forge.authorEdit(crlf(initial).replace(crlf(author), edited) + foreign)
+  forge.events.length = 0
+
+  expect(await forge.publish("typecheck: passed")).toMatchObject({ status: "opened", prLink: link })
+  expect(forge.events).toEqual(["push", "existing", "read", "write", "edit"])
+  const refreshed = forge.liveBody()
+  expect(refreshed).toStartWith(edited + "\r\n\r\n")
+  expect(refreshed).toEndWith(foreign)
+  expect(refreshed).toContain("typecheck: passed")
+  expect(refreshed).not.toContain("lint: passed")
+})
+
 test("reusing an unowned PR leaves a foreign validation appendix alone", async () => {
   const forge = fixture()
   const live = author + "\n\n<details>\n<summary>Validation</summary>\n\nAnother publisher's record.\n\n</details>\n"

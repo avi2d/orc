@@ -175,6 +175,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/reviewer-map.ts` | The pick of each review's model from the reviewer map by quota room, and `NoReviewerRoom` |
 | `packages/run/src/features/running-a-task/review-wait.ts` | The `reviewer-wait.json` a run writes when no reviewer has room, and the checkpoint a resume reads |
 | `packages/run/src/features/running-a-task/pr-draft.ts` | The Pi turn that drafts the five author sections of the PR body |
+| `packages/run/src/features/running-a-task/pr-body.ts` | The five author sections built from a draft, and the results text of Orc's Validation record |
 | `packages/run/src/features/running-a-task/review-path-rules.ts` | The `review.path_instructions` entries of `.no-mistakes.yaml` that match a changed file, and the review prompt section they make |
 | `packages/run/src/features/running-a-task/review-wait-checkpoint.ts` | The shape of the checkpoint `reviewer-wait.json` holds |
 
@@ -299,7 +300,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/pull-request/pr-view.ts` | The `gh pr view` reading of a task's PR and its check verdicts |
 | `packages/run/src/entities/pull-request/merge-basis.ts` | The `owner-word` and `yolo-green` bases `orc merge` takes |
 | `packages/run/src/entities/pull-request/changed-files.ts` | The PR's changed files from the [GitHub](https://github.com) files API and the changes that wait for the owner's merge word |
-| `packages/run/src/entities/pull-request/direct-pr.ts` | The direct PR opener: the push, the existing check and the create, and the opened or failed record |
+| `packages/run/src/entities/pull-request/direct-pr.ts` | The direct PR opener: the push, the existing check, the create, the refresh of an open PR's body, and the opened or failed record |
+| `packages/run/src/entities/pull-request/validation.ts` | Orc's delimited Validation record and the rule that replaces only an unedited record Orc owns |
 
 ## entities/review-gate
 

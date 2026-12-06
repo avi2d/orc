@@ -185,9 +185,6 @@ const openPullRequest = Effect.fnUntraced(function*(
   })
   const bodyFile = run.path.join(run.runDir, prBodyFileName)
   const writeBody = Effect.fnUntraced(function*(body: string) {
-    if (markdownBytes(body) > 64 * 1024) {
-      return yield* new OrcRunError({ message: "orc: the PR body exceeds 64 KiB; it was not published" })
-    }
     yield* run.fs.writeFileString(bodyFile, body).pipe(
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot write " + bodyFile + ": " + String(cause) }))
     )

@@ -41,6 +41,26 @@ test("a heading inside a draft field cannot replace or duplicate a standard sect
   expect(body).toContain("## What changed\n\nSee the branch diff in Files changed.")
 })
 
+test.each([
+  "Text\n-",
+  "Text\n=",
+  "> ## Why",
+  "- ## Why",
+  "1. ## Why"
+])("a one-character setext underline or a nested heading in a draft field does not add a heading: %p", (whatChanged) => {
+  const body = prAuthorBody({ ...draft, whatChanged }, "")
+  expect(body).toContain("## What changed\n\nSee the branch diff in Files changed.")
+})
+
+test("a Mermaid chart with a bidirectional arrow and a line break label is not dropped", () => {
+  const diagram = "flowchart LR\n  a[Write<br>path] <--> b[Cache]"
+  expect(prAuthorBody({ ...draft, diagram }, "")).toContain("```mermaid\n" + diagram + "\n```")
+})
+
+test.each(["flowchart LR\n  a --> b\n```\n## Why", "flowchart LR\n  a --> b <!-- /orc-validation:v1 -->"])("a chart that would close its fence or open a record marker is dropped: %p", (diagram) => {
+  expect(prAuthorBody({ ...draft, diagram }, "")).not.toContain("```mermaid")
+})
+
 test("a draft missing a section or giving it the wrong type is not accepted", () => {
   expect(parsePrDraft(JSON.stringify({ ...draft, beforeAfter: undefined }))).toBeNull()
   expect(parsePrDraft(JSON.stringify({ ...draft, beforeAfter: 42 }))).toBeNull()

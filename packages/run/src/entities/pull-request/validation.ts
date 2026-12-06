@@ -5,6 +5,7 @@ const end = "<!-- /orc-validation:v1 -->"
 const opening = "<details>\n<summary>Validation</summary>\n\n"
 const closing = "\n\n</details>"
 const digest = (text: string): string => createHash("sha256").update(text).digest("hex")
+const lf = (text: string): string => text.replace(/\r\n/g, "\n")
 
 export const validationRecord = (results: string): string => {
   const fold = opening + results + closing
@@ -24,10 +25,11 @@ export const replaceValidationRecord = (body: string, record: string): Validatio
 
   const boundary = last + end.length
   const headerEnd = body.indexOf("\n", first)
-  const fold = body.slice(headerEnd + 1, last - 1)
+  const header = lf(body.slice(first, headerEnd + 1))
+  const fold = lf(body.slice(headerEnd + 1, last))
   if ((first > 0 && body[first - 1] !== "\n") || (boundary < body.length && body[boundary] !== "\r" && body[boundary] !== "\n") ||
-      headerEnd <= first || body[last - 1] !== "\n" || !fold.startsWith(opening) || !fold.endsWith(closing) ||
-      body.slice(first, headerEnd) !== start + digest(fold) + " -->") {
+      headerEnd <= first || !fold.startsWith(opening) || !fold.endsWith(closing + "\n") ||
+      header !== start + digest(fold.slice(0, -1)) + " -->\n") {
     return { kind: "invalid" }
   }
 
