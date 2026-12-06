@@ -43,6 +43,9 @@ const reportBody = "The south vent needs a new latch."
 
 const settingsIcon = [1376, 44] as const
 const openSettings = clickPoint(settingsIcon, "Settings", contains("settingsSidebar", "Files"))[0]
+const settingsReadShowsCauseNotPath = visual("settings-read", [
+  clickPoint(settingsIcon, "Settings", contains("view", readFailure), omits("view", "PATH"))
+])
 const fileChecks = [
   { kind: "beside", target: ["configLabel", "settings"], neighbor: ["configLabel", "Read"] },
   { kind: "beside", target: ["dispatchLabel", "Task dispatch rules"], neighbor: ["dispatchLabel", "Read"] },
@@ -88,6 +91,7 @@ const visualCases = {
   "ORC-45": visual("inbox-read", [
     clickPoint(inboxIcon, "Inbox", contains("inbox", "orc attention --json exited 1"), contains("inbox", lockedHome), omits("inboxView", question))
   ]),
+  "ORC-46": settingsReadShowsCauseNotPath,
   "ORC-62": visual("agents-read", [
     clickPoint(agentsTab, "Agents", contains("runs", "Reading the runs"), omits("runs", runsFailed), omits("runs", catalogueRun))
   ], "before"),

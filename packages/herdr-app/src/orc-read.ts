@@ -1,10 +1,11 @@
 import { type ExecResult, exec } from "herdr"
 import { type Guard, guardJson } from "./guard"
 
-export type Reading<A> =
-  | { readonly kind: "reading" }
+type ReadResult<A> =
   | { readonly kind: "ok"; readonly value: A }
   | { readonly kind: "failed"; readonly reason: string }
+
+export type Reading<A> = { readonly kind: "reading" } | ReadResult<A>
 
 const firstLine = (text: string): string => text.trim().split("\n")[0] ?? ""
 
@@ -18,14 +19,22 @@ const exitReason = (line: string, result: ExecResult): string => {
   return said === "" ? `${line} exited ${result.code}` : `${line} exited ${result.code}: ${said}`
 }
 
-export const readText = (command: string, args: ReadonlyArray<string>): Promise<Reading<string>> => {
+const execFailure = (command: string, error: unknown): string => {
+  const message = firstLine(error instanceof Error ? error.message : typeof error === "string" ? error : "")
+  if (message.startsWith(`\`herdr.exec\`: cannot run ${command}: `) && message.endsWith(" (os error 2)")) {
+    return `Could not start ${command}. Check that it is on PATH.`
+  }
+  return message || `Could not run ${command}.`
+}
+
+export const readText = (command: string, args: ReadonlyArray<string>): Promise<ReadResult<string>> => {
   const line = [command, ...args].join(" ")
   return exec(command, [...args]).then(
-    (result): Reading<string> =>
+    (result): ReadResult<string> =>
       result.code === 0
         ? { kind: "ok", value: result.stdout }
         : { kind: "failed", reason: exitReason(line, result) },
-    (): Reading<string> => ({ kind: "failed", reason: `Could not start ${command}. Check that it is on PATH.` })
+    (error: unknown): ReadResult<string> => ({ kind: "failed", reason: execFailure(command, error) })
   )
 }
 

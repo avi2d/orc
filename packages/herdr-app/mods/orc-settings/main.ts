@@ -1,11 +1,12 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { Button, h_flex, v_flex } from "gpui-base"
-import { exec, run, settings } from "herdr"
+import { run, settings } from "herdr"
 import { button, selectPopup, selectTrigger } from "../../src/nova-orc"
 import { novaSelectMenu } from "../../src/nova-select"
 import { novaAlert, novaDivider, novaHighlight, novaText } from "../../src/nova-surfaces"
 import { palette } from "../../src/nova-theme"
 import { nova, novaColors } from "../../src/nova-tokens"
+import { readText } from "../../src/orc-read"
 import { parseSettings, type SettingsDocument } from "../../src/settings-data"
 import { settingsBeat, settingsDispatch, settingsFiles } from "../../src/settings-view"
 import { refreshWhenShown, reloadNow, type ShownRefresh } from "../../src/views"
@@ -15,15 +16,16 @@ type Section = typeof sections[number]
 type Palette = ReturnType<typeof palette>
 type Reading =
   | { readonly state: "initial" }
-  | { readonly state: "failed"; readonly kind: "command" | "format" }
+  | { readonly state: "failed"; readonly reason: string }
+  | { readonly state: "invalid" }
   | { readonly state: "ready"; readonly document: SettingsDocument }
 
-const loadSettings = (): Promise<Reading> =>
-  exec("orc", ["app", "settings", "--json"]).then((result): Reading => {
-    if (result.code !== 0) return { state: "failed", kind: "command" }
-    const document = parseSettings(result.stdout)
-    return document === null ? { state: "failed", kind: "format" } : { state: "ready", document }
-  }, (): Reading => ({ state: "failed", kind: "command" }))
+const loadSettings = async (): Promise<Reading> => {
+  const reading = await readText("orc", ["app", "settings", "--json"])
+  if (reading.kind === "failed") return { state: "failed", reason: reading.reason }
+  const document = parseSettings(reading.value)
+  return document === null ? { state: "invalid" } : { state: "ready", document }
+}
 
 export default class OrcSettings extends View {
   private section: Section = sections[0]
@@ -78,9 +80,8 @@ export default class OrcSettings extends View {
     const reading = this.data.reading
     switch (reading.state) {
       case "initial": return novaText("Reading local Orc settings…").text_color(t.muted)
-      case "failed": return reading.kind === "format"
-        ? novaAlert(t.mode, "This App cannot read the Settings data", "Update Orc to the version that installed this layout, then refresh.")
-        : novaAlert(t.mode, "Could not read local Orc settings", "Check that Orc is installed and on Herdr’s PATH, then refresh.")
+      case "invalid": return novaAlert(t.mode, "This App cannot read the Settings data", "Update Orc to the version that installed this layout, then refresh.")
+      case "failed": return novaAlert(t.mode, "Could not read local Orc settings", reading.reason)
       case "ready": switch (this.section) {
         case "Files": return settingsFiles(t, reading.document, this.copiedPath, (path, cx) => this.copy(path, cx))
         case "Beat status": return settingsBeat(t, reading.document)
