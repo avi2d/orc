@@ -9,13 +9,11 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { openItems } from "../../../packages/run/src/entities/attention/attention"
 import { routePullRequestWithRetry } from "../../../packages/run/src/entities/attention/pull-request-retry"
 import { routePullRequest } from "../../../packages/run/src/entities/attention/beat-items"
-import { addTask, claimTask, closeStartedTask, findTask, markCiRerun, markPosted, writeTaken } from "../../../packages/run/src/entities/backlog/index"
+import { claimTask, closeStartedTask, findTask, markCiRerun, markPosted, writeTaken } from "../../../packages/run/src/entities/backlog/index"
 import { unpostedEvents } from "../../../packages/run/src/entities/events/index"
 import { sendBackClosedTask } from "../../../packages/run/src/entities/parked-runs/index"
 import { redRuns, type PullRequestView } from "../../../packages/run/src/entities/pull-request/pr-view"
-
-const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
+import { claim, closeWithPr, pr, run } from "../../lib/closed-task"
 
 const recording = (asked: Array<ReadonlyArray<string>>) =>
   Layer.effect(ChildProcessSpawner.ChildProcessSpawner, Effect.gen(function*() {
@@ -38,8 +36,6 @@ const withBacklog = async (body: (root: string) => Promise<void>): Promise<void>
   }
 }
 
-const spec = { title: "Fix the login page", project: "orc", kind: "ship" as const, internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: 0 as const, created: "2026-10-27T10:00:00.000Z", body: "# Fix the login page\n" }
-const pr = "https://github.com/acme/orc/pull/7"
 const details = "https://github.com/acme/orc/actions/runs/4242/job/99"
 const red: PullRequestView = {
   state: "OPEN",
@@ -47,16 +43,6 @@ const red: PullRequestView = {
   baseRefName: "main",
   statusCheckRollup: [{ workflowName: "ci", detailsUrl: details, name: "test", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-27T11:10:00.000Z" }]
 }
-const claim = { beat: "beat-1", machine: "worker", account: "main", takenAt: "2026-10-27T10:01:00.000Z" }
-
-const closeWithPr = async (root: string): Promise<void> => {
-  await run(addTask(root, spec))
-  await run(claimTask(root, "orc-1"))
-  const task = await run(findTask(root, "orc-1"))
-  await run(writeTaken(root, { ...task, state: { kind: "started", claim, started: { at: "2026-10-27T10:02:00.000Z", log: "/tmp/task.log" } } }))
-  await run(closeStartedTask(root, "orc-1", "done", "", { pr, report: null }, "2026-10-27T11:00:00.000Z"))
-}
-
 const route = async (root: string, asked: Array<ReadonlyArray<string>>, view = red): Promise<void> => {
   const task = await run(findTask(root, "orc-1"))
   await Effect.runPromise(routePullRequestWithRetry(root, task, pr, view, "2026-10-27T12:00:00.000Z").pipe(Effect.provide(Layer.merge(BunServices.layer, recording(asked)))))

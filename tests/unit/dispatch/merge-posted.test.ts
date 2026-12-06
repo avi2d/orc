@@ -2,28 +2,18 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { BunServices } from "@effect/platform-bun"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
-import { addTask, claimTask, closeStartedTask, findTask, markPosted, writeTaken } from "../../../packages/run/src/entities/backlog/index"
+import { findTask, markPosted } from "../../../packages/run/src/entities/backlog/index"
 import { type Landing, recordStage } from "../../../packages/run/src/features/merging-a-pr/landing"
+import { closeWithPr, pr, run } from "../../lib/closed-task"
 
-const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
-
-const spec = { title: "Fix the login page", project: "orc", kind: "ship" as const, internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: 0 as const, created: "2026-10-27T10:00:00.000Z", body: "# Fix the login page\n" }
-const claim = { beat: "beat-1", machine: "worker", account: "main", takenAt: "2026-10-27T10:01:00.000Z" }
-const pr = "https://github.com/acme/orc/pull/7"
 const postedAt = "2026-10-27T12:00:00.000Z"
 const approved = { head: "a".repeat(40), green: ["ci / test"] }
 
 test("a merge stage written while markPosted holds the closed record waits and keeps both changes", async () => {
   const root = await mkdtemp(join(tmpdir(), "orc-merge-posted-"))
   try {
-    await run(addTask(root, spec))
-    await run(claimTask(root, "orc-1"))
-    const task = await run(findTask(root, "orc-1"))
-    await run(writeTaken(root, { ...task, state: { kind: "started", claim, started: { at: "2026-10-27T10:02:00.000Z", log: "/tmp/task.log" } } }))
-    await run(closeStartedTask(root, "orc-1", "done", "", { pr, report: null }, "2026-10-27T11:00:00.000Z"))
+    await closeWithPr(root)
     const progress: Array<string> = []
     const landing: Landing = {
       root,
