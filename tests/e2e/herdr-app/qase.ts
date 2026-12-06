@@ -21,6 +21,14 @@ const retryRateLimit = async (send: () => Promise<Response | string>): Promise<R
   return res
 }
 
+const gatewayStatuses = [502, 503, 504]
+
+const failureOf = async (reply: Response | string): Promise<string> => {
+  if (typeof reply === "string") return reply
+  await reply.body?.cancel()
+  return "HTTP " + reply.status
+}
+
 export const qaseClient = (token: string) => async (path: string, write?: WriteRequest): Promise<string> => {
   const body = write?.body
   const resource = path.split("/")[0]
@@ -28,20 +36,18 @@ export const qaseClient = (token: string) => async (path: string, write?: WriteR
   if (body !== undefined && !(body instanceof FormData)) headers.set("Content-Type", "application/json")
   const upload = body instanceof FormData
   const send = async (): Promise<Response | string> => fetch("https://api.qase.io/v1/" + path, {
-    headers, redirect: "error", signal: AbortSignal.timeout(upload ? 60_000 : 20_000),
+    headers, redirect: "error", signal: AbortSignal.timeout(upload ? 180_000 : 20_000),
     ...(write === undefined ? {} : { method: write.method, body: write.body instanceof FormData ? write.body : JSON.stringify(write.body) })
   }).catch((error: unknown) => error instanceof Error ? error.name + ": " + error.message : String(error))
   const failures: string[] = []
+  const retryable = (reply: Response | string): boolean =>
+    typeof reply === "string" || (body === undefined && gatewayStatuses.includes(reply.status))
+  const retries = upload ? 3 : body === undefined ? 1 : 0
   let res = await retryRateLimit(send)
-  const gatewayError = typeof res !== "string" && body === undefined && [502, 503, 504].includes(res.status)
-  if ((body === undefined || upload) && (typeof res === "string" || gatewayError)) {
-    if (typeof res === "string") failures.push(res)
-    else {
-      failures.push("HTTP " + res.status)
-      await res.body?.cancel()
-    }
-    await Bun.sleep(500)
-    res = await send()
+  for (let retry = 0; retry < retries && retryable(res); retry++) {
+    failures.push(await failureOf(res))
+    await Bun.sleep(upload ? 1000 * 2 ** retry : 500)
+    res = await retryRateLimit(send)
   }
   if (typeof res === "string") {
     failures.push(res)
