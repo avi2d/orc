@@ -452,15 +452,18 @@ test("Beat rows keep every top rule without a resting button outline in Graphite
   }
 })
 
-test("a failed Settings read does not echo stderr or present missing data as an empty snapshot", async () => {
+test("a failed Settings read shows the first diagnostic instead of PATH advice or an empty snapshot", async () => {
   const { default: OrcSettings } = await import("../../../packages/herdr-app/mods/orc-settings/main")
   const view = new OrcSettings()
-  execReplies.set(command, Promise.resolve({ code: 1, stdout: "", stderr: sensitive }))
+  const reason = "The Orc home folder is locked by another process."
+  execReplies.set(command, Promise.resolve({ code: 1, stdout: "", stderr: reason + "\n" + sensitive }))
   try {
     await refresh(view)
     click(find(view.render(), "nav-Beat status"))
     const text = shown(view.render())
     expect(text).toContain("Could not read local Orc settings")
+    expect(text).toContain(reason)
+    expect(text).not.toContain("PATH")
     expect(text).not.toContain("No wait report recorded")
     expect(text).not.toContain(sensitive)
   } finally {

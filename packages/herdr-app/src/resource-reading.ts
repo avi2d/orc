@@ -30,7 +30,7 @@ export const resourceReading = <A>(report: string, guard: Guard<A>): ResourceRea
     lastRead: 0, busy: false, reading: last ?? { kind: "reading" },
     load: async () => {
       const result = await readText("orc-dash", ["report", report])
-      if (result.kind !== "ok") return result.kind === "failed" ? failed(result.reason) : result
+      if (result.kind === "failed") return failed(result.reason)
       let doc: unknown
       try { doc = JSON.parse(result.value) } catch { return failed(`orc-dash report ${report} printed invalid JSON`) }
       const reading = saved(doc, guard)
