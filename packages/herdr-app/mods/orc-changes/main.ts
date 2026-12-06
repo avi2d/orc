@@ -4,6 +4,8 @@ import { shared } from "herdr"
 import { monospace } from "../../src/fonts"
 import { type ChangedFile, type DiffRow, type RunChanges, changeTotals, changesKey, diffRows, runChanges } from "../../src/changes"
 import { readDiff } from "../../src/changes-read"
+import { changesTree, type ChangeNode } from "../../src/changes-tree"
+import { novaIcon } from "../../src/nova-icon"
 import type { Reading } from "../../src/orc-read"
 import { novaDivider, novaItemRow } from "../../src/nova-surfaces"
 import { palette } from "../../src/nova-theme"
@@ -18,7 +20,8 @@ interface Diff {
 
 const everyMs = 1000
 const rowHeight = 20
-const fileHeight = 28
+const treeRowHeight = 28
+const treeIndent = 16
 const glyphWidth = 7
 
 const heldChanges = (): Reading<RunChanges | null> => {
@@ -30,11 +33,6 @@ const heldChanges = (): Reading<RunChanges | null> => {
 
 const diffKey = (changes: RunChanges, file: ChangedFile): string =>
   [changes.worktree, changes.base, changes.branch, JSON.stringify(file)].join("\n")
-
-const folderAndName = (path: string): { readonly folder: string; readonly name: string } => {
-  const cut = path.lastIndexOf("/") + 1
-  return { folder: path.slice(0, cut), name: path.slice(cut) }
-}
 
 export default class OrcChanges extends View {
   openPath: string | null = null
@@ -100,6 +98,7 @@ export default class OrcChanges extends View {
     }
     const open = this.openFile(changes)
     const totals = changeTotals(changes.files)
+    const rows = this.treeRows(t, changesTree(changes.files), open?.path ?? null, 0)
     return column
       .child(novaDivider(t.mode, h_flex().h(44).flex_shrink_0().px(12).gap(8).items_center(), "bottom")
         .child(div().text_size(15).font_semibold().child("Changes"))
@@ -107,24 +106,32 @@ export default class OrcChanges extends View {
         .child(div().flex_1())
         .child(div().text_size(12).text_color(t.ansi2).child(`+${totals.added.toString()}`))
         .child(div().text_size(12).text_color(t.ansi1).child(`−${totals.deleted.toString()}`)))
-      .child(novaDivider(t.mode, v_flex().id("files").flex_shrink_0().h(Math.min(changes.files.length, 8) * fileHeight + 12).overflow_y_scrollbar().p(6), "bottom")
-        .children(changes.files.map((file) => this.fileRow(t, file, file.path === open?.path))))
+      .child(novaDivider(t.mode, v_flex().id("files").flex_shrink_0().h(Math.min(rows.length, 10) * treeRowHeight + 12)
+        .max_h("50%").overflow_y_scrollbar().p(6), "bottom").children(rows))
       .child(this.diffPane(t, open === null ? null : diffKey(changes, open)))
   }
 
-  fileRow(t: Palette, file: ChangedFile, selected: boolean): Element {
-    const { folder, name } = folderAndName(file.path)
+  treeRows(t: Palette, nodes: ReadonlyArray<ChangeNode>, selectedPath: string | null, depth: number): Element[] {
+    const left = 8 + depth * treeIndent
+    return nodes.flatMap((node) => {
+      if (node.kind === "file") return [this.fileRow(t, node.file, node.name, node.file.path === selectedPath, left)]
+      const folder = h_flex().id(`folder-${node.path}`).h(treeRowHeight).flex_shrink_0().pl(left).pr(8).gap(6).items_center()
+        .child(novaIcon("folder", 14, t.dim))
+        .child(div().min_w_0().truncate().font_semibold().text_color(t.dim).tooltip(node.path).child(node.name))
+      return [folder, ...this.treeRows(t, node.children, selectedPath, depth + 1)]
+    })
+  }
+
+  fileRow(t: Palette, file: ChangedFile, name: string, selected: boolean, left: number): Element {
     const counts = file.change.kind === "binary"
       ? [div().flex_shrink_0().text_size(12).text_color(t.dim).child("binary")]
       : [
         div().flex_shrink_0().text_size(12).text_color(t.ansi2).child(`+${file.change.added.toString()}`),
         div().flex_shrink_0().text_size(12).text_color(t.ansi1).child(`−${file.change.deleted.toString()}`)
       ]
-    return novaItemRow(t.mode, selected).id(`file-${file.path}`).h(fileHeight).flex_shrink_0().px(8).gap(8)
+    return novaItemRow(t.mode, selected).id(`file-${file.path}`).h(treeRowHeight).flex_shrink_0().pl(left).pr(8).gap(8)
       .on_click((_event, cx) => this.pick(cx, file.path))
-      .child(h_flex().flex_1().min_w_0()
-        .child(div().min_w_0().truncate().text_color(t.dim).child(folder))
-        .child(div().flex_shrink_0().child(name)))
+      .child(div().flex_1().min_w_0().truncate().tooltip(file.path).child(name))
       .children(counts)
   }
 
