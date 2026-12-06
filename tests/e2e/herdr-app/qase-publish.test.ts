@@ -208,6 +208,23 @@ test("retries the attachment upload once when the first one gets no response", a
   expect(paths.filter((path) => path === "POST result/ORC/92")).toHaveLength(1)
 })
 
+test("retries a result post once after HTTP 429 instead of failing the run", async () => {
+  const published = await publish({ scenario: "rate-limited-once" })
+  expect(published.exitCode, published.stderr).toBe(0)
+  const paths = published.calls.map(({ method, path }) => method + " " + path)
+  expect(paths.filter((path) => path === "POST result/ORC/92")).toHaveLength(2)
+  expect(paths).toContain("POST run/ORC/92/complete")
+})
+
+test("stops after three retries of HTTP 429 and never completes the run", async () => {
+  const published = await publish({ scenario: "rate-limited-always" })
+  expect(published.exitCode).toBe(1)
+  expect(published.stderr).toContain("Qase returned HTTP 429 for result.")
+  expect(published.stderr).not.toContain("private-response-sentinel")
+  expect(published.calls.filter(({ path }) => path === "result/ORC/92")).toHaveLength(4)
+  expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(false)
+})
+
 test("names both reasons when the attachment upload gets no response twice and never retries a third time", async () => {
   const published = await publish({ scenario: "attachment-dropped-twice" })
   expect(published.exitCode).toBe(1)

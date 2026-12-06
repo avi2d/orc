@@ -14,6 +14,7 @@ if (!log) throw new Error("The Qase fixture needs a request log.")
 
 let automation = scenario === "already-automated" ? 2 : 1
 let attachmentPosts = 0
+let resultPosts = 0
 const uploads = new Map<string, string>()
 let posted: ReturnType<typeof readResult> | undefined
 
@@ -47,6 +48,10 @@ const answer = (path: string, body: string, request: Request): unknown => {
     case "run/ORC": return { id: 92 }
     case "attachment/ORC": return upload(request)
     case "result/ORC/92":
+      resultPosts += 1
+      if (scenario === "rate-limited-once" ? resultPosts === 1 : scenario === "rate-limited-always") {
+        return new Response("private-response-sentinel", { status: 429, headers: { "Retry-After": "0" } })
+      }
       posted = readResult(body)
       return { case_id: 1, hash: "new-result" }
     case "result/ORC/new-result": return {

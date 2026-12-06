@@ -10,6 +10,17 @@ type WriteRequest =
   | { readonly method: "POST"; readonly body: FormData | object }
   | { readonly method: "PATCH"; readonly body: object }
 
+const retryRateLimit = async (send: () => Promise<Response | string>): Promise<Response | string> => {
+  let res = await send()
+  for (let limited = 0; typeof res !== "string" && res.status === 429 && limited < 3; limited++) {
+    const wait = Number(res.headers.get("Retry-After") ?? 1)
+    await res.body?.cancel()
+    await Bun.sleep(Number.isFinite(wait) && wait >= 0 ? Math.min(wait, 10) * 1000 : 1000)
+    res = await send()
+  }
+  return res
+}
+
 export const qaseClient = (token: string) => async (path: string, write?: WriteRequest): Promise<string> => {
   const body = write?.body
   const resource = path.split("/")[0]
@@ -21,7 +32,7 @@ export const qaseClient = (token: string) => async (path: string, write?: WriteR
     ...(write === undefined ? {} : { method: write.method, body: write.body instanceof FormData ? write.body : JSON.stringify(write.body) })
   }).catch((error: unknown) => error instanceof Error ? error.name + ": " + error.message : String(error))
   const failures: string[] = []
-  let res = await send()
+  let res = await retryRateLimit(send)
   const gatewayError = typeof res !== "string" && body === undefined && [502, 503, 504].includes(res.status)
   if ((body === undefined || upload) && (typeof res === "string" || gatewayError)) {
     if (typeof res === "string") failures.push(res)
