@@ -98,9 +98,9 @@ const originOf = (source: Extract<WindowJson["source"], { readonly kind: "harves
 
 const sourceOf = (window: WindowJson, where: string, reportedAt: DateTime.Utc): Decoded<WindowSource> => {
   const source = window.source;
-  if (source === undefined) return decoded({ kind: "subquo", readAt: reportedAt });
-  if (source.kind !== "harvested") {
-    return mapDecoded(instantOf(source.readAt, `${where}.source.readAt`), (readAt) => ({ kind: source.kind, readAt }));
+  if (source === undefined || source.kind === "quota-axi") return decoded({ kind: "subquo", readAt: reportedAt });
+  if (source.kind === "subquo") {
+    return mapDecoded(instantOf(source.readAt, `${where}.source.readAt`), (readAt) => ({ kind: "subquo", readAt }));
   }
   return mapDecoded(instantOf(source.observedAt, `${where}.source.observedAt`), (observedAt) => ({
     kind: "harvested",

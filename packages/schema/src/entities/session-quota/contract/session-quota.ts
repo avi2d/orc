@@ -72,7 +72,9 @@ const Join = Schema.Union([
 const HarvestedFields = { kind: Schema.Literal("harvested"), observedAt: Schema.String, file: Schema.String, join: Join };
 
 // A report with no via predates the capture ledger, when every harvested reading came from a log.
+// Orc 0.25.0 and 0.26.0 write a retired direct source, which reads as a report with no source.
 export const WindowSourceJson = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("quota-axi") }),
   Schema.Struct({ kind: Schema.Literal("subquo"), readAt: Schema.String }),
   Schema.Struct({ ...HarvestedFields, harness: Schema.Literal("codex"), via: Schema.optionalKey(Schema.Literal("log")) }),
   Schema.Struct({

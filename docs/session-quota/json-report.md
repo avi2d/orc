@@ -59,8 +59,8 @@ The report's other rows detail its sessions and its flags.
 Version 3 differs from version 1 in one way: a window with no known cycle stays in the report, with `startsAt` and `elapsedFraction` both `null`.
 A report written before window sources and credential keys has no `windows[].source`, `accounts[].credentialKey` or `accounts[].accountKeys`, and still reads.
 When `windows[].source` is absent, the reader uses `subquo` with the report's `generatedAt` as `readAt`.
-A report from orc 0.25.0 or older can name a window source this version no longer knows, and then it does not read.
-Upgrade orc on that machine before this machine reads its report.
+A report from orc 0.25.0 or 0.26.0 can name a window source of `quota-axi`, and still reads.
+The reader ignores that source and treats the window as one with no `windows[].source`.
 A report written before the capture ledger has no `windows[].source.via`, and its harvested windows read as read from a log.
 A report written before per-model rows has no `windows[].sessions[].models`, and its rows read as naming no model.
 A model is `null` where the log names none, as a Codex rollout's token counts do.

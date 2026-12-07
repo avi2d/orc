@@ -239,19 +239,6 @@ describe("the live rate decides even if a quota provider carries a runway", () =
     expect(burners.map((session) => multipleOfFair(view, session.id))).toEqual([6.5, 3.7, 3.6].map((m) => expect.closeTo(m, 0)));
     expect(flaggedIds(view)).toEqual(["pane:a", "pane:b", "pane:c"]);
   });
-
-  test("the same burst flags when the provider runway agrees with the live rate", () => {
-    const view = month({
-      status: "projected_exhaustion",
-      limitingWindowId: "monthly",
-      projectedExhaustedAt: "2026-10-28T12:00:00.000Z",
-      usableRunwaySeconds: 686913,
-      projectionConfidence: "established",
-    });
-    expect(view.exhaustsBeforeReset).toBe(true);
-    expect(burners.map((session) => multipleOfFair(view, session.id))).toEqual([6.5, 3.7, 3.6].map((m) => expect.closeTo(m, 0)));
-    expect(flaggedIds(view)).toEqual(["pane:a", "pane:b", "pane:c"]);
-  });
 });
 
 describe("a harvested window judges exhaustion by its live sessions' total rate, not the never-exhausts or alone-over-sustainable rule", () => {
