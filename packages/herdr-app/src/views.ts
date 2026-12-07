@@ -68,9 +68,20 @@ const refreshInto = <T>(host: Refreshed<T>, spot: AsyncContext): void => {
   }))
 }
 
-export const refreshInBackground = <T>(everyMs: number, cx: AsyncContext, host: Refreshed<T>, readNow = true): void => {
+export interface NullRetry {
+  readonly everyMs: number
+  readonly attempts: number
+}
+
+export const refreshInBackground = <T>(
+  everyMs: number, cx: AsyncContext, host: Refreshed<T>, readNow = true, nullRetry: NullRetry = { everyMs, attempts: 0 }
+): void => {
+  let fastLeft = nullRetry.attempts
   cx.timer.every(1000, (tick) => {
-    if (!host.busy && Date.now() - host.lastRead >= everyMs) {
+    if (host.reading !== null) fastLeft = 0
+    const fast = fastLeft > 0
+    if (!host.busy && Date.now() - host.lastRead >= (fast ? nullRetry.everyMs : everyMs)) {
+      if (fast) fastLeft -= 1
       refreshInto(host, tick)
       tick.notify()
     }
