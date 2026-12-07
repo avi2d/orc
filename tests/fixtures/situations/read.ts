@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { join } from "node:path"
 import { inventoryProject, seedAgentsInventory } from "./agents-inventory"
 import { archiveProject, seedBoardInventory } from "./board-inventory"
+import { changesReplies, seedChanges } from "./changes"
 import { seedEscalation } from "./decider-escalated"
 import { fixtureEnv } from "./home"
 import { seedInboxDecision, seedInboxQuestions } from "./inbox"
@@ -17,6 +18,7 @@ import { seedHeldTask } from "./task-held"
 import { seedUpdateFailure } from "./update-failed"
 
 const seeds = {
+  "agents-changes": seedChanges,
   "agents-inventory": seedAgentsInventory,
   "inbox-questions": seedInboxQuestions,
   "inbox-decision": seedInboxDecision,
@@ -60,5 +62,6 @@ export const readFixture = async (home: string, id: SituationId, stage: Stage): 
     return seed === null ? { tasks: [], runs: [] } : yield* seeds[seed.situation](orcHome, seed.stage)
 
   }).pipe(Effect.provide(BunServices.layer)))
-  return Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
+  const replies = await Promise.all(orcReadRoutes(inputs.tasks, inputs.runs).map((route) => read(home, id, route)))
+  return id === "agents-changes" ? [...replies, ...changesReplies] : replies
 }

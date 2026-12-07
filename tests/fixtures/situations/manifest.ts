@@ -26,6 +26,10 @@ const clock = "2026-01-15T12:00:00.000Z"
 const updateFailure = "The installer refused the release because its checksum did not match."
 
 const taskSituations = {
+  "agents-changes": {
+    title: "Seven changed files in three folders", clock, focus: "after", task: "garden-70", run: "fixture-changes",
+    expected: { before: { runCount: 1 }, after: { runCount: 1 } }
+  },
   "agents-inventory": {
     title: "Garden work, an orchard run and a meadow run", clock, focus: "after",
     expected: { before: { runCount: 2 }, after: { runCount: 5 } }

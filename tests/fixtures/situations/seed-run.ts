@@ -14,6 +14,7 @@ export interface RunSeed {
   readonly started: string
   readonly end: RunEnd
   readonly log: string
+  readonly worktree?: string
 }
 
 export const writeRun = Effect.fnUntraced(function*(home: string, task: TaskRecord, run: RunSeed) {
@@ -30,7 +31,8 @@ export const writeRun = Effect.fnUntraced(function*(home: string, task: TaskReco
     yield* recordRun(db, {
       id: run.id, branch: run.branch, project: task.spec.project, task: task.spec.id, taskFile,
       machine, kind: task.spec.kind, status: run.end.status, started: run.started, ended,
-      endReason: "reason" in run.end ? run.end.reason : null
+      endReason: "reason" in run.end ? run.end.reason : null,
+      worktree: run.worktree ?? null
     })
     const step = yield* recordStep(db, {
       runId: run.id, name: "implement", attempt: 1,
