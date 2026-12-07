@@ -118,7 +118,7 @@ describe("a stale reading's reset on the dashboard", () => {
 
 const staleWeekSessions = () =>
   sessionViewOfQuota(
-    fixture("subquo/full.json")
+    fixture("quota-axi/full.json")
       .replace(/"percentRemaining": 31,/u, '"percentRemaining": 0,')
       .replace('"refreshedAt": "2026-10-13T20:18:15.232Z"', '"refreshedAt": "2026-10-13T07:18:15.232Z"'),
     dashboardNow,

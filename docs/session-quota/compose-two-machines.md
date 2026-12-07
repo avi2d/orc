@@ -44,6 +44,7 @@ Short names leave the row more room for the place.
 A window neither machine logged a call in reads, for example, `none logged on north or south`.
 The caption names the machines whose logs the estimates come from, such as `estimates from north and south logs`.
 When the command fails or its output is not a version 1 or version 3 single-machine report, the panel says so on a warning line with the reason.
+A report from orc 0.25.0 or older can name a window source this version no longer reads, so upgrade orc on the other machine first.
 It does the same when the report is more than five minutes old.
 It then shows this machine's shares alone, as upper bounds, under a caption that names only this machine.
 When this machine's subquo reading fails, the other machine's accounts and the accounts the harness logs read still show.

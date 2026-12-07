@@ -36,7 +36,7 @@ Readings from Claude Code and Codex logs then join that account, and its block i
 If a `subquoAccounts` entry gives that key to another account, the unmapped account keeps its subquo account ID.
 An OpenCode Go block whose account key is `opencode-go` is titled with the provider alone too.
 If `opencode-go` is the only unmapped OpenCode Go account and no mapping claims `default`, its report also carries `default`.
-Orc can use that key to join windows across machines.
+When a [second machine's report](session-quota/compose-two-machines.md) is merged, an account there that carries the same key is the same account, and the windows they share merge.
 To use a different key, add an entry to `subquoAccounts` in the dashboard config:
 
 ```json

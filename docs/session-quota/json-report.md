@@ -33,7 +33,7 @@ The window rows detail each tracked window.
 | `windows[].elapsedFraction` | The fraction of the cycle elapsed, or `null` when the reading names no cycle |
 | `windows[].gate` | `aheadOfPace`, `pastFirstTenth`, and `open` when both hold |
 | `windows[].exhaustsBeforeReset` | Whether the window runs out before its reset |
-| `windows[].verdict` | `null` in new reports. A saved verdict in an older report still takes precedence over the live rate |
+| `windows[].verdict` | `null` in new reports. A saved verdict in an older report with no `windows[].source` still takes precedence over the live rate |
 | `windows[].source` | `subquo` with its `readAt`, or `harvested` with the `harness`, `via` `log`, `statusline` or `headless`, the `observedAt` of the reading, its `file` and the `join` that put it on the account |
 | `windows[]` pace fields | `sustainablePointsPerHour`, the live burning `activeSessions` and the `fairPointsPerHour` each of them gets, both rates `null` once the window's reset has passed |
 | `windows[].observed` | The calls and measured tokens the logs hold for the window |
@@ -59,6 +59,8 @@ The report's other rows detail its sessions and its flags.
 Version 3 differs from version 1 in one way: a window with no known cycle stays in the report, with `startsAt` and `elapsedFraction` both `null`.
 A report written before window sources and credential keys has no `windows[].source`, `accounts[].credentialKey` or `accounts[].accountKeys`, and still reads.
 When `windows[].source` is absent, the reader uses `subquo` with the report's `generatedAt` as `readAt`.
+A report from orc 0.25.0 or older can name a window source this version no longer knows, and then it does not read.
+Upgrade orc on that machine before this machine reads its report.
 A report written before the capture ledger has no `windows[].source.via`, and its harvested windows read as read from a log.
 A report written before per-model rows has no `windows[].sessions[].models`, and its rows read as naming no model.
 A model is `null` where the log names none, as a Codex rollout's token counts do.
