@@ -43,7 +43,6 @@ const handWrittenBlock: QuotaBlock = {
         },
       },
     ],
-    exhaustion: [],
   },
 };
 
@@ -115,7 +114,6 @@ const savedBlockJson = (via: string) => [
       plan: "max",
       reportedAt: "2026-10-26T00:30:00.000Z",
       state: { status: "fresh", stale: false },
-      exhaustion: [],
       windows: [
         {
           id: "five_hour",

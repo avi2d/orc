@@ -8,10 +8,10 @@ const now = DateTime.makeUnsafe("2026-10-13T20:18:16Z");
 const secondsBefore = (seconds: number): DateTime.Utc => DateTime.makeUnsafe(DateTime.toEpochMillis(now) - seconds * 1000);
 
 describe("where a window came from", () => {
-  test("says quota-axi read it just now under a minute, else how long ago", () => {
-    expect(sourceWords({ kind: "quota-axi", readAt: secondsBefore(30) }, now)).toBe("quota-axi just now");
-    expect(sourceWords({ kind: "quota-axi", readAt: secondsBefore(60) }, now)).toBe("quota-axi 1m ago");
-    expect(sourceWords({ kind: "quota-axi", readAt: secondsBefore(4680) }, now)).toBe("quota-axi 1h 18m ago");
+  test("says subquo read it just now under a minute, else how long ago", () => {
+    expect(sourceWords({ kind: "subquo", readAt: secondsBefore(30) }, now)).toBe("subquo just now");
+    expect(sourceWords({ kind: "subquo", readAt: secondsBefore(60) }, now)).toBe("subquo 1m ago");
+    expect(sourceWords({ kind: "subquo", readAt: secondsBefore(4680) }, now)).toBe("subquo 1h 18m ago");
   });
 
   test("names the harness log or statusline a harvested window came from", () => {

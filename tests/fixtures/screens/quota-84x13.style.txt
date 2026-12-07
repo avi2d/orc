@@ -10,15 +10,15 @@ W  warning bold
 X  codex bold
 
 C CCCCCC CCCCCC m mmm
-fffffff sssssssssassssssssssssssssssssssssssssu  sss  mmmmmm mmmm             mm mmm
-ffff    wwwwwwwwwwwwuuuuauuuuuuuuuuuuuuuuuuuuuu  www  WWWWW WW WW WWW         mm mmm
-fffff   ssssssssssssssssassssssssssssssssssssss ssss  mmmmmm mmmm             mm mmm
+fffffff sssssssssssasssssssssssssssssssssssssssssssssu  sss  mmmmmm mmmm      mm mmm
+ffff    wwwwwwwwwwwwwwwuuuuauuuuuuuuuuuuuuuuuuuuuuuuuu  www  wwwww ww wwww    mm mmm
+fffff   sssssssssssssssssssassssssssssssssssssssssssss ssss  mmmmmm mmmm      mm mmm
 C CCCCCCC CCCCCC w wwwwwwww
   mmm mmmmm mmmmmmm
 X XXXXX m mmmm
-fffffff ssssssssssssssssssssssssssssssssssssssa ssss  mm mmmm                 mm mmm
-ffff    ssssssssssssssssssssssssssssssssuuuuauu  sss  mmmmm mm mm mm m mmmmm  mm mmm
+fffffff sssssssssssssssssssssssssssssssssssssssssssssa ssss  mm mmmm          mm mmm
+ffff    ssssssssssssssssssssssssssssssssssssssuuuuuauu  sss  wwwww ww wwww    mm mmm
 G GGGGGGGGGGG
-fffffff ssssssssssssssssssssssssssssssssssssssa ssss  mm mmmm                 mm mmm
-ffffff  sssssssssssssssssssssssssssssasssssssuu  sss  mmmmmm mmmm             mm mm
-fffffff ssssssssssssssssssssssssssssssssauuuuuu  sss  WWWWW WW WWW            mmm
+fffffff sssssssssssssssssssssssssssssssssssssssssssssa ssss  mm mmmm          mm mmm
+ffffff  ssssssssssssssssssssssssssssssssssassssssssuuu  sss  mmmmmm mmmm      mm mm
+fffffff ssssssssssssssssssssssssssssssssssssssauuuuuuu  sss  wwwww ww wwww    mmm

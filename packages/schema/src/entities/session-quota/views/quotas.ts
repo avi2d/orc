@@ -2,7 +2,7 @@ import type { DateTime } from "effect";
 import { type Failed, failureOf, type Reading } from "../../../shared/lib";
 import { keysOf, nativeKeys } from "../sources/account-join";
 import type { OrcQuota, OrcQuotaAccount, OrcQuotaUnreadCause } from "../sources/orc-quota";
-import type { QuotaAvailability, QuotaProvider, QuotaProviderId } from "../sources/quota";
+import type { QuotaProvider, QuotaProviderId } from "../sources/quota";
 import { type AccountRead, type QuotaRead, sourcedEntries } from "../sources/quota-read";
 import type { SourcedEntry, SourcedProvider, SourcedWindow } from "../sources/window-sources";
 
@@ -18,7 +18,6 @@ export type QuotaBlockBody =
       readonly reportedAt: DateTime.Utc;
       readonly state: QuotaProvider["state"];
       readonly windows: ReadonlyArray<SourcedWindow>;
-      readonly exhaustion: ReadonlyArray<QuotaAvailability>;
     }
   | {
       readonly kind: "account";
@@ -44,7 +43,6 @@ const liveBody = (entry: SourcedProvider): QuotaBlockBody => ({
   reportedAt: entry.reportedAt,
   state: entry.state,
   windows: entry.windows,
-  exhaustion: entry.quotaSemantics?.effectiveAvailability ?? [],
 });
 
 const namedKey = ({ provider, accountKey }: SourcedEntry): string | undefined =>

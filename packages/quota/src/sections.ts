@@ -1,5 +1,5 @@
 import type { DateTime } from "effect";
-import { savedAgeSeconds, staleSourceAgeSeconds, type QuotaAvailability, type QuotaBlock, type QuotaBlockBody, type SourcedWindow } from "@avi2dg/orc-schema";
+import { savedAgeSeconds, staleSourceAgeSeconds, type QuotaBlock, type QuotaBlockBody, type SourcedWindow } from "@avi2dg/orc-schema";
 import {
   type Block,
   countdown,
@@ -24,36 +24,20 @@ type Outlook =
   | { readonly kind: "fine" }
   | { readonly kind: "used-up" }
   | { readonly kind: "stale"; readonly ageSeconds: number }
-  | { readonly kind: "fast" }
-  | { readonly kind: "runs-out"; readonly seconds: number | undefined; readonly early: boolean };
+  | { readonly kind: "fast" };
 
 const fine: Outlook = { kind: "fine" };
 const usedUp: Outlook = { kind: "used-up" };
 
-// Only a quota-axi report projects a runway, and only from its own reading, so every other window speaks by its pace.
-const outlookOf = (window: SourcedWindow, exhaustion: ReadonlyArray<QuotaAvailability>, now: DateTime.Utc): Outlook => {
+const outlookOf = (window: SourcedWindow, now: DateTime.Utc): Outlook => {
   const stale = staleSourceAgeSeconds(window.source, now);
   if (stale !== undefined) return { kind: "stale", ageSeconds: stale };
   if (!("percentRemaining" in window)) return fine;
   if (window.percentRemaining <= 0) return { kind: "used-up" };
-  const runway =
-    window.source.kind === "quota-axi"
-      ? exhaustion.find((scope) => scope.runway?.limitingWindowId === window.id)?.runway
-      : undefined;
-  if (runway?.status === "exhausted_now") return { kind: "used-up" };
-  if (runway?.status === "projected_exhaustion") {
-    return { kind: "runs-out", seconds: runway.usableRunwaySeconds, early: runway.projectionConfidence === "early" };
-  }
   return window.pace?.status === "ahead" ? { kind: "fast" } : fine;
 };
 
 type Wording = "long" | "short";
-
-const runsOutWords = (outlook: Extract<Outlook, { readonly kind: "runs-out" }>, wording: Wording): string => {
-  const when = outlook.seconds === undefined ? "before reset" : `in ${countdown(outlook.seconds)}`;
-  if (wording === "short") return outlook.early ? `maybe out ${when}` : `out ${when}`;
-  return outlook.early ? `may run out ${when}` : `runs out ${when}`;
-};
 
 const outlookLine = (outlook: Outlook, wording: Wording): Line => {
   switch (outlook.kind) {
@@ -65,10 +49,6 @@ const outlookLine = (outlook: Outlook, wording: Wording): Line => {
       return [span(`read ${countdown(outlook.ageSeconds)} ago`, "warning")];
     case "fast":
       return [span(wording === "long" ? "spending fast" : "fast", "warning")];
-    case "runs-out":
-      return outlook.early
-        ? [span(runsOutWords(outlook, wording), "muted")]
-        : [span(runsOutWords(outlook, wording), "warning", { bold: true })];
   }
 };
 
@@ -90,7 +70,7 @@ const resetOf = (outlook: Outlook, seconds: number | undefined): number | undefi
 const liveRows = (body: Extract<QuotaBlockBody, { readonly kind: "live" }>, now: DateTime.Utc): ReadonlyArray<QuotaRow> =>
   body.windows.flatMap((window) => {
     if (!("percentRemaining" in window)) return [];
-    const outlook = outlookOf(window, body.exhaustion, now);
+    const outlook = outlookOf(window, now);
     return [
       {
         name: windowName(window, window.pace?.cycleSeconds),
@@ -273,15 +253,11 @@ const quotaRowLines = (row: QuotaRow, shape: RowShape): Block => {
 
 const limitingOutlook = (rows: ReadonlyArray<QuotaRow>): Outlook => {
   if (rows.some((row) => row.outlook.kind === "used-up")) return { kind: "used-up" };
-  const runways = rows.flatMap((row) => (row.outlook.kind === "runs-out" ? [row.outlook] : []));
-  const byRunway = [...runways].sort((left, right) => (left.seconds ?? Number.POSITIVE_INFINITY) - (right.seconds ?? Number.POSITIVE_INFINITY));
-  const runway = byRunway.at(0);
-  if (runway !== undefined) return runway;
   if (rows.some((row) => row.outlook.kind === "fast")) return { kind: "fast" };
   return fine;
 };
 
-const outlookWords = (outlook: Outlook): { readonly text: string; readonly tone: "muted" | "warning" | "error"; readonly bold?: true } | undefined => {
+const outlookWords = (outlook: Outlook): { readonly text: string; readonly tone: "warning" | "error"; readonly bold?: true } | undefined => {
   switch (outlook.kind) {
     case "fine":
       return undefined;
@@ -289,10 +265,6 @@ const outlookWords = (outlook: Outlook): { readonly text: string; readonly tone:
       return { text: "used up", tone: "error", bold: true };
     case "fast":
       return { text: "spending fast", tone: "warning" };
-    case "runs-out":
-      return outlook.early
-        ? { text: runsOutWords(outlook, "long"), tone: "muted" }
-        : { text: runsOutWords(outlook, "long"), tone: "warning", bold: true };
     case "stale":
       return undefined;
   }

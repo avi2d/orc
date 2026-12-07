@@ -23,7 +23,7 @@ It counts each model call once.
 It splits a window's used points across the sessions that made those calls.
 It flags each live session spending over its fair share of a window that runs ahead of pace and is past its first tenth.
 It flags only when the window runs out before its reset.
-A harvested window or one with no runway reads its pace from its live sessions' total rate against the sustainable rate.
+The panel compares the total rate of the live sessions with the rate the remaining quota can sustain until reset.
 A window with nothing left runs out before its reset.
 A session's fair share is what its window has left an hour, split evenly among the live sessions that spent in the trailing hour.
 

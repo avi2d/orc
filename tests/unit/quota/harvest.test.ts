@@ -79,7 +79,7 @@ describe("the printed quota frame over harness logs on disk", () => {
     expect(rows.slice(0, 6)).toEqual([
       "● claude second · max",
       "  week from claude code log 18m ago · assumed the only login",
-      "  session, fable from quota-axi 1h 18m ago",
+      "  session, fable from subquo 1h 18m ago",
       expect.stringMatching(/^session read 1h 18m ago$/u),
       expect.stringMatching(/^week {4}.* {3}0% {2}✗ exhausted now +2d 20h$/u),
       expect.stringMatching(/^fable +read 1h 18m ago$/u),

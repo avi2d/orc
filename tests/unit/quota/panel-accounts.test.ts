@@ -14,11 +14,6 @@ const blocks = () => {
   return quotaBlocks(quotaReadOf({ ...quota, capturedAt: now }), noOrcAccounts(now), now);
 };
 
-const styleOf = (text: string) =>
-  quotaLines(blocks(), 84, true, now)
-    .flatMap((line) => line)
-    .find((part) => part.text.includes(text))?.style;
-
 describe("the quota panel, against the recorded schema-6 replay", () => {
   test("headers name one block per account, leaving the default filler out", () => {
     const headers = quotaLines(blocks(), 84, true, now).map(plain).filter((line) => line.startsWith("●"));
@@ -42,10 +37,6 @@ describe("the quota panel, against the recorded schema-6 replay", () => {
     expect(weekOf("● codex openai-codex · plus")).toContain("20%");
   });
 
-  test("an early projection reads muted with its reason, an established one still warns", () => {
-    expect(styleOf("empty in 3d 8h · early")).toEqual({ tone: "muted" });
-    expect(styleOf("empty in 20d")).toEqual({ tone: "warning", bold: true });
-  });
 });
 
 // Claude Code's statusline reports used_percentage, so 23 used is 77 left.

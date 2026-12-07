@@ -1,7 +1,5 @@
-import { DateTime } from "effect";
 import type { CountedCall } from "../sources/ledger";
 import type { Session } from "../sources/live";
-import type { QuotaAvailability } from "../sources/quota";
 import { tokenTotal, type Tokens, type Weighting, weightings } from "../contract/tokens";
 
 export const hourMillis = 3_600_000;
@@ -84,21 +82,6 @@ export const spendGate = (
     return { burning, fairPointsPerHour: fair, flagged: new Set(), exhaustsBeforeReset: effective };
   const over = live.filter((row) => row.priced.pointsPerHour > fair);
   return { burning, fairPointsPerHour: fair, flagged: new Set(over.map((row) => row.session)), exhaustsBeforeReset: effective };
-};
-
-export const verdictBeforeReset = (
-  availability: ReadonlyArray<QuotaAvailability>,
-  windowId: string,
-  resetsAtMillis: number,
-): boolean | null => {
-  const runways = availability.flatMap((scope) => (scope.runway === undefined ? [] : [scope.runway]));
-  if (runways.length === 0) return null;
-  const runway = runways.find((candidate) => candidate.limitingWindowId === windowId);
-  if (runway === undefined) return false;
-  if (runway.status === "exhausted_now") return true;
-  if (runway.status === "through_reset") return false;
-  if (runway.status !== "projected_exhaustion" || runway.projectionConfidence === "early") return null;
-  return runway.projectedExhaustedAt === undefined || DateTime.toEpochMillis(runway.projectedExhaustedAt) < resetsAtMillis;
 };
 
 export const byPricedShare = (a: Ranked, b: Ranked): number =>

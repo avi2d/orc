@@ -159,7 +159,7 @@ describe("a peer's report flags again by the fair share rule, not by its old fla
   });
 });
 
-describe("a burst on a healthy month shows its multiple without a flag", () => {
+describe("the live rate decides even if a quota provider carries a runway", () => {
   const monthReset = Date.parse("2026-11-08T10:51:51.000Z");
   const monthStart = monthReset - 31 * 24 * hour;
   const monthNow = Math.round(monthStart + 0.39 * 31 * 24 * hour);
@@ -229,17 +229,18 @@ describe("a burst on a healthy month shows its multiple without a flag", () => {
 
   const month = (runway: unknown): WindowView => windowOf(monthView(runway), "opencode-go", "monthly");
 
-  test("a 6.5x fair burst stays unflagged while the verdict is through_reset", () => {
+  test("flags the burst instead of trusting a runway that predicts the window lasts to reset", () => {
     const view = month({ status: "through_reset", limitingWindowId: "monthly" });
     expect(view.elapsedFraction).toBeCloseTo(0.39, 3);
     expect(view.aheadOfPace && view.pastFirstTenth).toBe(true);
-    expect(view.exhaustsBeforeReset).toBe(false);
+    expect(view.verdict).toBeNull();
+    expect(view.exhaustsBeforeReset).toBe(true);
     expect(view.activeSessions).toBe(3);
     expect(burners.map((session) => multipleOfFair(view, session.id))).toEqual([6.5, 3.7, 3.6].map((m) => expect.closeTo(m, 0)));
-    expect(flaggedIds(view)).toEqual([]);
+    expect(flaggedIds(view)).toEqual(["pane:a", "pane:b", "pane:c"]);
   });
 
-  test("the same 6.5x share flags when exhaustion is projected before the reset", () => {
+  test("the same burst flags when the provider runway agrees with the live rate", () => {
     const view = month({
       status: "projected_exhaustion",
       limitingWindowId: "monthly",

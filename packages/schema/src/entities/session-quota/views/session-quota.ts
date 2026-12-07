@@ -5,11 +5,11 @@ import { type CountedCall, countedCalls, type Ledger } from "../sources/ledger";
 import { resolveSessions, type Session, sessionLabel, type UnmatchedRuns } from "../sources/live";
 import { sumTokens, type Tokens, tokenTotal } from "../contract/tokens";
 import type { HarnessProcess, HerdrPane } from "../sources/live-sessions";
-import type { QuotaAvailability, QuotaProviderId, QuotaWindow } from "../sources/quota";
+import type { QuotaProviderId, QuotaWindow } from "../sources/quota";
 import { type QuotaRead, type QuotaReadings, sourcedEntries } from "../sources/quota-read";
 import type { SessionLogs, SinceByHarness } from "../sources/session-logs";
 import { type AccountJoin, callJoin, credentialKeyOf, distinctJoins, keysOf } from "../sources/account-join";
-import { byPricedShare, type Estimate, estimate, hourMillis, rateSpanHours, spendGate, verdictBeforeReset, type Weighed, weighed } from "./estimate";
+import { byPricedShare, type Estimate, estimate, hourMillis, rateSpanHours, spendGate, type Weighed, weighed } from "./estimate";
 import { accountTitle } from "./quotas";
 import { localMidnight, type SessionModels, sessionModelsSinceMidnight } from "./session-models";
 import type { SourcedEntry, SourcedProvider, SourcedWindow, WindowSource } from "../sources/window-sources";
@@ -210,7 +210,6 @@ const windowView = (
   calls: ReadonlyArray<CountedCall>,
   inputs: Pick<SessionQuotaInputs, "now" | "sessionOfFile">,
   sessionsById: ReadonlyMap<string, Session>,
-  availability: ReadonlyArray<QuotaAvailability>,
 ): WindowView => {
   const usedPoints = 100 - metered.percentRemaining;
   const head = {
@@ -259,8 +258,7 @@ const windowView = (
   const pastFirstTenth = elapsedFraction >= firstTenth;
   const sustainablePointsPerHour =
     now < resetsAt ? metered.percentRemaining / Math.max((resetsAt - now) / hourMillis, 1 / 60) : null;
-  const verdict = metered.window.source.kind === "quota-axi" ? verdictBeforeReset(availability, metered.window.id, resetsAt) : null;
-  const gate = spendGate(rows, aheadOfPace && pastFirstTenth, sustainablePointsPerHour, verdict);
+  const gate = spendGate(rows, aheadOfPace && pastFirstTenth, sustainablePointsPerHour, null);
   return {
     ...head,
     cycleSeconds,
@@ -270,7 +268,7 @@ const windowView = (
     aheadOfPace,
     pastFirstTenth,
     exhaustsBeforeReset: gate.exhaustsBeforeReset,
-    verdict,
+    verdict: null,
     sustainablePointsPerHour,
     activeSessions: gate.burning,
     fairPointsPerHour: gate.fairPointsPerHour,
@@ -305,10 +303,9 @@ export const accountView = (
   };
   if ("kind" in entry) return { ...head, body: failureOf(entry) };
   const calls = joined.map(({ call }) => call);
-  const availability = entry.state.stale ? [] : entry.quotaSemantics?.effectiveAvailability ?? [];
   const windows = entry.windows.flatMap((window) => {
     const metered = meteredWindow(window);
-    return metered === undefined ? [] : [windowView(metered, calls, inputs, sessionsById, availability)];
+    return metered === undefined ? [] : [windowView(metered, calls, inputs, sessionsById)];
   });
   return { ...head, body: { kind: "windows", windows } };
 };

@@ -124,7 +124,6 @@ interface HeadContext {
   readonly accountJoin: string | undefined;
 }
 
-// A window quota-axi or subquo read reads as the quota panel above it, so only a harvested window names where its used points came from.
 const sourceParts = (window: WindowView, { now, accountJoin }: HeadContext): ReadonlyArray<string> => {
   if (window.source.kind !== "harvested") return [];
   const join = joinWords([window.source.join]);

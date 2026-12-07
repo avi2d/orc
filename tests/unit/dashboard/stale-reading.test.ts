@@ -29,14 +29,7 @@ const live = (at: DateTime.Utc): QuotaBlockBody => ({
   plan: "max",
   reportedAt: at,
   state: { status: "fresh", stale: false },
-  windows: [{ ...week(), source: { kind: "quota-axi", readAt: at } }],
-  exhaustion: [
-    {
-      scope: "all",
-      status: "known",
-      runway: { status: "exhausted_now", limitingWindowId: "seven_day" },
-    },
-  ],
+  windows: [{ ...week(), source: { kind: "subquo", readAt: at } }],
 });
 
 const block = (at: DateTime.Utc): QuotaBlock => ({ provider: "claude", title: "claude main", body: live(at) });
@@ -55,7 +48,7 @@ const quotaRow = (frame: string): string => {
   return row;
 };
 
-describe("a quota-axi reading thirteen hours old on the dashboard", () => {
+describe("a subquo reading thirteen hours old on the dashboard", () => {
   test("shows its age in the row instead of used up or a live percentage", () => {
     expect(thirteenHoursMillis).toBeGreaterThan(logFreshMillis);
     const frame = glance(reportedAt);
@@ -83,10 +76,9 @@ describe("a claude block mixing a stale and a fresh window on the dashboard", ()
       reportedAt: freshAt,
       state: { status: "fresh", stale: false },
       windows: [
-        { id: "five_hour", label: "session", kind: "session", percentRemaining: 50, resetsAt, source: { kind: "quota-axi", readAt: reportedAt } },
-        { id: "seven_day", label: "week", kind: "weekly", percentRemaining: 31, resetsAt, source: { kind: "quota-axi", readAt: freshAt } },
+        { id: "five_hour", label: "session", kind: "session", percentRemaining: 50, resetsAt, source: { kind: "subquo", readAt: reportedAt } },
+        { id: "seven_day", label: "week", kind: "weekly", percentRemaining: 31, resetsAt, source: { kind: "subquo", readAt: freshAt } },
       ],
-      exhaustion: [],
     };
     const frame = glanceAt([{ provider: "claude", title: "claude main", body }], dashboardNow);
     const rows = frame.split("\n").filter((line) => line.includes("resets in"));
@@ -95,7 +87,7 @@ describe("a claude block mixing a stale and a fresh window on the dashboard", ()
   });
 });
 
-describe("a quota-axi reading seconds old on the dashboard", () => {
+describe("a subquo reading seconds old on the dashboard", () => {
   test("keeps its live percentage and its used up verdict", () => {
     expect(freshMillis).toBeLessThan(logFreshMillis);
     const frame = glance(freshReportedAt);
@@ -126,7 +118,7 @@ describe("a stale reading's reset on the dashboard", () => {
 
 const staleWeekSessions = () =>
   sessionViewOfQuota(
-    fixture("quota-axi/full.json")
+    fixture("subquo/full.json")
       .replace(/"percentRemaining": 31,/u, '"percentRemaining": 0,')
       .replace('"refreshedAt": "2026-10-13T20:18:15.232Z"', '"refreshedAt": "2026-10-13T07:18:15.232Z"'),
     dashboardNow,

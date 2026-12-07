@@ -12,17 +12,17 @@ W  warning bold
 X  codex bold
 
 C CCCCCC CCCC m mmm     mmmmmm mmmmmmmmm mmmmmm mmmmmmmm mmmmm mmm m mmmmmm mmmmm mm
-  f fffff    sssssasssssssssssssss  sss ssss                        mmmmmm mm mm mmm
-  ffff       wwwwwwwuuauuuuuuuuuuu  www wwww  WWWW WWW WW WW WWW    mmmmmm mm mm mmm
-  fffff ffff sssssssssasssssssssss ssss ssss                        mmmmmm mm mm mmm
+  f fffff    sssssssassssssssssssssssssss  sss ssss                 mmmmmm mm mm mmm
+  ffff       wwwwwwwwwuuauuuuuuuuuuuuuuuu  www wwww  wwwwwwww wwww  mmmmmm mm mm mmm
+  fffff ffff sssssssssssassssssssssssssss ssss ssss                 mmmmmm mm mm mmm
 mm mmmm mmmmmmm
 X XXXXX m mmmm
-  f fffff    ssssssssssssssssssssa ssss ssss                        mmmmmm mm mm mmm
-  ffff       sssssssssssssssssuuau  sss ssss  mmm mmm mmm mm mm mm  mmmmmm mm mm mmm
+  f fffff    sssssssssssssssssssssssssssa ssss ssss                 mmmmmm mm mm mmm
+  ffff       sssssssssssssssssssssssuuuau  sss ssss  wwwwwwww wwww  mmmmmm mm mm mmm
 G GGGGGGGGGGG
-  f fffff    ssssssssssssssssssssa ssss ssss                        mmmmmm mm mm mmm
-  ffff       sssssssssssssssassssu  sss ssss                        mmmmmm mm mm mm
-  fffff      sssssssssssssssssauuu  sss ssss  WWWW WWW WW WWW       mmmmmm mm mmm
+  f fffff    sssssssssssssssssssssssssssa ssss ssss                 mmmmmm mm mm mmm
+  ffff       sssssssssssssssssssssassssuu  sss ssss                 mmmmmm mm mm mm
+  fffff      sssssssssssssssssssssssauuuu  sss ssss  wwwwwwww wwww  mmmmmm mm mmm
 E FFFF FF FFFFFFFF FFFF FFF FFFFF FF FFFFFF FFFFFF FFFF
 E FFFFFFF FF FFFFFFFF FFFF FFF FFFFF FF FFFFFF FFFFFF FFFF
 E F FFFFFFFFFFF FFF FF FFFFFFFF FFFF FFF FFFFF FF FFFFFF FFFFFF FFFF
