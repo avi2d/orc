@@ -46,7 +46,7 @@ The caption names the machines whose logs the estimates come from, such as `esti
 When the command fails or its output is not a version 1 or version 3 single-machine report, the panel says so on a warning line with the reason.
 It does the same when the report is more than five minutes old.
 It then shows this machine's shares alone, as upper bounds, under a caption that names only this machine.
-A report from orc 0.25.0 or 0.26.0 still reads, so the other machine need not upgrade first.
+A report whose only difference is an older direct window source still reads, as though the source were absent, so the other machine need not upgrade first.
 When this machine's subquo reading fails, the other machine's accounts and the accounts the harness logs read still show.
 A warning line says that calls on the accounts subquo reads are not counted, with the reason.
 When one machine's read of an account fails and the other machine reads its windows, those windows still show.
