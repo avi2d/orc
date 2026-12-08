@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import { designSystemModFiles } from "./pack-design-system-mod"
+import { executorFiles } from "./pack-executor-files"
 import runManifest from "../../packages/run/package.json" with { type: "json" }
 
 const packageDir = new URL("../../packages/run/", import.meta.url).pathname
@@ -38,6 +39,7 @@ beforeAll(() => {
 
 const expectedFiles = [
   ...designSystemModFiles,
+  ...executorFiles,
   "CHANGELOG.md",
   "LICENSE",
   "README.md",
