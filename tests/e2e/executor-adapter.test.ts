@@ -53,6 +53,21 @@ const jobStatus = async (fixture: Fixture, status: PueueStatus) => {
   }))
 }
 
+const offlineEnv = async (fixture: Fixture) => {
+  const wrapper = join(fixture.dir, "offline")
+  await mkdir(wrapper)
+  await writeFile(join(wrapper, "pueue"), "#!/bin/sh\nexit 69\n", { mode: 0o755 })
+  return { PATH: wrapper + ":" + fixture.env["PATH"] }
+}
+
+const askQuestion = async (fixture: Fixture, deadline: number | null) => {
+  const key = attempt()
+  await exchange(fixture, [enqueue(fixture, key)])
+  const launch = { dir: fixture.home, id: attemptObjectId(key) }
+  await Effect.runPromise(registerQuestions(launch, [{ id: "branch", text: "Which branch?", deadline }]))
+  return { key, launch }
+}
+
 test("does not enqueue a second job when the add reply or its queue entry is lost", async () => {
   await withFixture(async (fixture) => {
     await machine(fixture)
@@ -101,10 +116,7 @@ test("does not enqueue a second job when the add reply or its queue entry is los
 test("does not reserve an offline attempt or hide a confirmed receipt during an outage", async () => {
   await withFixture(async (fixture) => {
     await machine(fixture)
-    const wrapper = join(fixture.dir, "offline")
-    await mkdir(wrapper)
-    await writeFile(join(wrapper, "pueue"), "#!/bin/sh\nexit 69\n", { mode: 0o755 })
-    const offline = { PATH: wrapper + ":" + fixture.env["PATH"] }
+    const offline = await offlineEnv(fixture)
     const first = enqueue(fixture)
     expect((await exchange(fixture, [first], [], offline)).results[0]?.outcome.status).toBe("rejected")
     expect(await readFile(join(fixture.pueue, "added-tasks"), "utf8").catch(() => null)).toBeNull()
@@ -187,10 +199,7 @@ for (const result of ["Success", "Killed", { Failed: 1 }] as const) {
     test("does not confirm an answer-only request after " + JSON.stringify(result) + " for a " + (blocking ? "blocking" : "non-blocking") + " question", async () => {
       await withFixture(async (fixture) => {
         await machine(fixture)
-        const key = attempt()
-        await exchange(fixture, [enqueue(fixture, key)])
-        const launch = { dir: fixture.home, id: attemptObjectId(key) }
-        await Effect.runPromise(registerQuestions(launch, [{ id: "branch", text: "Which branch?", deadline: blocking ? Date.now() + runnerTimeout : null }]))
+        const { key, launch } = await askQuestion(fixture, blocking ? Date.now() + runnerTimeout : null)
         const [entry] = await added(fixture)
         const [label, group] = entry.split(" ")
         const status = (value: PueueStatus) => writeFile(join(fixture.pueue, "status.json"), JSON.stringify({
@@ -266,14 +275,29 @@ for (const [previous, configured] of [[1, 3], [3, 2], [2, 2]] as const) {
   }, runnerTimeout)
 }
 
-for (const evidence of ["offline", "missing", "wrong-label", "wrong-group", "wrong-id", "duplicate", "queued", "stashed", "locked", "malformed"] as const) {
+type Job = { readonly id: number; readonly label: string; readonly group: string; readonly path: string; readonly status: PueueStatus }
+
+const queueEvidence = {
+  offline: (job: Job) => ({ 77: job }),
+  missing: () => ({}),
+  "wrong-label": (job: Job) => ({ 77: { ...job, label: "another-attempt" } }),
+  "wrong-group": (job: Job) => ({ 77: { ...job, group: "orc" } }),
+  "wrong-id": (job: Job) => ({ 78: { ...job, id: 78 } }),
+  duplicate: (job: Job) => ({ 77: job, 78: { ...job, id: 78 } }),
+  queued: (job: Job) => ({ 77: { ...job, status: { Queued: {} } } }),
+  stashed: (job: Job) => ({ 77: { ...job, status: { Stashed: {} } } }),
+  locked: (job: Job) => ({ 77: { ...job, status: { Locked: {} } } }),
+  malformed: (job: Job) => ({ 77: { ...job, status: { Unrecognized: {} } } })
+} as const
+
+const answerStatus = async (fixture: Fixture, command: Command, env: Record<string, string> = {}, queries: Request["queries"] = []) =>
+  (await exchange(fixture, [command], queries, env)).results[0]?.outcome.status
+
+for (const [evidence, tasksFor] of Object.entries(queueEvidence)) {
   test("does not confirm or store a new answer with " + evidence + " queue evidence", async () => {
     await withFixture(async (fixture) => {
       await machine(fixture)
-      const key = attempt()
-      await exchange(fixture, [enqueue(fixture, key)])
-      const launch = { dir: fixture.home, id: attemptObjectId(key) }
-      await Effect.runPromise(registerQuestions(launch, [{ id: "branch", text: "Which branch?", deadline: null }]))
+      const { key, launch } = await askQuestion(fixture, null)
       await jobStatus(fixture, { Running: { start: "2026-12-08T10:00:00Z" } })
       const query = { kind: "attempt", objectId: launch.id }
       expect((await exchange(fixture, [], [query])).observations[0]?.reading).toMatchObject({
@@ -282,34 +306,22 @@ for (const evidence of ["offline", "missing", "wrong-label", "wrong-group", "wro
       const [entry] = await added(fixture)
       const [label, group] = entry.split(" ")
       const job = { id: 77, label, group, path: fixture.checkout, status: { Running: { start: "2026-12-08T10:00:00Z" } } }
-      const tasks = evidence === "missing" ? {} : evidence === "wrong-label" ? { 77: { ...job, label: "another-attempt" } }
-        : evidence === "wrong-group" ? { 77: { ...job, group: "orc" } }
-        : evidence === "wrong-id" ? { 78: { ...job, id: 78 } }
-        : evidence === "duplicate" ? { 77: job, 78: { ...job, id: 78 } }
-        : evidence === "queued" ? { 77: { ...job, status: { Queued: {} } } }
-        : evidence === "stashed" ? { 77: { ...job, status: { Stashed: {} } } }
-        : evidence === "locked" ? { 77: { ...job, status: { Locked: {} } } }
-        : { 77: { ...job, status: { Unrecognized: {} } } }
-      await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({ tasks }))
-      const wrapper = join(fixture.dir, "offline")
-      await mkdir(wrapper)
-      await writeFile(join(wrapper, "pueue"), "#!/bin/sh\nexit 69\n", { mode: 0o755 })
-      const offline = { PATH: wrapper + ":" + fixture.env["PATH"] }
+      await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({ tasks: tasksFor(job) }))
+      const offline = await offlineEnv(fixture)
       const command = answer(key, "first-answer", 1, "Use main.")
-      const reply = await exchange(fixture, [command], [query], evidence === "offline" ? offline : {})
-      expect(reply.results[0]?.outcome.status).toBe("unknown")
+      expect(await answerStatus(fixture, command, evidence === "offline" ? offline : {}, [query])).toBe("unknown")
       expect(await Effect.runPromise(readQuestionAnswers(launch))).toEqual([])
-      expect((await exchange(fixture, [answer(key, "stale", 2, "No.")], [], offline)).results[0]?.outcome.status).toBe("rejected")
-      expect((await exchange(fixture, [answer(attempt("east"), "foreign", 1, "No.")], [], offline)).results[0]?.outcome.status).toBe("rejected")
+      expect(await answerStatus(fixture, answer(key, "stale", 2, "No."), offline)).toBe("rejected")
+      expect(await answerStatus(fixture, answer(attempt("east"), "foreign", 1, "No."), offline)).toBe("rejected")
 
       await jobStatus(fixture, { Paused: { start: "2026-12-08T10:00:00Z" } })
-      expect((await exchange(fixture, [command])).results[0]?.outcome.status).toBe("confirmed")
+      expect(await answerStatus(fixture, command)).toBe("confirmed")
       expect(await Effect.runPromise(readQuestionAnswers(launch))).toEqual([{ question: "branch", answer: "Use main.", decider: "owner" }])
-      expect((await exchange(fixture, [command], [], offline)).results[0]?.outcome.status).toBe("confirmed")
-      expect((await exchange(fixture, [answer(key, "first-answer", 1, "Different.")], [], offline)).results[0]?.outcome.status).toBe("rejected")
+      expect(await answerStatus(fixture, command, offline)).toBe("confirmed")
+      expect(await answerStatus(fixture, answer(key, "first-answer", 1, "Different."), offline)).toBe("rejected")
       await jobStatus(fixture, { Done: { start: "2026-12-08T10:00:00Z", end: "2026-12-08T10:01:00Z", result: "Success" } })
-      expect((await exchange(fixture, [command])).results[0]?.outcome.status).toBe("confirmed")
-      expect((await exchange(fixture, [command], [], offline)).results[0]?.outcome.status).toBe("confirmed")
+      expect(await answerStatus(fixture, command)).toBe("confirmed")
+      expect(await answerStatus(fixture, command, offline)).toBe("confirmed")
     })
   }, runnerTimeout)
 }
@@ -317,14 +329,8 @@ for (const evidence of ["offline", "missing", "wrong-label", "wrong-group", "wro
 test("does not accept closed or expired question revisions during an outage", async () => {
   await withFixture(async (fixture) => {
     await machine(fixture)
-    const key = attempt()
-    await exchange(fixture, [enqueue(fixture, key)])
-    const launch = { dir: fixture.home, id: attemptObjectId(key) }
-    const wrapper = join(fixture.dir, "offline")
-    await mkdir(wrapper)
-    await writeFile(join(wrapper, "pueue"), "#!/bin/sh\nexit 69\n", { mode: 0o755 })
-    const offline = { PATH: wrapper + ":" + fixture.env["PATH"] }
-    await Effect.runPromise(registerQuestions(launch, [{ id: "branch", text: "Which branch?", deadline: Date.now() - 1 }]))
+    const { key, launch } = await askQuestion(fixture, Date.now() - 1)
+    const offline = await offlineEnv(fixture)
     expect((await exchange(fixture, [answer(key, "expired", 1, "No.")], [], offline)).results[0]?.outcome.status).toBe("rejected")
     await Effect.runPromise(registerQuestions(launch, [{ id: "branch", text: "Which branch now?", deadline: null }]))
     await Effect.runPromise(closeQuestions(launch, ["branch"]))

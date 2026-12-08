@@ -112,8 +112,9 @@ Hash the UTF-8 bytes and encode the digest as 64 lowercase hexadecimal character
 The action ID is not part of this digest.
 To answer a question, send `answer-question` for the same home, task, and attempt with the observed question ID and revision.
 Use a distinct action ID for each intended answer.
-The executor confirms an answer only while it observes a running or paused Pueue job for the attempt.
+The executor confirms a new answer only while it observes a running or paused Pueue job for the attempt.
 If it cannot read Pueue or finds no such job, it returns `unknown` and records nothing.
+An answer that is already recorded with the same words is confirmed again without queue evidence, and an answer to a stale revision is rejected.
 
 ## Transition rules
 

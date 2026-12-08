@@ -14,7 +14,6 @@ const PackReport = Schema.Tuple([Schema.Struct({
   filename: Schema.String,
   files: Schema.Array(Schema.Struct({ path: Schema.String }))
 })])
-
 const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarball: string } => {
   const result = Bun.spawnSync(["npm", "pack", "--dry-run", "--json"], { cwd: packageDir, timeout: 60_000 })
   if (result.exitCode !== 0) {
@@ -23,7 +22,6 @@ const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarb
   const [report] = Schema.decodeSync(Schema.fromJsonString(PackReport))(result.stdout.toString())
   return { files: report.files.map((file) => file.path), tarball: report.filename }
 }
-
 let packedFiles: ReadonlyArray<string> = []
 let packedTarballName = ""
 beforeAll(() => {
