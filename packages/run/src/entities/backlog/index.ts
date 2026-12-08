@@ -53,6 +53,8 @@ export {
 export {
   splitDocumentSchema,
   childBudget,
+  childBody,
+  parentBody,
   SplitDocument,
   splitJsonSchema,
   splitReasonPrefix,
@@ -107,8 +109,8 @@ export type {
   TaskRecord,
   TaskPriority,
 } from "./task-record"
-export { holdWho } from "./task-record-hold"
-export type { MergeRecord } from "./task-record-merge"
+export { AnsweredHold, holdWho } from "./task-record-hold"
+export { MergeRecord } from "./task-record-merge"
 export { answersAwaited, answerWait, decisionWait, missingOriginWait, type DeciderOwns } from "./task-wait"
 export {
   answerDecision,

@@ -1,21 +1,23 @@
 import { Console, DateTime, Effect, FileSystem, Path } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import type { DispatchArgs } from "./dispatch-args"
-import { backlogPaths, BacklogError, findTask, listTasks, markPosted, runLabel, backlogPresent, backlogRoot as backlogRootOf, noBacklog, type TaskFileError } from "../entities/backlog/index"
+import { BacklogError, findTask, listTasks, markPosted, runLabel, backlogPresent, backlogRoot as backlogRootOf, noBacklog, type TaskFileError } from "../entities/backlog/index"
 import { readAttention, routeTaskItems, withdrawTaskItems } from "../entities/attention/index"
-import { backlogJson, type BacklogView, beatJson, checkReviewerRoom, deciderOwnership, formatBeat, formatBoard, liveSources, type ProjectList, readBeatWaits, readRoom, recordOrigin, type RoomList, runBeat, runnerLoadText } from "../widgets/beat/index"
+import { backlogJson, beatJson, checkReviewerRoom, formatBeat, formatBoard, liveSources, recordOrigin, runBeat, runnerLoadText } from "../widgets/beat/index"
 import { answerItemText, attentionText } from "../features/attention-list/index"
 import { edit, holdTask, prioritizeTask, priorityLine, dropChild, planText, circularDependency, dependTask, refusedLinks, add, retryTask } from "../features/backlog-planning/index"
 import { answerTask } from "../entities/parked-runs/index"
-import { type ConfigError, readFailure, type DispatchConfig, readDispatchConfig, readProjects } from "../shared/config/index"
+import { type ConfigError, readFailure } from "../shared/config/index"
 import { holdRun, sendBack, killHeld, queueFromText, renewTask, startTask, stopNow, formatResult, readResult, readResultThrough, readStdinLabel, relayAnswers, runnerJson, ensureAlertStream, liveAlertStream } from "../features/queueing-a-task/index"
 import { closeLandedNow, closeNow, dropNow } from "./dispatch-close"
 import { mergeNow } from "./dispatch-merge"
 import { RunnerError, type Command } from "../shared/process/index"
 import { encodeToken, sessionToken } from "../entities/token/index"
-import { markEventPosted, mergedIds, taskPrState, unpostedEvents } from "../entities/events/index"
+import { markEventPosted } from "../entities/events/index"
 import { noteTask, threadText } from "../features/task-thread/index"
 import { runHeavy, startHeavyWatch } from "../features/heavy-commands/index"
+import { readBacklogView } from "./dispatch-backlog-view"
+import { runSqliteDispatch } from "./dispatch-sqlite"
 
 type CommandArgs = Exclude<DispatchArgs, { readonly kind: "UsageError" }>
 
@@ -35,32 +37,6 @@ type CliRequirements = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.C
 
 const failure = (error: BacklogError | ConfigError | TaskFileError | RunnerError): string =>
   error instanceof BacklogError || error instanceof RunnerError ? error.detail : error.file + ": " + error.detail
-
-type ConfigReading = { readonly kind: "read"; readonly config: DispatchConfig } | { readonly kind: "unread"; readonly reason: string }
-
-const readView = (root: string): Effect.Effect<BacklogView, BacklogError | TaskFileError, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function*() {
-    const paths = backlogPaths(root)
-    const tasks = yield* listTasks(root)
-    const reading = yield* readDispatchConfig(paths.dispatchConfig).pipe(
-      Effect.map((config): ConfigReading => ({ kind: "read", config })),
-      Effect.catchTag("ConfigError", (error) => Effect.succeed<ConfigReading>({ kind: "unread", reason: failure(error) }))
-    )
-    const events = yield* unpostedEvents(root)
-    const merged = yield* mergedIds(root)
-    const prStates = new Map(yield* Effect.forEach(tasks, (task) => Effect.map(taskPrState(root, task), (state) => [task.spec.id, state] as const)))
-    const beatWaits = yield* readBeatWaits(root)
-    const deciderOwns = deciderOwnership(yield* readAttention(root, tasks))
-    if (reading.kind === "unread") {
-      return { tasks, events, projects: reading, room: reading, merged, prStates, beatWaits, deciderOwns }
-    }
-    const projects = yield* readProjects(paths.projects, reading.config.machines).pipe(
-      Effect.map((list): ProjectList => ({ kind: "read", projects: list })),
-      Effect.catchTag("ConfigError", (error) => Effect.succeed<ProjectList>({ kind: "unread", reason: failure(error) }))
-    )
-    const room: RoomList = { kind: "read", room: readRoom(reading.config.machines, tasks) }
-    return { tasks, events, projects, room, merged, prStates, beatWaits, deciderOwns }
-  })
 
 const refuse = (detail: string) => Effect.fail(new BacklogError({ detail }))
 
@@ -104,7 +80,9 @@ const backlogText = (json: boolean, place: DispatchPlace) =>
     if (!json && !(yield* backlogPresent(backlogRoot(place)))) {
       return noBacklog(backlogRoot(place))
     }
-    const view = yield* readView(backlogRoot(place))
+    const root = backlogRoot(place)
+    const tasks = yield* listTasks(root)
+    const view = yield* readBacklogView(root, tasks, yield* readAttention(root, tasks))
     return json ? JSON.stringify(backlogJson(view)) : formatBoard(view)
   })
 
@@ -378,5 +356,6 @@ const execute = (args: CommandArgs, place: DispatchPlace) =>
     }
   })
 
-export const runDispatch = (args: CommandArgs, place: DispatchPlace): Effect.Effect<void, string, CliRequirements> =>
-  execute(args, place).pipe(Effect.mapError(failure))
+// Only the coordinated home cutover may select the SQLite entry point.
+export const runDispatch = (args: CommandArgs, place: DispatchPlace, backend: "legacy" | "sqlite" = "legacy"): Effect.Effect<void, string, CliRequirements> =>
+  backend === "sqlite" ? runSqliteDispatch(args, place) : execute(args, place).pipe(Effect.mapError(failure))

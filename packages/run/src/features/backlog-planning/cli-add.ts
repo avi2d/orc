@@ -56,14 +56,14 @@ export const readTaskText = (source: TaskSource, place: AddPlace, command: strin
     return { from: "the task file " + taskPath, body } satisfies TaskText
   })
 
-const addedLine = (record: TaskRecord): string =>
+export const addedLine = (record: TaskRecord): string =>
   "added " + record.spec.id + " for " + record.spec.project + (record.spec.machine === null ? "" : " on " + record.spec.machine) +
   (record.spec.kind === "ship" ? "" : " as a " + record.spec.kind) + (record.spec.internal ? " marked internal" : "") +
   (record.spec.parent === null ? "" : " as a child of " + record.spec.parent) +
   (record.spec.priority === null ? "" : " at P" + record.spec.priority) +
   (record.spec.split === null ? "" : ", split at " + record.spec.split.by + ": " + record.spec.split.reason)
 
-const planNote = (plan: IntakePlan): string => {
+export const planNote = (plan: IntakePlan): string => {
   switch (plan.kind) {
     case "off": {
       return ""

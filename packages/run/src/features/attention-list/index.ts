@@ -1,1 +1,1 @@
-export { answerItemText, attentionJson, attentionText } from "./attention-view"
+export { answerItemText, attentionJson, attentionText, formatAttention } from "./attention-view"

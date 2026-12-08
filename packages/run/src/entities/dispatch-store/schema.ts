@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite"
 import { Result } from "effect"
 import { immediateTransaction, refuse, sqlite, type StoreResult } from "./result"
+import { cliSchema } from "./cli-schema"
 import { migrateReviewLookup } from "./review-schema"
 
 const schemaVersion = 2
@@ -106,6 +107,7 @@ const migrate = (db: Database): StoreResult<void> =>
         db.query("INSERT INTO dispatch_home (singleton, home_id) VALUES (1, ?)").run(crypto.randomUUID())
       }
       db.run(importSchema)
+      db.run(cliSchema)
       db.run(`PRAGMA user_version = ${schemaVersion}`)
     })
   })

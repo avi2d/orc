@@ -5,7 +5,7 @@ import { Answer } from "./task-record-decision"
 const HoldQuestion = Schema.Struct({ id: Schema.String, text: Schema.String, answer: Schema.NullOr(Answer) })
 export type HoldQuestion = typeof HoldQuestion.Type
 
-const AnsweredHold = Schema.Struct({
+export const AnsweredHold = Schema.Struct({
   reason: Schema.String,
   until: Schema.NullOr(Schema.String),
   questions: Schema.Array(HoldQuestion),
