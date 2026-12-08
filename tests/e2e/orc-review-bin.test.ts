@@ -62,22 +62,35 @@ const withInstalled = async <A>(use: (folder: string, binary: string, env: NodeJ
   }
 }
 
+const helloRepo = async (root: string, env: NodeJS.ProcessEnv) => {
+  const repo = join(root, "copy")
+  await mkdir(repo)
+  const git = (...args: Array<string>): string => {
+    const result = start(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], repo, env)
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+    return result.stdout.toString().trim()
+  }
+  git("init", "-qb", "base")
+  await writeFile(join(repo, "hello.txt"), "hello\n")
+  return { repo, git }
+}
+
+const commitBaseAndCandidate = async (repo: string, git: (...args: Array<string>) => string) => {
+  git("add", "-A")
+  git("commit", "-qm", "base")
+  git("switch", "-qc", "candidate")
+  await writeFile(join(repo, "hello.txt"), "\n")
+  git("commit", "-qam", "candidate")
+}
+
 test.skipIf(process.platform === "win32")("the installed orc-review emits only JSON, applies config precedence and never writes results into the copy", () =>
   withInstalled(async (root, binary, env) => {
-    const repo = join(root, "copy")
-    await mkdir(repo)
-    const git = (...args: Array<string>): string => {
-      const result = start(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], repo, env)
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-      return result.stdout.toString().trim()
-    }
+    const { repo, git } = await helloRepo(root, env)
     const commit = (name: string): string => {
       git("add", "-A")
       git("commit", "-qm", name)
       return git("rev-parse", "HEAD")
     }
-    git("init", "-qb", "base")
-    await writeFile(join(repo, "hello.txt"), "hello\n")
     const mergeBase = commit("common ancestor")
     git("branch", "candidate")
     await writeFile(join(repo, ".orc-review.json"), JSON.stringify({ reviewers: panel("scripted/base"), failOn: "major" }))
@@ -87,7 +100,7 @@ test.skipIf(process.platform === "win32")("the installed orc-review emits only J
     await writeFile(join(repo, ".orc-review.json"), JSON.stringify({ reviewers: panel("scripted/fail") }))
     const head = commit("candidate configuration must be ignored")
 
-    const run = (code: number, args: Array<string> = []) => {
+    const run = (code: number, args: ReadonlyArray<string> = []) => {
       const child = start([binary, "run", "--base", "base", ...args], repo, env)
       expect(child.exitCode).toBe(code)
       expect(child.stderr.toString()).toBe("")
@@ -129,15 +142,7 @@ test.skipIf(process.platform === "win32")("the installed orc-review emits only J
 
 test.skipIf(process.platform === "win32")("the installed orc-review sends each matched path rule under its glob and drops unmatched and empty rules", () =>
   withInstalled(async (root, binary, env) => {
-    const repo = join(root, "copy")
-    await mkdir(repo)
-    const git = (...args: Array<string>): string => {
-      const result = start(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], repo, env)
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-      return result.stdout.toString().trim()
-    }
-    git("init", "-qb", "base")
-    await writeFile(join(repo, "hello.txt"), "hello\n")
+    const { repo, git } = await helloRepo(root, env)
     await writeFile(join(repo, ".no-mistakes.yaml"), [
       "review:",
       "  path_instructions:",
@@ -149,11 +154,7 @@ test.skipIf(process.platform === "win32")("the installed orc-review sends each m
       "    - path: \"*.txt\"",
       "      instructions: \"  \""
     ].join("\n") + "\n")
-    git("add", "-A")
-    git("commit", "-qm", "base")
-    git("switch", "-qc", "candidate")
-    await writeFile(join(repo, "hello.txt"), "\n")
-    git("commit", "-qam", "candidate")
+    await commitBaseAndCandidate(repo, git)
 
     const child = start([binary, "run", "--base", "base", "--model", "scripted/capture"], repo, env)
     expect(child.stderr.toString()).toBe("")
@@ -164,20 +165,8 @@ test.skipIf(process.platform === "win32")("the installed orc-review sends each m
 
 test.skipIf(process.platform === "win32")("the installed orc-review saves a Failed input result to --out and keeps a completed review on stdout when --out cannot be saved", () =>
   withInstalled(async (root, binary, env) => {
-    const repo = join(root, "copy")
-    await mkdir(repo)
-    const git = (...args: Array<string>): string => {
-      const result = start(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], repo, env)
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-      return result.stdout.toString().trim()
-    }
-    git("init", "-qb", "base")
-    await writeFile(join(repo, "hello.txt"), "hello\n")
-    git("add", "-A")
-    git("commit", "-qm", "base")
-    git("switch", "-qc", "candidate")
-    await writeFile(join(repo, "hello.txt"), "\n")
-    git("commit", "-qam", "candidate")
+    const { repo, git } = await helloRepo(root, env)
+    await commitBaseAndCandidate(repo, git)
 
     await writeFile(join(repo, "untracked.txt"), "dirty\n")
     const failedOut = join(root, "failed.json")

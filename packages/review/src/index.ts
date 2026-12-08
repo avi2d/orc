@@ -1,8 +1,8 @@
 import { BunServices } from "@effect/platform-bun"
-import { Effect, Redacted, Schema } from "effect"
-import { lstat, readFile, realpath, writeFile } from "node:fs/promises"
+import { Effect, FileSystem, Path, Redacted, Schema, Stream } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { homedir, tmpdir } from "node:os"
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { isAbsolute, relative, sep } from "node:path"
 import { parseArgs } from "node:util"
 import { type ReviewAgentInstall, runReviewAgent } from "./entities/review-agent/index"
 import { loadReviewInput } from "./entities/review-input/index"
@@ -52,7 +52,7 @@ The user config may also set nono, pi, piEntry, rg, fd, runtimeReadDirs and mode
 Without a configured panel or --model, use the writer model if supplied.
 `
 
-const flags = (args: Array<string>) => parseArgs({
+const flags = (args: ReadonlyArray<string>) => parseArgs({
   args,
   options: {
     repo: { type: "string" }, base: { type: "string" }, head: { type: "string" },
@@ -66,62 +66,80 @@ const flags = (args: Array<string>) => parseArgs({
 
 type Flags = ReturnType<typeof flags>
 
-const git = (copy: string, args: ReadonlyArray<string>): string => {
-  const result = Bun.spawnSync(["git", "--no-replace-objects", ...args], {
-    cwd: copy,
-    env: { PATH: Bun.env.PATH ?? "", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", LC_ALL: "C" }
-  })
-  if (result.exitCode !== 0) throw new Error(`git ${args[0]}: ${result.stderr.toString().trim()}`)
-  return result.stdout.toString()
-}
+class ReviewCliError extends Schema.TaggedError<ReviewCliError>()("ReviewCliError", {
+  message: Schema.String
+}) {}
 
-const decodeProject = Schema.decodeUnknownSync(Schema.fromJsonString(ProjectConfig))
-const decodeUser = Schema.decodeUnknownSync(Schema.fromJsonString(UserConfig))
+const asCliError = Effect.mapError((error: { readonly message: string }) => new ReviewCliError({ message: error.message }))
+
+const git = Effect.fnUntraced(function*(copy: string, args: ReadonlyArray<string>) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const command = ChildProcess.make("git", ["--no-replace-objects", ...args], {
+    cwd: copy,
+    env: { PATH: Bun.env.PATH ?? "", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", LC_ALL: "C" },
+    extendEnv: false
+  })
+  const result = yield* Effect.scoped(Effect.gen(function*() {
+    const child = yield* spawner.spawn(command)
+    return yield* Effect.all({
+      stdout: child.stdout.pipe(Stream.decodeText(), Stream.mkString),
+      stderr: child.stderr.pipe(Stream.decodeText(), Stream.mkString),
+      exitCode: child.exitCode
+    }, { concurrency: "unbounded" })
+  })).pipe(asCliError)
+  if (result.exitCode !== 0) return yield* new ReviewCliError({ message: `git ${args[0]}: ${result.stderr.trim()}` })
+  return result.stdout
+})
+
+const decodeProject = Schema.decodeUnknownEffect(Schema.fromJsonString(ProjectConfig))
+const decodeUser = Schema.decodeUnknownEffect(Schema.fromJsonString(UserConfig))
+const decodeFailOn = Schema.decodeUnknownEffect(failOn)
+const decodeInput = Schema.decodeUnknownEffect(ReviewInputV1)
 const strictConfig = { onExcessProperty: "error" } as const
 
-const projectConfig = (copy: string, base: string): typeof ProjectConfig.Type => {
+const projectConfig = Effect.fnUntraced(function*(copy: string, base: string) {
   const file = ".orc-review.json"
-  const entry = git(copy, ["ls-tree", "--format=%(objectmode) %(objectname)", base, "--", file]).trim()
-  if (entry === "") return {}
+  const entry = (yield* git(copy, ["ls-tree", "--format=%(objectmode) %(objectname)", base, "--", file])).trim()
+  if (entry === "") return {} satisfies typeof ProjectConfig.Type
   const [mode, oid] = entry.split(" ")
-  if ((mode !== "100644" && mode !== "100755") || !oid) throw new Error(`${file} at ${base} must be a regular file.`)
-  return decodeProject(git(copy, ["cat-file", "blob", oid]), strictConfig)
-}
+  if ((mode !== "100644" && mode !== "100755") || !oid) {
+    return yield* new ReviewCliError({ message: `${file} at ${base} must be a regular file.` })
+  }
+  return yield* decodeProject(yield* git(copy, ["cat-file", "blob", oid]), strictConfig).pipe(asCliError)
+})
 
-const missing = (error: unknown): boolean => error instanceof Error && "code" in error && error.code === "ENOENT"
-
-const userConfig = async (): Promise<typeof UserConfig.Type> => {
-  const text = await readFile(join(homedir(), ".config/orc-review/config.json"), "utf8").catch((error: unknown) => {
-    if (!missing(error)) throw error
-    return "{}"
-  })
-  return decodeUser(text, strictConfig)
-}
+const userConfig = Effect.fnUntraced(function*() {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const text = yield* fs.readFileString(path.join(homedir(), ".config/orc-review/config.json")).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("{}")),
+    asCliError
+  )
+  return yield* decodeUser(text, strictConfig).pipe(asCliError)
+})
 
 const inside = (copy: string, path: string): boolean => {
   const fromCopy = relative(copy, path)
   return fromCopy === "" || (fromCopy !== ".." && !fromCopy.startsWith(".." + sep) && !isAbsolute(fromCopy))
 }
 
-const outputPath = async (copy: string, target: string): Promise<string> => {
-  const root = await realpath(git(copy, ["rev-parse", "--show-toplevel"]).trim())
-  const file = resolve(target)
-  const destination = join(await realpath(dirname(file)), basename(file))
+const outputPath = Effect.fnUntraced(function*(copy: string, target: string) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = yield* fs.realPath((yield* git(copy, ["rev-parse", "--show-toplevel"])).trim()).pipe(asCliError)
+  const file = path.resolve(target)
+  const destination = path.join(yield* fs.realPath(path.dirname(file)).pipe(asCliError), path.basename(file))
   if ([copy, root].some((tree) => inside(tree, file) || inside(tree, destination))) {
-    throw new Error("--out must not write into the review copy.")
+    return yield* new ReviewCliError({ message: "--out must not write into the review copy." })
   }
-  const existing = await lstat(destination).catch((error: unknown) => {
-    if (!missing(error)) throw error
-    return undefined
-  })
-  if (existing !== undefined) throw new Error("--out needs a new file: " + destination)
+  const exists = yield* fs.lstat(destination).pipe(
+    Effect.as(true),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(false)),
+    asCliError
+  )
+  if (exists) return yield* new ReviewCliError({ message: "--out needs a new file: " + destination })
   return destination
-}
-
-const runEffect = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
-
-const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
+})
 
 const agent = (copy: string, options: Flags, user: typeof UserConfig.Type): AgentRunner => {
   const nono = options.nono ?? user.nono ?? Bun.which("nono")
@@ -131,39 +149,43 @@ const agent = (copy: string, options: Flags, user: typeof UserConfig.Type): Agen
   const piEntry = options["pi-entry"] ?? user.piEntry
   const modelPath = options.models ?? user.models
   const key = Bun.env.ORC_REVIEW_PI_API_KEY
-  return ({ reviewer, prompt }) => Effect.promise(async () => {
+  return ({ reviewer, prompt }) => {
     if (nono === null || pi === null || rg === null || fd === null) {
-      return { kind: "no-room", message: "Install nono, Pi, rg and fd (or fdfind), or pass their paths." }
+      return Effect.succeed({ kind: "no-room", message: "Install nono, Pi, rg and fd (or fdfind), or pass their paths." } as const)
     }
     const install: ReviewAgentInstall = {
       nono, pi, rg, fd, ...(piEntry === undefined ? {} : { piEntry }),
       runtimeReadDirs: options["runtime-read-dir"] ?? user.runtimeReadDirs ?? []
     }
-    try {
-      const models = modelPath === undefined ? undefined : await realpath(modelPath)
-      if (models !== undefined && inside(copy, models)) return { kind: "no-room", message: "Pi models.json must be outside the review copy." }
-      const reply = await runEffect(runReviewAgent(install, {
+    return Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const models = modelPath === undefined ? undefined : yield* fs.realPath(modelPath)
+      if (models !== undefined && inside(copy, models)) {
+        return { kind: "no-room", message: "Pi models.json must be outside the review copy." } as const
+      }
+      const reply = yield* runReviewAgent(install, {
         copy, scratchParent: tmpdir(), model: reviewer.model, prompt, timeout: "5 minutes",
-        ...(models === undefined ? {} : { modelsJson: await readFile(models, "utf8") }),
+        ...(models === undefined ? {} : { modelsJson: yield* fs.readFileString(models) }),
         ...(key === undefined ? {} : { apiKey: Redacted.make(key) })
-      }))
-      if (reply.exitCode === 0) return { kind: "reply", text: reply.stdout, session: null }
+      })
+      if (reply.exitCode === 0) return { kind: "reply", text: reply.stdout, session: null } as const
       const stderr = key ? reply.stderr.replaceAll(key, "[redacted]") : reply.stderr
-      return { kind: "agent", message: `Pi exited ${reply.exitCode}: ${stderr.trim()}` }
-    } catch (error) {
-      return { kind: "agent", message: message(error) }
-    }
-  })
+      return { kind: "agent", message: `Pi exited ${reply.exitCode}: ${stderr.trim()}` } as const
+    }).pipe(
+      Effect.catch((error) => Effect.succeed({ kind: "agent", message: error.message } as const)),
+      Effect.provide(BunServices.layer)
+    )
+  }
 }
 
 const exitCodes = { Completed: 0, Incomplete: 2, Blocked: 3, Failed: 4 } as const
 
-const run = async (copy: string, options: Flags): Promise<[ReviewResultV1, number]> => {
-  const range = await runEffect(loadReviewInput({ repo: copy, base: options.base ?? "origin/HEAD", head: options.head ?? "HEAD" }))
-  const user = await userConfig()
-  const project = projectConfig(copy, range.baseSha)
-  const threshold = Schema.decodeUnknownSync(failOn)(options["fail-on"] ?? project.failOn ?? user.failOn ?? "none")
-  const input = Schema.decodeUnknownSync(ReviewInputV1)({
+const run = Effect.fnUntraced(function*(copy: string, options: Flags) {
+  const range = yield* loadReviewInput({ repo: copy, base: options.base ?? "origin/HEAD", head: options.head ?? "HEAD" }).pipe(asCliError)
+  const user = yield* userConfig()
+  const project = yield* projectConfig(copy, range.baseSha)
+  const threshold = yield* decodeFailOn(options["fail-on"] ?? project.failOn ?? user.failOn ?? "none").pipe(asCliError)
+  const input = yield* decodeInput({
     repo: copy, base: range.baseSha, mergeBase: range.mergeBaseSha, head: range.headSha,
     diff: range.diff, intent: options.intent ?? null, writerModel: options["writer-model"] ?? null,
     rules: range.rules.flatMap(({ path, instructions }) => {
@@ -175,39 +197,57 @@ const run = async (copy: string, options: Flags): Promise<[ReviewResultV1, numbe
     reviewers: options.model === undefined
       ? project.reviewers ?? user.reviewers ?? { default: [{ slot: "review", models: ["author"] }] }
       : { default: [{ slot: "review", models: [options.model] }] }
-  })
-  const result = await runEffect(reviewChange(input, { roomOf: () => ({ kind: "room" }), runAgent: agent(copy, options, user) }))
+  }).pipe(asCliError)
+  const result = yield* reviewChange(input, { roomOf: () => ({ kind: "room" }), runAgent: agent(copy, options, user) })
   const overThreshold = result.status === "Completed" && threshold !== "none" &&
     result.findings.some((finding) => severities.indexOf(finding.severity) <= severities.indexOf(threshold))
-  return [result, overThreshold ? 1 : exitCodes[result.status]]
-}
+  return [result, overThreshold ? 1 : exitCodes[result.status]] as const
+})
 
-const main = async (command: string | undefined, args: Array<string>): Promise<[ReviewResultV1, number, string | undefined]> => {
-  let out: string | undefined
-  try {
-    if (command !== "run") throw new Error("Expected orc-review run. Use --help for options.")
-    const options = flags(args)
-    const copy = await realpath(options.repo ?? process.cwd())
-    out = options.out === undefined ? undefined : await outputPath(copy, options.out)
-    return [...await run(copy, options), out]
-  } catch (error) {
-    return [{ version: "review-result.v1", status: "Failed", reason: { kind: "input", message: message(error) } }, exitCodes.Failed, out]
+const failed = (error: ReviewCliError): readonly [ReviewResultV1, number] =>
+  [{ version: "review-result.v1", status: "Failed", reason: { kind: "input", message: error.message } }, exitCodes.Failed]
+
+const prepare = Effect.fnUntraced(function*(command: string | undefined, args: ReadonlyArray<string>) {
+  if (command !== "run") return yield* new ReviewCliError({ message: "Expected orc-review run. Use --help for options." })
+  const options = yield* Effect.try({
+    try: () => flags(args),
+    catch: (cause) => new ReviewCliError({ message: cause instanceof Error ? cause.message : String(cause) })
+  })
+  const fs = yield* FileSystem.FileSystem
+  const copy = yield* fs.realPath(options.repo ?? process.cwd()).pipe(asCliError)
+  const out = options.out === undefined ? undefined : yield* outputPath(copy, options.out)
+  return { copy, options, out }
+})
+
+const main = (command: string | undefined, args: ReadonlyArray<string>) =>
+  prepare(command, args).pipe(
+    Effect.matchEffect({
+      onFailure: (error) => Effect.succeed([...failed(error), undefined] as const),
+      onSuccess: ({ copy, options, out }) => run(copy, options).pipe(
+        Effect.catch((error) => Effect.succeed(failed(error))),
+        Effect.map(([result, code]) => [result, code, out] as const)
+      )
+    })
+  )
+
+const program = Effect.fnUntraced(function*(command: string | undefined, args: ReadonlyArray<string>) {
+  if (command === "--help" || (command === "run" && args.length === 1 && args[0] === "--help")) {
+    process.stdout.write(usage)
+    return
   }
-}
+  const [result, code, out] = yield* main(command, args)
+  const json = JSON.stringify(result) + "\n"
+  if (out !== undefined) {
+    const fs = yield* FileSystem.FileSystem
+    yield* fs.writeFileString(out, json, { flag: "wx", mode: 0o600 }).pipe(
+      Effect.catch((error) => Effect.sync(() => process.stderr.write(`orc-review: cannot save --out: ${error.message}\n`)))
+    )
+  }
+  process.stdout.write(json)
+  process.exitCode = code
+})
 
 if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2)
-  if (command === "--help" || (command === "run" && args.length === 1 && args[0] === "--help")) {
-    process.stdout.write(usage)
-  } else {
-    const [result, code, out] = await main(command, args)
-    const json = JSON.stringify(result) + "\n"
-    if (out !== undefined) {
-      await writeFile(out, json, { flag: "wx", mode: 0o600 }).catch((error: unknown) => {
-        process.stderr.write(`orc-review: cannot save --out: ${message(error)}\n`)
-      })
-    }
-    process.stdout.write(json)
-    process.exitCode = code
-  }
+  await Effect.runPromise(program(command, args).pipe(Effect.provide(BunServices.layer)))
 }
