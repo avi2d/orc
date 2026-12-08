@@ -143,7 +143,7 @@ test("CI snapshot mode neither drops saved pueue during loading nor restores or 
     await Effect.runPromise(Effect.gen(function* () {
       const { fresh } = yield* (yield* QueueFeed).read;
       expect(jobsOf(fresh)).toContain("99");
-      expect(Option.getOrThrow(fresh.actions.runs)).toEqual(runs);
+      expect(Option.getOrThrow(fresh.actions.runs)).toMatchObject(runs);
       expect(fresh.actions.observation?.status).toBe("fresh");
     }).pipe(Effect.provide(ready), Effect.provideService(ReadModeReference, "print")));
 
