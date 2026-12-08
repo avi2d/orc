@@ -391,7 +391,7 @@ const expectedFiles = [
 ]
 
 describe("the npm pack dry run", () => {
-  test("the scoped tarball keeps every file the orc tarball held instead of dropping the copied changelog", () => {
+  test("the scoped tarball matches the release file list instead of dropping the changelog or source files", () => {
     expect([...packedFiles].sort()).toEqual([...expectedFiles].sort())
   }, 60_000)
 
