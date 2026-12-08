@@ -147,6 +147,8 @@ const expectedFiles = [
   "src/entities/attention/attention-choice.ts",
   "src/entities/attention/attention-migration.ts",
   "src/entities/attention/attention-overdue.ts",
+  "src/entities/attention/attention-hold.ts",
+  "src/entities/attention/attention-stale.ts",
   "src/entities/attention/attention-store.ts",
   "src/entities/attention/update-result.ts",
   "src/features/backlog-planning/backlog-depend.ts",
@@ -193,6 +195,7 @@ const expectedFiles = [
   "src/shared/config/dispatch-config.ts",
   "src/shared/config/dispatch-routing.ts",
   ...["attempts", "index", "observations", "outbox", "records", "result", "schema"].map((name) => "src/entities/dispatch-store/" + name + ".ts"),
+  ...["adapter", "index", "quota-command", "subquo-program", "subquo"].map((name) => "src/shared/quota-source/" + name + ".ts"),
   "src/shared/dispatch-contract/index.ts",
   "src/shared/dispatch-contract/records.ts",
   "src/shared/dispatch-rules/attempts.ts",
@@ -260,7 +263,6 @@ const expectedFiles = [
   "src/entities/pull-request/changed-files.ts",
   "src/entities/pull-request/pr-view.ts",
   "src/shared/process/pueue-status.ts",
-  "src/widgets/beat/quota-command.ts",
   "src/widgets/beat/quota.ts",
   "src/widgets/beat/retry-stall.ts",
   "src/widgets/beat/reviewer-room.ts",
@@ -278,8 +280,6 @@ const expectedFiles = [
   "src/features/queueing-a-task/send-back.ts",
   "src/entities/backlog/split.ts",
   "src/widgets/beat/stall.ts",
-  "src/widgets/beat/subquo-program.ts",
-  "src/widgets/beat/subquo.ts",
   "src/entities/backlog/task-dependency.ts",
   "src/entities/backlog/task-wait.ts",
   "src/widgets/beat/task-events.ts",
@@ -505,9 +505,7 @@ describe("the npm release", () => {
         "--userconfig", npmrc, "--ignore-scripts", "--no-audit", "--no-fund", mainTarball], {
         cwd: dir, stdout: "pipe", stderr: "pipe"
       })
-      const [stdout, stderr, status] = await Promise.all([
-        new Response(install.stdout).text(), new Response(install.stderr).text(), install.exited
-      ])
+      const [stdout, stderr, status] = await Promise.all([new Response(install.stdout).text(), new Response(install.stderr).text(), install.exited])
       if (status !== 0) throw new Error("npm install -g failed: " + stdout + stderr)
     } finally {
       await registry.stop(true)
@@ -562,8 +560,7 @@ describe("the npm release", () => {
     const orcHome = join(dir, "shim-home")
     const orc = join(prefix, "bin/orc")
     const tool = "#!/bin/sh\nprintf '%s\\n' \"$NODE_OPTIONS\" \"$NODE_PATH\" \"$1\"\n"
-    await writeFile(join(bin, "tsc"), tool, { mode: 0o755 })
-    await writeFile(join(bin, "checks-test"), tool, { mode: 0o755 })
+    for (const name of ["tsc", "checks-test"]) await writeFile(join(bin, name), tool, { mode: 0o755 })
     const setup = { ...env, ORC_HOME: orcHome, HEAVY_QUEUE_BYPASS: "npm release test" }
     spawnPassing([orc, "heavy", "path"], dir, setup)
     const heavy = join(orcHome, "heavy/bin")

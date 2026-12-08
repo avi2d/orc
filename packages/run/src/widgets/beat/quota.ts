@@ -1,8 +1,9 @@
 import { Clock, Effect, type Path, Result, Schema } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { type Account, duplicateOf, type ProviderRoom, providerOf, type ReviewerCredential, roomAtFloor } from "../../shared/config/index"
-import { type AccountReading, type CommandFailureCause, runQuotaCommand } from "./quota-command"
-import { decodeSubquo, isSubquoDocument, type SubquoFailureCause } from "./subquo"
+import {
+  type AccountReading, type CommandFailureCause, decodeSubquo, isSubquoDocument, runQuotaCommand, type SubquoFailureCause
+} from "../../shared/quota-source/index"
 
 type UnreadQuota = {
   readonly kind: "unread"
