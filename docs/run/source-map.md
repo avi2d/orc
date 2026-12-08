@@ -239,6 +239,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/attention/attention.ts` | The attention queue, item answers and withdrawals, and the review questions, run events, and overdue waits it holds |
 | `packages/run/src/entities/attention/attention-store.ts` | The item files and their exclusive write claims |
 | `packages/run/src/entities/attention/attention-overdue.ts` | The age of an attention item and whether an open item is overdue |
+| `packages/run/src/entities/attention/attention-hold.ts` | The overdue-wait item a held task opens once its `--until` day has passed |
+| `packages/run/src/entities/attention/attention-stale.ts` | Which open items a closed task or a changed task leaves stale |
 | `packages/run/src/entities/attention/attention-item.ts` | The item file shape, the decider's decisions it records and their text |
 | `packages/run/src/entities/attention/pull-request-retry.ts` | The one rerun of a red PR's failed Actions jobs, before the `check-red` item |
 | `packages/run/src/entities/attention/failing-command.ts` | The `failing-command` items of running runs whose command keeps failing |
@@ -342,9 +344,19 @@ Each path below sits in the run package or the workspace tests that cover it.
 | --- | --- |
 | `packages/run/src/entities/pull-request/pr-view.ts` | The `gh pr view` reading of a task's PR and its check verdicts |
 | `packages/run/src/entities/pull-request/merge-basis.ts` | The `owner-word` and `yolo-green` bases `orc merge` takes |
-| `packages/run/src/entities/pull-request/changed-files.ts` | The PR's changed files from the [GitHub](https://github.com) files API and the changes that wait for the owner's merge word |
+| `packages/run/src/entities/pull-request/changed-files.ts` | The `ChangedFile` schema, the `changedFile` converter shared by the files API reader and merge-files observation, and the changes that wait for the owner's merge word |
 | `packages/run/src/entities/pull-request/direct-pr.ts` | The direct PR opener: the push, the existing check, the create, the refresh of an open PR's body, and the opened or failed record |
 | `packages/run/src/entities/pull-request/validation.ts` | Orc's delimited Validation record and the rule that replaces only an unedited record Orc owns |
+
+## entities/repository-write
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/repository-write/contract.ts` | The [GitHub](https://github.com) target, publication and checked-proposal inputs, result types, and repository write error |
+| `packages/run/src/entities/repository-write/github.ts` | Git and GitHub CLI calls, repository identity checks, and decoded API replies |
+| `packages/run/src/entities/repository-write/index.ts` | The `runGitHubWriteAdapter` request handler and command and observation routing |
+| `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, the rejected results for a branch update conflict and an unmergeable proposal, and merge-files observations |
+| `packages/run/src/entities/repository-write/publish.ts` | Publication and retry reconciliation by remote commit, repository, source branch, and base |
 
 ## entities/review-gate
 
@@ -428,6 +440,16 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/process/runner-error.ts` | The runner's error |
 | `packages/run/src/shared/process/pueue-status.ts` | The pueue status shapes and the held-task lookup the runner reads |
 | `packages/run/src/shared/process/runner-exec.ts` | The process running helpers: the quiet spawn, the output capture, the pueue call, the JSON reads and the group setup |
+
+## shared/quota-source
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/shared/quota-source/index.ts` | The entry that exports the quota command, the subquo decoding and the quota adapter |
+| `packages/run/src/shared/quota-source/adapter.ts` | The quota adapter and the check of a quota observation at the time of use, described in [Dispatch quota adapter](./dispatch-quota-adapter.md) |
+| `packages/run/src/shared/quota-source/quota-command.ts` | The run of the configured quota command and the account readings it prints |
+| `packages/run/src/shared/quota-source/subquo.ts` | The decoding of a `subquo.v1` snapshot into account readings |
+| `packages/run/src/shared/quota-source/subquo-program.ts` | The path of the subquo copy installed with orc's npm package |
 
 ## shared/sandbox
 
