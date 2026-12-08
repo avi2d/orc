@@ -98,7 +98,7 @@ A known `workflows` object has these fields.
 
 Each workflow names a unique `path` under `.github/workflows/`, ending in `.yml` or `.yaml`, and `state` of `active` or `disabled`.
 File names contain only ASCII letters, digits, underscores, periods, and hyphens.
-The reader gets active workflow YAML from the pinned Git blob, not from the working tree or inline snapshot text.
+The reader gets active workflow YAML from the pinned [Git](https://git-scm.com) blob, not from the working tree or inline snapshot text.
 It reuses decoded schedules for the same checkout, SHA, and path.
 Disabled workflows do not contribute schedules.
 An unavailable repository instead has `workflows: { "source": "unknown", "reason": "..." }`.
