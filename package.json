@@ -17,7 +17,7 @@
     "build:launcher": "bun scripts/build-launcher.ts",
     "compile": "bun packages/run/scripts/compile.ts",
     "release:assets": "bun scripts/release-assets.ts",
-    "lint": "bunx --no-install checks-test-layout && bun scripts/lint-env.ts bun scripts/lint-all.ts",
+    "lint": "bun x --no-install checks-test-layout && bun scripts/lint-env.ts bun scripts/lint-all.ts",
     "postinstall": "bun scripts/postinstall.ts",
     "prepare": "checks-vendor --library effect --package effect --repository https://github.com/Effect-TS/effect.git --tag 'effect@{version}' --path packages/effect/package.json",
     "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict && bun scripts/vue-typecheck.ts --noEmit -p tsconfig.vue.json",

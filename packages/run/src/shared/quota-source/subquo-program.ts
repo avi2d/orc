@@ -15,7 +15,13 @@ const resolvedFrom = (base: string, request: string): Effect.Effect<string, Subq
 const installedSubquo = (base: string, platform: string, arch: string): Effect.Effect<Option.Option<string>, never, Path.Path> =>
   Effect.gen(function*() {
     const path = yield* Path.Path
-    const root = yield* resolvedFrom(base, "@avi2dg/subquo/package.json")
+    const root = yield* Effect.try({
+      try: () => {
+        const require = createRequire(base)
+        return require.resolve("@avi2dg/subquo/package.json")
+      },
+      catch: missing(base)
+    })
     const manifest = decodeManifest(yield* Effect.tryPromise({ try: (): Promise<unknown> => Bun.file(root).json(), catch: missing(root) }))
     if (Option.isNone(manifest)) return Option.none()
     const platformPackage = yield* resolvedFrom(root, "@avi2dg/subquo-" + platform + "-" + arch + "/package.json")
