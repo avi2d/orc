@@ -1,0 +1,13 @@
+diff --git a/src/delivery/workflow-set.ts b/src/delivery/workflow-set.ts
+index e29177792d78280872b98c8d73cf82a0c5bc1dc9..75bdf511962aaff3174614a78ea53161fcf43e5b 100644
+--- a/src/delivery/workflow-set.ts
++++ b/src/delivery/workflow-set.ts
+@@ -12,7 +12,7 @@ const KIT_OWN = ["release.yml", "release-pr.yml"];
+ const HELD_SCAN = "pr-text.yml";
+ 
+ export function isIgnoredWorkflow(name: string, kit: boolean, required: readonly WorkflowFile[]): boolean {
+-  const keptByHand = name === HELD_SCAN || (kit && KIT_OWN.includes(name));
++  const keptByHand = name === HELD_SCAN || name === "qase.yml" || (kit && KIT_OWN.includes(name));
+   return keptByHand && !required.some((file) => file.name === name);
+ }
+ 

@@ -213,17 +213,25 @@ If an automation mark fails or Qase drops it, the command warns in the job log w
 
 ### Publish in CI
 
-In CI, the `qase` job waits for `herdr-app` and reads its artifact even if the case fails.
+The separate `qase` workflow starts after a `ci` attempt completes unless CI was cancelled.
+It reads the `herdr-app` artifact even if the case fails.
+Publication cannot change the Orc `checks` result, and successful publication cannot hide a failed product check.
+To retry publication without running Orc, rerun the `qase` workflow, not `ci`.
+The publisher and case catalogue come from `main`, so pull-request code never receives the Qase token.
+Publisher changes are proven in CI only after merge.
 The Qase token is available only to the step that checks the case and publishes the result.
 Each attempt that publishes gets one Qase run for all automated cases.
-When a rerun repeats only the `qase` job, the job reads an earlier artifact only if the Herdr App job has the same start time and result in both attempts.
-If the job ran again without producing evidence, publishing fails instead of using older evidence.
-The job stops without publishing when an artifact lookup or download fails, or when an attempt has more than one `herdr-app` job.
+If `herdr-app` was skipped or started before the source CI attempt, the workflow publishes nothing.
+Rerunning failed CI jobs without `herdr-app` creates no second Qase run.
+If `herdr-app` ran without producing evidence, publishing fails instead of using older evidence.
+The workflow stops without publishing when an artifact lookup or download fails, or when an attempt has more than one `herdr-app` job.
 An attachment upload times out after 180 seconds and retries up to three times, with waits of 1, 2 and 4 seconds.
 The command stops with an error after 20 minutes in total, and the error names the step it was on.
-When `herdr-app` leaves only diagnostics, the `qase` job fails and publishes nothing.
+When `herdr-app` leaves only diagnostics, the `qase` workflow fails and publishes nothing.
 A run without the token, such as a pull request from a fork, skips publishing and says so in the job summary.
-Open that run from the `qase` job summary.
+The `qase` commit status links to the completed Qase run on success and to the publisher's Actions run on failure.
+Skipped publication leaves any existing status unchanged.
+You can also open the Qase run from the `publish` job summary in the `qase` workflow.
 
 ## Read Settings data
 

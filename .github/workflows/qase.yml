@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
   actions: read
+  statuses: write
 
 jobs:
   publish:
@@ -20,6 +21,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: publish saved evidence
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           QASE_TESTOPS_API_TOKEN: ${{ github.repository == 'avi2d/orc' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') && secrets.QASE_TESTOPS_API_TOKEN || '' }}
@@ -29,9 +31,15 @@ jobs:
           SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           SOURCE_EVENT: ${{ github.event.workflow_run.event }}
           SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: bash tests/e2e/herdr-app/run-qase-ci.sh
+      - name: report publication on the source commit
+        if: ${{ always() && (failure() || steps.publish.outputs.run_url != '') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+          TARGET_URL: ${{ steps.publish.outputs.run_url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
         run: |
-          export GITHUB_RUN_ID="$SOURCE_RUN_ID"
-          export GITHUB_RUN_ATTEMPT="$SOURCE_RUN_ATTEMPT"
-          export GITHUB_EVENT_NAME="$SOURCE_EVENT"
-          export GITHUB_REF="refs/heads/$SOURCE_BRANCH"
-          bash tests/e2e/herdr-app/run-qase-ci.sh
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SOURCE_COMMIT" \
+            -f state="$STATE" -f context=qase -f target_url="$TARGET_URL" \
+            -f description="Qase evidence publication"

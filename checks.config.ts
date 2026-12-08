@@ -72,18 +72,6 @@ export default defineConfig({
         setup: ["bash tests/e2e/herdr-app/install-tools.sh", "bash tests/e2e/herdr-app/start-fleet.sh"],
         run: "bash tests/e2e/herdr-app/run-ci.sh",
       },
-      {
-        name: "qase",
-        needs: ["herdr-app"],
-        runAfterFailure: true,
-        testEnv: {
-          GH_TOKEN: "${{ github.token }}",
-          QASE_TESTOPS_API_TOKEN:
-            "${{ github.repository == 'avi2d/orc' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.QASE_TESTOPS_API_TOKEN || '' }}",
-          QASE_TESTOPS_PROJECT: "${{ vars.QASE_TESTOPS_PROJECT }}",
-        },
-        run: "bash tests/e2e/herdr-app/run-qase-ci.sh",
-      },
     ],
     platformPackages: { binary: "orc", platforms: ["darwin-arm64", "linux-x64"] },
   },
