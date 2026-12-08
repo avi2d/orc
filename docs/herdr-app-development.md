@@ -239,7 +239,7 @@ The command stops with an error after 20 minutes in total, and the error names t
 
 Successful publication posts a `qase` commit status on the source commit that links to the completed Qase run.
 Publication never posts a failing status, so a failed publication posts no `qase` status.
-A failed publication still shows as a failed `qase / publish` check on the latest commit of the default branch, because GitHub files a `workflow_run` workflow against that commit.
+A failed publication still shows as a failed `qase / publish` check on the latest commit of the default branch, because [GitHub](https://github.com) files a `workflow_run` workflow against that commit.
 For a push to `main`, that commit is usually the source commit.
 Skipped publication leaves any existing status unchanged.
 You can also open the Qase run from the `publish` job summary in the `qase` workflow.
