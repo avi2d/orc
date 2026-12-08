@@ -66,7 +66,7 @@ export const acceptRunnerResult = (
     yield* failEnqueue(tx, command, result.outcome.status, result.outcome.reason)
     return true
   }
-  if (result.outcome.status === "unknown") return true
+  if (result.outcome.status !== "confirmed") return true
   const value: unknown = result.outcome.value
   if (!objectValue(value)) return false
   if (command.kind === "answer-question") {

@@ -66,9 +66,11 @@ test("a lost reply replays the durable enqueue key and batches both reservations
       expect(runner).toBe("west")
       expect(request.commands).toHaveLength(2)
       expect(request.queries).toHaveLength(2)
-      expect(ok(store.listUncertainCommands()).map(({ command }) => command)).toEqual(request.commands)
+      expect(ok(store.listUncertainCommands()).map(({ command }) => command)).toEqual([...request.commands])
       expect(ok(store.listReservations(runner))).toHaveLength(2)
-      expect(ok(store.getTask(task))?.state).toEqual({ kind: "assigned", attemptId: request.commands[0].key.attemptId })
+      const attemptId = request.commands[0].key.attemptId
+      if (attemptId === null) throw new Error("the enqueue carries an attempt id")
+      expect(ok(store.getTask(task))?.state).toEqual({ kind: "assigned", attemptId })
       first.push(request)
       return reply(request, unknown)
     })
