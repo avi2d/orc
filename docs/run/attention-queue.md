@@ -236,6 +236,12 @@ A new question needs a subject, the outcome of each option, and a recommendation
 A question a task file stored before this rule, without an outcome for each option or a recommendation, opens with its options listed in its text and the choices Write an answer or Leave open.
 A legacy PR closure whose author cannot be recovered carries `decider: "agent"` and `inferred: true`.
 The output shape is in `packages/run/src/features/attention-list/attention-view.ts`.
+
+Run `orc backlog thread <task-id>` to see one task's items alongside its holds, questions, answers, and notes.
+On a machine without a backlog, the JSON command prints an empty queue.
+
+## Closing a task
+
 Closing a task withdraws the items open at the time of the close.
 The beat can open new items about the run's failure or the PR it tracks after the close.
 An answered item leaves `decided` when its task closes.
@@ -243,9 +249,6 @@ When the Inbox record of an item cannot be written during the close, the close f
 Orc then leaves a question, hold, `failing-command` or `machine-unreached` item of that task out of `orc attention` and `orc attention --json`.
 It does the same for a `pr-ready` or `check-red` item when the closing carries no PR.
 The next beat withdraws the item.
-
-Run `orc backlog thread <task-id>` to see one task's items alongside its holds, questions, answers, and notes.
-On a machine without a backlog, the JSON command prints an empty queue.
 
 ## Run the attention tool
 

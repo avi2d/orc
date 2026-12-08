@@ -301,7 +301,7 @@ describe("overdue waits in the attention queue", () => {
 describe("the beat and the attention queue", () => {
   test("the beat lists open items oldest first before the new tasks it considers, instead of after a launch", async () => {
     await withBacklog(async (root) => {
-      await run(openItem(root, "newer", { ...flagQuestion, kind: "review-question", task: "orc-9", text: "Keep the flag?", asked: "2026-10-27T11:58:00.000Z", owner: "user" }))
+      await run(openItem(root, "newer", { kind: "update-failed", task: "orc-9", text: "Keep the flag?", asked: "2026-10-27T11:58:00.000Z", owner: "user" }))
       await run(openItem(root, "older", { kind: "run-died", task: "orc-3", text: "the run died", asked: "2026-10-27T11:50:00.000Z", owner: "user" }))
       await run(addTask(root, spec))
       const lines = (await beat(root, "2026-10-27T12:00:00.000Z")).split("\n")

@@ -148,6 +148,8 @@ const expectedFiles = [
   "src/entities/attention/attention-choice.ts",
   "src/entities/attention/attention-migration.ts",
   "src/entities/attention/attention-overdue.ts",
+  "src/entities/attention/attention-hold.ts",
+  "src/entities/attention/attention-stale.ts",
   "src/entities/attention/attention-store.ts",
   "src/entities/attention/update-result.ts",
   "src/features/backlog-planning/backlog-depend.ts",
