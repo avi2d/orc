@@ -6,3 +6,4 @@ export { killHeld, queueFromText, refuse, renewTask, type RunnerRequirements, st
 export { endingFromResult, killHeldThrough, readResult, readResultReaching, readResultThrough, readRunResult, readStdinLabel, type ReviewerRoomCheck, type RunEnding, type RunnerResult, runnerJson } from "./runner-result"
 export { formatResult } from "./runner-format"
 export { correctThrough, type Relay, relayAnswers, relayAnswersThrough } from "./runner-answer"
+export { exchangeExecutor } from "./executor-adapter"
