@@ -32,6 +32,22 @@ const workflowSchema = Schema.Struct({
 const decodeWorkflow = Schema.decodeUnknownSync(workflowSchema)
 const workflow = async (name: string) => decodeWorkflow(Bun.YAML.parse(await Bun.file(`.github/workflows/${name}.yml`).text()))
 
+type Step = typeof stepSchema.Type
+
+const stepScript = (steps: ReadonlyArray<Step> | undefined, name: string) => {
+  const script = steps?.find(step => step.name === name)?.run
+  if (script === undefined) throw new Error(`The workflow must execute its "${name}" step.`)
+  return script
+}
+
+const runShell = async (script: string, env: Record<string, string | undefined>) => {
+  const child = Bun.spawn(["bash", "-e", "-c", script], { env, stdout: "pipe", stderr: "pipe" })
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited
+  ])
+  return { output: stdout + stderr, exitCode }
+}
+
 test.each([
   { product: "success", publication: "failure", passes: true },
   { product: "failure", publication: "success", passes: false }
@@ -44,16 +60,9 @@ test.each([
   const results = Object.fromEntries(dependencies.map(name => [
     name, { result: name === "herdr-app" ? product : name === "qase" ? publication : "success" }
   ]))
-  const step = ci.jobs.checks.steps?.find(({ name }) => name === "require every result to be success")
-  if (step?.run === undefined) throw new Error("The product gate must execute its result check.")
-  const child = Bun.spawn(["bash", "-e", "-c", step.run], {
-    env: { ...process.env, RESULTS: JSON.stringify(results), SKIPS: "" },
-    stdout: "pipe", stderr: "pipe"
-  })
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited
-  ])
-  expect(exitCode === 0, stdout + stderr).toBe(passes)
+  const script = stepScript(ci.jobs.checks.steps, "require every result to be success")
+  const { output, exitCode } = await runShell(script, { ...process.env, RESULTS: JSON.stringify(results), SKIPS: "" })
+  expect(exitCode === 0, output).toBe(passes)
 })
 
 test("retrying publication schedules no product jobs or extra shell commands", async () => {
@@ -77,10 +86,10 @@ test("retrying publication schedules no product jobs or extra shell commands", a
 test("publication posts only a success status, on the source commit rather than the publisher commit or on failure", async () => {
   const target = "https://app.qase.io/run/ORC/dashboard/92"
   const qase = await workflow("qase")
-  const step = qase.jobs.publish.steps?.find(({ name }) => name === "report publication on the source commit")
-  if (step?.run === undefined) throw new Error("Publication must report a source-commit status.")
-  expect(step.if).toBe("${{ success() && steps.publish.outputs.run_url != '' }}")
-  expect(step.env).toEqual({
+  const name = "report publication on the source commit"
+  const step = qase.jobs.publish.steps?.find(candidate => candidate.name === name)
+  expect(step?.if).toBe("${{ success() && steps.publish.outputs.run_url != '' }}")
+  expect(step?.env).toEqual({
     GH_TOKEN: "${{ github.token }}",
     SOURCE_COMMIT: "${{ github.event.workflow_run.head_sha }}",
     TARGET_URL: "${{ steps.publish.outputs.run_url }}"
@@ -93,17 +102,11 @@ test("publication posts only a success status, on the source commit rather than 
     await chmod(join(bin, "gh"), 0o755)
     const log = join(directory, "calls")
     await writeFile(log, "")
-    const child = Bun.spawn(["bash", "-e", "-c", step.run], {
-      env: {
-        PATH: bin + ":" + process.env["PATH"], GITHUB_REPOSITORY: "example/orc",
-        SOURCE_COMMIT: "b".repeat(40), TARGET_URL: target, TEST_QASE_CI_LOG: log
-      },
-      stdout: "pipe", stderr: "pipe"
+    const { output, exitCode } = await runShell(stepScript(qase.jobs.publish.steps, name), {
+      PATH: bin + ":" + process.env["PATH"], GITHUB_REPOSITORY: "example/orc",
+      SOURCE_COMMIT: "b".repeat(40), TARGET_URL: target, TEST_QASE_CI_LOG: log
     })
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited
-    ])
-    expect(exitCode, stdout + stderr).toBe(0)
+    expect(exitCode, output).toBe(0)
     expect(await readFile(log, "utf8")).toBe(
       `api --method POST repos/example/orc/statuses/${"b".repeat(40)} -f state=success -f context=qase -f target_url=${target} -f description=Qase evidence publication\n`
     )
