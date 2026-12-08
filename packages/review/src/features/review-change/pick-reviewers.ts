@@ -29,7 +29,7 @@ const pickReviewer = (
     passed.push({ model, reason: room.reason })
   }
   const skipped = passed.map(({ model, reason }) => model + " (" + reason + ")").join("; ")
-  return Result.fail({ kind: "no-room", slot, message: "No model left for " + slot + ": " + skipped })
+  return Result.fail({ kind: "no-reviewer-room", slot, message: "No model left for " + slot + ": " + skipped })
 }
 
 export const pickReviewers = (

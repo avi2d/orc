@@ -19,7 +19,7 @@ const AgentUnavailable = Schema.Struct({ ...turnProblem, kind: Schema.Literals([
 const ReviewTurnFailure = Schema.Struct({ ...turnProblem, kind: Schema.Literals(["agent", "invalid-reply"]) })
 
 export const ReviewBlock = Schema.Union([
-  Schema.Struct({ ...problem, kind: Schema.Literal("no-room") }),
+  Schema.Struct({ ...problem, kind: Schema.Literal("no-reviewer-room") }),
   AgentUnavailable
 ])
 

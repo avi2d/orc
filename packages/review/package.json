@@ -1,0 +1,8 @@
+{
+  "name": "@avi2dg/orc-review",
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "effect": "4.1.6"
+  }
+}

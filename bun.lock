@@ -161,6 +161,13 @@
         "effect": "4.1.6",
       },
     },
+    "packages/review": {
+      "name": "@avi2dg/orc-review",
+      "version": "0.1.0",
+      "dependencies": {
+        "effect": "4.1.6",
+      },
+    },
     "packages/run": {
       "name": "@avi2dg/orc",
       "version": "0.26.0",
@@ -303,6 +310,8 @@
     "@avi2dg/orc-quota": ["@avi2dg/orc-quota@workspace:packages/quota"],
 
     "@avi2dg/orc-resources": ["@avi2dg/orc-resources@workspace:packages/resources"],
+
+    "@avi2dg/orc-review": ["@avi2dg/orc-review@workspace:packages/review"],
 
     "@avi2dg/orc-schedules": ["@avi2dg/orc-schedules@workspace:packages/schedules"],
 

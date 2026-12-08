@@ -2,7 +2,6 @@ import { expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import { reviewChange, type AgentRunner, type ReviewAgentRequest, type RoomReader } from "../../../packages/review/src/features/review-change/index"
 import { ReviewResultV1, type ReviewFinding, type ReviewInputV1 } from "../../../packages/review/src/shared/review-contract/index"
-import { orcReviewRules } from "../../../packages/review/src/shared/review-prompt/index"
 
 const range = { base: "a".repeat(40), mergeBase: "b".repeat(40), head: "c".repeat(40) }
 const writerModel = "writer/one"
@@ -73,7 +72,13 @@ test("does not start any review when a later required slot has no model with roo
 
   const result = await Effect.runPromise(reviewChange(input, { roomOf, runAgent }))
 
-  expect(result).toMatchObject({ status: "Blocked", reason: { kind: "no-room", slot: "second" } })
+  expect(result).toMatchObject({
+    status: "Blocked",
+    reason: { kind: "no-reviewer-room", slot: "second", message: expect.stringContaining("quota exhausted") }
+  })
+  expect(result).not.toHaveProperty("reason.model")
+  expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(result)
+  expect(decodeResult(JSON.stringify(result))).toEqual(result)
   expect(calls).toEqual([])
 })
 
@@ -98,13 +103,42 @@ test("does not run a third answer or the next reviewer after two unreadable firs
   expect(calls.at(1)?.prompt).toContain(input.diff)
 })
 
-test("does not retry a sign-in refusal as if it were an unreadable reply", async () => {
-  const { runAgent, calls } = scripted([{ kind: "sign-in", message: "Sign in to reviewer/one." }])
+test.each(["no-room", "sign-in"] as const)("does not drop the selected model or retry a first-turn %s refusal", async (kind) => {
+  const message = kind === "no-room" ? "Quota exhausted." : "Sign in to reviewer/one."
+  const { runAgent, calls } = scripted([{ kind, message }])
 
   const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
+  const expected = {
+    ...range,
+    version: "review-result.v1",
+    status: "Blocked",
+    reason: { kind, slot: "first", model: "reviewer/one", message }
+  }
 
-  expect(result).toMatchObject({ status: "Blocked", reason: { kind: "sign-in", slot: "first", model: "reviewer/one", message: "Sign in to reviewer/one." } })
+  expect(result).toEqual(expected)
+  expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(expected)
+  expect(decodeResult(JSON.stringify(result))).toEqual(expected)
   expect(calls).toHaveLength(1)
+})
+
+test.each(["no-room", "sign-in"] as const)("does not lose completed findings or the selected model after a later %s refusal", async (kind) => {
+  const message = kind === "no-room" ? "Quota exhausted." : "Sign in to writer/one."
+  const { runAgent, calls } = scripted([reply([finding]), { kind, message }])
+
+  const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
+  const expected = {
+    ...range,
+    version: "review-result.v1",
+    status: "Incomplete",
+    completed: [{ slot: "first", model: "reviewer/one", position: 1, passed: [] }],
+    findings: [finding],
+    reason: { kind, slot: "second", model: writerModel, message }
+  }
+
+  expect(result).toEqual(expected)
+  expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(expected)
+  expect(decodeResult(JSON.stringify(result))).toEqual(expected)
+  expect(calls).toHaveLength(2)
 })
 
 test("does not add a second reviewer or use the default panel for a listed writer", async () => {
@@ -125,15 +159,16 @@ test("does not add a second reviewer or use the default panel for a listed write
   expect(calls.map(({ reviewer, resumeSession }) => [reviewer.model, resumeSession])).toEqual([["reviewer/fallback", null], ["reviewer/fallback", "retry-this"]])
 })
 
-test("does not impose Orc rules on a diff-only review unless the caller supplies them", async () => {
+test("does not include caller rules in a diff-only review unless supplied", async () => {
+  const callerRule = "Report missing cache invalidation."
   const { runAgent, calls } = scripted([reply([]), reply([])])
   const diffOnly: ReviewInputV1 = { ...input, intent: null, reviewers: { default: [firstSlot] } }
 
   await Effect.runPromise(reviewChange(diffOnly, { roomOf: room, runAgent }))
-  await Effect.runPromise(reviewChange({ ...diffOnly, rules: orcReviewRules }, { roomOf: room, runAgent }))
+  await Effect.runPromise(reviewChange({ ...diffOnly, rules: [callerRule] }, { roomOf: room, runAgent }))
 
   const [neutral, withRules] = calls
   expect(neutral?.prompt).toContain(input.diff)
-  expect(neutral?.prompt).not.toContain("CHANGELOG.md")
-  expect(withRules?.prompt).toContain("CHANGELOG.md")
+  expect(neutral?.prompt).not.toContain(callerRule)
+  expect(withRules?.prompt).toContain(callerRule)
 })

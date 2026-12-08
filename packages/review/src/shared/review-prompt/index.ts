@@ -25,5 +25,3 @@ export const reviewPrompt = ({ diff, intent, rules }: Pick<ReviewInputV1, "diff"
 
 export const retryPrompt = (problem: string): string =>
   "Your last reply could not be read: " + problem + ". Print only the findings JSON array, without a code fence or other text."
-
-export { orcReviewRules } from "./orc-rules"
