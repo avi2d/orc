@@ -218,6 +218,9 @@ const expectedFiles = [
   "src/entities/orc-update/index.ts",
   "src/entities/events/events.ts",
   "src/entities/events/pr-state.ts",
+  "src/entities/github-read/address.ts",
+  "src/entities/github-read/facts.ts",
+  "src/entities/github-read/index.ts",
   "src/features/heavy-commands/heavy-cli.ts",
   "src/entities/heavy-queue/heavy-setup.ts",
   "src/entities/heavy-queue/heavy-agent-wrapper.ts",
@@ -471,7 +474,6 @@ describe("the npm release", () => {
   let prefix = ""
   let bin = ""
   let env: Record<string, string> = {}
-
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "orc-npm-release-"))
     const { mainTarball, tarballs } = await releaseFixture(dir)
@@ -517,7 +519,6 @@ describe("the npm release", () => {
     await symlink(node, join(bin, "node"))
     env = { PATH: bin, HOME: dir }
   }, 180_000)
-
   afterAll(async () => {
     await rm(dir, { recursive: true, force: true })
   })
@@ -586,7 +587,6 @@ describe("the packed tarball installed into an empty project without orc's lockf
     await writeFile(join(project, "package.json"), JSON.stringify({ name: "orc-clean-install", private: true }))
     spawnPassing([process.execPath, "add", join(project, packed.filename)], project)
   }, 180_000)
-
   afterAll(async () => {
     await rm(project, { recursive: true, force: true })
   })
