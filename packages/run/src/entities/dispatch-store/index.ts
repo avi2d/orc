@@ -6,6 +6,7 @@ import { type ObservationReads, observationRecords, type ObservationWrites, obse
 import { type CommandReads, commandRecords, type CommandWrites, commandWrites } from "./outbox"
 import { immediateTransaction, sqlite, type StoreResult } from "./result"
 import { taskRecords, type TaskReads, taskWrites, type TaskWrites } from "./records"
+import { type ReviewReads, reviewRecords } from "./reviews"
 import { createDispatchSchema } from "./schema"
 
 export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
@@ -14,7 +15,7 @@ export { DispatchStoreError, type StoreResult } from "./result"
 export type { QuestionRecord, TaskRecord } from "./records"
 
 
-type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads
+type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads & ReviewReads
 
 export type DispatchTransaction = DispatchReads & TaskWrites & AttemptWrites & CommandWrites & ObservationWrites
 
@@ -29,7 +30,8 @@ const storeOver = (db: Database, homeId: string): DispatchStore => {
     ...taskRecords(db, homeId),
     ...attemptRecords(db, homeId),
     ...commandRecords(db, homeId),
-    ...observationRecords(db)
+    ...observationRecords(db),
+    ...reviewRecords(db, homeId)
   }
   return {
     ...reads,

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite"
 import { Result } from "effect"
 import { immediateTransaction, refuse, sqlite, type StoreResult } from "./result"
+import { migrateReviewLookup } from "./review-schema"
 
 const schemaVersion = 1
 
@@ -99,6 +100,7 @@ export const createDispatchSchema = (db: Database): StoreResult<string> =>
       db.run("PRAGMA synchronous = FULL")
     })
     if ((yield* readVersion(db)) !== schemaVersion) yield* immediateTransaction(db, () => migrate(db))
+    yield* migrateReviewLookup(db)
     const home = yield* sqlite(() =>
       db.query<{ home_id: string }, []>("SELECT home_id FROM dispatch_home WHERE singleton = 1").get()
     )
