@@ -142,10 +142,11 @@ describe("run events in the attention queue", () => {
   test("a run-died item closes on orc attention answer, while a review question is sent to orc backlog answer", async () => {
     await withBacklog(async (root) => {
       await run(openRunDeaths(root, [{ kind: "start-failed", task: "orc-4", machine: "mac", reason: "no shell" }], "2026-10-27T12:00:00.000Z"))
-      await run(openItem(root, "orc-1.r2.a", { ...flagQuestion, kind: "review-question", task: "orc-1", text: "Keep the flag?", asked: "2026-10-27T12:00:00.000Z", owner: "user" }))
+      await run(addTask(root, spec))
+      await run(openItem(root, "task-1.r2.a", { ...flagQuestion, kind: "review-question", task: "task-1", text: "Keep the flag?", asked: "2026-10-27T12:00:00.000Z", owner: "user" }))
       expect(await run(answerItem(root, "orc-4.run-died.2026-10-27T12_00_00_000Z", { words: "Requeue it", at: "2026-10-27T12:05:00.000Z" }))).toBe("closed")
-      expect(await run(answerItem(root, "orc-1.r2.a", { words: "Keep it", at: "2026-10-27T12:05:00.000Z" }))).toEqual({ kind: "answered elsewhere", task: "orc-1" })
-      expect((await run(openItems(root))).map(({ id }) => id)).toEqual(["orc-1.r2.a"])
+      expect(await run(answerItem(root, "task-1.r2.a", { words: "Keep it", at: "2026-10-27T12:05:00.000Z" }))).toEqual({ kind: "answered elsewhere", task: "task-1" })
+      expect((await run(openItems(root))).map(({ id }) => id)).toEqual(["task-1.r2.a"])
       expect(parseDispatchArgs("attention", ["answer", "orc-4.run-died", "Requeue", "it"])).toEqual({ kind: "AnswerItem", id: "orc-4.run-died", words: "Requeue it" })
       expect(parseDispatchArgs("attention", ["answer", "../task", "x"])).toMatchObject({ kind: "UsageError" })
     })

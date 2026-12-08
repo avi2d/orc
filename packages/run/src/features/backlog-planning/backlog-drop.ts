@@ -1,5 +1,5 @@
 import { Effect, FileSystem } from "effect"
-import { answeredOnly, BacklogError, closeNewTask, findTask, fullPrUrl, isHeld, landedClosing, listTasks, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
+import { answeredOnly, BacklogError, closeNewTask, findTask, fullPrUrl, isHeld, landedClosing, listTasks, taskLandedIn, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
 import { withdrawTaskItems } from "../../entities/attention/index"
 
 export type DropTask = {
@@ -63,6 +63,10 @@ export const dropTask = (root: string, id: string, reason: string, closedAt: str
     if (listed === undefined) {
       return yield* new BacklogError({ detail: "the backlog holds no " + id })
     }
+    if (listed.state.kind === "closed" && listed.state.closing.outcome === "dropped" && listed.state.closing.reason === reason) {
+      yield* withdrawTaskItems(root, [id], closedAt)
+      return listed
+    }
     const refused = dropRefusal(listed, tasks)
     if (refused !== null) {
       return yield* new BacklogError({ detail: refused })
@@ -82,6 +86,10 @@ export const closeLandedTask = (root: string, id: string, pr: string, at: string
       return yield* new BacklogError({ detail: "orc backlog close --landed-in takes the full URL of the merged PR" })
     }
     const task = yield* findTask(root, id)
+    if (task.state.kind === "closed" && taskLandedIn(task) === url) {
+      yield* withdrawTaskItems(root, [id], at)
+      return task.state.closing.reason
+    }
     const refused = landedRefusal(task)
     if (refused !== null) {
       return yield* new BacklogError({ detail: refused })

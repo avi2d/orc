@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { type Fixture, orcOk, runOrc, runnerTimeout, withFixture } from "../runner-helpers"
@@ -51,6 +53,37 @@ const forbidForgeCommands = async (fixture: Fixture): Promise<string> => {
 const markLanded = (fixture: Fixture, id: string) => orcOk(fixture, ["backlog", "close", id, "--landed-in", mergedPr])
 
 const attention = async (fixture: Fixture): Promise<unknown> => JSON.parse(await orcOk(fixture, ["attention", "--json"]))
+
+test.skipIf(process.platform !== "linux")("locked questions do not survive a manual or landed close retry as actionable items", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", parked)
+    await task(fixture, "orc-2", { beat: "beat-example", taken_for: "runner", account: "main", taken_at: at, started_at: at }, "taken")
+    for (const [id, args] of [
+      ["orc-1", ["backlog", "close", "orc-1", "--landed-in", mergedPr]],
+      ["orc-2", ["backlog", "close", "orc-2", "failed", "work did not finish"]]
+    ] as const) {
+      const file = await openItem(fixture, id, "review-question")
+      const guard = backlog(fixture, "attention", "." + id + ".review-question.record.lock.guard")
+      const lock = spawn("flock", ["-x", guard, "sh", "-c", "printf ready; read done"], { stdio: ["pipe", "pipe", "pipe"] })
+      try {
+        await once(lock.stdout, "data")
+        const result = await runOrc(fixture, args)
+        expect(result.exitCode).toBe(1)
+        expect(result.stderr).toContain(id + " is closed")
+        expect(await attention(fixture)).toMatchObject({ items: [] })
+        const answer = await runOrc(fixture, ["attention", "answer", id + ".review-question.record", "yes"])
+        expect(answer.exitCode).toBe(1)
+        expect(answer.stderr).toContain("closed")
+      } finally {
+        const exited = once(lock, "exit")
+        lock.stdin.end()
+        await exited
+      }
+      await orcOk(fixture, args)
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "withdrawn" } })
+    }
+  })
+}, runnerTimeout)
 
 test("a parked child closed as landed stays visible as done with its landing PR without touching its branch", async () => {
   await withFixture(async (fixture) => {
