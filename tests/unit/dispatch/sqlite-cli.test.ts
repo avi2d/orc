@@ -26,13 +26,13 @@ const command = async (home: string, group: "backlog" | "attention", argv: Reado
   const lines: string[] = []
   const capture: Console.Console = { ...console, log: (line: unknown) => { lines.push(String(line)) } }
   await Effect.runPromise(runDispatch(args, place, "sqlite").pipe(
-    Effect.mapError((message) => new Error(message)), Effect.provide(BunServices.layer), Effect.provideService(Console.Console, capture)
+    Effect.provide(BunServices.layer), Effect.provideService(Console.Console, capture)
   ))
   return lines.join("\n")
 }
 
 const refusal = (run: Promise<string>): Promise<string> =>
-  run.then((out) => "no refusal: " + out, (error: unknown) => error instanceof Error ? error.message : String(error))
+  run.then((out) => "no refusal: " + out, (cause: unknown) => String(cause))
 
 const claim = { beat: "beat-1", machine: "runner", account: "default", takenAt: "2026-01-01T00:00:00.000Z" }
 const started = { at: "2026-01-01T00:00:01.000Z", log: "/tmp/sample-1.log" }
