@@ -37,7 +37,9 @@ const questionRows = (record: TaskRecord, homeId: string) => {
 const time = (value: string | null) => value === null ? null
   : /^\d{4}-\d{2}-\d{2}$|(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? Date.parse(value) : NaN
 
-export const convertTask = (record: TaskRecord, homeId: string) => Result.gen(function*() {
+export const convertTask = (record: TaskRecord, homeId: string): Result.Result<
+  { task: DispatchTask; rows: Array<QuestionRecord>; details: LegacySnapshot["details"][number] }, BacklogError
+> => Result.gen(function*() {
   const { spec, state, hold, parked, ...metadata } = record
   const { id, created, parent, dependsOn, ...fields } = spec
   if (state.kind === "taken" || state.kind === "started") {
@@ -71,12 +73,12 @@ export const convertTask = (record: TaskRecord, homeId: string) => Result.gen(fu
   const holdDetails = hold === null ? null : {
     answer: hold.answer, history: hold.history ?? [],
     ...(!liveHold && { reason: hold.reason, at: hold.at, until: hold.until, repeat: hold.repeat === true }),
-    questions: held.map(({ details }) => details)
+    questions: held.map((question) => question.details)
   }
   const { questions: _questions, ...parkedMetadata } = parked ?? {}
   const details: LegacySnapshot["details"][number] = { taskId: id, json: JSON.stringify({
     ...metadata, closure, hold: holdDetails,
-    parked: parked === null ? null : { ...parkedMetadata, questions: review.map(({ details }) => details) }
+    parked: parked === null ? null : { ...parkedMetadata, questions: review.map((question) => question.details) }
   }) }
   return { task, rows, details }
 })

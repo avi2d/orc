@@ -72,9 +72,10 @@ test("two imports of a copy match and retain links, open questions, answers and 
       expect(ok(store.getQuestion({ ...ref, questionId: "database", questionRevision: 1 }))).toMatchObject({
         state: { kind: "answered", words: "SQLite" }
       })
-      using db = new Database(join(destination, DISPATCH_DB_FILENAME), { readonly: true })
+      const db = new Database(join(destination, DISPATCH_DB_FILENAME), { readonly: true })
       expect(db.query(`SELECT json_extract(details, '$.parked.questions[0].answer.decider') AS decider
         FROM legacy_task_details WHERE task_id = 'task-6'`).get()).toEqual({ decider: "owner" })
+      db.close()
     } finally {
       store.close()
     }
@@ -110,10 +111,11 @@ test("a mismatch in either the source or the saved rows stops reconciliation wit
     expect(ok(store.getQuestion({ homeId: store.homeId, taskId: "task-6", questionId: "database", questionRevision: 1 })))
       .toMatchObject({ state: { kind: "answered", words: "SQLite" } })
     writeFileSync(file, original)
-    using db = new Database(join(destination, DISPATCH_DB_FILENAME))
+    const db = new Database(join(destination, DISPATCH_DB_FILENAME))
     db.run("UPDATE project_task_numbers SET next_number = 2 WHERE project = 'orc'")
     expect(await importCopy(root, store)).toEqual({ status: "blocked", reason: "Different next number row: orc" })
     expect(db.query("SELECT next_number FROM project_task_numbers WHERE project = 'orc'").get()).toEqual({ next_number: 2 })
+    db.close()
   } finally {
     store.close()
   }

@@ -29,7 +29,7 @@ const compareRows = (db: Database, table: string, expected: Rows, sql: string, j
   Result.flatMap(sqlite(() => {
     const rows = db.query<Rows[number], []>(sql).all()
     // The store's validator can reorder JSON properties; compare values, not serialization order.
-    const normalize = (input: Rows): Rows<unknown> => json ? input.map(({ key, value }) => ({ key, value: JSON.parse(String(value)) as unknown })) : input
+    const normalize = (input: Rows): Rows<unknown> => json ? input.map(({ key, value }) => ({ key, value: JSON.parse(String(value)) })) : input
     return [normalize(expected), normalize(rows)] as const
   }), ([want, have]) => reconcile(table, want, have))
 

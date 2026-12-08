@@ -63,13 +63,13 @@ const importSnapshot = Effect.fnUntraced(function*(root: string, store: Dispatch
   } satisfies LegacyImportReport
 })
 
-/** Import a frozen legacy copy into a staging dispatch store; never switch readers or writers. */
+// Stages a frozen legacy copy; never switches readers or writers.
 export const importLegacyBacklog = (root: string, store: DispatchStore): Effect.Effect<
   LegacyImportReport, never, Effect.Services<ReturnType<typeof importSnapshot>>
 > => Effect.map(Effect.result(importSnapshot(root, store)), (result): LegacyImportReport => {
   if (Result.isSuccess(result)) return result.success
   const error = result.failure
-  const reason = error._tag === "TaskFileError" ? `${error.file}: ${error.detail}`
-    : error._tag === "BacklogError" ? error.detail : error.message
+  const reason = error["_tag"] === "TaskFileError" ? `${error.file}: ${error.detail}`
+    : error["_tag"] === "BacklogError" ? error.detail : error.message
   return { status: "blocked", reason }
 })
