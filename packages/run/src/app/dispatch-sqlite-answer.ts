@@ -26,7 +26,7 @@ const candidatesFor = (task: TaskRecord, view: TaskDisplay, questions: ReadonlyA
 const selectReply = (task: TaskRecord, view: TaskDisplay, questions: ReadonlyArray<DisplayedQuestion>, words: string, expected: ExpectedDecision | undefined): StoreResult<Reply> => {
   const split = words.indexOf("=")
   const name = split === -1 ? "" : words.slice(0, split)
-  if (expected?.kind === "held" && expected.generation !== (view.holdGeneration ?? 0)) return refuse(task.taskId + " was reheld while orc read it, so run the command again")
+  if (expected?.kind === "held" && expected.generation !== (view.holdHistory?.length ?? 0)) return refuse(task.taskId + " was reheld while orc read it, so run the command again")
   const candidates = candidatesFor(task, view, questions, name, expected)
   const direct = candidates.find(({ display }) => display.role === "release" || display.role === "decision")
   const target = direct ?? candidates.find(({ record }) => record.questionId === name)

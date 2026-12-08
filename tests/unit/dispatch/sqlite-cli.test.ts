@@ -207,3 +207,25 @@ test("an imported decision, landed task and holds render as the legacy board ins
   ])
   expect(await boardTasks(home, "sqlite")).toEqual(legacy)
 }))
+
+// The legacy CLI's reply to the same held answer over the same task files is the oracle for the hold generation.
+test("an imported hold with earlier history accepts the board's generation instead of refusing it as reheld", () => onHome(async (home, store) => {
+  writeLegacy(home, "new", "orc-9", `hold_reason: Pick a region
+held_at: 2026-10-27T12:00:00.000Z
+hold_questions:
+  - id: region
+    text: Which region?
+hold_history:
+  - reason: Wait for the release
+    until: null
+    questions: []
+    answer:
+      words: Released
+      at: 2026-10-26T12:00:00.000Z
+      decider: owner`)
+  await importedHome(home, store)
+  expect(await boardTasks(home, "sqlite")).toMatchObject([{ id: "orc-9", hold: { history: [{ reason: "Wait for the release" }] } }])
+  const answer = ["answer", "orc-9", "--expect", "held", "--generation", "1", "region=eu"]
+  const legacy = await command(home, "backlog", answer, Effect.succeed(""), "legacy")
+  expect(await command(home, "backlog", answer)).toBe(legacy)
+}))
