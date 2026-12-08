@@ -8,10 +8,10 @@ It does not run as part of the installed CLI or beat.
 
 ## Settings
 
-The adapter takes a `repositories` map from project IDs to HTTPS GitHub repository URLs, such as `{"repositories":{"orc":"https://github.com/avi2d/orc"}}`.
+The adapter takes a `repositories` map from project IDs to HTTPS [GitHub](https://github.com) repository URLs, such as `{"repositories":{"orc":"https://github.com/avi2d/orc"}}`.
 The clone URL form `https://github.com/avi2d/orc.git` names the same repository.
 It uses the hostname from each repository or item URL and the existing `gh` login for that host.
-It never looks up a checkout's Git remote.
+It never looks up a checkout's [Git](https://git-scm.com) remote.
 
 ## Query kinds
 

@@ -117,7 +117,10 @@ const readMany = Effect.fnUntraced(function*(read: GraphqlRead, repositories: Re
   }
 })
 
-export const makeGitHubReadAdapter = (settings: unknown, read: GraphqlRead = readGraphql) =>
+export const makeGitHubReadAdapter = (
+  settings: unknown,
+  read: GraphqlRead = readGraphql
+): Effect.Effect<(message: unknown) => Effect.Effect<Response, Schema.SchemaError, ChildProcessSpawner.ChildProcessSpawner>, Schema.SchemaError> =>
   decodeSettings(settings, { onExcessProperty: "error" }).pipe(
     Effect.map(({ repositories }) => {
       const configured = new Map(Object.entries(repositories).flatMap(([project, url]) => {

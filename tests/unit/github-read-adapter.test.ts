@@ -92,7 +92,7 @@ test("default branch CI does not read history or reuse a reading after the confi
     hosts.push(host)
     expect(document).toContain('repository(owner: "acme", name: "renamed")')
     expect(document).toContain("defaultBranchRef")
-    expect(document).not.toMatch(/\bhistory\s*[(\{]/)
+    expect(document).not.toMatch(/\bhistory\s*[({]/)
     return jsonReply({ r0: { defaultBranchRef: {
       name: "trunk",
       target: hosts.length === 1
@@ -101,7 +101,7 @@ test("default branch CI does not read history or reuse a reading after the confi
     } } })
   })
   const input = message([{ kind: "base-ci", objectId: "demo" }])
-  const [first, second] = await Effect.runPromise(Effect.gen(function*() {
+  const [firstReply, secondReply] = await Effect.runPromise(Effect.gen(function*() {
     const adapter = yield* makeGitHubReadAdapter({ repositories: { demo: "https://forge.example/Acme/Renamed" } }, read)
     const first = yield* adapter(input)
     const second = yield* adapter(input)
@@ -109,8 +109,8 @@ test("default branch CI does not read history or reuse a reading after the confi
   }).pipe(Effect.provide(BunServices.layer)))
 
   expect(hosts).toEqual(["forge.example", "forge.example"])
-  expect(values(first)).toEqual([{ branch: "trunk", sha, checkState: "FAILURE" }])
-  expect(values(second)).toEqual([{ branch: "trunk", sha: mergeSha, checkState: null }])
+  expect(values(firstReply)).toEqual([{ branch: "trunk", sha, checkState: "FAILURE" }])
+  expect(values(secondReply)).toEqual([{ branch: "trunk", sha: mergeSha, checkState: null }])
 })
 
 test("a configured clone URL does not query a repository name ending in .git", async () => {
