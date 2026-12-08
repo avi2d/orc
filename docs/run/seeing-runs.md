@@ -24,6 +24,15 @@ Each run in the `--local` report also gives `title`, the first line of its task 
 Each run's `step` is the step running now, else the step that started last, as an id, name, attempt and status, and `null` before the first step.
 Each run's `state` is `waiting` while a running run's folder holds `asking.json`, else `running`, `succeeded` or `failed` from its status, and a stopped run reads `failed`.
 
+### Reading history a page at a time
+
+To read a page of recorded runs, use `orc runs --json --local --limit 20`.
+The limit must be between 1 and 1000.
+For the next page, add `--after <run-id>` with the last run's `id`.
+Runs with the same start time are ordered by ID.
+When the cursor names no recorded run, for example after `orc runs cleanup --apply` removed it, `orc runs` prints `orc: unknown run <run-id>` and exits with an error.
+A page contains recorded runs only, not queued tasks.
+
 ### Queued tasks
 
 Each backlog task that waits in the runner's `orc` [pueue](https://github.com/Nukesor/pueue) group for this `ORC_HOME` adds one entry with `state` `queued`, listed before the recorded runs.

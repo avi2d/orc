@@ -195,6 +195,8 @@ const expectedFiles = [
   "src/shared/config/contribution.ts",
   "src/shared/config/dispatch-config.ts",
   "src/shared/config/dispatch-routing.ts",
+  "src/shared/dispatch-contract/index.ts",
+  "src/shared/dispatch-contract/records.ts",
   "src/features/decider/decider-ask.ts",
   "src/features/decider/decider.ts",
   "src/features/decider/decider-guard.ts",
@@ -393,7 +395,7 @@ const expectedFiles = [
 ]
 
 describe("the npm pack dry run", () => {
-  test("the scoped tarball keeps every file the orc tarball held instead of dropping the copied changelog", () => {
+  test("the scoped tarball matches the release file list instead of dropping the changelog or source files", () => {
     expect([...packedFiles].sort()).toEqual([...expectedFiles].sort())
   }, 60_000)
 
