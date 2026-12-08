@@ -64,6 +64,7 @@ const bundleTests = [
 
 export default defineConfig({
   workflows: {
+    handWrittenFiles: ["qase.yml"],
     releaseAssets: true,
     testShards: { e2e: 2 },
     extraTestJobs: [
