@@ -12,7 +12,7 @@ const command = {
   input: { reviewRequestId: "request-1", review: { head: "a".repeat(40) } }
 } as const satisfies Request["commands"][number]
 const result = { version: "review-result.v1", status: "Failed", reason: { kind: "input", message: "The base ref could not be resolved." } }
-const confirmed = { key, outcome: { status: "confirmed", value: result } }
+const confirmed = { key, outcome: { status: "confirmed", value: result } } as const
 const batch = (commands: Request["commands"] = [], queries: Request["queries"] = []): string =>
   JSON.stringify({ schema: "orc.adapter.request.v1", commands, queries } satisfies Request)
 
