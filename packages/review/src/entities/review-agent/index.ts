@@ -128,8 +128,8 @@ const openAgent = Effect.fnUntraced(function*(install: ReviewAgentInstall, reque
 
   return {
     searchTools: [
-      { tool: "ripgrep", command: roots.rg, banner: "ripgrep " },
-      { tool: "fd", command: roots.fd, banner: "fd " }
+      { tool: "ripgrep", command: roots.rg, versionPrefixes: ["ripgrep "] },
+      { tool: "fd", command: roots.fd, versionPrefixes: ["fd ", "fdfind "] }
     ],
     sandboxed,
     agent: sandboxed([
@@ -158,10 +158,10 @@ const capture = Effect.fnUntraced(function*(command: ChildProcess.Command) {
 // Pi counts any rg or fd that spawns as present, so an aborted one would leave the reviewer without search and no error.
 const requireSearchTool = Effect.fnUntraced(function*(
   sandboxed: (argv: ReadonlyArray<string>) => ChildProcess.Command,
-  search: { readonly tool: string, readonly command: string, readonly banner: string }
+  search: { readonly tool: string, readonly command: string, readonly versionPrefixes: ReadonlyArray<string> }
 ) {
   const probe = yield* capture(sandboxed([search.command, "--version"]))
-  if (probe.exitCode !== 0 || !probe.stdout.startsWith(search.banner)) {
+  if (probe.exitCode !== 0 || !search.versionPrefixes.some((prefix) => probe.stdout.startsWith(prefix))) {
     return yield* new ReviewAgentPreflightError({
       message: "Review agent cannot start: " + search.tool + " at " + search.command + " failed `--version` under the sandbox (exit " +
         probe.exitCode + ", stdout " + JSON.stringify(probe.stdout.trim()) + ", stderr " + JSON.stringify(probe.stderr.trim()) +

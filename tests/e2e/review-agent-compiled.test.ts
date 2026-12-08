@@ -41,6 +41,18 @@ test.skipIf(process.platform === "win32")("the compiled launch puts the named rg
     expect(await readdir(scratch)).toEqual([])
   }), 60_000)
 
+test.skipIf(process.platform === "win32")("the compiled launch does not reject a working fdfind that reports its own name", () =>
+  withReviewProbe(tmpdir(), "#!/bin/sh\nprintf 'fixture reply\\n'\n", "", async ({ binary, bin, copy, scratch, pi, rg }) => {
+    const nono = join(bin, "nono")
+    const fdfind = join(bin, "fdfind")
+    await writeFile(nono, scriptedNono, { mode: 0o700 })
+    await writeFile(fdfind, searchToolStub("fdfind 8.3.1"), { mode: 0o700 })
+    const run = start([binary, copy, scratch, nono, pi, rg, fdfind], copy, { PATH: bin })
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr.toString()).toBe("")
+    expect(JSON.parse(run.stdout.toString())).toEqual({ stdout: "fixture reply\n", stderr: "", exitCode: 0 })
+  }), 60_000)
+
 test.skipIf(process.platform === "win32")("the compiled launch refuses to start Pi without search tools instead of running a reviewer that cannot grep or find", () =>
   withReviewProbe(tmpdir(), scriptedPi, "fixture reply\n", async ({ binary, bin, copy, scratch, pi, rg, fd }) => {
     const nono = join(bin, "nono")
