@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect"
 import type { AdapterResponseV1 } from "../../shared/dispatch-contract/index"
-import { type Command, ConversationUnavailable, type ConversationReceipts, type Outcome, type ReceiptIdentity, withReceipt } from "./receipts"
+import { type Command, ConversationUnavailable, type ConversationReceipts, NoEffect, type Outcome, type ReceiptIdentity, withReceipt } from "./receipts"
 
 const customType = "orc-dispatch-message"
 
@@ -18,7 +18,7 @@ export interface PiChat {
     readonly content: string
     readonly display: true
     readonly details: { readonly orcCommand: string }
-  }, options: { readonly triggerTurn: false }) => void
+  }, options: { readonly triggerTurn: false }) => Promise<void>
 }
 
 const ChatInput = Schema.Struct({ sessionId: Schema.NonEmptyString, text: Schema.NonEmptyString })
@@ -96,20 +96,31 @@ const findMessage = (entries: ReadonlyArray<unknown>, orcCommand: string, text: 
 }
 
 const dispatchMessage = (chat: PiChat, sessionId: string, text: string, orcCommand: string, maySend: boolean) =>
-  accessPi(() => {
-    const session = readySession(chat, sessionId)
+  Effect.gen(function*() {
+    const session = yield* accessPi(() => readySession(chat, sessionId))
     if (session === undefined) {
-      return null
+      return yield* maySend ? new NoEffect() : new ConversationUnavailable()
     }
-    const existing = findMessage(session.getEntries(), orcCommand, text)
-    if (existing !== null || !maySend) {
-      return existing
+    const existing = yield* accessPi(() => findMessage(session.getEntries(), orcCommand, text))
+    if (existing !== null) {
+      return { sessionId, messageId: existing }
     }
-    chat.sendMessage({ customType, content: text, display: true, details: { orcCommand } }, { triggerTurn: false })
-    return findMessage(session.getEntries(), orcCommand, text)
-  }).pipe(Effect.flatMap((messageId) => messageId === null
-    ? Effect.fail(new ConversationUnavailable())
-    : Effect.succeed({ sessionId, messageId })))
+    if (!maySend) {
+      return yield* new ConversationUnavailable()
+    }
+    const accepted = yield* Effect.tryPromise({
+      try: async () => {
+        await chat.sendMessage({ customType, content: text, display: true, details: { orcCommand } }, { triggerTurn: false })
+      },
+      catch: () => new NoEffect()
+    }).pipe(Effect.as(true), Effect.orElseSucceed(() => false))
+    const messageId = yield* accessPi(() => findMessage(session.getEntries(), orcCommand, text))
+    if (messageId !== null) {
+      return { sessionId, messageId }
+    }
+    // Pi defers an accepted message while a turn streams, and drops a rejected append from the session.
+    return yield* accepted ? new ConversationUnavailable() : new NoEffect()
+  })
 
 export const sendChatMessage = (chat: PiChat, receipts: ConversationReceipts, command: Extract<Command, { readonly kind: "execute" }>) =>
   Effect.gen(function*() {

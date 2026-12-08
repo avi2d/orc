@@ -7,6 +7,8 @@ export type Outcome = typeof AdapterResponseV1.Type.results[number]["outcome"]
 
 export class ConversationUnavailable extends Schema.TaggedError<ConversationUnavailable>()("ConversationUnavailable", {}) {}
 
+export class NoEffect extends Schema.TaggedError<NoEffect>()("NoEffect", {}) {}
+
 export interface ReceiptIdentity {
   readonly key: Command["key"]
   readonly fingerprint: string
@@ -22,9 +24,13 @@ export interface ConversationReceipts {
   // The claim must survive process exit before it grants the first transport call.
   readonly claim: (identity: ReceiptIdentity) => Effect.Effect<Claim, ConversationUnavailable>
   readonly confirm: (identity: ReceiptIdentity, value: Schema.Json) => Effect.Effect<void, ConversationUnavailable>
+  // Only an unconfirmed claim is released, so the next claim for the key returns `claimed`.
+  readonly release: (identity: ReceiptIdentity) => Effect.Effect<void, ConversationUnavailable>
 }
 
-type Recoverable<R> = (maySend: boolean, identity: ReceiptIdentity) => Effect.Effect<Schema.Json, ConversationUnavailable, R>
+type Recoverable<R> = (maySend: boolean, identity: ReceiptIdentity) => Effect.Effect<Schema.Json, ConversationUnavailable | NoEffect, R>
+
+const unsent = { status: "unknown", reason: "Nothing was sent, so the same command can run again" } satisfies Outcome
 
 export const withReceipt = <R>(receipts: ConversationReceipts, command: Command, content: ReadonlyArray<string | number>, transport: Recoverable<R>) =>
   Effect.gen(function*() {
@@ -37,10 +43,10 @@ export const withReceipt = <R>(receipts: ConversationReceipts, command: Command,
       case "confirmed":
         return { status: "confirmed", value: receipt.value } satisfies Outcome
       case "claimed":
-      case "pending": {
-        const value = yield* transport(receipt.kind === "claimed", identity)
-        yield* receipts.confirm(identity, value)
-        return { status: "confirmed", value } satisfies Outcome
-      }
+      case "pending":
+        return yield* transport(receipt.kind === "claimed", identity).pipe(
+          Effect.tap((value) => receipts.confirm(identity, value)),
+          Effect.map((value): Outcome => ({ status: "confirmed", value })),
+          Effect.catchTag("NoEffect", () => Effect.as(receipts.release(identity), unsent)))
     }
   }).pipe(Effect.catchTag("ConversationUnavailable", () => Effect.succeed({ status: "unknown", reason: "No confirmed result for this command" } satisfies Outcome)))

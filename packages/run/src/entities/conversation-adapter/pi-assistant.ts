@@ -15,6 +15,7 @@ export interface DeciderRequest {
 
 export type AskModel = (request: DeciderRequest) => Effect.Effect<string, DeciderUnheard, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner>
 
+// The policy replaces Pi's coding prompt and the call gets no tools, so the decider only reads the question and replies.
 const deciderArgv = (model: string, policy: string): Argv => [
   "pi", "-p", "--mode", "text", "--no-session", "--no-tools", "--no-skills", "--no-context-files",
   "--model", model, "--thinking", "low", "--system-prompt", policy
@@ -29,6 +30,7 @@ export const askPiAssistant = (home: string, timeoutMillis: number): AskModel =>
     }
     const [program, ...args] = deciderArgv(model, request.policy)
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    // extendEnv lays this over the shell's environment, so the provider's env wins over an exported variable.
     const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd: home, env: providerEnvOf(config, model), extendEnv: true, stdin: textInput(request.prompt) }))
     const { stdout, stderr, exitCode } = yield* collectOutput(handle)
     if (exitCode !== 0) {

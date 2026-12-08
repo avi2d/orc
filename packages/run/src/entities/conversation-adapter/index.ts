@@ -3,11 +3,11 @@ import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest } f
 import { type AskAssistant, askVersionedQuestion } from "./assistant"
 import { type PiChat, readChatMessages, sendChatMessage } from "./chat"
 import { askPiAssistant } from "./pi-assistant"
-import { type Command, ConversationUnavailable, type ConversationReceipts, type Outcome } from "./receipts"
+import { type Command, type ConversationReceipts, NoEffect, type Outcome } from "./receipts"
 
 export type { PiChat } from "./chat"
 export { askPiAssistant, type AskModel, type DeciderRequest, DeciderUnheard } from "./pi-assistant"
-export { ConversationUnavailable, type ConversationReceipts, type ReceiptIdentity } from "./receipts"
+export { ConversationUnavailable, type ConversationReceipts, NoEffect, type ReceiptIdentity } from "./receipts"
 
 type Request = typeof AdapterRequestV1.Type
 type Response = typeof AdapterResponseV1.Type
@@ -53,5 +53,5 @@ export const makeConversationAdapter = <R = never>(ports: ConversationPorts<R>) 
 
 export const makePiAssistant = (home: string, timeoutMillis: number) => {
   const ask = askPiAssistant(home, timeoutMillis)
-  return (request: Parameters<typeof ask>[0]) => ask(request).pipe(Effect.mapError(() => new ConversationUnavailable()))
+  return (request: Parameters<typeof ask>[0]) => ask(request).pipe(Effect.mapError(() => new NoEffect()))
 }

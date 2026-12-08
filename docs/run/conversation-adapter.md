@@ -32,7 +32,17 @@ The caller supplies a receipt store backed by the dispatcher's [SQLite](https://
 A claim must durably bind the full command key to its input fingerprint before returning `claimed`.
 The store returns `pending` for an existing unconfirmed claim, `confirmed` with the stored value after confirmation, and `conflict` for different input under the same key.
 It keeps that first confirmed result on every subsequent read.
+A release removes an unconfirmed claim, so the next claim for that key returns `claimed`.
 The adapter writes no task or receipt files.
+
+The adapter releases the claim only when the failure shows that nothing reached the chat or the question.
+The result is then `unknown`, and a retry with the same command key runs the work again.
+When the work may have taken effect, the claim stays and the result stays `unknown` until the adapter finds that effect.
+
+| Work | Released after | Kept after |
+| --- | --- | --- |
+| `ask-assistant` | An unreadable orc config, no `models.decider`, Pi failing to start, Pi exiting or timing out without a reply, or an empty reply. | A reply whose confirmation was lost. |
+| `send-chat-message` | Pi rejecting the append, or the session changing after the claim. | Pi accepting the message without recording it yet, which it does during a model turn. |
 
 Chat sends require an active, persistent session with at least one user or assistant turn.
 Pi receives the message without starting a model turn.
@@ -40,5 +50,6 @@ If the send confirmation is lost, the adapter looks for the original key in the 
 If the entry is not found, the result remains `unknown`.
 
 If an assistant reply was stored before the confirmation was lost, the same command returns that reply with its original revision.
-If the result was not stored, the command stays `unknown` rather than launching Pi again.
+If the reply was not stored, the command stays `unknown` rather than launching Pi again.
+Pi runs the assistant without a session, so a failed run leaves no reply to find.
 A new question revision needs a new action ID.
