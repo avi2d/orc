@@ -20,8 +20,8 @@ test.skipIf(Bun.env.ORC_NONO_E2E !== "1")("nono refuses both overwriting and cre
   }
   const root = nonoFixtureRoot()
   await mkdir(root, { recursive: true })
-  await withReviewProbe(root, writeProbe, "original\n", async ({ binary, bin, copy, scratch, pi }) => {
-    const run = start([binary, copy, scratch, nono, pi], copy, { PATH: bin })
+  await withReviewProbe(root, writeProbe, "original\n", async ({ binary, bin, copy, scratch, pi, rg, fd }) => {
+    const run = start([binary, copy, scratch, nono, pi, rg, fd], copy, { PATH: bin })
     expect(run.stderr.toString()).toBe("")
     expect(run.exitCode).toBe(0)
     expect(JSON.parse(run.stdout.toString())).toMatchObject({ stdout: "scripted reply\n", exitCode: 0 })

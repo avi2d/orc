@@ -13,7 +13,11 @@ interface ReviewProbe {
   readonly copy: string
   readonly scratch: string
   readonly pi: string
+  readonly rg: string
+  readonly fd: string
 }
+
+const searchToolStub = "#!/bin/sh\nexit 0\n"
 
 export const withReviewProbe = async (
   tempRoot: string,
@@ -28,16 +32,20 @@ export const withReviewProbe = async (
     const bin = join(root, "bin")
     await Promise.all([mkdir(copy), mkdir(scratch), mkdir(bin)])
     const pi = join(bin, "pi")
+    const rg = join(bin, "rg")
+    const fd = join(bin, "fd")
     const binary = join(bin, "review-probe")
     await Promise.all([
       writeFile(pi, piScript, { mode: 0o700 }),
+      writeFile(rg, searchToolStub, { mode: 0o700 }),
+      writeFile(fd, searchToolStub, { mode: 0o700 }),
       writeFile(join(copy, "seed.txt"), seed)
     ])
     const build = start([process.execPath, join(scripts, "compile.ts"), join(scripts, "fixtures/scripted-launch.ts"), binary], root, Bun.env)
     if (build.exitCode !== 0) {
       throw new Error(build.stderr.toString())
     }
-    await exercise({ binary, bin, copy, scratch, pi })
+    await exercise({ binary, bin, copy, scratch, pi, rg, fd })
   } finally {
     await rm(root, { recursive: true, force: true })
   }
