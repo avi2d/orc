@@ -8,7 +8,7 @@ test("receipt replay does not score a missed defect as clean or an incomplete re
   try {
     const scratch = join(dir, "replay")
     const command = Bun.spawnSync([
-      process.execPath, "--no-env-file", join(import.meta.dir, "replay.ts"), "receipts", scratch
+      process.execPath, "--no-env-file", join(import.meta.dir, "compare.ts"), "replay", "receipts", scratch
     ])
     if (command.exitCode !== 0) throw new Error(command.stderr.toString())
     const rows = command.stdout.toString().split("\n").filter((line) => line.startsWith("| "))

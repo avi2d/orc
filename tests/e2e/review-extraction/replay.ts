@@ -4,11 +4,11 @@ import history from "../../fixtures/review-extraction/history.json"
 import receipts from "../../fixtures/review-extraction/receipts.json"
 import { modes } from "../../fixtures/review-extraction/severity"
 import { loadCapture } from "./capture"
-import { compareFindings, score } from "./compare"
 import { historicalCase } from "./history"
 import { legacyReplay, scratchGit, type ReplayRange, type ReplaySlot } from "./legacy-replay"
 import { prepareReceipts, receiptRange } from "./receipts"
 import { extractedReplay, legacyReplies, scripts } from "./scripted"
+import { compareFindings, score } from "./score"
 
 type Case = {
   readonly id: string
@@ -64,9 +64,9 @@ const replayCase = async (project: string, scratch: string, entry: Case) => {
   ]
 }
 
-const main = async (args: ReadonlyArray<string | undefined>): Promise<void> => {
+export const replay = async (args: ReadonlyArray<string | undefined>): Promise<void> => {
   const [kind, sourceArg, scratchArg] = args
-  const usage = "Usage: bun replay.ts history ORC-REPO NEW-SCRATCH-DIR | receipts NEW-SCRATCH-DIR"
+  const usage = "Usage: bun compare.ts replay history ORC-REPO NEW-SCRATCH-DIR | replay receipts NEW-SCRATCH-DIR"
   const scratchPath = kind === "history" ? scratchArg : sourceArg
   if ((kind !== "history" && kind !== "receipts") || sourceArg === undefined || scratchPath === undefined || args.length !== (kind === "history" ? 3 : 2)) {
     throw new Error(usage)
@@ -88,7 +88,7 @@ const main = async (args: ReadonlyArray<string | undefined>): Promise<void> => {
     })()
 
   const project = scratchGit(source, join(scratch, "legacy.git"))
-  console.log("The extracted column uses canned results, not the extracted reviewer. Slot counts are reply attempts.")
+  console.log("The legacy round uses scripted replies and quota. The extracted column uses canned results. Slot counts are reply attempts.")
   console.log("Score columns count true, false, and missed findings. Historical PRs have published IDs, not defect labels.")
   console.log("")
   const headings = ["Case", "Mode", "Base", "Merge base", "Head", "Legacy outcome", "Legacy slots",
@@ -100,5 +100,3 @@ const main = async (args: ReadonlyArray<string | undefined>): Promise<void> => {
     console.log("| " + cells.map((cell) => cell.replaceAll("|", "&#124;")).join(" | ") + " |")
   }
 }
-
-if (import.meta.main) await main(process.argv.slice(2))

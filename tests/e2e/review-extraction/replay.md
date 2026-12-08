@@ -5,8 +5,8 @@ Use a scratch path that does not exist.
 
 ```sh
 scratch=$(mktemp -d)
-bun --no-env-file tests/e2e/review-extraction/replay.ts history "$PWD" "$scratch/history"
-bun --no-env-file tests/e2e/review-extraction/replay.ts receipts "$scratch/receipts"
+bun --no-env-file tests/e2e/review-extraction/compare.ts replay history "$PWD" "$scratch/history"
+bun --no-env-file tests/e2e/review-extraction/compare.ts replay receipts "$scratch/receipts"
 ```
 
 The history command needs the five PR heads listed in the [fixture guide](../../fixtures/review-extraction/guide.md).
