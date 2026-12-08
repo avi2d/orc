@@ -1,6 +1,6 @@
 import { Config, Duration, Effect, Option, Path, Predicate } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import { spawnedQuiet } from "../../shared/process/index"
+import { spawnedQuiet } from "../process/index"
 import { subquoProgram } from "./subquo-program"
 
 export type AccountReading =

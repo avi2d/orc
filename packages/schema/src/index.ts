@@ -65,6 +65,7 @@ export {
 export { outcomeOf } from "./shared/lib";
 export { macRusageReader } from "./entities/task";
 export * from "./entities/queues";
+export { observationIsStale, snapshotIsStale } from "./shared/lib";
 export { type SnapshotFields, SnapshotReport, type SnapshotSource, snapshotSources } from "./features/snapshot";
 export {
   AlertEvent,
@@ -136,10 +137,11 @@ export { decodeOrcRuns, decodeOrcShow, type OrcRun, type OrcSnapshot, type OrcSt
 export { anchorOf, checksOf, cueMarkOf, cuePipelineOf, detailWithoutWaitsOf, donePipelineOf, fixRoundOf, kindOf, markGlyphOf, modelBadgeOf, orcPipelineOf, orcRunOf, type PipelineFolder, pipelineFoldersOf, type PipelineKind, pipelineKinds, type PipelineStage, rebuildStage, stageMarkNames, type StageMark, stageNamesOf, summaryOf, type TaskDerivedState, type TaskPipeline, unknownPipelineOf, waitsOnOf } from "./entities/task-pipeline";
 export { longStageOf, type Staleness, stalenessOf } from "./entities/task-board";
 
-export { LocalTasks, localTasksLayer, localTasksLayerWithin, type TasksMachine, TasksMachines, tasksMachinesLayer, watchedLocalTasksLayerWithin, watchedRead } from "./entities/task";
+export { LocalTasks, localTasksLayer, localTasksLayerWithin, savedTasksPanelLayer, type TasksMachine, TasksMachines, tasksMachinesLayer, watchedLocalTasksLayerWithin, watchedRead } from "./entities/task";
 export { type TaskHistoryMachine, RemoteTaskHistory, remoteTaskHistoryLayer } from "./entities/task-board";
 export { type TaskLiveMachine, RemoteTaskLive, remoteTaskLiveLayer } from "./entities/task-board";
-export { readBeside } from "./shared/config";
+export { readBeside, readReviewConfig, ReviewConfigRefused } from "./shared/config";
+export type { PathRule } from "./shared/config";
 
 export { composedSessionQuotaOf, localSessionQuotaOf, type QuotaReadings, type QuotaReadSources, readQuotas } from "./entities/session-quota";
 export { sessionQuotaOf, type SessionQuotaSources, type SessionSources, sessionSourcesLayer } from "./entities/session-quota";
@@ -260,6 +262,7 @@ export {
   type MachineSchedule,
   MachineSchedules,
   machineSchedulesLayer,
+  savedSchedulesPanelLayer,
   type MachineSchedulesReading,
   type ScheduleHost,
   type ScheduleRead,

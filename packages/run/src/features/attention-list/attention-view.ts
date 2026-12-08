@@ -83,7 +83,7 @@ const formatAttention = (items: ReadonlyArray<OpenItem>, decided: ReadonlyArray<
   return [open, ...choices, ...sections].join("\n\n")
 }
 
-export const answerItemText = (root: string, id: string, answer: { readonly words: string; readonly at: string }): Effect.Effect<string, BacklogError, FileSystem.FileSystem> =>
+export const answerItemText = (root: string, id: string, answer: { readonly words: string; readonly at: string }): Effect.Effect<string, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const outcome = yield* answerItem(root, id, answer)
     switch (outcome) {
@@ -97,7 +97,11 @@ export const answerItemText = (root: string, id: string, answer: { readonly word
         return yield* new BacklogError({ detail: "the attention queue holds no " + id })
       }
       default: {
-        return yield* new BacklogError({ detail: id + " closes when its task hold or question is answered, so run orc backlog answer " + outcome.task })
+        return yield* new BacklogError({ detail: outcome.kind === "task closed"
+          ? id + " is no longer open because " + outcome.task + " is closed"
+          : outcome.kind === "task removed"
+            ? id + " is no longer open because " + outcome.task + " was removed"
+            : id + " closes when its task hold or question is answered, so run orc backlog answer " + outcome.task })
       }
     }
   })

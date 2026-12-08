@@ -23,6 +23,7 @@ export const mergedTaskLevels = (levels: readonly [TaskLevels, ...TaskLevels[]])
     listed: levels.some((level) => level.listed),
     usageRead: levels.every((level) => level.usageRead),
     liveConfigured: levels.every((level) => level.liveConfigured),
+    staleSnapshots: levels.flatMap((level) => level.staleSnapshots ?? []),
     failures: levels.flatMap((level) => level.failures),
     projects: [...names].map((name) => projectOf(name, tasks.filter((task) => task.project === name), planned.filter((row) => row.project === name))).toSorted(byProject),
     runOwners: new Map(levels.flatMap((level) => [...level.runOwners])),

@@ -4,16 +4,16 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import { designSystemModFiles } from "./pack-design-system-mod"
+import { executorFiles } from "./pack-executor-files"
+import { repositoryWriteFiles } from "./pack-repository-write"
 import runManifest from "../../packages/run/package.json" with { type: "json" }
 
 const packageDir = new URL("../../packages/run/", import.meta.url).pathname
 const repoRoot = new URL("../../", import.meta.url).pathname
-
 const PackReport = Schema.Tuple([Schema.Struct({
   filename: Schema.String,
   files: Schema.Array(Schema.Struct({ path: Schema.String }))
 })])
-
 const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarball: string } => {
   const result = Bun.spawnSync(["npm", "pack", "--dry-run", "--json"], { cwd: packageDir, timeout: 60_000 })
   if (result.exitCode !== 0) {
@@ -22,9 +22,7 @@ const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarb
   const [report] = Schema.decodeSync(Schema.fromJsonString(PackReport))(result.stdout.toString())
   return { files: report.files.map((file) => file.path), tarball: report.filename }
 }
-
-let packedFiles: ReadonlyArray<string> = []
-let packedTarballName = ""
+let packedFiles: ReadonlyArray<string> = [], packedTarballName = ""
 beforeAll(() => {
   const result = Bun.spawnSync([process.execPath, "run", "build:pack"], { cwd: repoRoot })
   if (result.exitCode !== 0) {
@@ -37,6 +35,8 @@ beforeAll(() => {
 
 const expectedFiles = [
   ...designSystemModFiles,
+  ...executorFiles,
+  ...repositoryWriteFiles,
   "CHANGELOG.md",
   "LICENSE",
   "README.md",
@@ -147,6 +147,8 @@ const expectedFiles = [
   "src/entities/attention/attention-choice.ts",
   "src/entities/attention/attention-migration.ts",
   "src/entities/attention/attention-overdue.ts",
+  "src/entities/attention/attention-hold.ts",
+  "src/entities/attention/attention-stale.ts",
   "src/entities/attention/attention-store.ts",
   "src/entities/attention/update-result.ts",
   "src/features/backlog-planning/backlog-depend.ts",
@@ -192,6 +194,8 @@ const expectedFiles = [
   "src/shared/config/contribution.ts",
   "src/shared/config/dispatch-config.ts",
   "src/shared/config/dispatch-routing.ts",
+  ...["attempts", "index", "observations", "outbox", "records", "result", "schema"].map((name) => "src/entities/dispatch-store/" + name + ".ts"),
+  ...["adapter", "index", "quota-command", "subquo-program", "subquo"].map((name) => "src/shared/quota-source/" + name + ".ts"),
   "src/shared/dispatch-contract/index.ts",
   "src/shared/dispatch-contract/records.ts",
   "src/shared/dispatch-rules/attempts.ts",
@@ -199,6 +203,7 @@ const expectedFiles = [
   "src/shared/dispatch-rules/questions.ts",
   "src/shared/dispatch-rules/tasks.ts",
   "src/shared/dispatch-rules/types.ts",
+  ...["assistant", "chat", "index", "pi-assistant", "receipts"].map((name) => "src/entities/conversation-adapter/" + name + ".ts"),
   "src/features/decider/decider-ask.ts",
   "src/features/decider/decider.ts",
   "src/features/decider/decider-guard.ts",
@@ -259,7 +264,6 @@ const expectedFiles = [
   "src/entities/pull-request/changed-files.ts",
   "src/entities/pull-request/pr-view.ts",
   "src/shared/process/pueue-status.ts",
-  "src/widgets/beat/quota-command.ts",
   "src/widgets/beat/quota.ts",
   "src/widgets/beat/retry-stall.ts",
   "src/widgets/beat/reviewer-room.ts",
@@ -277,8 +281,6 @@ const expectedFiles = [
   "src/features/queueing-a-task/send-back.ts",
   "src/entities/backlog/split.ts",
   "src/widgets/beat/stall.ts",
-  "src/widgets/beat/subquo-program.ts",
-  "src/widgets/beat/subquo.ts",
   "src/entities/backlog/task-dependency.ts",
   "src/entities/backlog/task-wait.ts",
   "src/widgets/beat/task-events.ts",
@@ -424,7 +426,6 @@ const spawnPassing = (command: ReadonlyArray<string>, cwd: string, env: Record<s
   }
   return result.stdout.toString()
 }
-
 const platformTargets = ["darwin-arm64", "linux-x64"] as const
 
 const pack = (directory: string, output: string): string => {
@@ -505,9 +506,7 @@ describe("the npm release", () => {
         "--userconfig", npmrc, "--ignore-scripts", "--no-audit", "--no-fund", mainTarball], {
         cwd: dir, stdout: "pipe", stderr: "pipe"
       })
-      const [stdout, stderr, status] = await Promise.all([
-        new Response(install.stdout).text(), new Response(install.stderr).text(), install.exited
-      ])
+      const [stdout, stderr, status] = await Promise.all([new Response(install.stdout).text(), new Response(install.stderr).text(), install.exited])
       if (status !== 0) throw new Error("npm install -g failed: " + stdout + stderr)
     } finally {
       await registry.stop(true)
@@ -562,8 +561,7 @@ describe("the npm release", () => {
     const orcHome = join(dir, "shim-home")
     const orc = join(prefix, "bin/orc")
     const tool = "#!/bin/sh\nprintf '%s\\n' \"$NODE_OPTIONS\" \"$NODE_PATH\" \"$1\"\n"
-    await writeFile(join(bin, "tsc"), tool, { mode: 0o755 })
-    await writeFile(join(bin, "checks-test"), tool, { mode: 0o755 })
+    for (const name of ["tsc", "checks-test"]) await writeFile(join(bin, name), tool, { mode: 0o755 })
     const setup = { ...env, ORC_HOME: orcHome, HEAVY_QUEUE_BYPASS: "npm release test" }
     spawnPassing([orc, "heavy", "path"], dir, setup)
     const heavy = join(orcHome, "heavy/bin")

@@ -4,17 +4,18 @@ import { BacklogError } from "../backlog/index"
 import type { RunnerError } from "../../shared/process/index"
 import { gh, prPattern } from "./pr-view"
 
-const RawFile = Schema.fromJsonString(Schema.Struct({
-  status: Schema.String,
-  path: Schema.String,
-  previous: Schema.optional(Schema.NullOr(Schema.String)),
+const FileWithPatch = Schema.Struct({
+  status: Schema.NonEmptyString,
+  path: Schema.NonEmptyString,
+  previous: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
   patch: Schema.optional(Schema.NullOr(Schema.String))
-}))
+})
+const RawFile = Schema.fromJsonString(FileWithPatch)
 
-const ChangedFile = Schema.Struct({
-  status: Schema.String,
-  path: Schema.String,
-  previous: Schema.optional(Schema.String),
+export const ChangedFile = Schema.Struct({
+  status: Schema.NonEmptyString,
+  path: Schema.NonEmptyString,
+  previous: Schema.optionalKey(Schema.NonEmptyString),
   version: Schema.Boolean
 })
 export type ChangedFile = typeof ChangedFile.Type
@@ -46,6 +47,13 @@ export const ownerWordChanges = (files: ReadonlyArray<ChangedFile>): ReadonlyArr
 
 const versionPattern = /(^|\n)[-+]\s*("version"\s*:|([\w.]+\.)?version\s*=)/
 
+export const changedFile = (raw: typeof FileWithPatch.Type): ChangedFile => ({
+  status: raw.status,
+  path: raw.path,
+  ...(raw.previous === undefined || raw.previous === null ? {} : { previous: raw.previous }),
+  version: raw.patch === undefined || raw.patch === null || versionPattern.test(raw.patch)
+})
+
 const filesQuery = String.raw`.[] | {status, path: .filename, previous: .previous_filename, patch: (.patch // null)}`
 
 export const readChangedFiles = (url: string): Effect.Effect<ReadonlyArray<ChangedFile>, BacklogError | RunnerError, ChildProcessSpawner.ChildProcessSpawner> =>
@@ -61,12 +69,7 @@ export const readChangedFiles = (url: string): Effect.Effect<ReadonlyArray<Chang
       return yield* new BacklogError({ detail: "cannot read the complete files of " + url })
     }
     return yield* Effect.forEach(lines, (line) => Schema.decodeEffect(RawFile)(line).pipe(
-      Effect.map((raw) => ({
-        status: raw.status,
-        path: raw.path,
-        ...(raw.previous === undefined || raw.previous === null ? {} : { previous: raw.previous }),
-        version: raw.patch === undefined || raw.patch === null || versionPattern.test(raw.patch)
-      } satisfies ChangedFile))
+      Effect.map(changedFile)
     )).pipe(
       Effect.mapError((error) => new BacklogError({ detail: "cannot read the files of " + url + ": gh printed no file list orc reads: " + error.message }))
     )

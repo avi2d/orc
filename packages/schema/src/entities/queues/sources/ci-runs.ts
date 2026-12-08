@@ -1,7 +1,7 @@
 import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect";
 import { CommandRunner } from "../../../shared/lib";
 import { type Decoded, decodeJson } from "../../../shared/lib";
-import { type Failed, ok, type Outcome, type Reading } from "../../../shared/lib";
+import { ok, type Outcome, type Reading } from "../../../shared/lib";
 import { runDecoded, stamped } from "../../../shared/lib";
 import { RunnerRepos } from "./runners";
 
@@ -41,35 +41,46 @@ export const decodeCiJobs: (stdout: string) => Decoded<ReadonlyArray<JobJson>> =
   return jobs.kind === "ok" ? { kind: "ok", value: jobs.value.jobs } : jobs;
 };
 
-export type CiStatus = "waiting" | "running" | "done";
+const CiStatus = Schema.Literals(["waiting", "running", "done"]);
 
-export interface JobSpan {
-  readonly startedAt: DateTime.Utc;
-  readonly endedAt: DateTime.Utc | undefined;
-}
+export type CiStatus = typeof CiStatus.Type;
 
-export interface CiRun {
-  readonly repo: string;
-  readonly id: number;
-  readonly workflow: string;
-  readonly branch: string | undefined;
-  readonly createdAt: DateTime.Utc;
-  readonly updatedAt: DateTime.Utc;
-  readonly status: CiStatus;
-  readonly conclusion: string | undefined;
-  readonly jobs: JobSpan | undefined;
-}
+const JobSpan = Schema.Struct({ startedAt: Instant, endedAt: Schema.optional(Instant) });
 
-export interface RepoFailure {
-  readonly repo: string;
-  readonly failure: Failed;
-}
+export type JobSpan = typeof JobSpan.Type;
 
-export interface CiReport {
-  readonly repos: ReadonlyArray<string>;
-  readonly runs: ReadonlyArray<CiRun>;
-  readonly failures: ReadonlyArray<RepoFailure>;
-}
+const CiRun = Schema.Struct({
+  repo: Schema.String,
+  id: Schema.Int,
+  workflow: Schema.String,
+  displayTitle: Schema.optional(Schema.String),
+  branch: Schema.optional(Schema.String),
+  createdAt: Instant,
+  updatedAt: Instant,
+  status: CiStatus,
+  conclusion: Schema.optional(Schema.String),
+  jobs: Schema.optional(JobSpan),
+});
+
+export type CiRun = typeof CiRun.Type;
+
+const RepoFailure = Schema.Struct({
+  repo: Schema.String,
+  failure: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("unreachable"), reason: Schema.String }),
+    Schema.Struct({ kind: Schema.Literal("invalid"), issue: Schema.String }),
+  ]),
+});
+
+export type RepoFailure = typeof RepoFailure.Type;
+
+export const CiReport = Schema.Struct({
+  repos: Schema.Array(Schema.String),
+  runs: Schema.Array(CiRun),
+  failures: Schema.Array(RepoFailure),
+});
+
+export type CiReport = typeof CiReport.Type;
 
 const statusOf = (status: string | null): CiStatus => {
   if (status === "completed") return "done";
@@ -156,8 +167,11 @@ const ciReport = (
     };
   });
 
+export type SnapshotReading<A> = Reading<A> & { readonly snapshotStatus?: "fresh" | "stale" };
+
 export interface CiRunsReading {
-  readonly read: Effect.Effect<Reading<CiReport>>;
+  readonly fromSnapshot?: true;
+  readonly read: Effect.Effect<SnapshotReading<CiReport>>;
 }
 
 export class CiRuns extends Context.Service<CiRuns, Option.Option<CiRunsReading>>()("orc-dash/CiRuns") {}

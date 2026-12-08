@@ -49,7 +49,9 @@ const publish = async (options: {
     for (const name of names) await writeFile(join(directory, name), options.png ??
       Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=", "base64"))
     const log = join(directory, "requests.jsonl")
+    const output = join(directory, "github-output")
     await writeFile(log, "")
+    await writeFile(output, "")
     const child = Bun.spawn([
       process.execPath, "--no-env-file", "--preload", join(root, "tests/fixtures/qase/preload.ts"),
       join(root, "tests/e2e/herdr-app/publish-qase.ts"), directory, commit
@@ -60,7 +62,7 @@ const publish = async (options: {
         QASE_TESTOPS_PROJECT: options.project ?? "ORC", GITHUB_ACTIONS: options.githubActions ?? "true",
         GITHUB_EVENT_NAME: options.event ?? "push", GITHUB_REF: options.ref ?? "refs/heads/main",
         GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: options.attempt ?? "2",
-        GITHUB_REPOSITORY: "example/orc", TEST_QASE_LOG: log, TEST_QASE_STATUS: status,
+        GITHUB_REPOSITORY: "example/orc", GITHUB_OUTPUT: output, TEST_QASE_LOG: log, TEST_QASE_STATUS: status,
         TEST_QASE_SCENARIO: options.scenario
       }
     })
@@ -68,7 +70,7 @@ const publish = async (options: {
       new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited
     ])
     const lines = (await readFile(log, "utf8")).trim().split("\n").filter(Boolean)
-    return { stdout, stderr, exitCode, calls: requests("[" + lines.join(",") + "]") }
+    return { stdout, stderr, exitCode, calls: requests("[" + lines.join(",") + "]"), output: await readFile(output, "utf8") }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -94,6 +96,18 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     if (status === "passed") expect(result.steps.map(({ comment }) => comment.split("\n")[0]))
       .toEqual(["**✅ 2 of 2 checks passed**", "**✅ 2 of 2 checks passed**", "**✅ 4 of 4 checks passed**"])
   }
+})
+
+test("a completed report exposes its Qase link rather than an Actions link as the status target", async () => {
+  const published = await publish()
+  expect(published.exitCode, published.stderr).toBe(0)
+  expect(published.output).toBe("run_url=https://app.qase.io/run/ORC/dashboard/92\n")
+})
+
+test("a failed completion exposes no successful publication link", async () => {
+  const published = await publish({ scenario: "failed-completion" })
+  expect(published.exitCode).toBe(1)
+  expect(published.output).toBe("")
 })
 
 test("marks a verified main-push pass only after completing its report, without patching other fields", async () => {

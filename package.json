@@ -46,7 +46,7 @@
     "tasks-sample": "bun packages/cli/src/bin.ts sample tasks"
   },
   "devDependencies": {
-    "@avi2dg/checks": "0.123.0",
+    "@avi2dg/checks": "0.124.0",
     "@avi2dg/mantis": "https://github.com/avi2d/mantis/releases/download/core-0.0.0-g181d1c7d33216ee238589cab112173881d313449/avi2dg-mantis-0.0.0-g181d1c7d33216ee238589cab112173881d313449.tgz",
     "@avi2dg/orc-alerts": "workspace:*",
     "@avi2dg/orc-attention": "workspace:*",

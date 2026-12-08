@@ -8,13 +8,15 @@ export {
   activeRuns,
   decodeActions,
 } from "./sources/actions";
+export { savedCiPanelLayer } from "./sources/saved-ci";
 export { decodeRunnerRepos, jsonObjects, RunnerRepos, runnerReposLayer, type RunnerReposReading } from "./sources/runners";
 export {
-  type CiReport,
+  CiReport,
   type CiRun,
   CiRuns,
   ciRunsLayer,
   type CiRunsReading,
+  type SnapshotReading,
   type CiStatus,
   decodeCiJobs,
   decodeCiRuns,
