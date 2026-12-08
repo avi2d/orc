@@ -193,6 +193,8 @@ const expectedFiles = [
   "src/shared/config/contribution.ts",
   "src/shared/config/dispatch-config.ts",
   "src/shared/config/dispatch-routing.ts",
+  "src/shared/dispatch-contract/index.ts",
+  "src/shared/dispatch-contract/records.ts",
   "src/features/decider/decider-ask.ts",
   "src/features/decider/decider.ts",
   "src/features/decider/decider-guard.ts",
