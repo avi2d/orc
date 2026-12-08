@@ -1,4 +1,4 @@
-import { Effect, type FileSystem } from "effect"
+import { Effect, Option, type FileSystem } from "effect"
 import { BacklogError, findTask, listTasks, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
 import { isWorkerQuestion, loopQuestionId } from "../agent/index"
 
@@ -8,7 +8,9 @@ const deciderClaimMillis = deciderTimeoutMillis + 60 * 1000
 import { type AttentionItem, type Asked, type Decision, isQuestionChoice, type ItemAnswer } from "./attention-item"
 import type { AnswerWords } from "../../shared/lib/index"
 import type { OpenQuestion } from "../review-gate/index"
-import { choice, itemId, unaskedQuestion, writtenAnswerChoice, type Choice } from "./attention-ask"
+import { overdueWait } from "./attention-hold"
+import { staleItemReason, taskItemKinds } from "./attention-stale"
+import { itemId, unaskedQuestion, writtenAnswerChoice, type Choice } from "./attention-ask"
 import { sameChoice, withChoice } from "./attention-choice"
 import { attentionFolder, encodeItem, fileSuffix, openItem, readExistingItem, readItem, replaceItem, withItemClaim, writeItem } from "./attention-store"
 
@@ -194,10 +196,6 @@ export interface AttentionSnapshot {
   readonly decided: ReadonlyArray<DecidedItem>
 }
 
-type TaskItemKind = Extract<AttentionItem["kind"], "review-question" | "worker-question" | "overdue-wait" | "unasked-question">
-
-const taskItemKinds: ReadonlySet<AttentionItem["kind"]> = new Set<TaskItemKind>(["review-question", "worker-question", "overdue-wait", "unasked-question"])
-
 export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): Effect.Effect<AttentionSnapshot, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const tasksById = new Map(tasks.map((task) => [task.spec.id, task] as const))
@@ -216,28 +214,6 @@ export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): E
         entry.item.state.kind === "closed" && tasksById.get(entry.item.task)?.state.kind !== "closed")
     }
   })
-
-// A hold names the day it is answered by, so its wait passes once that whole day has.
-const overdueWait = (task: TaskRecord, at: string): { readonly id: string; readonly asked: Asked | null; readonly answer: ItemAnswer | null } | null => {
-  const hold = task.hold
-  if (hold === null || hold.until === null) {
-    return null
-  }
-  const parts = hold.until.split("-").map(Number)
-  const passed = parts.length === 3 && parts.every((part) => Number.isInteger(part))
-    ? new Date(parts[0], parts[1] - 1, parts[2] + 1).getTime()
-    : Number.NaN
-  const generation = hold.history?.length ?? 0
-  const id = generation === 0 ? itemId(task.spec.id, "overdue-wait", hold.until) : itemId(task.spec.id, "overdue-wait", hold.until, String(generation))
-  const text = "held for the owner: " + hold.reason + ", until " + hold.until + " passed"
-  const options = choice(
-    "the hold on " + task.spec.id + ": " + hold.reason,
-    { text: "answer", outcome: "orc backlog answer " + task.spec.id + " <words> answers the hold, and the task can start" },
-    { text: "drop", outcome: "orc backlog drop " + task.spec.id + " <reason> drops the task, and it never starts" }
-  )
-  const asked: Asked | null = Date.parse(at) >= passed ? { kind: "overdue-wait", task: task.spec.id, text, ...options, asked: new Date(passed).toISOString(), owner: "user" } : null
-  return { id, asked, answer: hold.answer }
-}
 
 // openItem publishes once and cannot rewrite an item, so this rewrites a withdrawn or open one with the text the task asks now.
 // A lost replace means another writer changed the item, so the item is live exactly when it reads open now.
@@ -356,35 +332,19 @@ export const withdrawTaskItems = (root: string, tasks: ReadonlyArray<string>, at
         continue
       }
       if (entry.item.kind === "pr-ready" || entry.item.kind === "check-red") {
-        const task = yield* findTask(root, entry.item.task).pipe(Effect.mapError((error) => error._tag === "TaskFileError" ? new BacklogError({ detail: error.file + ": " + error.detail }) : error))
+        const task = yield* findTask(root, entry.item.task).pipe(Effect.catchTag("TaskFileError", (error) => Effect.fail(new BacklogError({ detail: error.file + ": " + error.detail }))))
         if (taskPr(task) !== null) {
           continue
         }
       }
       yield* withdrawItem(root, entry.id, "task closed", at).pipe(Effect.catch((error) => Effect.gen(function*() {
-        const task = yield* findTask(root, entry.item.task).pipe(Effect.catch(() => Effect.succeed(null)))
+        const task = Option.getOrNull(yield* Effect.option(findTask(root, entry.item.task)))
         return yield* task?.state.kind === "closed"
           ? new BacklogError({ detail: task.spec.id + " is closed " + task.state.closing.outcome + ", but " + error.detail })
           : error
       })))
     }
   })
-
-const staleTaskItemReasons: Partial<Record<AttentionItem["kind"], string>> = {
-  "overdue-wait": "hold no longer waits",
-  "unasked-question": "each question it named has an answer or an open item"
-}
-
-const staleItemReason = (item: AttentionItem, task: TaskRecord, live: boolean): string | null => {
-  if (taskItemKinds.has(item.kind) && !live) {
-    return task.state.kind === "closed" ? "task closed" : staleTaskItemReasons[item.kind] ?? "question no longer asked"
-  }
-  if (task.state.kind !== "closed") {
-    return null
-  }
-  const prItem = item.kind === "check-red" || item.kind === "pr-ready"
-  return item.kind === "failing-command" || item.kind === "machine-unreached" || (prItem && taskPr(task) === null) ? "task closed" : null
-}
 
 export const routeTaskItems = (root: string, tasks: ReadonlyArray<TaskRecord>, at: string): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
