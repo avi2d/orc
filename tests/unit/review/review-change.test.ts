@@ -155,6 +155,56 @@ test("does not add a second reviewer or use the default panel for a listed write
   expect(calls.map(({ reviewer, resumeSession }) => [reviewer.model, resumeSession])).toEqual([["reviewer/fallback", null], ["reviewer/fallback", "retry-this"]])
 })
 
+test("does not publish an empty skipped reason or bypass the ordered fallback reviewer", async () => {
+  const { runAgent, calls } = scripted([reply([finding])])
+  const checked: Array<string> = []
+  const roomOf: RoomReader = (model) => {
+    checked.push(model)
+    return model === "reviewer/busy" ? { kind: "no-room", reason: "" } : { kind: "room" }
+  }
+  const reviewers = { default: [{ slot: "first", models: ["reviewer/busy", "reviewer/fallback", "reviewer/unused"] }] } satisfies ReviewInputV1["reviewers"]
+
+  const result = await Effect.runPromise(reviewChange({ ...input, reviewers }, { roomOf, runAgent }))
+
+  expectPublished(result, {
+    ...resultHeader,
+    status: "Completed",
+    completed: [{ slot: "first", model: "reviewer/fallback", position: 2, passed: [{ model: "reviewer/busy", reason: "No room available." }] }],
+    findings: [finding]
+  })
+  expect(checked).toEqual(["reviewer/busy", "reviewer/fallback"])
+  expect(calls.map(({ reviewer }) => reviewer.model)).toEqual(["reviewer/fallback"])
+})
+
+test.each(["no-room", "sign-in", "agent"] as const)("does not publish an empty first-turn %s message or retry a hard refusal", async (kind) => {
+  const { runAgent, calls } = scripted([{ kind, message: "" }])
+
+  const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
+
+  const message = "Reviewer could not run (" + kind + ")."
+  expectPublished(result, kind === "agent"
+    ? { ...resultHeader, status: "Failed", reason: { kind, slot: "first", model: "reviewer/one", message } }
+    : { ...resultHeader, status: "Blocked", reason: { kind, slot: "first", model: "reviewer/one", message } })
+  expect(calls).toHaveLength(1)
+})
+
+test.each(["no-room", "sign-in", "agent"] as const)("does not publish an empty later %s message or lose completed findings", async (kind) => {
+  const { runAgent, calls } = scripted([reply([finding]), unreadable("not JSON", "retry-session"), { kind, message: "" }])
+
+  const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
+
+  expectPublished(result, {
+    ...resultHeader,
+    status: "Incomplete",
+    completed: [{ slot: "first", model: "reviewer/one", position: 1, passed: [] }],
+    findings: [finding],
+    reason: { kind, slot: "second", model: writerModel, message: "Reviewer could not run (" + kind + ")." }
+  })
+  expect(calls.map(({ reviewer, resumeSession }) => [reviewer.slot, resumeSession])).toEqual([
+    ["first", null], ["second", null], ["second", "retry-session"]
+  ])
+})
+
 test("does not include caller rules in a diff-only review unless supplied", async () => {
   const callerRule = "Report missing cache invalidation."
   const { runAgent, calls } = scripted([reply([]), reply([])])

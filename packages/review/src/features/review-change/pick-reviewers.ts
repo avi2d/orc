@@ -26,7 +26,7 @@ const pickReviewer = (
     }
     const room = roomOf(model)
     if (room.kind === "room") return Result.succeed({ slot, model, position: index + 1, passed })
-    passed.push({ model, reason: room.reason })
+    passed.push({ model, reason: room.reason || "No room available." })
   }
   const skipped = passed.map(({ model, reason }) => model + " (" + reason + ")").join("; ")
   return Result.fail({ kind: "no-reviewer-room", slot, message: "No model left for " + slot + ": " + skipped })

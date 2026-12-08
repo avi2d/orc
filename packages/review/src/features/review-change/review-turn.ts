@@ -21,7 +21,7 @@ export const reviewTurn = Effect.fnUntraced(function*(
   for (let answer = 0; answer < maxAnswers; answer += 1) {
     const reply = yield* runAgent(next)
     if (reply.kind !== "reply") {
-      return Result.fail({ ...reply, slot, model })
+      return Result.fail({ ...reply, message: reply.message || "Reviewer could not run (" + reply.kind + ").", slot, model })
     }
     const findings = readFindings(reply.text)
     if (Result.isSuccess(findings)) return Result.succeed(findings.success)
