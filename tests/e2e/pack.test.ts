@@ -22,8 +22,7 @@ const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarb
   const [report] = Schema.decodeSync(Schema.fromJsonString(PackReport))(result.stdout.toString())
   return { files: report.files.map((file) => file.path), tarball: report.filename }
 }
-let packedFiles: ReadonlyArray<string> = []
-let packedTarballName = ""
+let packedFiles: ReadonlyArray<string> = [], packedTarballName = ""
 beforeAll(() => {
   const result = Bun.spawnSync([process.execPath, "run", "build:pack"], { cwd: repoRoot })
   if (result.exitCode !== 0) {
