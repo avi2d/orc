@@ -1,4 +1,5 @@
-import { beforeAndAfter, click, clickPoint, contains, equals, inspect, omits, once, visual } from "./visual-case"
+import { inboxRefreshMs, refreshSlackMs } from "./refresh-timing"
+import { beforeAndAfter, click, clickPoint, contains, equals, inspect, omits, once, visual, within } from "./visual-case"
 
 const inboxIcon = [1312, 44] as const
 const question = "When should the spring catalogue go live?"
@@ -28,7 +29,7 @@ export const inboxCases = {
     inspect(noWaiting, { kind: "badge", text: null })
   ], "before", "inbox"),
   "ORC-40": visual("inbox-questions", [
-    inspect(waitingCount(10), { kind: "badge", text: "9+" })
+    within(inboxRefreshMs + refreshSlackMs, inspect(waitingCount(10), { kind: "badge", text: "9+" }))
   ], "after", "inbox"),
   "ORC-41": visual("inbox-questions", [
     openInbox(contains("firstQuestion", "Where should the tulips go?"), contains("secondQuestion", "Where should the roses go?"))
