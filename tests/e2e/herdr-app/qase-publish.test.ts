@@ -22,7 +22,7 @@ const resultBody = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct(
 })))
 
 const publish = async (options: {
-  attempt?: string; publishAttempt?: string; status?: "passed" | "failed"; scenario?: string; project?: string;
+  attempt?: string; status?: "passed" | "failed"; scenario?: string; project?: string;
   githubActions?: string; event?: string; ref?: string;
   themes?: readonly string[]; invalidStep?: number; png?: Uint8Array; unknownReads?: readonly string[]
 } = {}) => {
@@ -62,7 +62,6 @@ const publish = async (options: {
         QASE_TESTOPS_PROJECT: options.project ?? "ORC", GITHUB_ACTIONS: options.githubActions ?? "true",
         GITHUB_EVENT_NAME: options.event ?? "push", GITHUB_REF: options.ref ?? "refs/heads/main",
         GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: options.attempt ?? "2",
-        QASE_PUBLISH_ATTEMPT: options.publishAttempt ?? "1",
         GITHUB_REPOSITORY: "example/orc", GITHUB_OUTPUT: output, TEST_QASE_LOG: log, TEST_QASE_STATUS: status,
         TEST_QASE_SCENARIO: options.scenario
       }
@@ -96,20 +95,6 @@ test("a passing rerun creates its own result instead of reusing the previous fai
     expect(result.steps.every(({ comment }) => comment.includes("Graphite") && comment.includes("Paper"))).toBe(true)
     if (status === "passed") expect(result.steps.map(({ comment }) => comment.split("\n")[0]))
       .toEqual(["**✅ 2 of 2 checks passed**", "**✅ 2 of 2 checks passed**", "**✅ 4 of 4 checks passed**"])
-  }
-})
-
-test("retrying the publisher does not reuse the title for the same CI attempt", async () => {
-  const first = await publish({ attempt: "2", publishAttempt: "1" })
-  const second = await publish({ attempt: "2", publishAttempt: "2" })
-  for (const [published, title] of [
-    [first, "ORC-1 native Herdr App (GitHub run 123, attempt 2, publication attempt 1)"],
-    [second, "ORC-1 native Herdr App (GitHub run 123, attempt 2, publication attempt 2)"]
-  ] as const) {
-    expect(published.exitCode, published.stderr).toBe(0)
-    expect(runBody(published.calls.find(({ path }) => path === "run/ORC")?.body ?? "").title).toBe(title)
-    expect(published.calls.filter(({ path }) => path === "run/ORC")).toHaveLength(1)
-    expect(published.calls.some(({ path }) => path.endsWith("/complete"))).toBe(true)
   }
 })
 
@@ -215,9 +200,6 @@ test("escapes OCR pipes so they do not add a column to the Qase step comment", a
 test.each([
   [{ project: "OTHER" }, "Qase reporting needs"],
   [{ attempt: "" }, "Qase reporting needs"],
-  [{ publishAttempt: "" }, "Qase reporting needs"],
-  [{ publishAttempt: "0" }, "Qase reporting needs"],
-  [{ publishAttempt: "bad" }, "Qase reporting needs"],
   [{ themes: ["graphite"] }, "The Qase runner needs"],
   [{ invalidStep: 9 }, "The Qase runner needs ordered Graphite and Paper evidence"],
   [{ png: new Uint8Array(24) }, "The Qase attachment is not a PNG."],

@@ -80,16 +80,11 @@ const source = () => {
   if (process.env["GITHUB_ACTIONS"] !== "true") return { directory, group, title: "local proof " + commit.slice(0, 12), description: commit }
   const run = process.env["GITHUB_RUN_ID"]
   const attempt = process.env["GITHUB_RUN_ATTEMPT"]
-  const publishAttempt = process.env["QASE_PUBLISH_ATTEMPT"]
   const repo = process.env["GITHUB_REPOSITORY"]
-  if (!run || !/^[0-9]+$/.test(run) || !attempt || !/^[1-9][0-9]*$/.test(attempt) ||
-    !publishAttempt || !/^[1-9][0-9]*$/.test(publishAttempt) || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
-    throw new QaseReportError("Qase reporting needs the GitHub run, source attempt, publication attempt, and repository.")
+  if (!run || !/^[0-9]+$/.test(run) || !attempt || !/^[1-9][0-9]*$/.test(attempt) || !repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    throw new QaseReportError("Qase reporting needs the GitHub run, attempt, and repository.")
   }
-  return {
-    directory, group, title: "GitHub run " + run + ", attempt " + attempt + ", publication attempt " + publishAttempt,
-    description: "https://github.com/" + repo + "/actions/runs/" + run
-  }
+  return { directory, group, title: "GitHub run " + run + ", attempt " + attempt, description: "https://github.com/" + repo + "/actions/runs/" + run }
 }
 
 const uploadFiles = async (request: ReturnType<typeof qaseClient>, directory: string, names: readonly string[]) => {

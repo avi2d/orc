@@ -39,7 +39,4 @@ jobs:
           SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
           STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
           TARGET_URL: ${{ steps.publish.outputs.run_url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
-        run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SOURCE_COMMIT" \
-            -f state="$STATE" -f context=qase -f target_url="$TARGET_URL" \
-            -f description="Qase evidence publication"
+        run: bash tests/e2e/herdr-app/post-qase-status.sh

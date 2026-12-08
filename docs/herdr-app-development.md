@@ -221,7 +221,7 @@ The publisher and case catalogue come from `main`, so pull-request code never re
 Publisher changes are proven in CI only after merge.
 The Qase token is available only to the step that checks the case and publishes the result.
 Each publication creates one Qase run for all automated cases.
-The title includes the source CI run and attempt, plus the `qase` workflow attempt, so publication retries have different titles.
+The title names the source CI run and attempt, so publication retries of the same attempt share a title.
 If `herdr-app` was skipped or started before the source CI attempt, the workflow publishes nothing.
 Rerunning failed CI jobs without `herdr-app` creates no second Qase run.
 If `herdr-app` ran without producing evidence, publishing fails instead of using older evidence.

@@ -69,7 +69,6 @@ test.each(["available", "failed-job", "cancelled-job", "timed-out-job"])(
     expect(result.exitCode, result.stderr).toBe(0)
     expect(result.stdout).toContain("published evidence from artifacts-202")
     expect(result.stdout).toContain(`commit=${sourceCommit} run=123 attempt=2 event=pull_request ref=refs/heads/feature`)
-    expect(result.stdout).toContain("publication_attempt=3")
     expect(result.calls).not.toContain("/attempts/1/")
   }
 )
