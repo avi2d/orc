@@ -19,7 +19,7 @@ export const askVersionedQuestion = <R>(ask: AskAssistant<R>, receipts: Conversa
     return yield* withReceipt(receipts, command, [command.operation, questionId, questionRevision, question.text, policy, prompt], (maySend) =>
       maySend
         ? ask({ policy, prompt }).pipe(Effect.flatMap((reply) => reply.trim() === ""
-          ? Effect.fail(new NoEffect())
+          ? Effect.fail(new NoEffect({ reason: "Pi returned an empty reply." }))
           : Effect.succeed({ questionId, questionRevision, reply })))
         : Effect.fail(new ConversationUnavailable()))
   }).pipe(Effect.catchTag("SchemaError", () => Effect.succeed({ status: "rejected", reason: "Expected a v1 question, policy, and prompt" } satisfies Outcome)))

@@ -97,41 +97,37 @@ const findMessage = (entries: ReadonlyArray<unknown>, orcCommand: string, text: 
 
 const dispatchMessage = (chat: PiChat, sessionId: string, text: string, orcCommand: string, maySend: boolean) =>
   Effect.gen(function*() {
-    const session = yield* accessPi(() => readySession(chat, sessionId))
+    const beforeSend = <A>(read: () => A) => Effect.try({
+      try: read,
+      catch: () => maySend ? new NoEffect({ reason: "Could not read the Pi session." }) : new ConversationUnavailable()
+    })
+    const session = yield* beforeSend(() => readySession(chat, sessionId))
     if (session === undefined) {
-      return yield* maySend ? new NoEffect() : new ConversationUnavailable()
+      return yield* maySend ? new NoEffect({ reason: "The requested Pi session is not active or cannot save messages yet." }) : new ConversationUnavailable()
     }
-    const existing = yield* accessPi(() => findMessage(session.getEntries(), orcCommand, text))
+    const existing = yield* beforeSend(() => findMessage(session.getEntries(), orcCommand, text))
     if (existing !== null) {
       return { sessionId, messageId: existing }
     }
     if (!maySend) {
       return yield* new ConversationUnavailable()
     }
-    const accepted = yield* Effect.tryPromise({
-      try: async () => {
-        await chat.sendMessage({ customType, content: text, display: true, details: { orcCommand } }, { triggerTurn: false })
-      },
-      catch: () => new NoEffect()
-    }).pipe(Effect.as(true), Effect.orElseSucceed(() => false))
+    const missingMessage = yield* Effect.tryPromise({
+      try: () => chat.sendMessage({ customType, content: text, display: true, details: { orcCommand } }, { triggerTurn: false }),
+      catch: () => new NoEffect({ reason: "Pi rejected the chat message." })
+    }).pipe(Effect.match({ onFailure: (error) => error, onSuccess: () => new ConversationUnavailable() }))
     const messageId = yield* accessPi(() => findMessage(session.getEntries(), orcCommand, text))
     if (messageId !== null) {
       return { sessionId, messageId }
     }
-    // Pi defers an accepted message while a turn streams, and drops a rejected append from the session.
-    return yield* accepted ? new ConversationUnavailable() : new NoEffect()
+    // Pi can accept a message without appending it until the current turn ends.
+    return yield* missingMessage
   })
 
 export const sendChatMessage = (chat: PiChat, receipts: ConversationReceipts, command: Extract<Command, { readonly kind: "execute" }>) =>
   Effect.gen(function*() {
     const { sessionId, text } = yield* decodeInput(command.input, { onExcessProperty: "error" })
-    const session = yield* accessPi(() => readySession(chat, sessionId))
-    if (session === undefined) {
-      return { status: "unknown", reason: "No active, persistent Pi session for this message" } satisfies Outcome
-    }
     return yield* withReceipt(receipts, command, [command.operation, sessionId, text], (maySend, identity) =>
       dispatchMessage(chat, sessionId, text, messageKey(identity), maySend))
-  }).pipe(Effect.catchTags({
-    ConversationUnavailable: () => Effect.succeed({ status: "unknown", reason: "Pi session could not be read" } satisfies Outcome),
-    SchemaError: () => Effect.succeed({ status: "rejected", reason: "Expected a Pi session ID and message text" } satisfies Outcome)
-  }))
+  }).pipe(Effect.catchTag("SchemaError", () =>
+    Effect.succeed({ status: "rejected", reason: "Expected a Pi session ID and message text" } satisfies Outcome)))

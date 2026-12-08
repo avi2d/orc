@@ -179,20 +179,24 @@ test("does not send a second chat message after Pi appended the first and its co
   expect(triggeredTurns).toEqual([false])
 })
 
-test("does not confirm a chat message against another session or claim work that Pi cannot persist yet", async () => {
-  const fixture = receiptFixture()
+test("does not send a chat message before Pi can persist it or read messages from another session", async () => {
+  const { receipts } = receiptFixture()
+  let sends = 0
   const handle = makeConversationAdapter({
-    receipts: fixture.receipts,
+    receipts,
     chat: {
       session: () => ({ getSessionId: () => "session-1", getSessionFile: () => "/session.jsonl", getEntries: () => [], getBranch: () => [] }),
-      sendMessage: () => { throw new Error("called before a durable chat existed") }
+      sendMessage: () => {
+        sends++
+        return Promise.resolve()
+      }
     }
   })
   const query = { kind: "chat-messages", objectId: "another-session" }
   const response = await Effect.runPromise(handle(request([chatCommand], [query])))
   expect(response.observations[0]?.reading.status).toBe("unknown")
   expect(response.results[0]?.outcome.status).toBe("unknown")
-  expect(fixture.calls()).toBe(0)
+  expect(sends).toBe(0)
 })
 
 const deciderConfig = JSON.stringify({ providers: [], models: { decider: "anthropic/decider-model" } })
@@ -210,16 +214,22 @@ const piReplacedBy = (argv: readonly [string, ...Array<string>]) =>
   })).pipe(Layer.provide(BunServices.layer))
 
 const unproductiveAsks = [
-  { name: "an unreadable orc config", config: "{", pi: ["sh", "-c", "echo 'Option A'"] },
-  { name: "a config without models.decider", config: JSON.stringify({ providers: [] }), pi: ["sh", "-c", "echo 'Option A'"] },
-  { name: "Pi failing to start", config: deciderConfig, pi: ["orc-test-missing-pi-binary"] },
-  { name: "Pi exiting without a reply", config: deciderConfig, pi: ["sh", "-c", "echo 'provider refused' >&2; exit 3"] },
-  { name: "Pi timing out", config: deciderConfig, pi: ["sleep", "5"] },
-  { name: "an empty reply", config: deciderConfig, pi: ["sh", "-c", "printf '\\n'"] }
-] satisfies ReadonlyArray<{ readonly name: string; readonly config: string; readonly pi: readonly [string, ...Array<string>] }>
+  { name: "an unreadable Orc config", config: "{", pi: ["sh", "-c", "echo 'Option A'"], reason: "Could not read the Orc config." },
+  {
+    name: "a config without models.decider", config: JSON.stringify({ providers: [] }), pi: ["sh", "-c", "echo 'Option A'"],
+    reason: "The Orc config has no models.decider."
+  },
+  { name: "Pi failing to start", config: deciderConfig, pi: ["orc-test-missing-pi-binary"], reason: "Could not start Pi or read its output." },
+  {
+    name: "Pi exiting with private stderr and no reply", config: deciderConfig, pi: ["sh", "-c", "echo 'AUTH=test-only-secret; Which option?' >&2; exit 3"],
+    reason: "Pi exited with code 3 without a usable reply."
+  },
+  { name: "Pi timing out", config: deciderConfig, pi: ["sleep", "5"], reason: "Pi timed out before returning a usable reply." },
+  { name: "an empty reply", config: deciderConfig, pi: ["sh", "-c", "printf '\\n'"], reason: "Pi returned an empty reply." }
+] satisfies ReadonlyArray<{ readonly name: string; readonly reason: string; readonly config: string; readonly pi: readonly [string, ...Array<string>] }>
 
-for (const { name, config, pi } of unproductiveAsks) {
-  test(`does not leave the ask stuck at unknown after ${name}`, async () => {
+for (const { name, config, pi, reason } of unproductiveAsks) {
+  test(`does not leak private details or leave the ask stuck at unknown after ${name}`, async () => {
     const home = await mkdtemp(join(tmpdir(), "orc-conversation-adapter-"))
     try {
       await writeFile(join(home, "config.json"), config)
@@ -227,7 +237,7 @@ for (const { name, config, pi } of unproductiveAsks) {
       const failed = await Effect.runPromise(makeConversationAdapter({ receipts, ask: makePiAssistant(home, 500) })(request([askCommand])).pipe(
         Effect.provide(Layer.merge(BunServices.layer, piReplacedBy(pi)))
       ))
-      expect(failed.results[0]?.outcome.status).toBe("unknown")
+      expect(failed.results[0]?.outcome).toEqual({ status: "unknown", reason: reason + " Retry with the same command key." })
       const retry = await Effect.runPromise(makeConversationAdapter({ receipts, ask: () => Effect.succeed("Option A") })(request([askCommand])))
       expect(retry.results[0]?.outcome).toEqual({ status: "confirmed", value: { questionId: "choose", questionRevision: 1, reply: "Option A" } })
     } finally {
@@ -251,6 +261,22 @@ const chatFixture = (send: (entries: Array<unknown>, message: Parameters<PiChat[
 const append = (entries: Array<unknown>, message: Parameters<PiChat["sendMessage"]>[0]) => {
   entries.push({ type: "custom_message", id: "orc-" + entries.length, ...message })
 }
+
+test("does not hide a confirmed chat send after a lost acknowledgment and session change", async () => {
+  const fixture = chatFixture((entries, message) => {
+    append(entries, message)
+    return Promise.resolve()
+  })
+  const { receipts } = receiptFixture("stored-then-lost")
+  const handle = makeConversationAdapter({ receipts, chat: fixture.chat })
+  const batch = request([chatCommand])
+  expect((await Effect.runPromise(handle(batch))).results[0]?.outcome.status).toBe("unknown")
+  fixture.activate("session-2")
+  expect((await Effect.runPromise(handle(batch))).results[0]?.outcome).toEqual({
+    status: "confirmed", value: { sessionId: "session-1", messageId: "orc-1" }
+  })
+  expect(fixture.sends()).toBe(1)
+})
 
 const sentMessages = (entries: ReadonlyArray<unknown>) => entries.filter((entry) => typeof entry === "object" && entry !== null && "customType" in entry)
 

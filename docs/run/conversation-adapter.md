@@ -36,8 +36,9 @@ A release removes an unconfirmed claim, so the next claim for that key returns `
 The adapter writes no task or receipt files.
 
 The adapter releases the claim only when the failure shows that nothing reached the chat or the question.
-The result is then `unknown`, and a retry with the same command key runs the work again.
-When the work may have taken effect, the claim stays and the result stays `unknown` until the adapter finds that effect.
+The result is then `unknown` with the reason for the failure, and a retry with the same command key runs the work again.
+The assistant failure reason does not include Pi's error output, the prompt, or environment values.
+When the adapter cannot tell whether the message or reply was stored, it keeps the claim and returns `unknown` until it finds a result.
 
 | Work | Released after | Kept after |
 | --- | --- | --- |
@@ -47,7 +48,8 @@ When the work may have taken effect, the claim stays and the result stays `unkno
 Chat sends require an active, persistent session with at least one user or assistant turn.
 Pi receives the message without starting a model turn.
 If the send confirmation is lost, the adapter looks for the original key in the Pi session and does not send again.
-If the entry is not found, the result remains `unknown`.
+If the entry is not found and the receipt is still pending, the result remains `unknown`.
+Once a receipt is confirmed, a retry returns the original session and message IDs even when a different session is active.
 
 If an assistant reply was stored before the confirmation was lost, the same command returns that reply with its original revision.
 If the reply was not stored, the command stays `unknown` rather than launching Pi again.

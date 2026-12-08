@@ -53,5 +53,5 @@ export const makeConversationAdapter = <R = never>(ports: ConversationPorts<R>) 
 
 export const makePiAssistant = (home: string, timeoutMillis: number) => {
   const ask = askPiAssistant(home, timeoutMillis)
-  return (request: Parameters<typeof ask>[0]) => ask(request).pipe(Effect.mapError(() => new NoEffect()))
+  return (request: Parameters<typeof ask>[0]) => ask(request).pipe(Effect.mapError(({ reason }) => new NoEffect({ reason })))
 }

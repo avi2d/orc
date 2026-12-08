@@ -7,7 +7,7 @@ export type Outcome = typeof AdapterResponseV1.Type.results[number]["outcome"]
 
 export class ConversationUnavailable extends Schema.TaggedError<ConversationUnavailable>()("ConversationUnavailable", {}) {}
 
-export class NoEffect extends Schema.TaggedError<NoEffect>()("NoEffect", {}) {}
+export class NoEffect extends Schema.TaggedError<NoEffect>()("NoEffect", { reason: Schema.NonEmptyString }) {}
 
 export interface ReceiptIdentity {
   readonly key: Command["key"]
@@ -30,8 +30,6 @@ export interface ConversationReceipts {
 
 type Recoverable<R> = (maySend: boolean, identity: ReceiptIdentity) => Effect.Effect<Schema.Json, ConversationUnavailable | NoEffect, R>
 
-const unsent = { status: "unknown", reason: "Nothing was sent, so the same command can run again" } satisfies Outcome
-
 export const withReceipt = <R>(receipts: ConversationReceipts, command: Command, content: ReadonlyArray<string | number>, transport: Recoverable<R>) =>
   Effect.gen(function*() {
     const fingerprint = createHash("sha256").update(JSON.stringify(content)).digest("hex")
@@ -47,6 +45,8 @@ export const withReceipt = <R>(receipts: ConversationReceipts, command: Command,
         return yield* transport(receipt.kind === "claimed", identity).pipe(
           Effect.tap((value) => receipts.confirm(identity, value)),
           Effect.map((value): Outcome => ({ status: "confirmed", value })),
-          Effect.catchTag("NoEffect", () => Effect.as(receipts.release(identity), unsent)))
+          Effect.catchTag("NoEffect", ({ reason }) => Effect.as(receipts.release(identity), {
+            status: "unknown", reason: reason + " Retry with the same command key."
+          } satisfies Outcome)))
     }
   }).pipe(Effect.catchTag("ConversationUnavailable", () => Effect.succeed({ status: "unknown", reason: "No confirmed result for this command" } satisfies Outcome)))
