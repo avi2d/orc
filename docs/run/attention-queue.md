@@ -218,6 +218,7 @@ Run the command the outcome names to carry out the option.
 `orc attention answer` only records the choice and closes the item.
 It refuses a review question, a worker question, an overdue wait or an unasked question and names the task to answer with `orc backlog answer` instead.
 It also refuses an item that a closed task no longer keeps, and says the item is no longer open.
+It refuses a question or hold item whose task is not in the backlog, says so, and leaves the item open.
 
 A held task whose `--until` date has passed opens an `overdue-wait` item, owned by the user and asked at the start of the next day on the machine local clock.
 Answering the hold closes the item with the hold's answer.
@@ -242,13 +243,15 @@ On a machine without a backlog, the JSON command prints an empty queue.
 
 ## Closing a task
 
-Closing a task withdraws the items open at the time of the close.
+Closing a task withdraws the items open at the time of the close, except a `pr-closed` item.
+When the closing carries a PR, the close also keeps its `pr-ready` and `check-red` items.
 The beat can open new items about the run's failure or the PR it tracks after the close.
 An answered item leaves `decided` when its task closes.
 When the Inbox record of an item cannot be written during the close, the close fails with an error that names the task, and the item stays on disk.
 Orc then leaves a question, hold, `failing-command` or `machine-unreached` item of that task out of `orc attention` and `orc attention --json`.
 It does the same for a `pr-ready` or `check-red` item when the closing carries no PR.
 The next beat withdraws the item.
+A question or hold item whose task is not in the backlog stays out of `orc attention` and `orc attention --json`.
 
 ## Run the attention tool
 

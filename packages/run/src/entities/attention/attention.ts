@@ -375,11 +375,7 @@ export const answerItem = (root: string, id: string, answer: typeof AnswerWords.
         return { kind: "task closed", task: item.task } as const
       }
       if (taskItemKinds.has(item.kind)) {
-        if (task === undefined) {
-          yield* withdrawItem(root, id, "task removed", answer.at)
-          return { kind: "task removed", task: item.task } as const
-        }
-        return { kind: "answered elsewhere", task: item.task } as const
+        return { kind: task === undefined ? "task removed" : "answered elsewhere", task: item.task } as const
       }
     }
     return yield* closeItem(root, id, { ...answer, decider: "owner" })

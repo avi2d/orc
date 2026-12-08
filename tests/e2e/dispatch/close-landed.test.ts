@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { type Fixture, orcOk, runOrc, runnerTimeout, withFixture } from "../runner-helpers"
 import type { AttentionItem } from "../../../packages/run/src/entities/attention/index"
@@ -141,10 +141,26 @@ for (const kind of ["review-question", "worker-question", "overdue-wait", "unask
       expect(answer.exitCode).toBe(1)
       expect(answer.stderr).toContain("orc-2 was removed")
       expect(answer.stderr).not.toContain("orc backlog answer")
-      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "withdrawn", reason: "task removed" } })
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
     })
   }, runnerTimeout)
 }
+
+test("answering a question while a live grab hides its task does not withdraw the question", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", {})
+    const file = await openItem(fixture, "orc-1", "review-question")
+    const id = "orc-1.review-question.record"
+    const taskFile = backlog(fixture, "new", "orc-1.md")
+    const grabbed = backlog(fixture, "new", ".orc-1.grab-" + process.pid.toString() + "-" + crypto.randomUUID() + ".tmp")
+    await rename(taskFile, grabbed)
+    const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
+    await rename(grabbed, taskFile)
+    expect(answer.exitCode).toBe(1)
+    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+    expect(await attention(fixture)).toMatchObject({ items: [expect.objectContaining({ id })] })
+  })
+}, runnerTimeout)
 
 test("a parked child closed as landed stays visible as done with its landing PR without touching its branch", async () => {
   await withFixture(async (fixture) => {
