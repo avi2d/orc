@@ -139,7 +139,7 @@ for (const outcome of ["succeeded", "failed", "stopped"] as const) {
         expect(reading).toMatchObject({
           status: "fresh", value: { state: "finished", outcome, queueId: "77", runId: null }
         })
-        if (reading?.status !== "fresh") throw new Error("Expected a fresh terminal reading")
+        if (reading.status !== "fresh") throw new Error("Expected a fresh terminal reading")
         expect(reading.observedAt).toBeGreaterThanOrEqual(before)
         expect(reading.observedAt).toBeLessThanOrEqual(Date.now())
       }
