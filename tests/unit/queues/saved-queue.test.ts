@@ -74,6 +74,15 @@ const taskIds = (status: Option.Option<Outcome<PueueStatus>>): ReadonlyArray<str
 
 const jobsOf = (reading: QueueReadings): ReadonlyArray<string> => reading.machines.flatMap((machine) => taskIds(machine.status));
 
+const readSaved = (layer: ReturnType<typeof feedAt>, check: (value: QueueReadings) => void) =>
+  Effect.runPromise(Effect.gen(function* () {
+    const { shown } = yield* (yield* QueueFeed).read;
+    expect(shown.kind).toBe("saved");
+    if (shown.kind !== "saved") return;
+    check(shown.value);
+    expect(shown.at).toBe(DateTime.toEpochMillis(t0));
+  }).pipe(Effect.scoped, Effect.provide(layer), Effect.provideService(ReadModeReference, "live"), Effect.provide(TestClock.layer())));
+
 describe("a queue snapshot newer than its source timestamp", () => {
   test(
     "writes through the shared throttle and restores the newer jobs with their source time",
@@ -96,16 +105,10 @@ describe("a queue snapshot newer than its source timestamp", () => {
           }).pipe(Effect.scoped, Effect.provide(live), Effect.provideService(ReadModeReference, "live"), Effect.provide(TestClock.layer())),
         );
         const restored = feedAt(directory, Effect.never);
-        await Effect.runPromise(
-          Effect.gen(function* () {
-            const { shown } = yield* (yield* QueueFeed).read;
-            expect(shown.kind).toBe("saved");
-            if (shown.kind !== "saved") return;
-            expect(jobsOf(shown.value)).toContain("99");
-            expect(shown.at).toBe(DateTime.toEpochMillis(t0));
-            expect(Option.isSome(shown.value.actions.runs)).toBe(true);
-          }).pipe(Effect.scoped, Effect.provide(restored), Effect.provideService(ReadModeReference, "live"), Effect.provide(TestClock.layer())),
-        );
+        await readSaved(restored, (value) => {
+          expect(jobsOf(value)).toContain("99");
+          expect(Option.isSome(value.actions.runs)).toBe(true);
+        });
       }),
     30_000,
   );
@@ -127,14 +130,10 @@ test("CI snapshot mode neither drops saved pueue during loading nor restores or 
       fromSnapshot: true,
       read: Effect.never,
     });
-    await Effect.runPromise(Effect.gen(function* () {
-      const { shown } = yield* (yield* QueueFeed).read;
-      expect(shown.kind).toBe("saved");
-      if (shown.kind !== "saved") return;
-      expect(jobsOf(shown.value)).toEqual(Object.keys(jobsA.tasks));
-      expect(shown.at).toBe(DateTime.toEpochMillis(t0));
-      expect(Option.isNone(shown.value.actions.runs)).toBe(true);
-    }).pipe(Effect.scoped, Effect.provide(loading), Effect.provideService(ReadModeReference, "live"), Effect.provide(TestClock.layer())));
+    await readSaved(loading, (value) => {
+      expect(jobsOf(value)).toEqual(Object.keys(jobsA.tasks));
+      expect(Option.isNone(value.actions.runs)).toBe(true);
+    });
 
     const ready = feedAt(directory, Effect.succeed({ ...ok(jobsB), capturedAt: t0 }), {
       repo: fixtureActionsRepo,
