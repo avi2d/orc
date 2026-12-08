@@ -31,6 +31,12 @@ const createTables = `
     outcome TEXT, observed_at INTEGER
   ) STRICT;
   CREATE INDEX IF NOT EXISTS active_attempts ON attempts (home_id, task_id) WHERE outcome IS NULL;
+  CREATE TABLE IF NOT EXISTS review_receipts (
+    home_id TEXT NOT NULL, task_id TEXT NOT NULL, attempt_id TEXT NOT NULL, action TEXT NOT NULL,
+    input TEXT NOT NULL, result TEXT, running INTEGER NOT NULL DEFAULT 0 CHECK (running IN (0, 1)),
+    PRIMARY KEY (home_id, task_id, attempt_id, action)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS running_reviews ON review_receipts (home_id) WHERE running = 1;
   CREATE TABLE IF NOT EXISTS questions (
     attempt TEXT NOT NULL REFERENCES attempts (id), question TEXT NOT NULL, revision INTEGER NOT NULL,
     text TEXT NOT NULL, deadline INTEGER, closed INTEGER NOT NULL DEFAULT 0, words TEXT, PRIMARY KEY (attempt, question)

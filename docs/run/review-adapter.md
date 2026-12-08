@@ -4,25 +4,35 @@ kind: reference
 # Review adapter
 
 `makeReviewAdapter` handles [v1 adapter requests](dispatch-contract.md) that start a review of one task attempt.
+`serveReview` supplies the Orc runner and uses the executor's SQLite receipts.
 No installed command uses this handler yet.
-The review itself stays with the runner the caller passes in.
-The adapter owns the request envelope and the delivery receipts.
 
 ## Supported work
 
 | Work | Input | Confirmed result |
 | --- | --- | --- |
-| Execute `review.run` | `reviewRequestId` and a `review` JSON object. | The JSON object the runner returned. |
+| Execute `review.run` | `reviewRequestId` and a `review` object with pinned `base` and `head` commit IDs. | A `review-result.v1` object. |
 
 The command key needs an attempt ID, and its action ID is `review.run:<reviewRequestId>`.
 A command without an attempt ID, with another action ID, or with unexpected fields is `rejected`.
 Other commands return `unsupported`, and so does every query, because the adapter reads no facts.
 An empty request does not call the receipt store or the runner, so it starts no [Pi](https://pi.dev) and reads no quota.
 
+## Review input and capacity
+
+The caller resolves the attempt to a protected checkout and supplies the reviewer accounts and their prepared Orc sandboxes.
+The command cannot supply a checkout path, account, or sandbox.
+The review package reads the diff and takes path rules from the pinned base commit.
+The runner reads one quota snapshot and checks each candidate against the reading for its configured account.
+If a required reviewer lacks quota, the runner saves a `Blocked` result without starting Pi or taking a slot.
+Before the first Pi turn, the runner reserves a slot against the executor's home and machine limits.
+The review holds that slot through its Pi turns and releases it when the run ends.
+If the executor process dies before releasing it, the receipt remains pending and the slot stays reserved.
+
 ## Receipts and lost confirmations
 
-The caller supplies a receipt store backed by the dispatcher's [SQLite](https://sqlite.org) database.
-It binds the full command key to the `review` input and returns one of four answers.
+The executor's [SQLite](https://sqlite.org) receipt store binds the full command key to its input.
+It returns one of four answers.
 
 | Answer | Meaning | Adapter result |
 | --- | --- | --- |
@@ -34,8 +44,8 @@ It binds the full command key to the `review` input and returns one of four answ
 A store that cannot verify its state returns an error, and the adapter answers `unknown` rather than accepting again.
 A retry keeps the whole command unchanged.
 If the reply that carried a saved result is lost, the same command returns the saved result again.
-If the acceptance or the save is lost, the key stays `pending` and the result stays `unknown`.
-A persistent `unknown` is never a reason to retry the same key.
+If the runner cannot save a result after accepting a command, a repeat returns `unknown`.
+The adapter does not start a second review for that key.
 A new review of the same attempt, even at the same commit, needs a new `reviewRequestId`.
 
 ## Related topics

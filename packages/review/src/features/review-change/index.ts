@@ -27,10 +27,10 @@ const mergeFindings = (held: Array<ReviewFinding>, later: ReadonlyArray<ReviewFi
   }
 }
 
-export const reviewChange = Effect.fnUntraced(function*(
+export const reviewChange = Effect.fnUntraced(function*<E>(
   input: ReviewInputV1,
-  { roomOf, runAgent }: { readonly roomOf: RoomReader; readonly runAgent: AgentRunner }
-): Effect.fn.Return<ReviewResultV1> {
+  { roomOf, runAgent }: { readonly roomOf: RoomReader; readonly runAgent: AgentRunner<E> }
+): Effect.fn.Return<ReviewResultV1, E> {
   const result = resultFor(input)
   const picked = pickReviewers(input, roomOf)
   if (Result.isFailure(picked)) return { ...result, status: "Blocked", reason: picked.failure }

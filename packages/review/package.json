@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./review-input": "./src/entities/review-input/index.ts"
+    ".": "./src/index.ts"
   },
   "dependencies": {
     "@avi2dg/orc-schema": "workspace:*",

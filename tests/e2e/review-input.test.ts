@@ -2,7 +2,7 @@ import { test, expect } from "bun:test"
 import { mkdtemp, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { loadReviewInput } from "@avi2dg/orc-review/review-input"
+import { loadReviewInput } from "@avi2dg/orc-review"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 
