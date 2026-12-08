@@ -219,6 +219,7 @@ Run the command the outcome names to carry out the option.
 It refuses a review question, a worker question, an overdue wait or an unasked question and names the task to answer with `orc backlog answer` instead.
 It also refuses an item that a closed task no longer keeps, and says the item is no longer open.
 It refuses a question or hold item whose task is not in the backlog, says so, and leaves the item open.
+It refuses any item while a command is rewriting its closed task, and asks you to run it again.
 
 A held task whose `--until` date has passed opens an `overdue-wait` item, owned by the user and asked at the start of the next day on the machine local clock.
 Answering the hold closes the item with the hold's answer.
@@ -253,6 +254,7 @@ Orc then leaves a question, hold, `failing-command` or `machine-unreached` item 
 It does the same for a `pr-ready` or `check-red` item when the closing carries no PR.
 The next beat withdraws the item.
 A question or hold item whose task is not in the backlog stays out of `orc attention` and `orc attention --json`.
+While a command rewrites a closed task's file, only that task's `pr-closed` items are listed.
 
 ## Run the attention tool
 
