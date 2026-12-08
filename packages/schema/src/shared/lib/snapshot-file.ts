@@ -5,7 +5,20 @@ import { type Outcome, unreachable } from "./reading";
 const observedAt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const identifier = Schema.String.check(Schema.isPattern(/\S/u));
 
-export const observationOf = <const Kind extends string, S extends Schema.Top>(kind: Kind, value: S) =>
+export const observationOf = <const Kind extends string, S extends Schema.Top>(
+  kind: Kind,
+  value: S,
+): Schema.Struct<{
+  readonly schema: Schema.Literal<"orc.observation.v1">;
+  readonly kind: Schema.Literal<Kind>;
+  readonly objectId: typeof identifier;
+  readonly reading: Schema.Union<
+    readonly [
+      Schema.Struct<{ readonly status: Schema.Literals<readonly ["fresh", "stale"]>; readonly observedAt: typeof observedAt; readonly value: S }>,
+      Schema.Struct<{ readonly status: Schema.Literals<readonly ["unknown", "unsupported"]>; readonly reason: typeof identifier }>,
+    ]
+  >;
+}> =>
   Schema.Struct({
     schema: Schema.Literal("orc.observation.v1"),
     kind: Schema.Literal(kind),

@@ -37,26 +37,26 @@ test("saved schedules reuse pinned blobs instead of spawning git on every poll, 
     expect(yield* read).toEqual([["example/first", "workflow-1"]]);
     expect(calls).toBe(1);
 
-    snapshot = observation([entry("example/renamed")]);
-    expect(yield* read).toEqual([["example/renamed", "workflow-1"]]);
+    const readAfter = (next: string, expected: Array<Array<string>>) => {
+      snapshot = next;
+      return Effect.map(read, (rows) => expect(rows).toEqual(expected));
+    };
+    const renamed = [["example/renamed", "workflow-1"]];
+    const other = "/other-checkout";
+    const second = "b".repeat(40);
+
+    yield* readAfter(observation([entry("example/renamed")]), renamed);
     expect(calls).toBe(1);
 
-    snapshot = observation([entry("example/renamed", "/checkout", sha, path, "disabled")]);
-    expect(yield* read).toEqual([]);
+    yield* readAfter(observation([entry("example/renamed", "/checkout", sha, path, "disabled")]), []);
     expect(calls).toBe(1);
 
-    snapshot = observation([entry("example/renamed")]);
-    expect(yield* read).toEqual([["example/renamed", "workflow-1"]]);
+    yield* readAfter(observation([entry("example/renamed")]), renamed);
     expect(calls).toBe(1);
 
-    snapshot = observation([entry("example/renamed", "/checkout", "b".repeat(40))]);
-    expect(yield* read).toEqual([["example/renamed", "workflow-2"]]);
-
-    snapshot = observation([entry("example/renamed", "/other-checkout", "b".repeat(40))]);
-    expect(yield* read).toEqual([["example/renamed", "workflow-3"]]);
-
-    snapshot = observation([entry("example/renamed", "/other-checkout", "b".repeat(40), ".github/workflows/other.yml")]);
-    expect(yield* read).toEqual([["example/renamed", "workflow-4"]]);
+    yield* readAfter(observation([entry("example/renamed", "/checkout", second)]), [["example/renamed", "workflow-2"]]);
+    yield* readAfter(observation([entry("example/renamed", other, second)]), [["example/renamed", "workflow-3"]]);
+    yield* readAfter(observation([entry("example/renamed", other, second, ".github/workflows/other.yml")]), [["example/renamed", "workflow-4"]]);
     expect(calls).toBe(4);
   }).pipe(Effect.provide(layer)));
 });

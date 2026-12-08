@@ -150,7 +150,7 @@ const machineSources = (kind: "pueue" | "task", entries: ReadonlyArray<MachineOu
 
 export const nextUp = (readings: NextReadings): NextUp => {
   const { now, zone } = readings;
-  const machine = (readings.schedules ?? []).map((read) => {
+  const scheduleReads = (readings.schedules ?? []).map((read) => {
     const owned = read.outcome.kind === "ok" ? read.outcome.value.filter((schedule) => schedule.kind !== "agent" || ownAgent(schedule.name)) : [];
     const timed = owned.map((schedule) => timedOf(schedule, now, zone));
     const rows = machineRows(timed, readings.local).filter((row) => row.at === undefined || millis(row.at) > millis(now));
@@ -166,9 +166,9 @@ export const nextUp = (readings: NextReadings): NextUp => {
       : read.value.filter((entry) => millis(entry.at) > millis(now)).map((entry) => ({ kind: "task", what: entry.name, at: entry.at, everySeconds: undefined, machine: taskMachine })),
   );
   return {
-    rows: [...machine.flatMap(({ rows }) => rows), ...pueueRows, ...taskRows].toSorted(soonestFirst),
+    rows: [...scheduleReads.flatMap(({ rows }) => rows), ...pueueRows, ...taskRows].toSorted(soonestFirst),
     sources: [
-      ...machine.map(({ source }) => source),
+      ...scheduleReads.map(({ source }) => source),
       ...machineSources(
         "pueue",
         readings.pueues.map((pueue) => ({ machine: pueue.machine, outcome: pueue.status })),

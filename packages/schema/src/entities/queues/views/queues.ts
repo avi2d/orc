@@ -134,7 +134,7 @@ const newestFirst = (a: ActionRun, b: ActionRun): number => DateTime.toEpochMill
 const actionViews = (runs: ReadonlyArray<ActionRun>): ReadonlyArray<ActionView> =>
   runs.toSorted(newestFirst).map((run) => ({ title: run.displayTitle, workflow: run.workflowName, running: run.status === "in_progress" }));
 
-export interface ActionObservation {
+interface ActionObservation {
   readonly status: "fresh" | "stale";
   readonly capturedAt: DateTime.Utc;
 }
