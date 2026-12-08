@@ -34,8 +34,9 @@ export default defineConfig({
     {
       name: "review-imports-package",
       severity: "error",
+      comment: "The review package reaches no other workspace package but @avi2dg/orc-schema.",
       from: { path: "^packages/review/" },
-      to: { path: "^packages/", pathNot: "^packages/review/" },
+      to: { path: "^packages/", pathNot: "^packages/(review|schema)/" },
     },
     {
       name: "herdr-app-imports-package",
