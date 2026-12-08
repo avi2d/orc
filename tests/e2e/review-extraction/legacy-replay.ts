@@ -4,6 +4,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, FileSystem, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../../packages/run/src/entities/agent/index"
+import { executorForRun } from "../../../packages/run/src/entities/executor/index"
 import { reviewRound } from "../../../packages/run/src/features/running-a-task/run-finish"
 import type { HistoryRun } from "../../../packages/run/src/features/running-a-task/run-record"
 import type { ReviewerPick, RunCheckpoints, SandboxOps } from "../../../packages/run/src/features/running-a-task/run-ops"
@@ -120,7 +121,7 @@ export const legacyReplay = async (
       git: "git", runId: "scripted-replay", branch: "refs/heads/replay", started: "", taskPath: join(runDir, "task.md"),
       agent: { ...reviewer, kind: "implementer" }, fixer: { ...reviewer, kind: "fixer" },
       instructions: null, sandbox: "none", machine: null,
-      asks: { runDir, askDir: runDir, extensionFile: "", waitSeconds: 0, priorOpen: [],
+      asks: { runDir, askDir: runDir, extensionFile: "", waitSeconds: 0, priorOpen: [], executor: executorForRun(runDir),
         state: { next: 1, asked: null, timedOut: null, asks: [], recorded: new Set(), corrected: new Map(), correctionsSent: 0 } },
       delivery: { kind: "direct-PR", opener, reviewers }
     }
