@@ -1,10 +1,10 @@
-import { Clock, Duration, Effect, type FileSystem, Option, Schema } from "effect"
+import { Clock, Duration, Effect, type FileSystem, Option, Result, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
-import { type ExecutorCommand, type CommandOutcome, type AttemptKey, decodeQueueInput, openExecutor, recordAnswer } from "../../entities/executor/index"
+import { type ExecutorCommand, type CommandOutcome, type AttemptKey, decodeQueueInput, openExecutor } from "../../entities/executor/index"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest, decodeAdapterResponse } from "../../shared/dispatch-contract/index"
 import { TaskId } from "../../shared/lib/index"
 import { capture, type Command, RunnerError } from "../../shared/process/index"
-import { enqueue, readAttempt, refreshAttempts } from "./executor-queue"
+import { answerQuestion, enqueue, readAttempt, refreshAttempts } from "./executor-queue"
 
 type Request = typeof AdapterRequestV1.Type
 type Response = typeof AdapterResponseV1.Type
@@ -25,9 +25,12 @@ const prepare = Effect.fnUntraced(function*(command: ExecutorCommand) {
   const attemptKey: AttemptKey = { ...key, attemptId }
   if (command.kind === "answer-question") return { kind: "answer", key: attemptKey, command } as const
   if (command.operation !== "enqueue") return { kind: "invalid", key, outcome: unsupported("The executor does not support " + command.operation) } as const
-  yield* decodeTaskId(key.taskId)
-  const input = yield* decodeQueueInput(command.input, { onExcessProperty: "error" })
-  return { kind: "enqueue", key: attemptKey, input } as const
+  const decoded = yield* Effect.result(Effect.gen(function*() {
+    yield* decodeTaskId(key.taskId)
+    return yield* decodeQueueInput(command.input, { onExcessProperty: "error" })
+  }))
+  if (Result.isFailure(decoded)) return { kind: "invalid", key, outcome: rejected("Invalid executor enqueue key or input") } as const
+  return { kind: "enqueue", key: attemptKey, input: decoded.success } as const
 })
 
 const observation = (query: Request["queries"][number], reading: Response["observations"][number]["reading"]): Response["observations"][number] =>
@@ -47,7 +50,7 @@ export const serveExecutor = (text: string, self: Command, dir: string): Effect.
         : Effect.succeed(observation(query, unsupported("The executor does not support " + query.kind))))
       const results = yield* Effect.forEach(commands, (command) => Effect.gen(function*() {
         const outcome: CommandOutcome = command.kind === "invalid" ? command.outcome
-          : command.kind === "answer" ? yield* recordAnswer(executor, command.key, command.command)
+          : command.kind === "answer" ? yield* answerQuestion(executor, command.key, command.command, tasks)
           : yield* enqueue(executor, self, command.key, command.input)
         return { key: command.key, outcome }
       }))

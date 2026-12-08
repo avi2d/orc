@@ -44,7 +44,8 @@ const rejected = (reason: string): CommandOutcome => ({ status: "rejected", reas
 export const recordAnswer = (
   executor: Executor,
   key: AttemptKey,
-  answer: Pick<Extract<ExecutorCommand, { kind: "answer-question" }>, "questionId" | "questionRevision" | "words">
+  answer: Pick<Extract<ExecutorCommand, { kind: "answer-question" }>, "questionId" | "questionRevision" | "words">,
+  hasLiveJob: boolean
 ): Effect.Effect<CommandOutcome, RunnerError> =>
   sql("accept an answer", () => executor.db.transaction((): CommandOutcome => {
     const { db } = executor
@@ -64,6 +65,7 @@ export const recordAnswer = (
     if (current === null || current.revision !== questionRevision || (current.deadline !== null && current.deadline <= Date.now()) || current.words !== null) {
       return rejected("This attempt no longer waits for that question revision")
     }
+    if (!hasLiveJob) return { status: "unknown", reason: "The runner cannot verify a running or paused Pueue job for this answer" }
     db.query("INSERT INTO answers (attempt, action, question, revision, words) VALUES (?, ?, ?, ?, ?)").run(id, key.action, questionId, questionRevision, words)
     db.query("UPDATE questions SET words = ? WHERE attempt = ? AND question = ?").run(words, id, questionId)
     return accepted

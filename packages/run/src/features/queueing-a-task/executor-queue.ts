@@ -2,7 +2,7 @@ import { Effect, FileSystem, Option, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import {
   activeAttempts, attemptById, attemptInputPath, attemptObjectId, type AttemptKey, type CommandOutcome, type Executor, executorGroup, executorLaunchEnv,
-  finishAttempt, markQueued, openQuestions, type QueueInput, receiptLabel, reserveAttempt
+  finishAttempt, markQueued, openQuestions, type QueueInput, receiptLabel, recordAnswer, reserveAttempt
 } from "../../entities/executor/index"
 import type { AdapterResponseV1 } from "../../shared/dispatch-contract/index"
 import { type Command, decodeJson, PueueState, PueueStatus, type PueueTask, pueue, ensureGroup, type RunnerError } from "../../shared/process/index"
@@ -47,6 +47,21 @@ export const refreshAttempts = (executor: Executor, now: number): Effect.Effect<
     return queue.value.tasks
   })
 
+export const answerQuestion = Effect.fnUntraced(function*(executor: Executor, key: AttemptKey, answer: Parameters<typeof recordAnswer>[2], tasks: PueueState["tasks"] | null): Effect.fn.Return<CommandOutcome, RunnerError> {
+  const receipt = yield* attemptById(executor.db, attemptObjectId(key))
+  const job = receipt === null || tasks === null ? null : matchingJob(tasks, receipt)
+  const status = job === null ? null : Option.getOrNull(stateOf(job.status))
+  return yield* recordAnswer(executor, key, answer, status !== null && ("Running" in status || "Paused" in status))
+})
+
+const ExecutorGroups = Schema.Struct({ [executorGroup]: Schema.Struct({ parallel_tasks: Schema.Int }) })
+
+const prepareGroup = Effect.fnUntraced(function*(slots: number) {
+  yield* ensureGroup(executorGroup, ["--parallel", String(slots)])
+  const groups = yield* pueue(["group", "--json"]).pipe(Effect.flatMap((text) => decodeJson(text, ExecutorGroups, "pueue group --json")))
+  if (groups[executorGroup].parallel_tasks !== slots) yield* pueue(["parallel", String(slots), "--group", executorGroup])
+})
+
 const accepted = (queueId: string): CommandOutcome => ({ status: "confirmed", value: { queueId } })
 const unknown = (reason: string): CommandOutcome => ({ status: "unknown", reason })
 const rejected = (reason: string): CommandOutcome => ({ status: "rejected", reason })
@@ -57,7 +72,7 @@ export const enqueue = (executor: Executor, self: Command, key: AttemptKey, inpu
     if (home === undefined) return rejected("The runner does not serve this home")
     const existing = yield* attemptById(executor.db, attemptObjectId(key))
     if (existing === null) {
-      const ready = yield* Effect.option(ensureGroup(executorGroup, ["--parallel", String(executor.machine.slots)]))
+      const ready = yield* Effect.option(prepareGroup(executor.machine.slots))
       if (Option.isNone(ready)) return rejected("The runner cannot prepare the Pueue group")
     }
     const fs = yield* FileSystem.FileSystem
