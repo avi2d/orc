@@ -12,6 +12,7 @@ import { OrcRunError } from "../../shared/lib/index"
 import { sentBackAnswersOf } from "./worker-question"
 import { isNewHoldRelease } from "../../entities/review-gate/index"
 import { readReviewWait } from "./review-wait"
+import type { verifyRunBoundary } from "./run-boundary"
 
 const refuse = (message: string): Effect.Effect<never, OrcRunError> => Effect.fail(new OrcRunError({ message }))
 
@@ -131,7 +132,8 @@ const readPriorProgress = (db: Database, run: HistoryRun, prior: RunRecord): Eff
       : lastWriter?.name === "implement" ? { name: "implement", attempt: 1 } : undefined
     const implementSteps = steps.filter((step) => step.name === "implement")
     const implementPassed = implementSteps.some((step) => step.status === "passed")
-    const checksComplete = steps.some((step) => step.name === "checks" && (step.status === "passed" || step.status === "skipped"))
+    const lastChecks = steps.findLast((step) => step.name === "checks")
+    const checksComplete = lastChecks?.status === "passed" || lastChecks?.status === "skipped"
     const implementFile = implementSteps.flatMap((step) => step.piSessionFile === null ? [] : [step.piSessionFile]).at(-1) ?? null
     const implementRow = implementSteps.at(-1) ?? null
     const implementAgent = { agentFile: implementRow?.agentFile ?? null, model: implementRow?.model ?? null, thinking: implementRow?.thinking ?? null }
@@ -197,7 +199,7 @@ const carrySession = (run: HistoryRun, source: string | null, sessionId: string 
     const target = run.path.join(run.hostSessionsDir, source.slice(source.lastIndexOf("/") + 1))
     yield* run.fs.makeDirectory(run.path.dirname(target), { recursive: true }).pipe(
       Effect.andThen(() => run.fs.writeFileString(target, pointSessionAt(carried, run.worktreeDir))),
-      Effect.catchTag("PlatformError", () => Effect.succeed(undefined))
+      Effect.mapError((cause) => historyFailure("carry the session in", cause))
     )
     return { id: sessionId, file: target }
   })
@@ -296,7 +298,17 @@ const reviewWaitOf = (
   return { reviewWait: replaysSendBack ? { ...reviewWait, sentPerRound: [], askUserFindings: [] } : reviewWait }
 }
 
-export const buildResumePlan = (db: Database, run: HistoryRun): Effect.Effect<ResumePlan, OrcRunError> =>
+type VerifiedBoundary = Effect.Success<ReturnType<typeof verifyRunBoundary>>
+
+const stepWithoutSession = (boundary: VerifiedBoundary | undefined, skipImplement: boolean, carriedImplement: { readonly file: string } | null, fixCarry: FixCarry): { readonly name: string; readonly attempt: number } | null =>
+  boundary?.changes != null && ((!skipImplement && carriedImplement === null) || (boundary.step.name === "fix" && fixCarry.sessionFile === null))
+    ? boundary.step
+    : null
+
+const checksStillHold = (boundary: VerifiedBoundary | undefined, lastChecks: { readonly started: string } | undefined, fixes: ReadonlyArray<{ readonly ended: string }>): boolean =>
+  boundary == null || (boundary.step.name !== "rebase" && lastChecks !== undefined && fixes.every((fix) => fix.ended < lastChecks.started))
+
+export const buildResumePlan = (db: Database, run: HistoryRun, boundary?: VerifiedBoundary): Effect.Effect<ResumePlan, OrcRunError> =>
   Effect.gen(function*() {
     const answers = run.answers ?? []
     const empty: ResumePlan = { implementSessionId: null, implementSessionFile: null, inheritedImplement: null, skipImplement: false, skipChecks: false, answers, inheritedRounds: [], inheritedFixes: [], fixSessionId: null, fixSessionFile: null, fixRunning: false, handover: null, priorDir: null, cleanupPriorDir: null }
@@ -315,10 +327,15 @@ export const buildResumePlan = (db: Database, run: HistoryRun): Effect.Effect<Re
     const replaysSendBack = sentBackAnswersOf(pendingAnswers).length > 0
     const fixCarry = yield* fixCarryOf(run, progress, replaysSendBack || isNewHoldRelease(pendingAnswers))
     const skipImplement = progress.implementPassed && !replaysSendBack
-    const skipChecks = skipImplement && progress.checksComplete
+    const stranded = stepWithoutSession(boundary, skipImplement, carriedImplement, fixCarry)
+    if (stranded !== null) {
+      return yield* refuse("orc: cannot resume " + prior.id + ": " + stranded.name + " step " + stranded.attempt.toString() + " left uncommitted changes but its session cannot be carried")
+    }
     const inherited = skipImplement
       ? yield* inheritedCompletion(db, run, progress.priorId, fixCarry.storedFixes)
       : { inheritedRounds: [], inheritedFixes: [] }
+    const lastChecks = inherited.inheritedRounds.at(-1)
+    const skipChecks = skipImplement && progress.checksComplete && checksStillHold(boundary, lastChecks, inherited.inheritedFixes)
     const implementSafe = yield* retainedSessionIsSafe(run, priorDir, progress.implementSource, carriedImplement?.file ?? null)
     const fixSafe = yield* retainedSessionIsSafe(run, priorDir, progress.fixSource, fixCarry.sessionFile)
     return {

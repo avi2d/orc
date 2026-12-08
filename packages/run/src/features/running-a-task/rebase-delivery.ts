@@ -50,7 +50,7 @@ const pushRebase = Effect.fnUntraced(function*(run: HistoryRun, head: string) {
   }
 })
 
-export const runRebase = Effect.fnUntraced(function*(run: HistoryRun, rebase: NonNullable<HistoryRun["rebase"]>, lastWriter: WriterStep | null) {
+export const runRebase = Effect.fnUntraced(function*(run: HistoryRun, rebase: NonNullable<HistoryRun["rebase"]>, lastWriter: WriterStep | null, publicationStart: Effect.Effect<void, OrcRunError>) {
   if (run.delivery.kind !== "orc") {
     return yield* new OrcRunError({ message: "orc: a rebase run needs orc delivery" })
   }
@@ -59,6 +59,7 @@ export const runRebase = Effect.fnUntraced(function*(run: HistoryRun, rebase: No
     return yield* new OrcRunError({ message: "orc: cannot rebase " + run.branch + ": its local head differs from the observed PR head" })
   }
   yield* rebaseDelivery(run, run.delivery.opener, lastWriter)
+  yield* publicationStart
   yield* pushRebase(run, rebase.head)
   return { ...failedReport(run, "Rebased and pushed the existing PR branch."), completed: true, prLink: rebase.pr }
 })

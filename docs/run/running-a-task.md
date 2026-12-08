@@ -60,6 +60,9 @@ See [Delivery modes](delivery-modes.md) and [Task kinds](task-kinds.md).
 
 Orc creates `orc/<run-id>` unless you give `--branch <name>`.
 The name must pass `git check-ref-format --branch`.
+An existing branch is allowed unless another Orc home owns it.
+Deleting the local branch permits another home to claim the name.
+An ownership refusal names the owning home and its owner file.
 A run you start by hand with `orc run` runs without a per-agent sandbox by default.
 Pass `--sandbox nono` to sandbox it.
 Queued tasks always pass `--sandbox none`, so Pi and the checks run on the host without a per-agent sandbox.
@@ -88,13 +91,26 @@ A running tool is not interrupted by the idle limit.
 ## Resume a run
 
 In the same checkout, run `orc run --branch <name>`.
-Orc reuses the branch worktree and Pi session and skips steps that already passed.
+Orc checks the task, instructions, and branch worktree against the previous attempt's checkpoint before reusing its progress.
+If the run used `--instructions <file>`, pass the same file again.
 Include `--delivery direct-PR` again to resume that delivery mode.
 A resume uses the recorded sandbox and refuses a different `--sandbox` value.
 
-Orc removes its worktree at the end unless it contains uncommitted changes.
-It keeps and names a worktree with uncommitted changes.
-It also leaves a reused worktree outside `$ORC_HOME` in place.
+### When a resume stops
+
+After a caught error, Orc permits a retry when it can verify that the failed step left the copy unchanged.
+This includes a rebase conflict that Orc aborts and a local failure before PR publication starts.
+A failed PR operation or rebase push remains blocked when its remote result is unknown.
+If a step did not record its result, Orc names the step and stops instead of running it again.
+Inspect the run and its worktree before starting another attempt on a new branch.
+Orc keeps the worktree if it holds uncommitted changes or the last step did not record its result.
+
+### Runs started before checkpoints
+
+Orc looks for the newest commit in the recorded evidence from this or an earlier attempt on the same branch.
+If the copy is clean and its commit matches, Orc saves a checkpoint and continues.
+A resume stops if the result is unknown or the commit does not match, such as when a rebase changed the commit without recording it.
+The refusal shows how to start the task again on a new branch.
 
 ## Results
 
@@ -122,4 +138,5 @@ For `--sandbox none` with a Pi login provider, Pi uses your own compaction setti
 With the nono sandbox, orc pins each agent model window in `models.json` as that provider model override `contextWindow`.
 
 Orc puts its worktrees under `$ORC_HOME/worktrees/<project>-<hash>/<branch>`, where `<hash>` is the first 8 hex digits of the SHA-256 of the checkout path.
-A resumed run can also reuse an older worktree found by Git.
+A resumed run can reuse the worktree recorded by its previous attempt.
+Orc records the owning home beside the branch lock in Git's common directory.

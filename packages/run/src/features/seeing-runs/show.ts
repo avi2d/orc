@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite"
 import { Effect, Schema } from "effect"
 import {
   EvidenceDirectionSchema,
+  publicSignalsForStep,
   runColumns,
   RunStatusSchema,
   RunSqlRowSchema,
@@ -92,11 +93,6 @@ const EvidenceSqlRowSchema = Schema.Struct({
   kind: Schema.String
 })
 
-const SignalSqlRowSchema = Schema.Struct({
-  name: Schema.String,
-  value: Schema.String
-})
-
 const ScoreSqlRowSchema = Schema.Struct({
   score: ScoreValueSchema,
   note: Schema.String,
@@ -134,13 +130,12 @@ export const readShow = (
         const runDir = runDirOf(runRow.task_file)
         const detailed = []
         for (const step of stepRows) {
-          const [evidenceRows, signalRows, scoreRow] = yield* sqlite(() => [
+          const [evidenceRows, scoreRow] = yield* sqlite(() => [
             db.query("SELECT step_id, direction, path, kind FROM evidence WHERE step_id = ? ORDER BY id ASC").all(step.id),
-            db.query("SELECT name, value FROM signals WHERE step_id = ? ORDER BY id ASC").all(step.id),
             db.query("SELECT score, note, scored_at FROM scores WHERE step_id = ? ORDER BY id DESC LIMIT 1").get(step.id)
           ])
           const evidence = yield* Schema.decodeUnknownEffect(Schema.Array(EvidenceSqlRowSchema))(evidenceRows)
-          const signals = yield* Schema.decodeUnknownEffect(Schema.Array(SignalSqlRowSchema))(signalRows)
+          const signals = yield* publicSignalsForStep(db, step.id)
           const score = scoreRow === null || scoreRow === undefined
             ? null
             : yield* Schema.decodeUnknownEffect(ScoreSqlRowSchema)(scoreRow)

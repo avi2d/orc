@@ -46,6 +46,15 @@ export const decodedRunRow = (row: unknown): Effect.Effect<RunRecord | null, Sch
     ? Effect.succeed(null)
     : Schema.decodeUnknownEffect(RunSqlRowSchema)(row).pipe(Effect.map(runRecordOf))
 
+export const runBoundarySignalName = "run-boundary-v1"
+
+const SignalRow = Schema.Struct({ name: Schema.String, value: Schema.String })
+
+export const publicSignalsForStep = (db: Database, stepId: number): Effect.Effect<ReadonlyArray<typeof SignalRow.Type>, Schema.SchemaError | SqliteFailure> =>
+  sqlite(() => db.query("SELECT name, value FROM signals WHERE step_id = ? AND name != ? ORDER BY id ASC").all(stepId, runBoundarySignalName)).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(SignalRow)))
+  )
+
 export const stoppedEndReason = "the run was stopped"
 
 export const runColumns = "SELECT id, project, branch, task_file, status, started, ended, pr_link, end_reason, sandbox, kind, delivery, task, machine, worktree FROM runs"
