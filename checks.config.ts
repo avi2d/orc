@@ -66,6 +66,9 @@ const bundleTests = [
 ];
 
 export default defineConfig({
+  workflows: {
+    platformPackages: { binary: "orc", platforms: ["darwin-arm64", "linux-x64"] },
+  },
   test: {
     extraLocalFiles: ["tests/e2e/retired-name.test.ts"],
     affected: {
