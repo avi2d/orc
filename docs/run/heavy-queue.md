@@ -50,6 +50,8 @@ Without `through` set, run `orc heavy check --json` for the same report as JSON.
 Without `through` set, run `orc runner load` to print the load with the queued count and the week's bypasses that the beat reads.
 Without `through` set, run `orc heavy watch` to arm the watchdog that reports stalled calls and queue slips.
 Without `through` set, run `orc heavy watch-once` to run one watchdog pass and print its counts.
+Two `orc heavy watch` calls at once queue one watch, and the second prints a line saying another process is arming it.
+When the watch group is paused, `orc heavy watch` prints a line naming the group and queues nothing, and it never resumes the group.
 
 ## Tune the queue
 The `heavy` key in `~/.orc/config.json` tunes the queue.
