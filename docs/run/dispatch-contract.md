@@ -200,6 +200,7 @@ Callers read the records in the transaction that writes the result.
 The SQLite entry point is available to the home cutover but is not selected by the installed CLI.
 It renders `orc.backlog.v1` and `orc.attention.v1` from the same task and question rows that command transactions update.
 SQLite also holds the display fields these formats need, such as claim details, question choices and answer timestamps.
+A new task ID continues from the project's stored next number in `project_task_numbers`, so an ID reserved in the legacy home is not issued again.
 An answer to an assigned task records a pending delivery, not a confirmed delivery.
 Closing a task withdraws its open questions in the same transaction.
 Switching homes, importing legacy data and moving the other writers are separate work.
