@@ -91,6 +91,8 @@ A `yes` observation grants no merge authority.
 A successful check does not clear another restriction or prove that required checks passed.
 Unavailable proposal data produces an `unknown` reading, not a fresh value with invented defaults.
 
+### Worked examples
+
 These worked examples define each adapter's readings.
 Equivalent provider facts produce the same result when both providers identify the restriction.
 GitHub `BLOCKED` alone does not identify the blocking rule and reports `no/restricted`, regardless of the head check rollup.
