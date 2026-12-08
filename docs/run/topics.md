@@ -21,6 +21,7 @@ Each page below documents one part of the orc command.
 - [GitHub read adapter](./github-read-adapter.md)
 - [GitLab delivery adapter](./gitlab-adapter.md)
 - [Conversation adapter](./conversation-adapter.md)
+- [Review adapter](./review-adapter.md)
 - [Dispatch quota adapter](./dispatch-quota-adapter.md)
 - [Stop legacy task writers](./legacy-file-writers.md)
 - [Parked runs](./parked-runs.md)
