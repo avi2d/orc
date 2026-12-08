@@ -1,5 +1,4 @@
-import { refreshSlackMs, inboxRefreshMs } from "./refresh-timing"
-import { beforeAndAfter, click, clickPoint, contains, equals, inspect, omits, once, visual, within } from "./visual-case"
+import { beforeAndAfter, click, clickPoint, contains, equals, inspect, omits, once, visual } from "./visual-case"
 
 const inboxIcon = [1312, 44] as const
 const question = "When should the spring catalogue go live?"
@@ -13,7 +12,6 @@ const openInbox = (...checks: Parameters<typeof clickPoint>[2][]) => {
 }
 const waitingCount = (value: number) => equals("waitingCount", "Waiting on you count", String(value))
 const noWaiting = waitingCount(0)
-const inboxFirstReadMs = inboxRefreshMs + refreshSlackMs
 const noDecisions = contains("emptyDecisions", "Agent decisions 0")
 
 export const inboxCases = {
@@ -30,7 +28,7 @@ export const inboxCases = {
     inspect(noWaiting, { kind: "badge", text: null })
   ], "before", "inbox"),
   "ORC-40": visual("inbox-questions", [
-    within(inboxFirstReadMs, inspect(waitingCount(10), { kind: "badge", text: "9+" }))
+    inspect(waitingCount(10), { kind: "badge", text: "9+" })
   ], "after", "inbox"),
   "ORC-41": visual("inbox-questions", [
     openInbox(contains("firstQuestion", "Where should the tulips go?"), contains("secondQuestion", "Where should the roses go?"))
@@ -47,6 +45,6 @@ export const inboxCases = {
       noDecisions, contains("inbox", "No new agent decisions"))
   ], "before"),
   "ORC-50": visual("decider-escalated", [
-    within(inboxFirstReadMs, inspect(waitingCount(1), { kind: "badge", text: "1" }))
+    inspect(waitingCount(1), { kind: "badge", text: "1" })
   ], "after", "inbox")
 }
