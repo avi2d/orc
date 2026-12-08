@@ -6,7 +6,7 @@ import { Effect } from "effect"
 import { attemptObjectId, closeQuestions, readQuestionAnswers, registerQuestions } from "../../packages/run/src/entities/executor/index"
 import { exchangeExecutor } from "../../packages/run/src/features/queueing-a-task/index"
 import { type AdapterRequestV1, decodeAdapterResponse } from "../../packages/run/src/shared/dispatch-contract/index"
-import type { PueueStatus } from "../../packages/run/src/shared/process/index"
+import type { PueueStatus, PueueTask } from "../../packages/run/src/shared/process/index"
 import { binPath, type Fixture, queuedArgs, runnerTimeout, runOrc, withFixture } from "./runner-helpers"
 
 type Request = typeof AdapterRequestV1.Type
@@ -275,19 +275,17 @@ for (const [previous, configured] of [[1, 3], [3, 2], [2, 2]] as const) {
   }, runnerTimeout)
 }
 
-type Job = { readonly id: number; readonly label: string; readonly group: string; readonly path: string; readonly status: PueueStatus }
-
 const queueEvidence = {
-  offline: (job: Job) => ({ 77: job }),
+  offline: (job: PueueTask) => ({ 77: job }),
   missing: () => ({}),
-  "wrong-label": (job: Job) => ({ 77: { ...job, label: "another-attempt" } }),
-  "wrong-group": (job: Job) => ({ 77: { ...job, group: "orc" } }),
-  "wrong-id": (job: Job) => ({ 78: { ...job, id: 78 } }),
-  duplicate: (job: Job) => ({ 77: job, 78: { ...job, id: 78 } }),
-  queued: (job: Job) => ({ 77: { ...job, status: { Queued: {} } } }),
-  stashed: (job: Job) => ({ 77: { ...job, status: { Stashed: {} } } }),
-  locked: (job: Job) => ({ 77: { ...job, status: { Locked: {} } } }),
-  malformed: (job: Job) => ({ 77: { ...job, status: { Unrecognized: {} } } })
+  "wrong-label": (job: PueueTask) => ({ 77: { ...job, label: "another-attempt" } }),
+  "wrong-group": (job: PueueTask) => ({ 77: { ...job, group: "orc" } }),
+  "wrong-id": (job: PueueTask) => ({ 78: { ...job, id: 78 } }),
+  duplicate: (job: PueueTask) => ({ 77: job, 78: { ...job, id: 78 } }),
+  queued: (job: PueueTask) => ({ 77: { ...job, status: { Queued: {} } } }),
+  stashed: (job: PueueTask) => ({ 77: { ...job, status: { Stashed: {} } } }),
+  locked: (job: PueueTask) => ({ 77: { ...job, status: { Locked: {} } } }),
+  malformed: (job: PueueTask) => ({ 77: { ...job, status: { Unrecognized: {} } } })
 } as const
 
 const answerStatus = async (fixture: Fixture, command: Command, env: Record<string, string> = {}, queries: Request["queries"] = []) =>
