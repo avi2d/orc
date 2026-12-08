@@ -1,44 +1,83 @@
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { holdPassesAt } from "../../entities/attention/index"
-import { BacklogError, type HoldQuestion, type ParkedQuestion, type TaskRecord } from "../../entities/backlog/index"
-import type { LegacySnapshot, QuestionRecord, TaskRecord as DispatchTask } from "../../entities/dispatch-store/index"
+import { BacklogError, choicesOf, type HoldQuestion, isDeciderAnswer, type ParkedQuestion, type TaskRecord } from "../../entities/backlog/index"
+import { type LegacySnapshot, QuestionDisplay, type QuestionRecord, TaskDisplay, type TaskRecord as DispatchTask } from "../../entities/dispatch-store/index"
 
 type Question = HoldQuestion | ParkedQuestion
+type Displayed = LegacySnapshot["questionDisplays"][number]
+type Seeded = { readonly question: Question; readonly display: object }
 
 const failure = (detail: string) => Result.fail(new BacklogError({ detail }))
 
-const splitQuestion = (question: Question) => {
-  const { id, text, answer, ...attributes } = question
-  if (answer === null) return { id, text, words: null, details: { attributes, answer: null } }
-  const { words, ...provenance } = answer
-  return { id, text, words, details: { attributes, answer: provenance } }
+const displayOf = <A>(schema: Schema.ConstraintDecoder<A>, id: string) => {
+  const decode = Schema.decodeUnknownResult(schema)
+  return (value: object) => Result.mapError(decode(value), (error) => new BacklogError({ detail: `${id} has legacy details the store cannot hold: ${error.message}` }))
+}
+
+const answerDisplay = (answer: Question["answer"]) =>
+  answer === null ? {} : { answer: { at: answer.at, decider: answer.decider } }
+
+const parkedDisplay = (question: ParkedQuestion, position: number) => {
+  const { answer } = question
+  const decider = answer !== null && isDeciderAnswer(answer)
+  const owner = answer === null || isDeciderAnswer(answer) ? null : answer
+  return {
+    role: "parked", asked: question.asked, blocks: question.blocks, position, ...choicesOf(question),
+    ...(question.owner === "user" ? { owner: "user" } : {}), ...answerDisplay(answer),
+    ...(decider && answer.by === "asked-back" ? { askedBack: true } : {}),
+    ...(answer === null || answer.relayedTo === null ? {} : { relayedTo: answer.relayedTo }),
+    ...(owner?.correctionQueued === true ? { correctionQueued: true } : {}),
+    ...(owner?.overturned === undefined ? {} : { overturned: { words: owner.overturned.words, at: owner.overturned.at, decider: owner.overturned.decider } })
+  }
 }
 
 const questionRows = (record: TaskRecord, homeId: string) => {
   const revisions = new Map<string, number>()
-  const add = (question: Question, live: boolean) => {
-    const { id, text, words, details } = splitQuestion(question)
+  const add = ({ question, display }: Seeded, live: boolean) => {
+    const { id, text, answer } = question
     const revision = (revisions.get(id) ?? 0) + 1
     revisions.set(id, revision)
     const row: QuestionRecord = {
       schema: "orc.question.v1", homeId, taskId: record.spec.id, attemptId: null,
       questionId: id, questionRevision: revision, text,
-      state: words !== null ? { kind: "answered", words }
+      state: answer !== null ? { kind: "answered", words: answer.words }
         : live ? { kind: "open" } : { kind: "withdrawn", reason: "Legacy task or hold closed" }
     }
-    return { row, details: { questionId: id, questionRevision: revision, ...details } }
+    return { row, display }
   }
-  const live = record.state.kind !== "closed"
-  const held = record.hold?.questions.map((question) => add(question, live && record.hold?.answer === null)) ?? []
-  const parked = record.parked?.questions.map((question) => add(question, live)) ?? []
-  return { held, parked, rows: [...held, ...parked].map(({ row }) => row) }
+  const { hold, parked, state, spec } = record
+  const live = state.kind !== "closed"
+  const asked = hold?.at ?? spec.created
+  const heldQuestions: ReadonlyArray<Seeded> = hold === null ? []
+    : hold.questions.length === 0 ? [{ question: { id: "release-hold", text: hold.reason, answer: hold.answer }, display: { role: "release", asked, position: 0, ...answerDisplay(hold.answer) } }]
+    : hold.questions.map((question, position) => ({ question, display: { role: "held", asked, position, ...answerDisplay(question.answer) } }))
+  const held = heldQuestions.map((seeded) => add(seeded, live && hold?.answer === null))
+  const review = parked?.questions.map((question, position) => add({ question, display: parkedDisplay(question, position) }, live)) ?? []
+  const decision = state.kind === "closed" && "answer" in state.closing
+    ? [add({ question: { id: "decision", text: spec.title, answer: state.closing.answer }, display: { role: "decision", asked: state.closing.answer.at, ...answerDisplay(state.closing.answer) } }, false)]
+    : []
+  const all = [...held, ...review, ...decision]
+  return { held, rows: all.map(({ row }) => row), raw: all }
+}
+
+const closedView = (state: TaskRecord["state"]) => {
+  if (state.kind !== "closed") return {}
+  const { closing } = state
+  return {
+    closedAt: state.closedAt, ...(state.postedAt === null ? {} : { postedAt: state.postedAt }),
+    ...(state.claim === null ? {} : { claim: state.claim }),
+    ...("landedIn" in closing ? { landedIn: closing.landedIn } : {}),
+    ...("started" in closing ? {
+      started: closing.started, ...(closing.pr === null ? {} : { pr: closing.pr }), ...(closing.report === null ? {} : { report: closing.report })
+    } : {})
+  }
 }
 
 const time = (value: string | null) => value === null ? null
   : /^\d{4}-\d{2}-\d{2}$|(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? Date.parse(value) : NaN
 
 export const convertTask = (record: TaskRecord, homeId: string): Result.Result<
-  { task: DispatchTask; rows: Array<QuestionRecord>; details: LegacySnapshot["details"][number] }, BacklogError
+  { task: DispatchTask; rows: Array<QuestionRecord>; displays: Array<Displayed>; display: LegacySnapshot["taskDisplays"][number] }, BacklogError
 > => Result.gen(function*() {
   const { spec, state, hold, parked, ...metadata } = record
   const { id, created, parent, dependsOn, ...fields } = spec
@@ -52,7 +91,9 @@ export const convertTask = (record: TaskRecord, homeId: string): Result.Result<
     return yield* failure(`${id} has an invalid or timezone-ambiguous task or hold date`)
   }
   const ref = (taskId: string) => ({ homeId, taskId })
-  const { held, parked: review, rows } = questionRows(record, homeId)
+  const { held, rows, raw } = questionRows(record, homeId)
+  const question = displayOf(QuestionDisplay, id)
+  const displays = yield* Result.all(raw.map(({ row, display }) => Result.map(question(display), (decoded): Displayed => ({ ref: row, display: decoded }))))
   const latest = new Map(rows.map((row) => [row.questionId, row.questionRevision]))
   const stale = rows.find((row) => row.state.kind === "open" && row.questionRevision !== latest.get(row.questionId))
   if (stale !== undefined) return yield* failure(`${id} has conflicting legacy revisions for open question ${stale.questionId}`)
@@ -66,19 +107,17 @@ export const convertTask = (record: TaskRecord, homeId: string): Result.Result<
       questions: held.map(({ row }) => ({ questionId: row.questionId, questionRevision: row.questionRevision }))
     }
   }
-  const closure = state.kind !== "closed" ? null : (() => {
-    const { outcome: _outcome, reason: _reason, ...rest } = state.closing
-    return { closedAt: state.closedAt, postedAt: state.postedAt, claim: state.claim, ...rest }
-  })()
-  const holdDetails = hold === null ? null : {
-    answer: hold.answer, history: hold.history ?? [],
-    ...(!liveHold && { reason: hold.reason, at: hold.at, until: hold.until, repeat: hold.repeat === true }),
-    questions: held.map((question) => question.details)
-  }
-  const { questions: _questions, ...parkedMetadata } = parked ?? {}
-  const details: LegacySnapshot["details"][number] = { taskId: id, json: JSON.stringify({
-    ...metadata, closure, hold: holdDetails,
-    parked: parked === null ? null : { ...parkedMetadata, questions: review.map((question) => question.details) }
-  }) }
-  return { task, rows, details }
+  const { ciReruns, merge, retry, rebase, ciSentBack, priorPr } = metadata
+  const display = yield* displayOf(TaskDisplay, id)({
+    ...closedView(state),
+    ...(parked === null ? {} : { parked: {
+      branch: parked.branch, ...(parked.origin === undefined ? {} : { origin: parked.origin }),
+      ...(parked.at === undefined ? {} : { at: parked.at }), ...(parked.sentBackAt === undefined ? {} : { sentBackAt: parked.sentBackAt })
+    } }),
+    ...(hold?.history === undefined ? {} : { holdHistory: hold.history }),
+    ...(hold === null || liveHold ? {} : { releasedHold: { reason: hold.reason, at: hold.at, until: hold.until, repeat: hold.repeat === true } }),
+    ...(merge === undefined ? {} : { merge }), ...(retry === undefined ? {} : { retry }), ...(rebase === undefined ? {} : { rebase }),
+    ...(ciReruns === undefined ? {} : { ciReruns }), ...(ciSentBack === undefined ? {} : { ciSentBack }), ...(priorPr === undefined ? {} : { priorPr })
+  })
+  return { task, rows, displays, display: { taskId: id, display } }
 })

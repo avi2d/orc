@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { AttentionItem, Decision, ItemAnswer } from "../attention/index"
-import { AnsweredHold, MergeRecord } from "../backlog/index"
+import { AnsweredHold, CiRerun, MergeRecord, Rebase } from "../backlog/index"
 
 const Timestamp = Schema.String
 const Claim = Schema.Struct({ beat: Schema.String, machine: Schema.String, account: Schema.String, takenAt: Timestamp })
@@ -11,7 +11,9 @@ const Parked = Schema.Struct({
   origin: Schema.optionalKey(Schema.Struct({
     machine: Schema.String, run: Schema.String, resumeAttempts: Schema.optionalKey(Schema.Literal(1)),
     pr: Schema.optionalKey(Schema.String), reviewerQuota: Schema.optionalKey(Schema.String)
-  }))
+  })),
+  at: Schema.optionalKey(Timestamp),
+  sentBackAt: Schema.optionalKey(Timestamp)
 })
 
 // These are presentation details absent from the adapter contract, not another copy of task state.
@@ -29,6 +31,10 @@ export const TaskDisplay = Schema.Struct({
   holdHistory: Schema.optionalKey(Schema.Array(AnsweredHold)),
   merge: Schema.optionalKey(MergeRecord),
   retry: Schema.optionalKey(Schema.Struct({ run: Schema.String, at: Timestamp })),
+  rebase: Schema.optionalKey(Rebase),
+  ciReruns: Schema.optionalKey(Schema.Array(CiRerun)),
+  ciSentBack: Schema.optionalKey(Schema.Array(Schema.String)),
+  priorPr: Schema.optionalKey(Schema.String),
   releasedHold: Schema.optionalKey(Schema.Struct({
     reason: Schema.String,
     at: Schema.NullOr(Timestamp),
@@ -46,10 +52,13 @@ export const QuestionDisplay = Schema.Struct({
   subject: AttentionItem.fields.subject,
   options: AttentionItem.fields.options,
   recommendation: AttentionItem.fields.recommendation,
+  asks: Schema.optionalKey(Schema.String),
   owner: Schema.optionalKey(AttentionItem.fields.owner),
   decision: Schema.optionalKey(Decision),
   answer: Schema.optionalKey(AnswerDetails),
   askedBack: Schema.optionalKey(Schema.Literal(true)),
+  relayedTo: Schema.optionalKey(Schema.String),
+  correctionQueued: Schema.optionalKey(Schema.Literal(true)),
   overturned: Schema.optionalKey(ItemAnswer)
 })
 export type QuestionDisplay = typeof QuestionDisplay.Type

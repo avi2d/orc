@@ -16,7 +16,7 @@ export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
 export { DispatchStoreError, type StoreResult } from "./result"
 export type { QuestionRecord, TaskRecord } from "./records"
 export type { LegacySnapshot } from "./legacy-import"
-export type { QuestionDisplay, TaskDisplay } from "./cli-records"
+export { QuestionDisplay, TaskDisplay } from "./cli-schema"
 
 type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads & ReviewReads & CliReads
 

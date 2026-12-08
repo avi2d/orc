@@ -5,6 +5,11 @@ import type { DecisionAnswer } from "../shared/lib/index"
 
 export const refuse = (message: string): StoreResult<never> => Result.fail(new DispatchStoreError({ message }))
 const iso = (ms: number): string => new Date(ms).toISOString()
+const untilDay = (passesAt: number): string => {
+  const day = new Date(passesAt)
+  day.setDate(day.getDate() - 1)
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, "0")).join("-")
+}
 export const taskRef = (homeId: string, taskId: string): Pick<TaskRecord, "homeId" | "taskId"> => ({ homeId, taskId })
 
 export const taskById = (store: DispatchStore, id: string): StoreResult<TaskRecord> =>
@@ -41,14 +46,16 @@ export const answerOf = ({ record, display }: DisplayedQuestion): typeof Decisio
 export const parkedQuestion = (question: DisplayedQuestion): ParkedQuestion => {
   const { record, display } = question
   const answer = answerOf(question)
+  const relayedTo = display.relayedTo ?? null
   return {
     id: record.questionId, text: record.text, asked: display.asked, blocks: display.blocks ?? true,
     ...(display.subject === undefined ? {} : { subject: display.subject }),
     ...(display.options === undefined ? {} : { options: display.options }),
     ...(display.recommendation === undefined ? {} : { recommendation: display.recommendation }),
+    ...(display.asks === undefined ? {} : { asks: display.asks }),
     ...(display.owner === "user" ? { owner: "user" } : {}),
-    answer: answer === null ? null : answer.decider === "agent" ? { ...answer, relayedTo: null, by: display.askedBack ? "asked-back" : "decider" } : {
-      ...answer, relayedTo: null,
+    answer: answer === null ? null : answer.decider === "agent" ? { ...answer, relayedTo, by: display.askedBack ? "asked-back" : "decider" } : {
+      ...answer, relayedTo, ...(display.correctionQueued ? { correctionQueued: true } : {}),
       ...(display.overturned === undefined ? {} : { overturned: { ...display.overturned, relayedTo: null, by: "decider" } })
     }
   }
@@ -74,7 +81,7 @@ export const holdFor = (task: TaskRecord, view: TaskDisplay, questions: Readonly
   const released = last === undefined ? null : asked.length === 0 ? last : { ...last, words: asked.map((q) => q.text + ": " + (q.answer?.words ?? "")).join("\n") }
   const { hold } = task
   const meta = hold === null ? view.releasedHold : {
-    reason: hold.reason, until: hold.until === null ? null : iso(hold.until).slice(0, 10),
+    reason: hold.reason, until: hold.until === null ? null : untilDay(hold.until),
     at: hold.at === null ? null : iso(hold.at), repeat: hold.repeat
   }
   if (meta === undefined) return null
@@ -114,6 +121,8 @@ export const boardTask = (task: TaskRecord, view: TaskDisplay, questions: Readon
         created: iso(task.created), dependsOn: task.dependsOn.map(({ taskId }) => taskId), priority: task.priority
       },
       state, hold: holdFor(task, view, questions), parked: parkedFor(task, view, questions),
-      ...(view.retry === undefined ? {} : { retry: view.retry }), ...(view.merge === undefined ? {} : { merge: view.merge })
+      ...(view.retry === undefined ? {} : { retry: view.retry }), ...(view.merge === undefined ? {} : { merge: view.merge }),
+      ...(view.rebase === undefined ? {} : { rebase: view.rebase }), ...(view.ciReruns === undefined ? {} : { ciReruns: view.ciReruns }),
+      ...(view.ciSentBack === undefined ? {} : { ciSentBack: view.ciSentBack }), ...(view.priorPr === undefined ? {} : { priorPr: view.priorPr })
     }
   })

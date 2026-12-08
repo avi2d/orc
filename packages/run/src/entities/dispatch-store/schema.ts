@@ -79,11 +79,6 @@ const importSchema = `
     source_hash TEXT NOT NULL
   ) STRICT;
 
-  CREATE TABLE legacy_task_details (
-    task_id TEXT PRIMARY KEY REFERENCES tasks (task_id),
-    details TEXT NOT NULL CHECK (json_valid(details))
-  ) STRICT;
-
   CREATE TABLE project_task_numbers (
     project TEXT PRIMARY KEY,
     next_number INTEGER NOT NULL CHECK (next_number >= 1)

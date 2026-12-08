@@ -1,4 +1,5 @@
 import { Result } from "effect"
+import { holdPassesAt } from "../entities/attention/index"
 import { nextHold } from "../entities/backlog/index"
 import type { DispatchStore, DispatchTransaction, StoreResult, TaskRecord } from "../entities/dispatch-store/index"
 import { holdFor, questionsFor, refuse } from "./dispatch-sqlite-records"
@@ -42,7 +43,7 @@ export const holdSqlite = (store: DispatchStore, args: HoldArgs, at: string): St
     const generation = view.releasedHold === undefined ? view.holdGeneration ?? 0 : (view.holdGeneration ?? 0) + 1
     const refs = yield* askHold(tx, task, args, generation, at)
     yield* tx.updateTask(task.revision, { ...task, revision: task.revision + 1, hold: {
-      reason: args.reason, at: Date.parse(at), until: args.until === null ? null : Date.parse(args.until), repeat: false, questions: refs
+      reason: args.reason, at: Date.parse(at), until: args.until === null ? null : holdPassesAt(args.until), repeat: false, questions: refs
     } })
     const { releasedHold: _release, ...display } = view
     const history = nextHold(previous, { reason: args.reason, at, until: args.until, repeat: false, questions: [], answer: null }).history

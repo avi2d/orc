@@ -73,8 +73,8 @@ test("two imports of a copy match and retain links, open questions, answers and 
         state: { kind: "answered", words: "SQLite" }
       })
       const db = new Database(join(destination, DISPATCH_DB_FILENAME), { readonly: true })
-      expect(db.query(`SELECT json_extract(details, '$.parked.questions[0].answer.decider') AS decider
-        FROM legacy_task_details WHERE task_id = 'task-6'`).get()).toEqual({ decider: "owner" })
+      expect(db.query(`SELECT json_extract(record, '$.answer.decider') AS decider
+        FROM question_display WHERE task_id = 'task-6' AND question_id = 'database'`).get()).toEqual({ decider: "owner" })
       db.close()
     } finally {
       store.close()

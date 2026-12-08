@@ -88,6 +88,7 @@ export {
   taskLandedIn,
   taskPriorities,
   isTaskPriority,
+  CiRerun,
   Rebase,
   TaskFileError,
   parseTaskFile,

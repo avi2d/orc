@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
 import { type DispatchPlace, runDispatch } from "../../../packages/run/src/app/dispatch-cli"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
+import { importLegacyBacklog } from "../../../packages/run/src/features/importing-backlog/index"
 import { commit, homeFactory, ok, openStore, questionFor, taskFor } from "./store-fixture"
 
 const newHome = homeFactory()
@@ -19,13 +20,13 @@ const onHome = async (testHome: (home: string, store: DispatchStore) => Promise<
   }
 }
 
-const command = async (home: string, group: "backlog" | "attention", argv: ReadonlyArray<string>, stdin: DispatchPlace["stdin"] = Effect.succeed("")) => {
+const command = async (home: string, group: "backlog" | "attention", argv: ReadonlyArray<string>, stdin: DispatchPlace["stdin"] = Effect.succeed(""), backend: "legacy" | "sqlite" = "sqlite") => {
   const args = parseDispatchArgs(group, argv)
   if (args.kind === "UsageError") throw new Error(args.detail)
   const place: DispatchPlace = { home, cwd: home, env: {}, self: ["orc"], stdin, stdinIsTerminal: false, stdoutIsTerminal: false }
   const lines: string[] = []
   const capture: Console.Console = { ...console, log: (line: unknown) => { lines.push(String(line)) } }
-  await Effect.runPromise(runDispatch(args, place, "sqlite").pipe(
+  await Effect.runPromise(runDispatch(args, place, backend).pipe(
     Effect.provide(BunServices.layer), Effect.provideService(Console.Console, capture)
   ))
   return lines.join("\n")
@@ -108,7 +109,7 @@ test("a CLI edit cannot overwrite a revision committed while it reads input", ()
 // The legacy reserveId contract is the oracle: a number handed out under ids/ is never handed out again.
 test("SQLite add skips an imported reservation instead of reusing web-7", () => onHome(async (home, store) => {
   const task = { ...taskFor(store.homeId), taskId: "web-6", project: "web" }
-  ok(store.importLegacySnapshot({ sourceHash: "reserved", tasks: [task], questions: [], details: [], numbers: [{ project: "web", next: 8 }] }))
+  ok(store.importLegacySnapshot({ sourceHash: "reserved", tasks: [task], questions: [], taskDisplays: [], questionDisplays: [], numbers: [{ project: "web", next: 8 }] }))
   const quota = { provider: "keyed", command: ["orc-quota"], accounts: [{ name: "main", kind: "token-file", tokenFile: "/secrets/main-token" }], floorPercent: 15 }
   mkdirSync(home + "/backlog")
   writeFileSync(home + "/backlog/dispatch.json", JSON.stringify({ machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start"] }], quota }))
@@ -116,4 +117,93 @@ test("SQLite add skips an imported reservation instead of reusing web-7", () => 
   const add = () => command(home, "backlog", ["add", "web", "-"], Effect.succeed("# Fix the form"))
   expect(await add()).toBe("added web-8 for web")
   expect(await add()).toBe("added web-9 for web")
+}))
+
+const writeLegacy = (home: string, folder: string, id: string, fields: string) => {
+  mkdirSync(home + "/backlog/" + folder, { recursive: true })
+  writeFileSync(home + "/backlog/" + folder + "/" + id + ".md",
+    `---\nid: ${id}\ntitle: Task ${id}\nproject: orc\nmachine: null\ncreated: 2026-10-27T10:00:00.000Z\ndepends_on: []\n${fields}\n---\nKeep this body.\n`)
+}
+
+const boardTasks = async (home: string, backend: "legacy" | "sqlite"): Promise<unknown> => {
+  const board: { tasks: unknown } = JSON.parse(await command(home, "backlog", ["--json"], Effect.succeed(""), backend))
+  return board.tasks
+}
+
+const importedHome = async (home: string, store: DispatchStore): Promise<unknown> => {
+  const legacy = await boardTasks(home, "legacy")
+  const report = await Effect.runPromise(importLegacyBacklog(home + "/backlog", store).pipe(Effect.provide(BunServices.layer)))
+  expect(report).toMatchObject({ status: "matched" })
+  return legacy
+}
+
+// The legacy CLI's orc.backlog.v1 JSON over the same task files is the oracle for the imported board.
+test("an imported closed done task keeps its claim and start instead of failing on a missing claim", () => onHome(async (home, store) => {
+  writeLegacy(home, "closed", "orc-3", `beat: beat-1
+taken_for: runner
+account: default
+taken_at: 2026-10-27T10:30:00.000Z
+started_at: 2026-10-27T10:31:00.000Z
+start_log: /tmp/orc-3.log
+outcome: done
+reason: Finished
+pr: https://github.com/example/orc/pull/7
+closed_at: 2026-10-27T11:00:00.000Z`)
+  const legacy = await importedHome(home, store)
+  expect(legacy).toMatchObject([{
+    id: "orc-3", status: "closed", claim: { beat: "beat-1", machine: "runner", account: "default", takenAt: "2026-10-27T10:30:00.000Z" },
+    started: { at: "2026-10-27T10:31:00.000Z", log: "/tmp/orc-3.log" }, closedAt: "2026-10-27T11:00:00.000Z"
+  }])
+  expect(await boardTasks(home, "sqlite")).toEqual(legacy)
+}))
+
+test("an imported parked question keeps its options, owner, recommendation and answer time instead of the task's created time", () => onHome(async (home, store) => {
+  writeLegacy(home, "new", "orc-4", `parked_branch: orc/orc-4
+parked_questions:
+  - id: database
+    text: Which database?
+    asked_at: 2026-10-28T09:00:00.000Z
+    owner: user
+    recommendation: SQLite
+    options:
+      - text: SQLite
+      - text: Postgres
+    answer: SQLite
+    answered_at: 2026-10-28T10:00:00.000Z
+    decider: owner
+  - id: region
+    text: Which region?
+    asked_at: 2026-10-28T09:05:00.000Z
+    owner: user
+    recommendation: eu
+    options:
+      - text: eu
+      - text: us`)
+  const legacy = await importedHome(home, store)
+  expect(legacy).toMatchObject([{ parked: { branch: "orc/orc-4", questions: [
+    { id: "database", asked: "2026-10-28T09:00:00.000Z", recommendation: "SQLite", options: [{ text: "SQLite" }, { text: "Postgres" }],
+      answer: { words: "SQLite", at: "2026-10-28T10:00:00.000Z", decider: "owner" } },
+    { id: "region", asked: "2026-10-28T09:05:00.000Z", recommendation: "eu", answer: null }
+  ] } }])
+  expect(await boardTasks(home, "sqlite")).toEqual(legacy)
+  const inbox: unknown = JSON.parse(await command(home, "attention", ["--json"]))
+  expect(inbox).toMatchObject({
+    items: [{ task: "orc-4", asked: "2026-10-28T09:05:00.000Z", owner: "user" }],
+    decided: [{ task: "orc-4", asked: "2026-10-28T09:00:00.000Z", owner: "user", answer: { words: "SQLite", at: "2026-10-28T10:00:00.000Z" } }]
+  })
+}))
+
+test("an imported decision, landed task and holds render as the legacy board instead of a day late or without answers", () => onHome(async (home, store) => {
+  writeLegacy(home, "closed", "orc-5", "kind: decision\noutcome: done\nreason: answered\nanswer: Go ahead\nanswered_at: 2026-10-29T10:00:00.000Z\ndecider: owner\nclosed_at: 2026-10-29T10:00:00.000Z")
+  writeLegacy(home, "new", "orc-6", "hold_reason: Wait for the release\nhold_until: 2026-12-01\nheld_at: 2026-10-27T12:00:00.000Z")
+  writeLegacy(home, "new", "orc-7", "hold_reason: Ask the owner\nheld_at: 2026-10-27T12:00:00.000Z\nanswer: Proceed\nanswered_at: 2026-10-28T12:00:00.000Z\ndecider: owner")
+  writeLegacy(home, "closed", "orc-8", "landed_in: https://github.com/example/orc/pull/9\noutcome: done\nclosed_at: 2026-10-29T12:00:00.000Z\nposted_at: 2026-10-29T12:05:00.000Z")
+  const legacy = await importedHome(home, store)
+  expect(legacy).toMatchObject([
+    { id: "orc-5", answer: { words: "Go ahead", at: "2026-10-29T10:00:00.000Z" } },
+    { id: "orc-6", hold: { until: "2026-12-01" } },
+    { id: "orc-7", hold: { answer: { words: "Proceed", at: "2026-10-28T12:00:00.000Z" } } },
+    { id: "orc-8", postedAt: "2026-10-29T12:05:00.000Z" }
+  ])
+  expect(await boardTasks(home, "sqlite")).toEqual(legacy)
 }))
