@@ -129,7 +129,7 @@ const runStage = async (
     outcome = "launcher-failed"
   }
   if (id === "ORC-40") {
-    const log = await Bun.file(join(home, "capture", "app-" + theme + ".log")).text()
+    const log = await Bun.file(join(home, "capture", "app-" + theme + ".log")).text().catch(() => "")
     console.log("ORC-40", theme, log.split("\n").filter(line => line.includes("ORC40TRACE") || /exception|panicked/i.test(line)).join("\n"))
   }
   const frames = await collect(join(home, "capture"), output, theme, run)
