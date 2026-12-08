@@ -7,6 +7,9 @@ import runManifest from "../../packages/run/package.json" with { type: "json" }
 
 const packageDir = new URL("../../packages/run/", import.meta.url).pathname
 const repoRoot = new URL("../../", import.meta.url).pathname
+const packableFiles = (pattern: string, cwd: string): Array<string> =>
+  [...new Bun.Glob(pattern).scanSync({ cwd, onlyFiles: true, dot: false })]
+    .filter((file) => !/(^|\/)(.*\.orig|npm-debug\.log)$/.test(file))
 const PackReport = Schema.Tuple([Schema.Struct({
   filename: Schema.String,
   files: Schema.Array(Schema.Struct({ path: Schema.String }))
@@ -38,7 +41,7 @@ describe("the npm pack dry run", () => {
   })
 
   test("source files are not dropped from the packed tree", () => {
-    const sourceFiles = [...new Bun.Glob("src/**/*").scanSync({ cwd: packageDir, onlyFiles: true, dot: true })]
+    const sourceFiles = packableFiles("src/**/*", packageDir)
     expect(sourceFiles.length).toBeGreaterThan(0)
     expect(sourceFiles.filter((file) => !packedFiles.includes(file))).toEqual([])
   })
@@ -46,13 +49,30 @@ describe("the npm pack dry run", () => {
   test("declared package files are not dropped", () => {
     for (const entry of runManifest.files) {
       if (entry.endsWith("/")) {
-        const files = [...new Bun.Glob(entry + "**/*").scanSync({ cwd: packageDir, onlyFiles: true, dot: true })]
+        const files = packableFiles(entry + "**/*", packageDir)
         expect(files.length).toBeGreaterThan(0)
         expect(files.filter((file) => !packedFiles.includes(file))).toEqual([])
       } else {
         expect(packedFiles).toContain(entry)
       }
     }
+  })
+
+  test("herdr-app source-tree outputs are not dropped from the package", () => {
+    const appRoot = join(repoRoot, "packages/herdr-app")
+    const mods = packableFiles("mods/*/main.ts", appRoot)
+    const assets = packableFiles("mods/*/{fonts,icons,references}/**/*", appRoot)
+    const layouts = packableFiles("layouts/**/*", appRoot)
+    expect(mods.length).toBeGreaterThan(0)
+    expect(assets.length).toBeGreaterThan(0)
+    expect(layouts.length).toBeGreaterThan(0)
+    const expected = [
+      "keys.json",
+      ...mods.flatMap((file) => [file.replace(/main\.ts$/, "main.js"), file.replace(/main\.ts$/, "mod.json")]),
+      ...assets,
+      ...layouts
+    ].map((file) => "dist/herdr-app/" + file)
+    expect(expected.filter((file) => !packedFiles.includes(file))).toEqual([])
   })
 
   test("tests, fixtures and scratch files do not leak into the tarball", () => {
