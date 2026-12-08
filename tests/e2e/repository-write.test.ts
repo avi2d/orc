@@ -177,6 +177,21 @@ test("update-branch sends the checked commit rather than updating whichever comm
   }
 })
 
+test.each([
+  { operation: "update-branch", status: 422, message: "There are merge conflicts", reason: "conflicted" },
+  { operation: "merge", status: 405, message: "Pull Request is not mergeable", reason: "not mergeable" }
+] as const)("$operation does not report an explicit GitHub refusal as unknown", async ({ operation, status, message, reason }) => {
+  const delivery = adapter(process.cwd(), (args) => {
+    if (args[0] === path + "/31") return { value: pull(head, base) }
+    expect(args).toEqual(["-X", "PUT", path + "/31/" + operation, "--input", "-"])
+    return { status: 1, value: { message }, stderr: `gh: ${message} (HTTP ${status})` }
+  })
+  const response = await delivery(request([command(operation, { proposalId, expectedHead: head })]))
+  expect(response.results).toEqual([
+    { key: { ...key, action: operation }, outcome: { status: "rejected", reason } }
+  ])
+})
+
 test.each(["first", "second"] as const)("owner-approved parent rule confirms a lost update reply with the checked SHA as %s parent without updating twice or merging it", async (position) => {
   const dir = await mkdtemp(join(tmpdir(), "orc-repository-update-retry-"))
   try {
