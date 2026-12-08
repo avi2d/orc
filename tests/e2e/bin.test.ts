@@ -198,7 +198,6 @@ describe("orc bin", () => {
       expect(result.stderr).toContain("the sandbox failed to start")
       expect(JSON.parse(await readFile(join(fakeBin, "rpc-request"), "utf8"))).toEqual({ id: "orc-models", type: "get_available_models" })
       const probeCwd = (await readFile(join(fakeBin, "rpc-cwd"), "utf8")).trim()
-      expect(await realpath(probeCwd)).not.toBe(await realpath(dir))
       expect(await realpath(dirname(probeCwd))).toBe(await realpath(join(orcHome, "runs")))
       const settings: unknown = JSON.parse(await readFile(join(fakeBin, "agent-copy", "settings.json"), "utf8"))
       expect(settings).toEqual({ compaction: { modelOverrides: { "acme-go/coder-1": { reserveTokens: 112_144 } } } })

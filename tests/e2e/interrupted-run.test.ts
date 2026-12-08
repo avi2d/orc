@@ -275,6 +275,8 @@ test("orc run retries an unchanged prepare failure instead of stranding the bran
   })
 }, 40_000)
 
+const foreignConfig = { providers: [loginProvider, keyedProvider], models: { implementer: "acme-go/coder-1", fixer: "acme-go/coder-1" } }
+
 test("orc run accepts a user branch but refuses another home's recorded ownership", async () => {
   await withNoSandboxFixture(async ({ repo, env }) => {
     const branch = "orc/user-branch"
@@ -283,7 +285,7 @@ test("orc run accepts a user branch but refuses another home's recorded ownershi
     const first = await runOrc(["run", "task.md", ...flags], repo, env)
     expect(first.exitCode).toBe(0)
     const foreign = { ...env, ORC_HOME: join(repo, "..", "other-orc-home") }
-    await writeConfig(foreign, {})
+    await writeConfig(foreign, foreignConfig)
     const retry = await runOrc(["run", "task.md", ...flags], repo, foreign)
     expect(retry.exitCode).toBe(1)
     const common = git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"], env)
@@ -301,7 +303,7 @@ test("orc run transfers a deleted branch instead of keeping a foreign home claim
     git(repo, ["branch", "-D", branch], env)
     git(repo, ["push", "origin", "--delete", branch], env)
     const foreign = { ...env, ORC_HOME: join(repo, "..", "other-orc-home") }
-    await writeConfig(foreign, { providers: [loginProvider, keyedProvider], models: { implementer: "acme-go/coder-1", fixer: "acme-go/coder-1" } })
+    await writeConfig(foreign, foreignConfig)
     const retry = await runOrc(["run", "task.md", ...flags], repo, foreign)
     expect(retry.exitCode).toBe(0)
     const refused = await runOrc(["run", "task.md", ...flags], repo, env)
@@ -319,7 +321,7 @@ test("orc run does not mistake a Git read failure for a deleted foreign branch",
       'if [ "$1 $2 $3 $4" = "rev-parse --verify --quiet refs/heads/' + branch + '" ]; then echo unavailable >&2; exit 17; fi'
     ])
     const foreign = { ...env, ORC_HOME: join(repo, "..", "other-orc-home") }
-    await writeConfig(foreign, {})
+    await writeConfig(foreign, foreignConfig)
     const refused = await runOrc(["run", "task.md", ...flags], repo, foreign)
     expect(refused.exitCode).toBe(1)
     expect(refused.stderr).toContain("cannot read branch " + branch)
