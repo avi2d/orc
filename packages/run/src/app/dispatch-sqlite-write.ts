@@ -30,7 +30,7 @@ export const commitClose = (tx: DispatchTransaction, task: TaskRecord, outcome: 
     yield* tx.putTaskDisplay(task.taskId, display)
   })
 
-export const dropRefusal = (task: TaskRecord, all: ReadonlyArray<TaskRecord>): string | null => {
+const dropRefusal = (task: TaskRecord, all: ReadonlyArray<TaskRecord>): string | null => {
   const children = all.filter((candidate) => candidate.state.kind !== "closed" && candidate.parent?.taskId === task.taskId)
   if (children.length > 0) return task.taskId + " has open children: " + children.map(({ taskId }) => taskId).join(", ")
   return dependencyRefusal(task, all)

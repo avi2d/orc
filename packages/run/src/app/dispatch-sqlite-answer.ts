@@ -15,16 +15,19 @@ interface Reply {
   readonly remaining: ReadonlyArray<string>
 }
 
+const candidatesFor = (task: TaskRecord, view: TaskDisplay, questions: ReadonlyArray<DisplayedQuestion>, name: string, expected: ExpectedDecision | undefined): ReadonlyArray<DisplayedQuestion> => {
+  if (task.kind === "decision") return questions.filter(({ display }) => display.role === "decision")
+  const parked = questions.filter(({ display }) => display.role === "parked")
+  const category = expected?.kind ??
+    (parked.some(({ record }) => record.questionId === name) || (task.hold === null && parked.length > 0) ? "parked" : "held")
+  return category === "held" ? currentHoldQuestions(view, questions) : parked
+}
+
 const selectReply = (task: TaskRecord, view: TaskDisplay, questions: ReadonlyArray<DisplayedQuestion>, words: string, expected: ExpectedDecision | undefined): StoreResult<Reply> => {
   const split = words.indexOf("=")
   const name = split === -1 ? "" : words.slice(0, split)
-  const parked = questions.filter(({ display }) => display.role === "parked")
-  const held = currentHoldQuestions(view, questions)
-  const category = task.kind === "decision" ? "decision" : expected?.kind ??
-    (parked.some(({ record }) => record.questionId === name) || (task.hold === null && parked.length > 0) ? "parked" : "held")
   if (expected?.kind === "held" && expected.generation !== (view.holdGeneration ?? 0)) return refuse(task.taskId + " was reheld while orc read it, so run the command again")
-  const candidates = category === "decision" ? questions.filter(({ display }) => display.role === "decision")
-    : category === "held" ? held : parked
+  const candidates = candidatesFor(task, view, questions, name, expected)
   const direct = candidates.find(({ display }) => display.role === "release" || display.role === "decision")
   const target = direct ?? candidates.find(({ record }) => record.questionId === name)
   const text = direct === undefined ? words.slice(split + 1) : words

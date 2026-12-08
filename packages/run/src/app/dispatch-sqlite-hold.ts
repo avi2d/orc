@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { nextHold } from "../entities/backlog/index"
-import type { DispatchStore, StoreResult } from "../entities/dispatch-store/index"
+import type { DispatchStore, DispatchTransaction, StoreResult, TaskRecord } from "../entities/dispatch-store/index"
 import { holdFor, questionsFor, refuse } from "./dispatch-sqlite-records"
 import { insertQuestion, update, waiting } from "./dispatch-sqlite-write"
 
@@ -10,6 +10,21 @@ interface HoldArgs {
   readonly until: string | null
   readonly questions: ReadonlyArray<string>
 }
+
+type QuestionRef = NonNullable<TaskRecord["hold"]>["questions"][number]
+
+const askHold = (tx: DispatchTransaction, task: TaskRecord, args: HoldArgs, generation: number, at: string): StoreResult<ReadonlyArray<QuestionRef>> =>
+  Result.gen(function*() {
+    const texts = args.questions.length === 0 ? [args.reason] : args.questions
+    const refs: Array<QuestionRef> = []
+    for (const [index, text] of texts.entries()) {
+      const questionId = args.questions.length === 0 ? "release-hold" : "question-" + (index + 1)
+      const question = yield* insertQuestion(tx, task, questionId, generation + 1, text)
+      yield* tx.putQuestionDisplay(question, { role: args.questions.length === 0 ? "release" : "held", asked: at, position: index })
+      refs.push({ questionId, questionRevision: question.questionRevision })
+    }
+    return refs
+  })
 
 export const holdSqlite = (store: DispatchStore, args: HoldArgs, at: string): StoreResult<string> =>
   update(store, args.id, (tx, task) => Result.gen(function*() {
@@ -25,14 +40,7 @@ export const holdSqlite = (store: DispatchStore, args: HoldArgs, at: string): St
       return args.id + " is already held: " + previous.reason + suffix(previous.until, previous.questions.map(({ id }) => id))
     }
     const generation = view.releasedHold === undefined ? view.holdGeneration ?? 0 : (view.holdGeneration ?? 0) + 1
-    const texts = args.questions.length === 0 ? [args.reason] : args.questions
-    const refs = []
-    for (const [index, text] of texts.entries()) {
-      const questionId = args.questions.length === 0 ? "release-hold" : "question-" + (index + 1)
-      const question = yield* insertQuestion(tx, task, questionId, generation + 1, text)
-      yield* tx.putQuestionDisplay(question, { role: args.questions.length === 0 ? "release" : "held", asked: at, position: index })
-      refs.push({ questionId, questionRevision: question.questionRevision })
-    }
+    const refs = yield* askHold(tx, task, args, generation, at)
     yield* tx.updateTask(task.revision, { ...task, revision: task.revision + 1, hold: {
       reason: args.reason, at: Date.parse(at), until: args.until === null ? null : Date.parse(args.until), repeat: false, questions: refs
     } })

@@ -1,6 +1,6 @@
-import { Effect, Result } from "effect"
+import { Effect, type FileSystem, type Path, Result } from "effect"
 import { BacklogError, childCount, fullPrUrl, landedClosing } from "../entities/backlog/index"
-import type { DispatchStore, StoreResult, TaskRecord } from "../entities/dispatch-store/index"
+import type { DispatchStore, DispatchStoreError, StoreResult, TaskRecord } from "../entities/dispatch-store/index"
 import { circularDependency, type AddPlace, type EditTask, priorityLine, readTaskText, refusedLinks, titleOf } from "../features/backlog-planning/index"
 import type { DispatchArgs } from "./dispatch-args"
 import { sqliteSnapshot } from "./dispatch-sqlite-inbox"
@@ -9,7 +9,7 @@ import { commitClose, dependencyRefusal, drop, update, waiting, withRevision } f
 
 type Of<K extends DispatchArgs["kind"]> = Extract<DispatchArgs, { readonly kind: K }>
 
-export const editSqlite = (store: DispatchStore, args: EditTask, place: AddPlace) =>
+export const editSqlite = (store: DispatchStore, args: EditTask, place: AddPlace): Effect.Effect<string, BacklogError | DispatchStoreError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
     const expected = yield* Effect.fromResult(taskById(store, args.id))
     const { from, body } = yield* readTaskText(args.task, place, "orc backlog edit")

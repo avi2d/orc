@@ -12,6 +12,19 @@ export interface InboxRecord {
   readonly item: AttentionItem
 }
 
+export interface CliReads {
+  readonly taskDisplay: (id: string) => StoreResult<TaskDisplay | null>
+  readonly questionDisplay: (ref: QuestionRef) => StoreResult<QuestionDisplay | null>
+  readonly getInboxItem: (id: string) => StoreResult<InboxRecord | null>
+  readonly listInboxItems: () => StoreResult<ReadonlyArray<InboxRecord>>
+}
+
+export interface CliWrites {
+  readonly putTaskDisplay: (id: string, input: TaskDisplay) => StoreResult<void>
+  readonly putQuestionDisplay: (ref: QuestionRef, input: QuestionDisplay) => StoreResult<void>
+  readonly writeInboxItem: (id: string, expectedRevision: number | null, input: AttentionItem) => StoreResult<void>
+}
+
 type Row = { record: string }
 type InboxRow = Row & { item_id: string; revision: number }
 const taskOf = decoderOf(TaskDisplay)
@@ -23,7 +36,7 @@ const readItem = decoderOf(Schema.fromJsonString(AttentionItem))
 const inboxEntry = (row: InboxRow): StoreResult<InboxRecord> =>
   Result.map(readItem(row.record), (item) => ({ item, id: row.item_id, revision: row.revision }))
 
-export const cliRecords = (db: Database, homeId: string) => ({
+export const cliRecords = (db: Database, homeId: string): CliReads => ({
   taskDisplay: (id: string) => Result.flatMap(
     sqlite(() => db.query<Row, [string]>("SELECT record FROM task_display WHERE task_id = ?").get(id)),
     (row) => decodeOne(row, readTask)
@@ -45,7 +58,7 @@ export const cliRecords = (db: Database, homeId: string) => ({
   )
 })
 
-export const cliWrites = (db: Database, homeId: string, requireTransaction: () => StoreResult<void>) => ({
+export const cliWrites = (db: Database, homeId: string, requireTransaction: () => StoreResult<void>): CliWrites => ({
   putTaskDisplay: (id: string, input: TaskDisplay) => Result.gen(function*() {
     yield* requireTransaction()
     const display = yield* taskOf(input)

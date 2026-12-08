@@ -1,13 +1,15 @@
-import { Console, DateTime, Effect } from "effect"
-import { backlogRoot } from "../entities/backlog/index"
-import { type DispatchStore, openDispatchStore } from "../entities/dispatch-store/index"
+import { Console, DateTime, Effect, type FileSystem, type Path } from "effect"
+import type { PlatformError } from "effect/PlatformError"
+import type { ChildProcessSpawner } from "effect/process"
+import { BacklogError, backlogRoot } from "../entities/backlog/index"
+import { type DispatchStore, type DispatchStoreError, OpenDispatchStoreError, openDispatchStore } from "../entities/dispatch-store/index"
 import { markEventPosted, mergedIds } from "../entities/events/index"
 import { attentionJson, formatAttention } from "../features/attention-list/index"
-import { renderPlan } from "../features/backlog-planning/index"
+import { type AddPlace, renderPlan } from "../features/backlog-planning/index"
+import { ConfigError } from "../shared/config/index"
 import { backlogJson, formatBoard } from "../widgets/beat/index"
 import type { DispatchArgs } from "./dispatch-args"
 import { readBacklogView } from "./dispatch-backlog-view"
-import type { DispatchPlace } from "./dispatch-cli"
 import { addSqlite } from "./dispatch-sqlite-add"
 import { answerSqlite } from "./dispatch-sqlite-answer"
 import { holdSqlite } from "./dispatch-sqlite-hold"
@@ -27,7 +29,7 @@ const printView = (store: DispatchStore, args: Extract<Command, { kind: "ShowAtt
     return args.json ? JSON.stringify(backlogJson(view)) : formatBoard(view)
   })
 
-const execute = (store: DispatchStore, args: Command, place: DispatchPlace, at: string) => {
+const execute = (store: DispatchStore, args: Command, place: AddPlace, at: string) => {
   const root = backlogRoot(place.home)
   switch (args.kind) {
     case "ShowBacklog":
@@ -46,20 +48,39 @@ const execute = (store: DispatchStore, args: Command, place: DispatchPlace, at: 
     case "DropChild": return Effect.flatMap(mergedIds(root), (merged) => Effect.fromResult(dropChildSqlite(store, args, at, merged)))
     case "MarkPosted": return Effect.fromResult(markPostedSqlite(store, args.id, at))
     case "MarkEventPosted": return Effect.map(markEventPosted(root, args.key), (marked) => (marked ? "posted " : "already posted ") + args.key)
-    default: return Effect.fromResult(refuse("This command is not connected to the SQLite dispatcher yet: " + args.kind))
+    case "RecordOrigin":
+    case "SendBack":
+    case "NoteTask":
+    case "ShowThread":
+    case "StopTask":
+    case "RetryTask":
+    case "MergeTask":
+    case "Beat":
+    case "HeavyCheck":
+    case "HeavyPath":
+    case "HeavyWatch":
+    case "HeavyWatchOnce":
+    case "RunnerStart":
+    case "RunnerRenew":
+    case "RunnerResult":
+    case "RunnerHold":
+    case "RunnerKill":
+    case "RunnerToken":
+    case "RunnerQueue":
+    case "RunnerAnswer":
+    case "RunnerLoad": return Effect.fromResult(refuse("This command is not connected to the SQLite dispatcher yet: " + args.kind))
   }
 }
 
-export const runSqliteDispatch = (args: Command, place: DispatchPlace) =>
+const failure = (error: BacklogError | ConfigError | OpenDispatchStoreError | DispatchStoreError | PlatformError): string =>
+  error instanceof BacklogError ? error.detail
+  : error instanceof ConfigError ? error.file + ": " + error.detail
+  : error instanceof OpenDispatchStoreError ? "cannot open dispatch.sqlite: " + String(error.cause)
+  : error.message
+
+export const runSqliteDispatch = (args: Command, place: AddPlace): Effect.Effect<void, string, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.acquireUseRelease(
     openDispatchStore(place.home),
     (store) => DateTime.now.pipe(Effect.flatMap((now) => execute(store, args, place, DateTime.formatIso(now))), Effect.flatMap(Console.log)),
     (store) => Effect.sync(store.close)
-  ).pipe(Effect.mapError((error) => {
-    switch (error._tag) {
-      case "BacklogError": return error.detail
-      case "ConfigError": return error.file + ": " + error.detail
-      case "OpenDispatchStoreError": return "cannot open dispatch.sqlite: " + String(error.cause)
-      default: return error.message
-    }
-  }))
+  ).pipe(Effect.mapError(failure))

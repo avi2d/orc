@@ -1,9 +1,10 @@
-import { Effect, Result } from "effect"
-import { BacklogError, backlogPaths, backlogRoot, childBody, parentBody, type SplitPlan, splitEventText } from "../entities/backlog/index"
-import type { DispatchStore, DispatchTransaction, StoreResult, TaskRecord } from "../entities/dispatch-store/index"
+import { Effect, type FileSystem, type Path, Result } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
+import { BacklogError, backlogRoot, childBody, parentBody, type SplitPlan, splitEventText } from "../entities/backlog/index"
+import type { DispatchStore, DispatchStoreError, DispatchTransaction, StoreResult, TaskRecord } from "../entities/dispatch-store/index"
 import { recordEvent } from "../entities/events/index"
-import { addedLine, type AddPlace, type AddTask, planIntake, planNote, readTaskText, refusedLinks, titleOf } from "../features/backlog-planning/index"
-import { checkoutOn, readDispatchConfig, readProjects } from "../shared/config/index"
+import { addedLine, addedProject, type AddPlace, type AddTask, planIntake, planNote, readTaskText, refusedLinks, titleOf } from "../features/backlog-planning/index"
+import type { ConfigError } from "../shared/config/index"
 import { taskIdPattern } from "../shared/lib/index"
 import { boardTask, questionsFor, refuse, taskRef, tasksInOrder } from "./dispatch-sqlite-records"
 
@@ -18,7 +19,7 @@ const addPlan = (tx: DispatchTransaction, task: NewTask, nextId: () => string, p
     const children: Array<NewTask> = []
     for (const child of plan.children) {
       const after = [...new Set(child.after)].flatMap((number) => {
-        const known = children[number - 1]
+        const known = children.at(number - 1)
         return known === undefined ? [] : [taskRef(task.homeId, known.taskId)]
       })
       children.push(yield* insert(tx, {
@@ -45,16 +46,10 @@ const allocate = (tx: DispatchTransaction, args: AddTask): StoreResult<() => str
     return () => args.project + "-" + ++highest
   })
 
-export const addSqlite = (store: DispatchStore, args: AddTask, place: AddPlace, at: string) =>
+export const addSqlite = (store: DispatchStore, args: AddTask, place: AddPlace, at: string): Effect.Effect<string, BacklogError | ConfigError | DispatchStoreError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function*() {
     const root = backlogRoot(place.home)
-    const paths = backlogPaths(root)
-    const config = yield* readDispatchConfig(paths.dispatchConfig)
-    const project = (yield* readProjects(paths.projects, config.machines)).find(({ name }) => name === args.project)
-    if (project === undefined) return yield* new BacklogError({ detail: "the project " + args.project + " is not in " + paths.projects })
-    if (args.machine !== null && checkoutOn(project, args.machine) === null) {
-      return yield* new BacklogError({ detail: "the project " + args.project + " has no checkout on " + args.machine + " in " + paths.projects })
-    }
+    const project = yield* addedProject(root, args)
     const { from, body } = yield* readTaskText(args.task, place, "orc backlog add")
     const title = titleOf(body)
     if (title === "") return yield* new BacklogError({ detail: from + " holds no text" })
@@ -72,7 +67,7 @@ export const addSqlite = (store: DispatchStore, args: AddTask, place: AddPlace, 
       return yield* Result.all(created.map((record) => boardTask(record, {}, [])))
     })))
     const [parent, ...children] = records
-    if (parent !== undefined && split !== undefined) {
+    if (split !== undefined) {
       yield* recordEvent(root, { key: parent.spec.id + ".split", at, text: splitEventText({ parent, children }, "intake", split.reason.trim()) })
     }
     return records.map(addedLine).join("\n") + (split === undefined ? planNote(plan) : "")

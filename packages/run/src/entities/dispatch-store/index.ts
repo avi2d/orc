@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite"
 import { Data, Effect, FileSystem, Path, Result } from "effect"
 import type { PlatformError } from "effect/PlatformError"
 import { type AttemptReads, attemptRecords, type AttemptWrites, attemptWrites } from "./attempts"
-import { cliRecords, cliWrites } from "./cli-records"
+import { type CliReads, cliRecords, type CliWrites, cliWrites } from "./cli-records"
 import { type ObservationReads, observationRecords, type ObservationWrites, observationWrites } from "./observations"
 import { applyLegacySnapshot, type LegacySnapshot } from "./legacy-import"
 import { type CommandReads, commandRecords, type CommandWrites, commandWrites } from "./outbox"
@@ -16,11 +16,11 @@ export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
 export { DispatchStoreError, type StoreResult } from "./result"
 export type { QuestionRecord, TaskRecord } from "./records"
 export type { LegacySnapshot } from "./legacy-import"
-export type { InboxRecord, QuestionDisplay, TaskDisplay } from "./cli-records"
+export type { QuestionDisplay, TaskDisplay } from "./cli-records"
 
-type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads & ReviewReads & ReturnType<typeof cliRecords>
+type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads & ReviewReads & CliReads
 
-export type DispatchTransaction = DispatchReads & TaskWrites & AttemptWrites & CommandWrites & ObservationWrites & ReturnType<typeof cliWrites>
+export type DispatchTransaction = DispatchReads & TaskWrites & AttemptWrites & CommandWrites & ObservationWrites & CliWrites
 
 export type DispatchStore = DispatchReads & {
   readonly homeId: string

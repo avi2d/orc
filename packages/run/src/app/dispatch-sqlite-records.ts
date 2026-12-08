@@ -1,10 +1,11 @@
 import { Result } from "effect"
 import { type Hold, type ParkedQuestion, type TaskRecord as BoardTask, landedClosing, taskBranch } from "../entities/backlog/index"
 import { DispatchStoreError, type DispatchStore, type QuestionDisplay, type QuestionRecord, type StoreResult, type TaskDisplay, type TaskRecord } from "../entities/dispatch-store/index"
+import type { DecisionAnswer } from "../shared/lib/index"
 
 export const refuse = (message: string): StoreResult<never> => Result.fail(new DispatchStoreError({ message }))
-export const iso = (ms: number): string => new Date(ms).toISOString()
-export const taskRef = (homeId: string, taskId: string) => ({ homeId, taskId })
+const iso = (ms: number): string => new Date(ms).toISOString()
+export const taskRef = (homeId: string, taskId: string): Pick<TaskRecord, "homeId" | "taskId"> => ({ homeId, taskId })
 
 export const taskById = (store: DispatchStore, id: string): StoreResult<TaskRecord> =>
   Result.flatMap(store.getTask(taskRef(store.homeId, id)), (task) => task === null ? refuse("the backlog holds no " + id) : Result.succeed(task))
@@ -33,7 +34,7 @@ export const questionsFor = (store: Pick<DispatchStore, "listQuestions" | "quest
     return [...latest.values()].sort((a, b) => (a.display.position ?? 0) - (b.display.position ?? 0))
   })
 
-export const answerOf = ({ record, display }: DisplayedQuestion) => record.state.kind === "answered"
+export const answerOf = ({ record, display }: DisplayedQuestion): typeof DecisionAnswer.Type | null => record.state.kind === "answered"
   ? { words: record.state.words, at: display.answer?.at ?? display.asked, decider: display.answer?.decider ?? "owner" as const }
   : null
 

@@ -202,7 +202,7 @@ It renders `orc.backlog.v1` and `orc.attention.v1` from the same task and questi
 SQLite also holds the display fields these formats need, such as claim details, question choices and answer timestamps.
 An answer to an assigned task records a pending delivery, not a confirmed delivery.
 Closing a task withdraws its open questions in the same transaction.
-Switching homes, importing legacy data and moving the other writers are separate work; there is no dual write.
+Switching homes, importing legacy data and moving the other writers are separate work. There is no dual write.
 
 ## Related topics
 

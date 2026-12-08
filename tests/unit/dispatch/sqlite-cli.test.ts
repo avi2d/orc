@@ -31,6 +31,9 @@ const command = async (home: string, group: "backlog" | "attention", argv: Reado
   return lines.join("\n")
 }
 
+const refusal = (run: Promise<string>): Promise<string> =>
+  run.then((out) => "no refusal: " + out, (error: unknown) => error instanceof Error ? error.message : String(error))
+
 const claim = { beat: "beat-1", machine: "runner", account: "default", takenAt: "2026-01-01T00:00:00.000Z" }
 const started = { at: "2026-01-01T00:00:01.000Z", log: "/tmp/sample-1.log" }
 const asked = "2026-01-01T00:00:02.000Z"
@@ -63,8 +66,8 @@ test("SQLite CLI preserves the JSON surfaces and immediately rejects a closed ta
   expect(after).toMatchObject({ schema: "orc.backlog.v1", tasks: [{ id: "sample-1", status: "closed", outcome: "done", reason: "Finished", claim, started, parked: null }] })
   const empty: unknown = JSON.parse(await command(home, "attention", ["--json"]))
   expect(empty).toMatchObject({ items: [], decided: [] })
-  await expect(command(home, "attention", ["answer", itemId, "Continue"])).rejects.toThrow("no longer open")
-  await expect(command(home, "backlog", ["answer", "sample-1", "overdue-hold=Continue"])).rejects.toThrow("task-closed")
+  expect(await refusal(command(home, "attention", ["answer", itemId, "Continue"]))).toContain("no longer open")
+  expect(await refusal(command(home, "backlog", ["answer", "sample-1", "overdue-hold=Continue"]))).toContain("task-closed")
   expect(existsSync(home + "/backlog")).toBe(false)
 }))
 
@@ -88,7 +91,7 @@ test("replaying a held answer returns the receipt without a second write", () =>
   expect(await command(home, "backlog", answer)).toBe(first)
   expect(receiptCount(home)).toBe(1)
   expect(ok(store.getTask(task))?.revision).toBe(revision)
-  await expect(command(home, "backlog", [...answer.slice(0, -1), "question-1=Plan B"])).rejects.toThrow("command-conflict")
+  expect(await refusal(command(home, "backlog", [...answer.slice(0, -1), "question-1=Plan B"]))).toContain("command-conflict")
 }))
 
 test("a CLI edit cannot overwrite a revision committed while it reads input", () => onHome(async (home, store) => {
@@ -98,6 +101,6 @@ test("a CLI edit cannot overwrite a revision committed while it reads input", ()
     commit(store, (tx) => { ok(tx.updateTask(1, { ...task, revision: 2, title: "Concurrent update" })) })
     return "# Stale edit"
   })
-  await expect(command(home, "backlog", ["edit", "sample-1", "-"], stdin)).rejects.toThrow("Task revision changed: sample-1")
+  expect(await refusal(command(home, "backlog", ["edit", "sample-1", "-"], stdin))).toContain("Task revision changed: sample-1")
   expect(ok(store.getTask(task))?.title).toBe("Concurrent update")
 }))

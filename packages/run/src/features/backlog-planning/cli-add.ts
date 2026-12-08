@@ -1,7 +1,7 @@
 import { Console, DateTime, Effect, FileSystem, Path } from "effect"
 import { type TaskKind, type TaskPriority, addTask, backlogPaths, backlogRoot, BacklogError, listTasks, applySplit, splitEventText, type SplitRequest, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
 import { refusedLinks } from "./backlog-depend"
-import { checkoutOn, readDispatchConfig, readProjects, type ConfigError, readFailure } from "../../shared/config/index"
+import { checkoutOn, readDispatchConfig, readProjects, type ConfigError, type Project, readFailure } from "../../shared/config/index"
 import { recordEvent } from "../../entities/events/index"
 import { type IntakePlan, planIntake } from "./intake-plan"
 import type { ChildProcessSpawner } from "effect/process"
@@ -77,12 +77,8 @@ export const planNote = (plan: IntakePlan): string => {
   }
 }
 
-export const add = (
-  args: AddTask,
-  place: AddPlace
-): Effect.Effect<void, BacklogError | ConfigError | TaskFileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
+export const addedProject = (root: string, args: AddTask): Effect.Effect<Project, BacklogError | ConfigError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
-    const root = backlogRoot(place.home)
     const paths = backlogPaths(root)
     const config = yield* readDispatchConfig(paths.dispatchConfig)
     const project = (yield* readProjects(paths.projects, config.machines)).find((candidate) => candidate.name === args.project)
@@ -92,6 +88,16 @@ export const add = (
     if (args.machine !== null && checkoutOn(project, args.machine) === null) {
       return yield* refuse("the project " + args.project + " has no checkout on " + args.machine + " in " + paths.projects)
     }
+    return project
+  })
+
+export const add = (
+  args: AddTask,
+  place: AddPlace
+): Effect.Effect<void, BacklogError | ConfigError | TaskFileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function*() {
+    const root = backlogRoot(place.home)
+    const project = yield* addedProject(root, args)
     const links = refusedLinks(args.parent, args.dependsOn, yield* listTasks(root))
     if (links !== null) {
       return yield* refuse(links)
