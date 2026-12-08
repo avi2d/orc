@@ -1,8 +1,9 @@
-import { Data, DateTime, Effect, FileSystem, Option, type Path, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Option, type Path, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { bundledDeciderPolicyFile, bundledSupportCheckPolicyFile } from "../../entities/agent/index"
 import { type AttentionItem, claimDeciding, type OpenItem, openItems, recordDecision, reviewQuestionId, routeTaskItems, taskItems } from "../../entities/attention/index"
 import { backlogPaths, findTask, type BacklogError, type ParkedQuestion, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
+import type { AskModel } from "../../entities/conversation-adapter/index"
 import { readInstructions, readOrcRules } from "../../entities/orc-rules/index"
 import { answerTask } from "../../entities/parked-runs/index"
 import { ciWaitingQuestionId } from "../../entities/pull-request/index"
@@ -12,17 +13,6 @@ import { objectIn, section } from "./prompt-text"
 import { type Quoted, quotedSource, type RuleSource, spaced, type Verdict } from "./quoted-source"
 import { answerOnRecommendedRule, quotesRecommendedRule, recommendedAnswer } from "./recommended"
 import { supportPrompt, supportVerdict } from "./support-check"
-
-export class DeciderUnheard extends Data.TaggedError("DeciderUnheard")<{
-  readonly reason: string
-}> {}
-
-export interface DeciderRequest {
-  readonly policy: string
-  readonly prompt: string
-}
-
-type AskModel = (request: DeciderRequest) => Effect.Effect<string, DeciderUnheard, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner>
 
 export interface AskDecider {
   readonly home: string

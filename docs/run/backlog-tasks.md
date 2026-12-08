@@ -63,7 +63,7 @@ Orc refuses text without a title and tasks that have already been taken.
 ### Drop a task
 
 Run `orc backlog drop <task-id> <reason>` to withdraw a new task, including a held or parked task.
-Orc records the reason, withdraws attention items, and posts the close in chat.
+Orc records the reason, withdraws attention items except a `pr-closed` item, and posts the close in chat.
 Use `orc backlog stop` for a taken or started task and `orc backlog plan <parent> --drop <child>` for a child.
 A parent with an open child or a task another open task depends on cannot be dropped.
 
@@ -72,7 +72,7 @@ A parent with an open child or a task another open task depends on cannot be dro
 Run `orc backlog close <task-id> --landed-in <pr-url>` with the full URL of the merged PR.
 Orc records that URL in the close reason and marks the parked task done.
 Tasks that depend on it no longer wait for it.
-Orc withdraws the task's open attention items and leaves the parked run's branch and PR untouched.
+Orc withdraws the task's open attention items, except a `pr-closed` item, and leaves the parked run's branch and PR untouched.
 The command records your decision without checking the PR on the forge.
 
 ### Retry a task
@@ -81,7 +81,7 @@ Run `orc backlog retry <task-id>` to run a failed or stopped task again.
 Failed and stopped tasks stay on the machine they ran on and reuse their kept branch when one exists.
 A failed start keeps its pending answers and any machine pin.
 Without a pin, the beat places a failed start normally.
-Retry keeps the recorded PR and withdraws the task's open attention items.
+Retry keeps the recorded PR and withdraws the task's open attention items, except a `pr-closed` item.
 
 ### Send a task back
 

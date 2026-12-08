@@ -1,14 +1,11 @@
 import { expect, test } from "bun:test"
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { orcOk, runOrc, withFixture } from "../runner-helpers"
+import { orcOk, runOrc, withFixture, writeOneMachineDispatch } from "../runner-helpers"
 
 test("orc backlog edit replaces a held task's title through the bin instead of refusing the verb or dropping its hold", async () => {
   await withFixture(async (fixture) => {
-    await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify({
-      machines: [{ name: "linux", slots: 1, start: ["true"] }],
-      quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
-    }))
+    await writeOneMachineDispatch(fixture)
     await orcOk(fixture, ["backlog", "add", "orc", "task.md"])
     await orcOk(fixture, ["backlog", "add", "orc", "task.md", "--depends-on", "orc-1"])
     await orcOk(fixture, ["backlog", "hold", "orc-2", "--reason", "Choose the format"])
