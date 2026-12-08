@@ -386,6 +386,16 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/process/pueue-status.ts` | The pueue status shapes and the held-task lookup the runner reads |
 | `packages/run/src/shared/process/runner-exec.ts` | The process running helpers: the quiet spawn, the output capture, the pueue call, the JSON reads and the group setup |
 
+## shared/quota-source
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/shared/quota-source/index.ts` | The entry that exports the quota command, the subquo decoding and the quota adapter |
+| `packages/run/src/shared/quota-source/adapter.ts` | The quota adapter and the check of a quota observation at the time of use, described in [Dispatch quota adapter](./dispatch-quota-adapter.md) |
+| `packages/run/src/shared/quota-source/quota-command.ts` | The run of the configured quota command and the account readings it prints |
+| `packages/run/src/shared/quota-source/subquo.ts` | The decoding of a `subquo.v1` snapshot into account readings |
+| `packages/run/src/shared/quota-source/subquo-program.ts` | The path of the subquo copy installed with orc's npm package |
+
 ## shared/sandbox
 
 | Path | What it holds |
