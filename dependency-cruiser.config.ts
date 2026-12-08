@@ -8,7 +8,7 @@ type Options = Omit<NonNullable<IConfiguration["options"]>, "builtInModules"> & 
 const testFile = "[.](?:spec|test)[.](?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$";
 const toolConfig = "(^|/)[^/]*[.]config[.](?:js|cjs|mjs|ts|cts|mts)$";
 const orphanAllowed = ["(^|/)[.][^/]+[.](?:js|cjs|mjs|ts|cts|mts|json)$", "[.]d[.]ts$", "(^|/)tsconfig[.]json$", "(^|/)(?:babel|webpack)[.]config[.](?:js|cjs|mjs|ts|cts|mts|json)$", toolConfig, testFile];
-const orcOrphans = ["^packages/herdr-app/scripts/", "^packages/run/scripts/", "^docs/map/"];
+const orcOrphans = ["^packages/herdr-app/scripts/", "^packages/review/scripts/", "^packages/run/scripts/", "^docs/map/"];
 const orcDevOnly = ["^tests/", "^scripts/", "^packages/herdr-app/scripts/", "^docs/\\.vitepress/", "^docs/map/"];
 
 const pkg = "^packages/([^/]+)/src/";

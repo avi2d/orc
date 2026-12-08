@@ -39,6 +39,7 @@ export default {
   include: ["files", ...unusedSymbols.include],
   workspaces: {
     ".": { entry: [...rootEntry, "tests/**/*.test.ts", "dependency-cruiser.config.ts", "checks.config.ts"] },
+    "packages/review": { entry: ["src/entities/review-agent/index.ts", "scripts/compile.ts", "scripts/fixtures/scripted-launch.ts"] },
     "packages/run": { entry: ["scripts/launch.ts", "scripts/build-heavy-standin.ts", "scripts/bundle.ts", "scripts/patch-knip-jiti.ts", "scripts/sync-run-version.ts"] },
   },
   ignoreIssues: {
