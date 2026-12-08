@@ -45,6 +45,13 @@ const scripted = (replies: ReadonlyArray<Reply>): { readonly runAgent: AgentRunn
 }
 
 const decodeResult = Schema.decodeUnknownSync(Schema.fromJsonString(ReviewResultV1))
+const resultHeader = { ...range, version: "review-result.v1" } as const
+
+const expectPublished = (result: unknown, expected: unknown): void => {
+  expect(result).toEqual(expected)
+  expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(expected)
+  expect(decodeResult(JSON.stringify(result))).toEqual(expected)
+}
 
 test("does not replace an earlier finding with a later one at the same file and topic", async () => {
   const duplicate = { ...finding, line: 12, id: "later", severity: "blocker" } satisfies ReviewFinding
@@ -108,16 +115,8 @@ test.each(["no-room", "sign-in"] as const)("does not drop the selected model or 
   const { runAgent, calls } = scripted([{ kind, message }])
 
   const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
-  const expected = {
-    ...range,
-    version: "review-result.v1",
-    status: "Blocked",
-    reason: { kind, slot: "first", model: "reviewer/one", message }
-  }
 
-  expect(result).toEqual(expected)
-  expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(expected)
-  expect(decodeResult(JSON.stringify(result))).toEqual(expected)
+  expectPublished(result, { ...resultHeader, status: "Blocked", reason: { kind, slot: "first", model: "reviewer/one", message } })
   expect(calls).toHaveLength(1)
 })
 
@@ -126,18 +125,14 @@ test.each(["no-room", "sign-in"] as const)("does not lose completed findings or 
   const { runAgent, calls } = scripted([reply([finding]), { kind, message }])
 
   const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
-  const expected = {
-    ...range,
-    version: "review-result.v1",
+
+  expectPublished(result, {
+    ...resultHeader,
     status: "Incomplete",
     completed: [{ slot: "first", model: "reviewer/one", position: 1, passed: [] }],
     findings: [finding],
     reason: { kind, slot: "second", model: writerModel, message }
-  }
-
-  expect(result).toEqual(expected)
-  expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(expected)
-  expect(decodeResult(JSON.stringify(result))).toEqual(expected)
+  })
   expect(calls).toHaveLength(2)
 })
 
@@ -167,8 +162,9 @@ test("does not include caller rules in a diff-only review unless supplied", asyn
   await Effect.runPromise(reviewChange(diffOnly, { roomOf: room, runAgent }))
   await Effect.runPromise(reviewChange({ ...diffOnly, rules: [callerRule] }, { roomOf: room, runAgent }))
 
+  expect(calls).toHaveLength(2)
   const [neutral, withRules] = calls
-  expect(neutral?.prompt).toContain(input.diff)
-  expect(neutral?.prompt).not.toContain(callerRule)
-  expect(withRules?.prompt).toContain(callerRule)
+  expect(neutral.prompt).toContain(input.diff)
+  expect(neutral.prompt).not.toContain(callerRule)
+  expect(withRules.prompt).toContain(callerRule)
 })
