@@ -52,7 +52,6 @@ The `binaries` job runs before `release` so [npm](https://www.npmjs.com) can pub
 The `assets` job builds the files again from the tag and attaches them to the GitHub release.
 The build runs both dashboard executables with `--help`.
 Orc maintains these jobs directly in `.github/workflows/main.yml`.
-See [what lint runs](../contribute.md#know-what-lint-runs) for the repository checks.
 
 ## Build the assets by hand
 

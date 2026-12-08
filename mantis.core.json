@@ -1,6 +1,6 @@
 {
   "lint": {
-    "gates": ["comments", "css-size", "repetition", "secrets", "suppressions"]
+    "gates": ["comments", "css-size", "repetition", "suppressions"]
   },
   "cssSize": { "inputs": ["**/*.css"], "maxLines": 400 }
 }

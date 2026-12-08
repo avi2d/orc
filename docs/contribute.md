@@ -84,7 +84,8 @@ For a preview served at the site root, run `DOCS_BASE=/ bun run docs:build`, the
 ## Know what lint runs
 
 `bun run lint` runs Mantis Core against committed changes and [Oxlint](https://oxc.rs).
-It also runs these Checks gates: test-layout, secrets, lint-coverage, plain-steps, effect-scope, no-plain-js, no-mistakes-test, graphwalk, advisories, commit-identity, quarantine-clock, and docs.
+`mantis.core.json` selects the Mantis gates: comments, css-size, repetition, and suppressions.
+Lint also runs these Checks gates: test-layout, secrets, lint-coverage, plain-steps, effect-scope, no-plain-js, no-mistakes-test, graphwalk, advisories, commit-identity, quarantine-clock, and docs.
 Graphwalk runs [Knip](https://knip.dev) for unused files, exports, and types.
 It also runs dependency-cruiser with `dependency-cruiser.config.ts`.
 Orc keeps its Vue style budget in `scripts/check-vue-styles.ts` and its shell rules in `scripts/check-shell.ts`.
