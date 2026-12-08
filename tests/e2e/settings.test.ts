@@ -168,43 +168,79 @@ test("settings shows configured machine priority and slot limits without live co
     }
   }))
 
-test("settings validation rejects bad reviewer and checkout references without saving or echoing errors", () =>
+const reviewerConfig = (model: string) => ({
+  providers: [{ id: "demo", credential: "pi-login" }],
+  reviewers: { default: { otherFamily: [model], sameFamily: ["author"] } }
+})
+
+test.each([
+  ["rejects an unknown reviewer provider", reviewerConfig("Alt/" + sentinel), "invalid"],
+  ["rejects an unknown config field", { providers: [], [sentinel]: true }, "invalid"],
+  ["accepts a configured reviewer provider", reviewerConfig("demo/review"), "valid"]
+] as const)("settings validation %s without saving or echoing errors", (_behavior, candidate, status) =>
   withHome(async (root, home) => {
     const path = join(home, "config.json")
     const original = '{"providers":[]}'
     await writeFile(path, original)
-    const candidate = {
-      providers: [{ id: "demo", credential: "pi-login" }],
-      reviewers: { default: { otherFamily: ["Alt/" + sentinel], sameFamily: ["author"] } }
-    }
-    expect(runSettings(root, home, ["validate", "config.json"], candidate)).toEqual(validation("config.json", "invalid"))
-    expect(runSettings(root, home, ["validate", "config.json"], { providers: [], [sentinel]: true })).toEqual(validation("config.json", "invalid"))
-    expect(runSettings(root, home, ["validate", "config.json"], { ...candidate, reviewers: { default: { otherFamily: ["demo/review"], sameFamily: ["author"] } } })).toEqual(validation("config.json", "valid"))
-    expect(await readFile(path, "utf8")).toBe(original)
 
-    const projects = { projects: [{ name: "garden", checkouts: { sample: "/example/garden" } }] }
-    const dispatch = {
-      machines: [{ name: "sample", slots: 1, start: ["orc", "runner", "start"] }],
-      quota: { provider: "demo", command: ["unused"], accounts: [{ name: "sample", kind: "none" }] }
-    }
-    await writeFile(join(home, "backlog", "projects.json"), JSON.stringify(projects))
-    await writeFile(join(home, "backlog", "dispatch.json"), JSON.stringify(dispatch))
-    expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], { ...dispatch, machines: [] })).toEqual({
-      ...validation("backlog/dispatch.json", "invalid"), breaks: "backlog/projects.json"
-    })
-    expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], {
-      ...dispatch, machines: [{ ...dispatch.machines[0], name: "renamed" }]
-    })).toEqual({ ...validation("backlog/dispatch.json", "invalid"), breaks: "backlog/projects.json" })
-    expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], dispatch)).toEqual(validation("backlog/dispatch.json", "valid"))
-    expect(runSettings(root, home, ["validate", "backlog/projects.json"], {
-      projects: [{ name: "garden", checkouts: { unknown: "/example/garden" } }]
-    })).toEqual(validation("backlog/projects.json", "invalid"))
-    expect(await readFile(join(home, "backlog", "dispatch.json"), "utf8")).toBe(JSON.stringify(dispatch))
-    expect(await readFile(join(home, "backlog", "projects.json"), "utf8")).toBe(JSON.stringify(projects))
-    await writeFile(join(home, "backlog", "projects.json"), '{"projects":false}')
-    expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], dispatch)).toEqual({
-      ...validation("backlog/dispatch.json", "blocked"), dependency: "backlog/projects.json", reason: "invalid"
-    })
+    expect(runSettings(root, home, ["validate", "config.json"], candidate)).toEqual(validation("config.json", status))
+    expect(await readFile(path, "utf8")).toBe(original)
+  }))
+
+const dispatchFile = "backlog/dispatch.json"
+const projectsFile = "backlog/projects.json"
+const checkoutProjects = { projects: [{ name: "garden", checkouts: { sample: "/example/garden" } }] }
+const checkoutMachine = { name: "sample", slots: 1, start: ["orc", "runner", "start"] }
+const checkoutDispatch = {
+  machines: [checkoutMachine],
+  quota: { provider: "demo", command: ["unused"], accounts: [{ name: "sample", kind: "none" }] }
+}
+const breaksProjects = { ...validation(dispatchFile, "invalid"), breaks: projectsFile }
+
+test.each([
+  {
+    behavior: "rejects removing a machine used by a checkout",
+    file: dispatchFile,
+    candidate: { ...checkoutDispatch, machines: [] },
+    expected: breaksProjects
+  },
+  {
+    behavior: "rejects renaming a machine used by a checkout",
+    file: dispatchFile,
+    candidate: { ...checkoutDispatch, machines: [{ ...checkoutMachine, name: "renamed" }] },
+    expected: breaksProjects
+  },
+  {
+    behavior: "accepts dispatch that preserves the checkout machine",
+    file: dispatchFile,
+    candidate: checkoutDispatch,
+    expected: validation(dispatchFile, "valid")
+  },
+  {
+    behavior: "rejects a checkout on an unknown machine",
+    file: projectsFile,
+    candidate: { projects: [{ name: "garden", checkouts: { unknown: "/example/garden" } }] },
+    expected: validation(projectsFile, "invalid")
+  },
+  {
+    behavior: "blocks dispatch validation when the saved projects file is invalid",
+    file: dispatchFile,
+    candidate: checkoutDispatch,
+    savedProjects: { projects: false },
+    expected: { ...validation(dispatchFile, "blocked"), dependency: projectsFile, reason: "invalid" }
+  }
+])("settings validation $behavior without saving or echoing errors", ({ file, candidate, savedProjects = checkoutProjects, expected }) =>
+  withHome(async (root, home) => {
+    const dispatchPath = join(home, dispatchFile)
+    const projectsPath = join(home, projectsFile)
+    const originalDispatch = JSON.stringify(checkoutDispatch)
+    const originalProjects = JSON.stringify(savedProjects)
+    await writeFile(dispatchPath, originalDispatch)
+    await writeFile(projectsPath, originalProjects)
+
+    expect(runSettings(root, home, ["validate", file], candidate)).toEqual(expected)
+    expect(await readFile(dispatchPath, "utf8")).toBe(originalDispatch)
+    expect(await readFile(projectsPath, "utf8")).toBe(originalProjects)
   }))
 
 test("settings follows regular-file symlinks for every file and validation dependency", () =>
