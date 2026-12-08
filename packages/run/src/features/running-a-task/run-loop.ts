@@ -316,8 +316,9 @@ const runChecksFixLoop = (
 
 const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tracked: RunCheckpoints): Effect.Effect<OrcRunReport, OrcRunError | RunStopped> =>
   Effect.gen(function*() {
+    const rebase = tracked.rebase ?? ((work) => work)
     if (run.rebase !== undefined) {
-      return yield* runRebase(run, run.rebase, resume.priorWriter ?? null)
+      return yield* rebase(runRebase(run, run.rebase, resume.priorWriter ?? null, tracked.publicationStart ?? Effect.void))
     }
     const plan = resume
     const parkedLoop = loopAnswerOf(plan.answers)
@@ -352,7 +353,7 @@ const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tra
       return { ...base, commits: done.commits, completed: false, checksRounds: null, fixes: [], fixAttempts: 0, endReason: done.endReason }
     }
     if (run.delivery.kind === "orc") {
-      yield* rebaseDelivery(run, run.delivery.opener, plan.skipImplement ? plan.priorWriter ?? null : { name: "implement", attempt: 1 })
+      yield* rebase(rebaseDelivery(run, run.delivery.opener, plan.skipImplement ? plan.priorWriter ?? null : { name: "implement", attempt: 1 }))
     }
     const rounds: Array<ChecksRoundSummary> = [...plan.inheritedRounds]
     const fixes: Array<RecordedFixAttempt> = [...plan.inheritedFixes]

@@ -182,6 +182,13 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/review-path-rules.ts` | The `review.path_instructions` entries of `.no-mistakes.yaml` that match a changed file, and the review prompt section they make |
 | `packages/run/src/features/running-a-task/review-wait-checkpoint.ts` | The shape of the checkpoint `reviewer-wait.json` holds |
 
+## features/running-a-task recovery
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/features/running-a-task/run-boundary.ts` | The attempt checkpoints a run records as each step starts and ends, the branch claim, and the check of a checkpoint before a resume |
+| `packages/run/src/features/running-a-task/run-checkpoints.ts` | The checkpoint callbacks a run records into its history, and the failed-run report |
+
 ## features/seeing-runs
 
 | Path | What it holds |
