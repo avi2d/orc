@@ -16,7 +16,7 @@ interface OrcResult {
   readonly stderr: string
 }
 
-const runOrc = async (args: ReadonlyArray<string>, home: string, env: Record<string, string> = {}): Promise<OrcResult> => {
+const startOrc = (args: ReadonlyArray<string>, home: string, env: Record<string, string> = {}) => {
   const proc = Bun.spawn([process.execPath, bundlePath, ...args], {
     stdout: "pipe",
     stderr: "pipe",
@@ -27,7 +27,11 @@ const runOrc = async (args: ReadonlyArray<string>, home: string, env: Record<str
   if (!(stdout instanceof ReadableStream) || !(stderr instanceof ReadableStream)) {
     throw new Error("the orc process has no piped output")
   }
-  const [out, err, exitCode] = await Promise.all([new Response(stdout).text(), new Response(stderr).text(), proc.exited])
+  return { proc, finished: Promise.all([new Response(stdout).text(), new Response(stderr).text(), proc.exited]) }
+}
+
+const runOrc = async (args: ReadonlyArray<string>, home: string, env: Record<string, string> = {}): Promise<OrcResult> => {
+  const [out, err, exitCode] = await startOrc(args, home, env).finished
   return { exitCode, stdout: out, stderr: err }
 }
 
@@ -47,17 +51,7 @@ const TitledRunsDocument = Schema.Struct({
 })
 
 const runOrcWithin = async (args: ReadonlyArray<string>, home: string, deadlineMs: number): Promise<OrcResult | null> => {
-  const proc = Bun.spawn([process.execPath, bundlePath, ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, HOME: home, ORC_HOME: "" }
-  })
-  const stdout = proc.stdout
-  const stderr = proc.stderr
-  if (!(stdout instanceof ReadableStream) || !(stderr instanceof ReadableStream)) {
-    throw new Error("the orc process has no piped output")
-  }
-  const finished = Promise.all([new Response(stdout).text(), new Response(stderr).text(), proc.exited])
+  const { proc, finished } = startOrc(args, home)
   const outcome = await Promise.race([finished, Bun.sleep(deadlineMs).then(() => null)])
   if (outcome === null) {
     proc.kill("SIGKILL")
