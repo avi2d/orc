@@ -1,11 +1,24 @@
+import { afterEach } from "bun:test"
 import * as BunServices from "@effect/platform-bun/BunServices"
-import { Effect } from "effect"
-import { mkdtempSync } from "node:fs"
+import { Effect, Result } from "effect"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type DispatchStore, openDispatchStore, type QuestionRecord, type TaskRecord } from "../../../packages/run/src/entities/dispatch-store/index"
+import { DispatchStoreError, type DispatchStore, type DispatchTransaction, openDispatchStore, type QuestionRecord, type StoreResult, type TaskRecord } from "../../../packages/run/src/entities/dispatch-store/index"
 
-export const newHome = (): string => mkdtempSync(join(tmpdir(), "orc-dispatch-"))
+const newHome = (): string => mkdtempSync(join(tmpdir(), "orc-dispatch-"))
+
+export const homeFactory = (): (() => string) => {
+  const homes: string[] = []
+  afterEach(() => {
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
+  })
+  return () => {
+    const home = newHome()
+    homes.push(home)
+    return home
+  }
+}
 
 export const openStore = (home: string): Promise<DispatchStore> =>
   Effect.runPromise(openDispatchStore(home).pipe(Effect.provide(BunServices.layer)))
@@ -26,10 +39,22 @@ export const questionFor = (task: TaskRecord): QuestionRecord => ({
   questionId: "overdue-hold", questionRevision: 1, text: "Keep waiting?", state: { kind: "open" }
 })
 
+export const ok = <A>(result: StoreResult<A>): A => Result.getOrThrow(result)
+
+export const failureOf = (result: StoreResult<unknown>): string =>
+  Result.match(result, { onSuccess: () => "", onFailure: (error) => error.message })
+
+export const commit = (store: DispatchStore, write: (tx: DispatchTransaction) => void): void => {
+  ok(store.transaction((tx) => Result.try({
+    try: () => write(tx),
+    catch: (cause) => new DispatchStoreError({ message: String(cause) })
+  })))
+}
+
 export const seedQuestion = (store: DispatchStore): void => {
   const task = taskFor(store.homeId)
-  store.transaction((tx) => {
-    tx.insertTask(task)
-    tx.insertQuestion(questionFor(task))
+  commit(store, (tx) => {
+    ok(tx.insertTask(task))
+    ok(tx.insertQuestion(questionFor(task)))
   })
 }

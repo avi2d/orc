@@ -1,11 +1,8 @@
 import type { Database } from "bun:sqlite"
-import { Data } from "effect"
+import { Result } from "effect"
+import { immediateTransaction, refuse, sqlite, type StoreResult } from "./result"
 
 const schemaVersion = 1
-
-export class DispatchStoreError extends Data.TaggedError("DispatchStoreError")<{
-  readonly message: string
-}> {}
 
 const schema = `
   CREATE TABLE dispatch_home (
@@ -74,30 +71,37 @@ const schema = `
   ) STRICT;
 `
 
-const readVersion = (db: Database): number | undefined =>
-  db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version
+const readVersion = (db: Database): StoreResult<number | undefined> =>
+  Result.map(
+    sqlite(() => db.query<{ user_version: number }, []>("PRAGMA user_version").get()),
+    (row) => row?.user_version
+  )
 
-export const createDispatchSchema = (db: Database): string => {
-  db.run("PRAGMA busy_timeout = 5000")
-  const wal = db.query<{ journal_mode: string }, []>("PRAGMA journal_mode = WAL").get()
-  if (wal?.journal_mode !== "wal") {
-    throw new DispatchStoreError({ message: "Dispatcher state requires a local SQLite database in WAL mode" })
-  }
-  db.run("PRAGMA foreign_keys = ON")
-  db.run("PRAGMA synchronous = FULL")
-  if (readVersion(db) !== schemaVersion) {
-    db.transaction(() => {
-      const found = readVersion(db)
-      if (found === schemaVersion) return
-      if (found !== 0) {
-        throw new DispatchStoreError({ message: "Unsupported dispatcher schema version: " + String(found) })
-      }
-      db.exec(schema)
+const migrate = (db: Database): StoreResult<void> =>
+  Result.gen(function*() {
+    const found = yield* readVersion(db)
+    if (found === schemaVersion) return
+    if (found !== 0) return yield* refuse("Unsupported dispatcher schema version: " + String(found))
+    yield* sqlite(() => {
+      db.run(schema)
       db.query("INSERT INTO dispatch_home (singleton, home_id) VALUES (1, ?)").run(crypto.randomUUID())
       db.run(`PRAGMA user_version = ${schemaVersion}`)
-    }).immediate()
-  }
-  const home = db.query<{ home_id: string }, []>("SELECT home_id FROM dispatch_home WHERE singleton = 1").get()
-  if (home === null) throw new DispatchStoreError({ message: "Dispatcher database has no home ID" })
-  return home.home_id
-}
+    })
+  })
+
+export const createDispatchSchema = (db: Database): StoreResult<string> =>
+  Result.gen(function*() {
+    yield* sqlite(() => db.run("PRAGMA busy_timeout = 5000"))
+    const wal = yield* sqlite(() => db.query<{ journal_mode: string }, []>("PRAGMA journal_mode = WAL").get())
+    if (wal?.journal_mode !== "wal") return yield* refuse("Dispatcher state requires a local SQLite database in WAL mode")
+    yield* sqlite(() => {
+      db.run("PRAGMA foreign_keys = ON")
+      db.run("PRAGMA synchronous = FULL")
+    })
+    if ((yield* readVersion(db)) !== schemaVersion) yield* immediateTransaction(db, () => migrate(db))
+    const home = yield* sqlite(() =>
+      db.query<{ home_id: string }, []>("SELECT home_id FROM dispatch_home WHERE singleton = 1").get()
+    )
+    if (home === null) return yield* refuse("Dispatcher database has no home ID")
+    return home.home_id
+  })

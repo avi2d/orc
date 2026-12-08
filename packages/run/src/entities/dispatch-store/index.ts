@@ -1,79 +1,61 @@
 import { Database } from "bun:sqlite"
-import { Data, Effect, FileSystem, Path } from "effect"
+import { Data, Effect, FileSystem, Path, Result } from "effect"
 import type { PlatformError } from "effect/PlatformError"
-import { attemptRecords, attemptWrites } from "./attempts"
-import { observationRecords, observationWrites } from "./observations"
-import { commandRecords, commandWrites } from "./outbox"
-import { taskRecords, taskWrites } from "./records"
-import { createDispatchSchema, DispatchStoreError } from "./schema"
+import { type AttemptReads, attemptRecords, type AttemptWrites, attemptWrites } from "./attempts"
+import { type ObservationReads, observationRecords, type ObservationWrites, observationWrites } from "./observations"
+import { type CommandReads, commandRecords, type CommandWrites, commandWrites } from "./outbox"
+import { immediateTransaction, sqlite, type StoreResult } from "./result"
+import { taskRecords, type TaskReads, taskWrites, type TaskWrites } from "./records"
+import { createDispatchSchema } from "./schema"
 
 export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
 
-export { DispatchStoreError } from "./schema"
-export type { QuestionRecord, QuestionRef, TaskRecord, TaskRef } from "./records"
+export { DispatchStoreError, type StoreResult } from "./result"
+export type { QuestionRecord, TaskRecord } from "./records"
 
-export type { AttemptRecord, AttemptRef } from "./attempts"
 
-type DispatchReads =
-  & ReturnType<typeof taskRecords>
-  & ReturnType<typeof attemptRecords>
-  & ReturnType<typeof commandRecords>
-  & ReturnType<typeof observationRecords>
+type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads
 
-type DispatchTransaction =
-  & DispatchReads
-  & ReturnType<typeof taskWrites>
-  & ReturnType<typeof attemptWrites>
-  & ReturnType<typeof commandWrites>
-  & ReturnType<typeof observationWrites>
+export type DispatchTransaction = DispatchReads & TaskWrites & AttemptWrites & CommandWrites & ObservationWrites
 
 export type DispatchStore = DispatchReads & {
   readonly homeId: string
-  readonly transaction: (write: (tx: DispatchTransaction) => undefined) => void
+  readonly transaction: <A>(write: (tx: DispatchTransaction) => StoreResult<A>) => StoreResult<A>
   readonly close: () => void
 }
 
-const openStore = (filename: string): DispatchStore => {
-  const db = new Database(filename, { create: true, strict: true })
-  try {
-    const homeId = createDispatchSchema(db)
-    const reads = {
-      ...taskRecords(db, homeId),
-      ...attemptRecords(db, homeId),
-      ...commandRecords(db, homeId),
-      ...observationRecords(db)
-    }
-    return {
-      ...reads,
-      homeId,
-      transaction: (write) => {
-        if (db.inTransaction) throw new DispatchStoreError({ message: "Dispatcher transactions cannot be nested" })
-        db.transaction(() => {
-          let active = true
-          const requireTransaction = () => {
-            if (!active || !db.inTransaction) throw new DispatchStoreError({ message: "Dispatcher transaction has ended" })
-          }
-          try {
-            const result = write({
-              ...reads,
-              ...taskWrites(db, homeId, requireTransaction),
-              ...attemptWrites(db, homeId, requireTransaction),
-              ...commandWrites(db, homeId, requireTransaction),
-              ...observationWrites(db, homeId, requireTransaction)
-            })
-            if (result !== undefined) throw new DispatchStoreError({ message: "Dispatcher transactions must be synchronous" })
-          } finally {
-            active = false
-          }
-        }).immediate()
-      },
-      close: () => db.close()
-    }
-  } catch (error) {
-    db.close()
-    throw error
+const storeOver = (db: Database, homeId: string): DispatchStore => {
+  const reads: DispatchReads = {
+    ...taskRecords(db, homeId),
+    ...attemptRecords(db, homeId),
+    ...commandRecords(db, homeId),
+    ...observationRecords(db)
+  }
+  return {
+    ...reads,
+    homeId,
+    transaction: (write) =>
+      immediateTransaction(db, (requireTransaction) =>
+        write({
+          ...reads,
+          ...taskWrites(db, homeId, requireTransaction),
+          ...attemptWrites(db, homeId, requireTransaction),
+          ...commandWrites(db, homeId, requireTransaction),
+          ...observationWrites(db, homeId, requireTransaction)
+        })),
+    close: () => db.close()
   }
 }
+
+const openStore = (filename: string): StoreResult<DispatchStore> =>
+  Result.flatMap(
+    sqlite(() => new Database(filename, { create: true, strict: true })),
+    (db) => {
+      const homeId = createDispatchSchema(db)
+      if (Result.isFailure(homeId)) db.close()
+      return Result.map(homeId, (id) => storeOver(db, id))
+    }
+  )
 
 export class OpenDispatchStoreError extends Data.TaggedError("OpenDispatchStoreError")<{
   readonly cause: unknown
@@ -87,8 +69,7 @@ export const openDispatchStore = Effect.fnUntraced(function*(home: string): Effe
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   yield* fs.makeDirectory(home, { recursive: true })
-  return yield* Effect.try({
-    try: () => openStore(path.join(home, DISPATCH_DB_FILENAME)),
-    catch: (cause) => new OpenDispatchStoreError({ cause })
-  })
+  return yield* Effect.fromResult(
+    Result.mapError(openStore(path.join(home, DISPATCH_DB_FILENAME)), (cause) => new OpenDispatchStoreError({ cause }))
+  )
 })

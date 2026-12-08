@@ -1,19 +1,10 @@
-import { afterEach, expect, test } from "bun:test"
-import { rmSync } from "node:fs"
-import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
+import { expect, test } from "bun:test"
+import { Result } from "effect"
+import { DispatchStoreError, type DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
 import type { AdapterResponseV1 } from "../../../packages/run/src/shared/dispatch-contract/index"
-import { closeTask, newHome, openStore, questionFor, seedQuestion, taskFor } from "./store-fixture"
+import { closeTask, commit, failureOf, homeFactory, ok, openStore, questionFor, seedQuestion, taskFor } from "./store-fixture"
 
-const homes: string[] = []
-const makeHome = () => {
-  const home = newHome()
-  homes.push(home)
-  return home
-}
-
-afterEach(() => {
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
-})
+const makeHome = homeFactory()
 
 const answerFor = (store: DispatchStore) => {
   const question = questionFor(taskFor(store.homeId))
@@ -33,23 +24,21 @@ test("answer delivery does not survive a rolled-back answer or enqueue a second 
     seedQuestion(store)
     const command = answerFor(store)
     const question = questionFor(taskFor(store.homeId))
-    expect(() => store.transaction((tx) => {
-      tx.acceptAnswer(command, "adapter")
-      throw new Error("abort the transition")
-    })).toThrow("abort the transition")
-    expect(store.getQuestion(question)).toEqual(question)
-    expect(store.listPendingCommands()).toEqual([])
-    store.transaction((tx) => {
-      tx.acceptAnswer(command, "adapter")
-      tx.updateTask(1, closeTask(taskFor(store.homeId)))
+    const aborted = store.transaction((tx) =>
+      Result.flatMap(tx.acceptAnswer(command, "adapter"), () => Result.fail(new DispatchStoreError({ message: "abort the transition" }))))
+    expect(Result.isFailure(aborted)).toBe(true)
+    expect(ok(store.getQuestion(question))).toEqual(question)
+    expect(ok(store.listPendingCommands())).toEqual([])
+    commit(store, (tx) => {
+      ok(tx.acceptAnswer(command, "adapter"))
+      ok(tx.updateTask(1, closeTask(taskFor(store.homeId))))
     })
-    store.transaction((tx) => {
-      expect(tx.acceptAnswer(command, "adapter").state).toEqual({ kind: "answered", words: "Proceed" })
+    commit(store, (tx) => {
+      expect(ok(tx.acceptAnswer(command, "adapter")).state).toEqual({ kind: "answered", words: "Proceed" })
     })
-    expect(store.listPendingCommands()).toEqual([command])
-    expect(() => store.transaction((tx) => {
-      tx.acceptAnswer({ ...command, words: "Do not proceed" }, "adapter")
-    })).toThrow("different action")
+    expect(ok(store.listPendingCommands())).toEqual([command])
+    expect(failureOf(store.transaction((tx) => tx.acceptAnswer({ ...command, words: "Do not proceed" }, "adapter"))))
+      .toContain("different action")
   } finally {
     store.close()
   }
@@ -62,15 +51,13 @@ test("a stale answer cannot settle a replacement question or enqueue a command",
     const question = questionFor(taskFor(store.homeId))
     const replacement = { ...question, questionRevision: 2 }
     const command = answerFor(store)
-    store.transaction((tx) => {
-      tx.withdrawQuestion(question, "Replaced")
-      tx.insertQuestion(replacement)
+    commit(store, (tx) => {
+      ok(tx.withdrawQuestion(question, "Replaced"))
+      ok(tx.insertQuestion(replacement))
     })
-    expect(() => store.transaction((tx) => {
-      tx.acceptAnswer(command, "adapter")
-    })).toThrow("no longer open")
-    expect(store.listOpenQuestions()).toEqual([replacement])
-    expect(store.getCommand(command.key)).toBeNull()
+    expect(failureOf(store.transaction((tx) => tx.acceptAnswer(command, "adapter")))).toContain("no longer open")
+    expect(ok(store.listOpenQuestions())).toEqual([replacement])
+    expect(ok(store.getCommand(command.key))).toBeNull()
   } finally {
     store.close()
   }
@@ -88,26 +75,24 @@ test("an unconfirmed dispatch does not reappear as unsent or discard its reserva
     schema: "orc.command-key.v1", homeId: task.homeId, taskId: task.taskId, attemptId: attempt.attemptId, action: "queue"
   } as const
   const command = { kind: "execute", key, operation: "queue", input: {} } as const
-  store.transaction((tx) => {
-    tx.insertTask({ ...task, kind: "ship", state: { kind: "assigned", attemptId: attempt.attemptId } })
-    tx.insertAttempt(attempt)
-    tx.enqueueCommand(command)
+  commit(store, (tx) => {
+    ok(tx.insertTask({ ...task, kind: "ship", state: { kind: "assigned", attemptId: attempt.attemptId } }))
+    ok(tx.insertAttempt(attempt))
+    ok(tx.enqueueCommand(command))
   })
-  expect(store.listPendingCommands()).toEqual([command])
-  store.transaction((tx) => {
-    expect(tx.beginCommandDelivery(key)).toBe(true)
-    expect(tx.beginCommandDelivery(key)).toBe(false)
+  expect(ok(store.listPendingCommands())).toEqual([command])
+  commit(store, (tx) => {
+    expect(ok(tx.beginCommandDelivery(key))).toBe(true)
+    expect(ok(tx.beginCommandDelivery(key))).toBe(false)
   })
   store.close()
 
   const reopened = await openStore(home)
   try {
-    expect(reopened.listPendingCommands()).toEqual([])
-    expect(reopened.listUncertainCommands().map((entry) => entry.command)).toEqual([command])
-    expect(reopened.listReservations("west")).toEqual([attempt])
-    expect(() => reopened.transaction((tx) => {
-      tx.insertAttempt({ ...attempt, attemptId: "second" })
-    })).toThrow("UNIQUE")
+    expect(ok(reopened.listPendingCommands())).toEqual([])
+    expect(ok(reopened.listUncertainCommands()).map((entry) => entry.command)).toEqual([command])
+    expect(ok(reopened.listReservations("west"))).toEqual([attempt])
+    expect(failureOf(reopened.transaction((tx) => tx.insertAttempt({ ...attempt, attemptId: "second" })))).toContain("UNIQUE")
   } finally {
     reopened.close()
   }
@@ -126,17 +111,17 @@ test("an adapter response with an unmatched result does not save only its observ
       schema: "orc.adapter.response.v1", observations: [observation],
       results: [{ key: command.key, outcome: { status: "confirmed", value: null } }]
     } satisfies typeof AdapterResponseV1.Type
-    store.transaction((tx) => {
-      expect(() => tx.recordAdapterResponse(response, 30)).toThrow("no matching command")
+    commit(store, (tx) => {
+      expect(failureOf(tx.recordAdapterResponse(response, 30))).toContain("no matching command")
     })
-    expect(store.getObservation(observation)).toBeNull()
-    store.transaction((tx) => {
-      tx.acceptAnswer(command, "adapter")
-      tx.recordAdapterResponse(response, 30)
+    expect(ok(store.getObservation(observation))).toBeNull()
+    commit(store, (tx) => {
+      ok(tx.acceptAnswer(command, "adapter"))
+      ok(tx.recordAdapterResponse(response, 30))
     })
-    expect(store.getObservation(observation)).toEqual(observation)
-    expect(store.getCommand(command.key)?.result).toEqual(response.results[0])
-    expect(store.listPendingCommands()).toEqual([])
+    expect(ok(store.getObservation(observation))).toEqual(observation)
+    expect(ok(store.getCommand(command.key))?.result).toEqual(response.results[0])
+    expect(ok(store.listPendingCommands())).toEqual([])
   } finally {
     store.close()
   }
