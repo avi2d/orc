@@ -134,7 +134,7 @@ for (const kind of ["review-question", "worker-question", "overdue-wait", "unask
         expect(await orcOk(fixture, ["attention"])).toContain("nothing needs anyone")
         const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
         expect(answer.exitCode).toBe(1)
-        expect(answer.stderr).toContain("its write lock is held")
+        expect(answer.stderr).toContain("orc-2 was removed")
         expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
       })
       const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
