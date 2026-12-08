@@ -100,17 +100,20 @@ const parseRunsArgs = (rest: readonly string[]): OrcArgs => {
   if (extra.length === 0) {
     return { kind: "ListRuns", json: true, local: false }
   }
-  if (extra[0] === "--local") {
-    if (extra.length === 1) return { kind: "ListRuns", json: true, local: true }
-    if (extra[1] === "--limit" && /^[1-9][0-9]*$/.test(extra[2] ?? "")) {
-      const limit = Number(extra[2])
-      if (limit <= 1000 && extra.length === 3) return { kind: "ListRuns", json: true, local: true, limit }
-      if (limit <= 1000 && extra.length === 5 && extra[3] === "--after" && extra[4] !== "") {
-        return { kind: "ListRuns", json: true, local: true, limit, after: extra[4] }
-      }
-    }
-  }
+  if (extra[0] === "--local") return parseLocalRunsArgs(extra.slice(1))
   return { kind: "UsageError", detail: `unexpected argument: ${extra[0]}` }
+}
+const parseLocalRunsArgs = (rest: readonly string[]): OrcArgs => {
+  if (rest.length === 0) return { kind: "ListRuns", json: true, local: true }
+  if (rest[0] !== "--limit") return { kind: "UsageError", detail: `unexpected argument: ${rest[0]}` }
+  const limit = /^[1-9][0-9]*$/.test(rest[1] ?? "") ? Number(rest[1]) : 0
+  if (limit < 1 || limit > 1000) return { kind: "UsageError", detail: "--limit takes a count from 1 to 1000" }
+  if (rest.length === 2) return { kind: "ListRuns", json: true, local: true, limit }
+  if (rest[2] !== "--after") return { kind: "UsageError", detail: `unexpected argument: ${rest[2]}` }
+  const after = rest[3] ?? ""
+  if (after === "") return { kind: "UsageError", detail: "--after takes a run id" }
+  if (rest.length > 4) return { kind: "UsageError", detail: `unexpected argument: ${rest[4]}` }
+  return { kind: "ListRuns", json: true, local: true, limit, after }
 }
 const parseVersionArgs = (rest: readonly string[]): OrcArgs => {
   if (rest[0] !== "--json") {

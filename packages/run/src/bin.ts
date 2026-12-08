@@ -165,10 +165,17 @@ const printRuns = (args: Extract<OrcArgs, { readonly kind: "ListRuns" }>) =>
       const home = orcHomeDir(Bun.env.ORC_HOME)
       const listed = yield* readHistory((db) =>
         (args.limit === undefined ? listAllRuns(db) : listRunsPage(db, args.limit, args.after)).pipe(
-          Effect.flatMap((runs) => readListedRuns(db, runs)),
-          Effect.flatMap((runs) => readRunsJsonRuns(runs, (runId) => runDirFor(home, runId)))
+          Effect.flatMap((runs) =>
+            runs === null
+              ? Effect.succeed(null)
+              : readListedRuns(db, runs).pipe(Effect.flatMap((listedRuns) => readRunsJsonRuns(listedRuns, (runId) => runDirFor(home, runId))))
+          )
         )
       )
+      if (listed === null) {
+        yield* Console.error("orc: unknown run " + args.after)
+        return yield* Effect.fail("unknown run")
+      }
       const local = args.limit === undefined ? withQueued(runsJson(listed), yield* queuedOf(home)) : runsJson(listed)
       const others = args.local ? null : yield* otherMachinesOf(backlogPaths(backlogRootOf(orcHomeDir(Bun.env.ORC_HOME))).dispatchConfig)
       yield* Console.log(yield* encodeRunsJson(others === null ? local : withOtherMachines(local, others)))

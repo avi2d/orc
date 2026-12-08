@@ -42,6 +42,32 @@ const RunsDocument = Schema.Struct({
   }))
 })
 
+const TitledRunsDocument = Schema.Struct({
+  runs: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.NullOr(Schema.String) }))
+})
+
+const runOrcWithin = async (args: ReadonlyArray<string>, home: string, deadlineMs: number): Promise<OrcResult | null> => {
+  const proc = Bun.spawn([process.execPath, bundlePath, ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env, HOME: home, ORC_HOME: "" }
+  })
+  const stdout = proc.stdout
+  const stderr = proc.stderr
+  if (!(stdout instanceof ReadableStream) || !(stderr instanceof ReadableStream)) {
+    throw new Error("the orc process has no piped output")
+  }
+  const finished = Promise.all([new Response(stdout).text(), new Response(stderr).text(), proc.exited])
+  const outcome = await Promise.race([finished, Bun.sleep(deadlineMs).then(() => null)])
+  if (outcome === null) {
+    proc.kill("SIGKILL")
+    await proc.exited
+    return null
+  }
+  const [out, err, exitCode] = outcome
+  return { exitCode, stdout: out, stderr: err }
+}
+
 const concurrentOpens = 8
 const concurrentOpenRounds = 6
 
@@ -214,8 +240,10 @@ describe("orc runs", () => {
     })
   })
 
-  test("a history page does not grow with unrelated runs or skip tied timestamps", async () => {
+  test("a history page opens no task file of a run outside the page and skips no tied run", async () => {
     await withHome(async (home) => {
+      const unrelatedTask = join(home, "unrelated-task")
+      expect(Bun.spawnSync(["mkfifo", unrelatedTask]).exitCode).toBe(0)
       const db = await openDb(home)
       try {
         for (const id of ["b", "a", "c"]) {
@@ -226,17 +254,26 @@ describe("orc runs", () => {
         for (const size of [10, 1000, 10000]) {
           db.transaction(() => {
             while (count < size) {
-              insert.run("old-" + count, "orc", "orc/x", join(home, "old-" + count), "succeeded", "2020-01-01T00:00:00Z")
+              insert.run("old-" + count, "orc", "orc/x", unrelatedTask, "succeeded", "2020-01-01T00:00:00Z")
               count += 1
             }
           })()
-          const first = await runOrc(["runs", "--json", "--local", "--limit", "2"], home)
-          expect(first.exitCode).toBe(0)
-          expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(first.stdout)).runs.map((run) => run.id)).toEqual(["a", "b"])
+          const first = await runOrcWithin(["runs", "--json", "--local", "--limit", "2"], home, 15_000)
+          expect(first).not.toBeNull()
+          expect(first?.exitCode).toBe(0)
+          expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(first?.stdout ?? "")).runs.map((run) => run.id)).toEqual(["a", "b"])
         }
         const next = await runOrc(["runs", "--json", "--local", "--limit", "1", "--after", "b"], home)
         expect(next.exitCode).toBe(0)
         expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(next.stdout)).runs.map((run) => run.id)).toEqual(["c"])
+        const [old] = await Promise.all([
+          runOrc(["runs", "--json", "--local", "--limit", "1", "--after", "c"], home),
+          writeFile(unrelatedTask, "Unrelated title\n")
+        ])
+        expect(old.exitCode).toBe(0)
+        expect(Schema.decodeUnknownSync(TitledRunsDocument)(JSON.parse(old.stdout)).runs).toEqual([{ id: "old-0", title: "Unrelated title" }])
+        await rm(unrelatedTask)
+        await writeFile(unrelatedTask, "Unrelated title\n")
         const all = await runOrc(["runs", "--json", "--local"], home)
         expect(all.exitCode).toBe(0)
         expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(all.stdout)).runs).toHaveLength(10003)
@@ -245,6 +282,21 @@ describe("orc runs", () => {
       }
     })
   }, 60_000)
+
+  test("a page after a run that is gone fails instead of printing an empty history", async () => {
+    await withHome(async (home) => {
+      const db = await openDb(home)
+      try {
+        Effect.runSync(recordRun(db, { id: "kept", project: "orc", branch: "orc/x", taskFile: join(home, "kept"), status: "succeeded", started: "2026-12-08T00:00:00Z" }))
+      } finally {
+        db.close()
+      }
+      const result = await runOrc(["runs", "--json", "--local", "--limit", "20", "--after", "gone"], home)
+      expect(result.exitCode).not.toBe(0)
+      expect(result.stdout).toBe("")
+      expect(result.stderr).toContain("orc: unknown run gone")
+    })
+  })
 
   test("a page reads a version 3 history instead of refusing the old database", async () => {
     await withHome(async (home) => {
