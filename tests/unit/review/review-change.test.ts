@@ -3,10 +3,12 @@ import { Effect, Schema } from "effect"
 import { reviewChange, type AgentRunner, type ReviewAgentRequest, type RoomReader } from "../../../packages/review/src/features/review-change/index"
 import { ReviewResultV1, type ReviewFinding, type ReviewInputV1 } from "../../../packages/review/src/shared/review-contract/index"
 
+type ReviewerSlot = ReviewInputV1["reviewers"]["default"][number]
+
 const range = { base: "a".repeat(40), mergeBase: "b".repeat(40), head: "c".repeat(40) }
 const writerModel = "writer/one"
-const firstSlot = { slot: "first", models: ["reviewer/one"] }
-const secondSlot = { slot: "second", models: ["author"] }
+const firstSlot = { slot: "first", models: ["reviewer/one"] } satisfies ReviewerSlot
+const secondSlot = { slot: "second", models: ["author"] } satisfies ReviewerSlot
 const input = {
   ...range,
   repo: "/repo",
@@ -47,7 +49,7 @@ const scripted = (replies: ReadonlyArray<Reply>): { readonly runAgent: AgentRunn
 const decodeResult = Schema.decodeUnknownSync(Schema.fromJsonString(ReviewResultV1))
 const resultHeader = { ...range, version: "review-result.v1" } as const
 
-const expectPublished = (result: unknown, expected: unknown): void => {
+const expectPublished = (result: ReviewResultV1, expected: ReviewResultV1): void => {
   expect(result).toEqual(expected)
   expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(expected)
   expect(decodeResult(JSON.stringify(result))).toEqual(expected)

@@ -10,10 +10,16 @@ export type { AgentRunner, ReviewAgentRequest, RoomReader } from "./ports"
 const resultFor = ({ base, mergeBase, head }: ReviewInputV1) =>
   ({ version: "review-result.v1", base, mergeBase, head }) satisfies Pick<Extract<ReviewResultV1, { readonly status: "Completed" }>, "version" | "base" | "mergeBase" | "head">
 
-const firstTurnFailure = (input: ReviewInputV1, reason: ReviewTurnProblem): ReviewResultV1 =>
-  reason.kind === "no-room" || reason.kind === "sign-in"
-    ? { ...resultFor(input), status: "Blocked", reason }
-    : { ...resultFor(input), status: "Failed", reason }
+const firstTurnFailure = (input: ReviewInputV1, reason: ReviewTurnProblem): ReviewResultV1 => {
+  switch (reason.kind) {
+    case "no-room":
+    case "sign-in":
+      return { ...resultFor(input), status: "Blocked", reason }
+    case "agent":
+    case "invalid-reply":
+      return { ...resultFor(input), status: "Failed", reason }
+  }
+}
 
 const mergeFindings = (held: Array<ReviewFinding>, later: ReadonlyArray<ReviewFinding>): void => {
   for (const finding of later) {
