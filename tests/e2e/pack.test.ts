@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
 import { designSystemModFiles } from "./pack-design-system-mod"
+import { executorFiles } from "./pack-executor-files"
 import runManifest from "../../packages/run/package.json" with { type: "json" }
 
 const packageDir = new URL("../../packages/run/", import.meta.url).pathname
@@ -13,7 +14,6 @@ const PackReport = Schema.Tuple([Schema.Struct({
   filename: Schema.String,
   files: Schema.Array(Schema.Struct({ path: Schema.String }))
 })])
-
 const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarball: string } => {
   const result = Bun.spawnSync(["npm", "pack", "--dry-run", "--json"], { cwd: packageDir, timeout: 60_000 })
   if (result.exitCode !== 0) {
@@ -22,7 +22,6 @@ const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarb
   const [report] = Schema.decodeSync(Schema.fromJsonString(PackReport))(result.stdout.toString())
   return { files: report.files.map((file) => file.path), tarball: report.filename }
 }
-
 let packedFiles: ReadonlyArray<string> = []
 let packedTarballName = ""
 beforeAll(() => {
@@ -37,6 +36,7 @@ beforeAll(() => {
 
 const expectedFiles = [
   ...designSystemModFiles,
+  ...executorFiles,
   "CHANGELOG.md",
   "LICENSE",
   "README.md",
@@ -192,6 +192,7 @@ const expectedFiles = [
   "src/shared/config/contribution.ts",
   "src/shared/config/dispatch-config.ts",
   "src/shared/config/dispatch-routing.ts",
+  ...["attempts", "index", "observations", "outbox", "records", "result", "schema"].map((name) => "src/entities/dispatch-store/" + name + ".ts"),
   "src/shared/dispatch-contract/index.ts",
   "src/shared/dispatch-contract/records.ts",
   "src/shared/dispatch-rules/attempts.ts",
@@ -424,7 +425,6 @@ const spawnPassing = (command: ReadonlyArray<string>, cwd: string, env: Record<s
   }
   return result.stdout.toString()
 }
-
 const platformTargets = ["darwin-arm64", "linux-x64"] as const
 
 const pack = (directory: string, output: string): string => {
