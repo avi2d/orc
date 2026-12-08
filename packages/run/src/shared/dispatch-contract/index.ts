@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { CommandKeyV1, EpochMilliseconds, Id, QuestionRevision } from "./records"
+import { AttemptV1, CommandKeyV1, EpochMilliseconds, Id, QuestionRevision, QuestionV1, TaskV1 } from "./records"
 
 export { AttemptV1, CommandKeyV1, QuestionV1, TaskV1 } from "./records"
 
@@ -11,10 +11,8 @@ export const ObservationV1 = Schema.Struct({
   schema: Schema.Literal("orc.observation.v1"),
   ...Query.fields,
   reading: Schema.Union([
-    Schema.Struct({ status: Schema.Literal("fresh"), ...Observed.fields }),
-    Schema.Struct({ status: Schema.Literal("stale"), ...Observed.fields }),
-    Schema.Struct({ status: Schema.Literal("unknown"), ...NoObservation.fields }),
-    Schema.Struct({ status: Schema.Literal("unsupported"), ...NoObservation.fields })
+    Schema.Struct({ status: Schema.Literals(["fresh", "stale"]), ...Observed.fields }),
+    Schema.Struct({ status: Schema.Literals(["unknown", "unsupported"]), ...NoObservation.fields })
   ])
 })
 
@@ -27,9 +25,7 @@ const CommandResult = Schema.Struct({
   key: CommandKeyV1,
   outcome: Schema.Union([
     Schema.Struct({ status: Schema.Literal("confirmed"), value: Schema.Json }),
-    Schema.Struct({ status: Schema.Literal("rejected"), reason: Id }),
-    Schema.Struct({ status: Schema.Literal("unknown"), reason: Id }),
-    Schema.Struct({ status: Schema.Literal("unsupported"), reason: Id })
+    Schema.Struct({ status: Schema.Literals(["rejected", "unknown", "unsupported"]), reason: Id })
   ])
 })
 
@@ -44,6 +40,14 @@ export const AdapterResponseV1 = Schema.Struct({
   observations: Schema.Array(ObservationV1),
   results: Schema.Array(CommandResult)
 })
+
+const decodeTaskRecord = Schema.decodeUnknownEffect(TaskV1)
+const decodeAttemptRecord = Schema.decodeUnknownEffect(AttemptV1)
+const decodeQuestionRecord = Schema.decodeUnknownEffect(QuestionV1)
+
+export const decodeTask = (input: unknown) => decodeTaskRecord(input, { onExcessProperty: "error" })
+export const decodeAttempt = (input: unknown) => decodeAttemptRecord(input, { onExcessProperty: "error" })
+export const decodeQuestion = (input: unknown) => decodeQuestionRecord(input, { onExcessProperty: "error" })
 
 const decodeRequest = Schema.decodeUnknownEffect(Schema.fromJsonString(AdapterRequestV1))
 const decodeResponse = Schema.decodeUnknownEffect(Schema.fromJsonString(AdapterResponseV1))

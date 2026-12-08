@@ -31,6 +31,8 @@ A later beat can still report a red run at the branch head.
 
 ## Reference
 
+- [Local adapter contract](dispatch-contract.md) defines versioned task records and adapter messages.
+- [Stop legacy task writers](legacy-file-writers.md) lists the writers to stop before switching a home.
 - [Configure the backlog](backlog-configuration.md) describes machines, accounts, quotas, and projects.
 - [Manage backlog tasks](backlog-tasks.md) describes task changes, holds, notes, and threads.
 - [The beat and task runs](beat-runs.md) describes scheduling, status, and closing runs.

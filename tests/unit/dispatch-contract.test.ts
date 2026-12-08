@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { Effect, Schema } from "effect"
-import { type AdapterRequestV1, type AdapterResponseV1, AttemptV1, decodeAdapterRequest, decodeAdapterResponse, QuestionV1, TaskV1 } from "../../packages/run/src/shared/dispatch-contract/index"
+import { Effect } from "effect"
+import { type AdapterRequestV1, type AdapterResponseV1, decodeTask, decodeAttempt, decodeQuestion, decodeAdapterRequest, decodeAdapterResponse } from "../../packages/run/src/shared/dispatch-contract/index"
 
 const commandKey = {
   schema: "orc.command-key.v1",
@@ -66,7 +66,7 @@ const responseForProbe = (
 } satisfies typeof AdapterResponseV1.Type)
 
 for (const probe of [numericProbe, namedProbe]) {
-  test(probe.objectId + " does not report an old queue reading as running or an unsupported answer as delivered", async () => {
+  test(probe.objectId + " does not alter opaque object IDs, stale readings, or unsupported results during decoding", async () => {
     const request = await Effect.runPromise(decodeAdapterRequest(JSON.stringify(requestFor(probe.objectId))))
     expect(request.commands).toEqual([answer])
     const response = responseForProbe(probe, request)
@@ -113,10 +113,11 @@ test("does not write any observations from an incompatible response or a respons
   expect(writes).toEqual([valid])
 })
 
-test("rejects a task assignment without an attempt, a queue confirmation without a job, and an answer with no words", () => {
+test("rejects a task assignment without an attempt, a queue confirmation without a job, and an answer with no words", async () => {
   const ref = { homeId: "dispatch-west", taskId: "orc-42" }
   const task = {
     schema: "orc.task.v1", ...ref, revision: 1, project: "orc", title: "Check the branch", body: "",
+    kind: "ship", machine: null, internal: false, parent: null, split: null, created: observedAt, hold: null,
     priority: null, dependsOn: [], state: { kind: "assigned", attemptId: "attempt-3" }
   }
   const attempt = {
@@ -128,11 +129,115 @@ test("rejects a task assignment without an attempt, a queue confirmation without
     text: "Which branch?", state: { kind: "answered", words: "Use the existing branch." }
   }
 
-  expect(Schema.decodeUnknownSync(TaskV1)(task)).toEqual(task)
-  expect(Schema.decodeUnknownSync(AttemptV1)(attempt)).toEqual(attempt)
-  expect(Schema.decodeUnknownSync(QuestionV1)(question)).toEqual(question)
+  expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+  expect(await Effect.runPromise(decodeAttempt(attempt))).toEqual(attempt)
+  expect(await Effect.runPromise(decodeQuestion(question))).toEqual(question)
 
-  expect(() => Schema.decodeUnknownSync(TaskV1)({ ...task, state: { kind: "assigned" } })).toThrow()
-  expect(() => Schema.decodeUnknownSync(AttemptV1)({ ...attempt, state: { kind: "queued" } })).toThrow()
-  expect(() => Schema.decodeUnknownSync(QuestionV1)({ ...question, state: { kind: "answered" } })).toThrow()
+  await expect(Effect.runPromise(decodeTask({ ...task, state: { kind: "assigned" } }))).rejects.toThrow()
+  await expect(Effect.runPromise(decodeAttempt({ ...attempt, state: { kind: "queued" } }))).rejects.toThrow()
+  await expect(Effect.runPromise(decodeQuestion({ ...question, state: { kind: "answered" } }))).rejects.toThrow()
 })
+
+const taskRecord = {
+  schema: "orc.task.v1", homeId: "dispatch-west", taskId: "orc-42", revision: 1,
+  project: "orc", title: "Check the branch", body: "", kind: "ship", machine: "runner-west", internal: true,
+  parent: { homeId: "dispatch-west", taskId: "orc-41" },
+  split: { by: "intake", reason: "Separate the adapter contract" },
+  created: observedAt,
+  hold: {
+    reason: "Wait for approval", until: null, at: observedAt, repeat: false,
+    questions: [{ questionId: "question-7", questionRevision: 2 }]
+  },
+  priority: 1, dependsOn: [{ homeId: "dispatch-west", taskId: "orc-40" }], state: { kind: "waiting" }
+}
+
+const attemptRecord = {
+  schema: "orc.attempt.v1", homeId: "dispatch-west", taskId: "orc-42", attemptId: "attempt-3",
+  revision: 1, runnerId: "runner-west", state: { kind: "queued", queueId: "314" }
+}
+
+const questionRecord = {
+  schema: "orc.question.v1", homeId: "dispatch-west", taskId: "orc-42", attemptId: null,
+  questionId: "question-7", questionRevision: 2, text: "Which branch?", state: { kind: "open" }
+}
+
+const strictRecordTest = (
+  name: string,
+  decode: (input: unknown) => Effect.Effect<unknown, unknown>,
+  record: { readonly schema: string; readonly state: object }
+) => {
+  test(name + " decoding rejects future versions and fields instead of silently dropping them", async () => {
+    expect(await Effect.runPromise(decode(record))).toEqual(record)
+    await expect(Effect.runPromise(decode({ ...record, schema: "orc." + name + ".v2" }))).rejects.toThrow()
+    await expect(Effect.runPromise(decode({ ...record, future: true }))).rejects.toThrow()
+    await expect(Effect.runPromise(decode({ ...record, state: { ...record.state, future: true } }))).rejects.toThrow()
+  })
+}
+
+strictRecordTest("task", decodeTask, taskRecord)
+strictRecordTest("attempt", decodeAttempt, attemptRecord)
+strictRecordTest("question", decodeQuestion, questionRecord)
+
+test("task decoding does not discard routing, hierarchy, creation, or hold metadata", async () => {
+  for (const kind of ["ship", "scout", "task", "parent", "decision"]) {
+    const task = { ...taskRecord, kind }
+    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+  }
+  for (const by of ["intake", "run"]) {
+    const task = { ...taskRecord, split: { ...taskRecord.split, by } }
+    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+  }
+  for (const field of ["parent", "split", "hold"] as const) {
+    await expect(Effect.runPromise(decodeTask({
+      ...taskRecord, [field]: { ...taskRecord[field], future: true }
+    }))).rejects.toThrow()
+  }
+  await expect(Effect.runPromise(decodeTask({
+    ...taskRecord, dependsOn: [{ homeId: "dispatch-west", taskId: "orc-40", future: true }]
+  }))).rejects.toThrow()
+  await expect(Effect.runPromise(decodeTask({
+    ...taskRecord, hold: { ...taskRecord.hold, questions: [{ questionId: "question-7", questionRevision: 2, future: true }] }
+  }))).rejects.toThrow()
+})
+
+test("decision tasks decode waiting and closed but reject assignment while runnable kinds retain assignment", async () => {
+  const state = { kind: "assigned", attemptId: "attempt-3" }
+  await expect(Effect.runPromise(decodeTask({ ...taskRecord, kind: "decision", state }))).rejects.toThrow()
+  for (const state of [{ kind: "waiting" }, { kind: "closed", outcome: "done", reason: "Answered" }]) {
+    const task = { ...taskRecord, kind: "decision", state, hold: null }
+    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+  }
+  for (const kind of ["ship", "scout", "task", "parent"]) {
+    const task = { ...taskRecord, kind, hold: null, state }
+    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+  }
+})
+
+test("task-level answers and chat posts retain null command attempts without allowing attempt records to omit identity", async () => {
+  const key = { ...commandKey, attemptId: null }
+  const commands = [
+    { ...answer, key },
+    { kind: "execute", key: { ...key, action: "chat-post-closed" }, operation: "chat-post", input: { text: "Task closed" } }
+  ]
+  const request = { schema: "orc.adapter.request.v1", queries: [], commands }
+  expect(await Effect.runPromise(decodeAdapterRequest(JSON.stringify(request)))).toEqual(request)
+  const response = {
+    schema: "orc.adapter.response.v1", observations: [],
+    results: commands.map((command) => ({ key: command.key, outcome: { status: "confirmed", value: null } }))
+  }
+  expect(await Effect.runPromise(decodeAdapterResponse(JSON.stringify(response)))).toEqual(response)
+  await expect(Effect.runPromise(decodeAttempt({ ...attemptRecord, attemptId: null }))).rejects.toThrow()
+  await expect(Effect.runPromise(decodeTask({ ...taskRecord, state: { kind: "assigned", attemptId: null } }))).rejects.toThrow()
+})
+
+for (const status of ["fresh", "stale"]) {
+  test(status + " readings reject missing timestamps instead of implying an observation time", async () => {
+    const observation = {
+      schema: "orc.observation.v1", kind: "attempt", objectId: "314", reading: { status, observedAt, value: "queued" }
+    }
+    const response = { schema: "orc.adapter.response.v1", observations: [observation], results: [] }
+    expect(await Effect.runPromise(decodeAdapterResponse(JSON.stringify(response)))).toEqual(response)
+    const invalid = { ...response, observations: [{ ...observation, reading: { status, value: "queued" } }] }
+    await expect(Effect.runPromise(decodeAdapterResponse(JSON.stringify(invalid)))).rejects.toThrow()
+  })
+}

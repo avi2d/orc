@@ -8,25 +8,46 @@ const TaskRef = Schema.Struct({ homeId: Id, taskId: Id })
 const AttemptRef = Schema.Struct({ ...TaskRef.fields, attemptId: Id })
 export const QuestionRevision = Schema.Struct({ questionId: Id, questionRevision: Revision })
 
-export const TaskV1 = Schema.Struct({
+const TaskFields = Schema.Struct({
   schema: Schema.Literal("orc.task.v1"),
   ...TaskRef.fields,
   revision: Revision,
   project: Id,
   title: Id,
   body: Schema.String,
+  machine: Schema.NullOr(Id),
+  internal: Schema.Boolean,
+  parent: Schema.NullOr(TaskRef),
+  split: Schema.NullOr(Schema.Struct({ by: Schema.Literals(["intake", "run"]), reason: Id })),
+  created: EpochMilliseconds,
+  hold: Schema.NullOr(Schema.Struct({
+    reason: Id,
+    until: Schema.NullOr(EpochMilliseconds),
+    at: Schema.NullOr(EpochMilliseconds),
+    repeat: Schema.Boolean,
+    questions: Schema.Array(QuestionRevision)
+  })),
   priority: Schema.NullOr(Schema.Literals([0, 1, 2, 3, 4])),
-  dependsOn: Schema.Array(TaskRef),
-  state: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("waiting") }),
-    Schema.Struct({ kind: Schema.Literal("assigned"), attemptId: Id }),
-    Schema.Struct({
-      kind: Schema.Literal("closed"),
-      outcome: Schema.Literals(["done", "failed", "stopped", "dropped", "start-failed"]),
-      reason: Schema.String
-    })
-  ])
+  dependsOn: Schema.Array(TaskRef)
 })
+
+const UnassignedState = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("waiting") }),
+  Schema.Struct({
+    kind: Schema.Literal("closed"),
+    outcome: Schema.Literals(["done", "failed", "stopped", "dropped", "start-failed"]),
+    reason: Schema.String
+  })
+])
+
+export const TaskV1 = Schema.Union([
+  Schema.Struct({
+    ...TaskFields.fields,
+    kind: Schema.Literals(["ship", "scout", "task", "parent"]),
+    state: Schema.Union([UnassignedState, Schema.Struct({ kind: Schema.Literal("assigned"), attemptId: Id })])
+  }),
+  Schema.Struct({ ...TaskFields.fields, kind: Schema.Literal("decision"), state: UnassignedState })
+])
 
 export const AttemptV1 = Schema.Struct({
   schema: Schema.Literal("orc.attempt.v1"),
@@ -61,6 +82,7 @@ export const QuestionV1 = Schema.Struct({
 
 export const CommandKeyV1 = Schema.Struct({
   schema: Schema.Literal("orc.command-key.v1"),
-  ...AttemptRef.fields,
+  ...TaskRef.fields,
+  attemptId: Schema.NullOr(Id),
   action: Id
 })
