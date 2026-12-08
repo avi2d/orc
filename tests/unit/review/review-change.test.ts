@@ -49,6 +49,23 @@ const scripted = (replies: ReadonlyArray<Reply>): { readonly runAgent: AgentRunn
 const decodeResult = Schema.decodeUnknownSync(Schema.fromJsonString(ReviewResultV1))
 const resultHeader = { ...range, version: "review-result.v1" } as const
 
+const expectLaterRefusal = async (script: Parameters<typeof scripted>[0], kind: "no-room" | "sign-in" | "agent", message: string): Promise<void> => {
+  const { runAgent, calls } = scripted(script)
+
+  const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
+
+  expectPublished(result, {
+    ...resultHeader,
+    status: "Incomplete",
+    completed: [{ slot: "first", model: "reviewer/one", position: 1, passed: [] }],
+    findings: [finding],
+    reason: { kind, slot: "second", model: writerModel, message }
+  })
+  expect(calls.map(({ reviewer, resumeSession }) => [reviewer.slot, resumeSession])).toEqual(
+    script.length === 3 ? [["first", null], ["second", null], ["second", "retry-session"]] : [["first", null], ["second", null]]
+  )
+}
+
 const expectPublished = (result: ReviewResultV1, expected: ReviewResultV1): void => {
   expect(result).toEqual(expected)
   expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(expected)
@@ -123,18 +140,7 @@ test.each(["no-room", "sign-in"] as const)("does not drop the selected model or 
 
 test.each(["no-room", "sign-in"] as const)("does not lose completed findings or the selected model after a later %s refusal", async (kind) => {
   const message = kind === "no-room" ? "Quota exhausted." : "Sign in to writer/one."
-  const { runAgent, calls } = scripted([reply([finding]), { kind, message }])
-
-  const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
-
-  expectPublished(result, {
-    ...resultHeader,
-    status: "Incomplete",
-    completed: [{ slot: "first", model: "reviewer/one", position: 1, passed: [] }],
-    findings: [finding],
-    reason: { kind, slot: "second", model: writerModel, message }
-  })
-  expect(calls).toHaveLength(2)
+  await expectLaterRefusal([reply([finding]), { kind, message }], kind, message)
 })
 
 test("does not add a second reviewer or use the default panel for a listed writer", async () => {
@@ -189,20 +195,11 @@ test.each(["no-room", "sign-in", "agent"] as const)("does not publish an empty f
 })
 
 test.each(["no-room", "sign-in", "agent"] as const)("does not publish an empty later %s message or lose completed findings", async (kind) => {
-  const { runAgent, calls } = scripted([reply([finding]), unreadable("not JSON", "retry-session"), { kind, message: "" }])
-
-  const result = await Effect.runPromise(reviewChange(input, { roomOf: room, runAgent }))
-
-  expectPublished(result, {
-    ...resultHeader,
-    status: "Incomplete",
-    completed: [{ slot: "first", model: "reviewer/one", position: 1, passed: [] }],
-    findings: [finding],
-    reason: { kind, slot: "second", model: writerModel, message: "Reviewer could not run (" + kind + ")." }
-  })
-  expect(calls.map(({ reviewer, resumeSession }) => [reviewer.slot, resumeSession])).toEqual([
-    ["first", null], ["second", null], ["second", "retry-session"]
-  ])
+  await expectLaterRefusal(
+    [reply([finding]), unreadable("not JSON", "retry-session"), { kind, message: "" }],
+    kind,
+    "Reviewer could not run (" + kind + ")."
+  )
 })
 
 test("does not include caller rules in a diff-only review unless supplied", async () => {

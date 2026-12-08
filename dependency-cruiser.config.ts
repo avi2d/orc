@@ -28,14 +28,8 @@ export default defineConfig({
       name: "panel-imports-package",
       severity: "error",
       comment: "A panel package reaches the others only through @avi2dg/orc-schema and @avi2dg/orc-ui, and the dashboard reaches panels only through the modules the cli hands it.",
-      from: { path: "^packages/([^/]+)/", pathNot: "^packages/(cli|schema|ui|run|review)/" },
+      from: { path: "^packages/([^/]+)/", pathNot: "^packages/(cli|schema|ui|review)/" },
       to: { path: "^packages/", pathNot: ["^packages/$1/", "^packages/(schema|ui)/"] },
-    },
-    {
-      name: "run-imports-package",
-      severity: "error",
-      from: { path: "^packages/run/" },
-      to: { path: "^packages/", pathNot: "^packages/(run|schema|ui)/" },
     },
     {
       name: "review-imports-package",
