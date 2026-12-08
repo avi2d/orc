@@ -4,7 +4,8 @@ import { fullPrUrl } from "./task-record-text"
 import { type CiRerun, type Parked, parseTaskFile, type TaskFileError, type TaskFolder, taskFolders, type TaskRecord, type TaskSpec } from "./task-record"
 import { answerWait, type DeciderOwns } from "./task-wait"
 import { renderTaskFile } from "./task-record-render"
-import { BacklogError, backlogPaths, grabbedTaskId, grabIn, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab, tryGrabIn } from "./backlog-write"
+import { closedAgain, closedAtOf, missedGrab, requestedClose, untilFree } from "./closed-wait"
+import { BacklogError, backlogPaths, grabbedTaskId, platformFailure, publishOnce, readIfPresent, readNames, recoverGrabs, scratchName, takenGrab, tryGrabIn } from "./backlog-write"
 
 export { BacklogError, readNames } from "./backlog-write"
 export { TaskId }
@@ -294,12 +295,20 @@ const rewriteIn = (folder: "new" | "taken" | "closed") => <A>(
   root: string,
   id: string,
   decide: (fresh: TaskRecord) => Effect.Effect<Rewrite<A>, BacklogError, FileSystem.FileSystem>
-): Effect.Effect<A, BacklogError | TaskFileError, FileSystem.FileSystem> =>
-  Effect.gen(function*() {
-    const { fs, paths, file, grabbed, putBack, read } = yield* grabIn(root, folder, id, Effect.fail(new BacklogError({ detail: id + " moved while orc read it, so run the command again" })))
+): Effect.Effect<A, BacklogError | TaskFileError, FileSystem.FileSystem> => {
+  const attempt = (bound: string | null) => Effect.gen(function*() {
+    const grab = yield* tryGrabIn(root, folder, id)
+    if (grab === null) {
+      return yield* missedGrab(root, folder, id)
+    }
+    const { fs, paths, file, grabbed, putBack, read } = grab
     const settle = Effect.gen(function*() {
       const text = yield* read
-      const rewrite = yield* decide(yield* parseTaskFile(file, folder, text))
+      const fresh = yield* parseTaskFile(file, folder, text)
+      if (bound !== null && closedAtOf(fresh) !== bound) {
+        return yield* closedAgain(id)
+      }
+      const rewrite = yield* decide(fresh)
       if (rewrite.kind === "keep") {
         yield* putBack
         return { result: rewrite.result, published: false } as const
@@ -322,6 +331,10 @@ const rewriteIn = (folder: "new" | "taken" | "closed") => <A>(
     }
     return settled.result
   }).pipe(Effect.uninterruptible)
+  return folder === "closed"
+    ? requestedClose(root, id).pipe(Effect.flatMap((bound) => untilFree(id, attempt(bound))))
+    : untilFree(id, attempt(null))
+}
 
 export const rewriteNew = rewriteIn("new")
 

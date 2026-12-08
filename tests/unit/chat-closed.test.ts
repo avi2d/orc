@@ -16,6 +16,7 @@ const closed = (fields: Partial<ClosedTask>): ClosedTask => ({
   pr: url,
   report: null,
   answer: null,
+  closedAt: "2026-11-03T10:00:00.000Z",
   postedAt: null,
   ...fields
 })

@@ -27,6 +27,7 @@ describe("chat backlog decoding", () => {
         pr: null,
         report: null,
         answer: null,
+        closedAt: "2026-11-03T10:00:00.000Z",
         postedAt: null
       }],
       events: []
@@ -51,6 +52,7 @@ describe("chat backlog decoding", () => {
         pr: null,
         report: null,
         answer: { decider: "owner" as const, words: "The blue one", at: "2026-11-03T10:00:00.000Z" },
+        closedAt: "2026-11-03T10:00:00.000Z",
         postedAt: null
       }],
       events: []

@@ -13,9 +13,7 @@ import { markEventPosted, unpostedEvents } from "../../../packages/run/src/entit
 import type { LoadReading } from "../../../packages/run/src/widgets/beat/load"
 import type { PullRequestView } from "../../../packages/run/src/entities/pull-request/pr-view"
 import { quietSources, uncheckedOpen } from "../../lib/beat-sources"
-
-const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
+import { pr, run, spec } from "../../lib/closed-task"
 
 const withBacklog = async (body: (root: string) => Promise<void>): Promise<void> => {
   const root = await mkdtemp(join(tmpdir(), "orc-chat-events-"))
@@ -60,11 +58,7 @@ const postAll = async (root: string): Promise<void> => {
   }
 }
 
-const spec = { title: "Fix the login page", project: "orc", kind: "ship" as const, internal: false, machine: null, parent: null, split: null, dependsOn: [], priority: 0 as const, created: "2026-10-27T10:00:00.000Z", body: "# Fix the login page\n" }
-
 const claim = { beat: "beat-1", machine: "mac", account: "main", takenAt: "2026-10-27T10:01:00.000Z" }
-
-const pr = "https://github.com/acme/orc/pull/7"
 
 const closeWithPr = async (root: string): Promise<void> => {
   await run(addTask(root, spec))
