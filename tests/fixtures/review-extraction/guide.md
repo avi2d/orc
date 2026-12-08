@@ -62,6 +62,10 @@ It reports status and differences by file and topic, and scores completed captur
 A difference is a report for the reader, not an exit failure.
 Compare the historical cases against the Orc checkout instead of the receipt repository.
 
+## Replay with scripted replies
+
+To repeat the comparison with fixed replies instead of saved captures, follow [the replay guide](../../e2e/review-extraction/replay.md).
+
 ## Check the severity examples
 
 Run `bun tests/e2e/review-extraction/compare.ts rules` for both vocabularies and the `ask-user` example.
