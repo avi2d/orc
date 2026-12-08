@@ -19,6 +19,17 @@ const sameAnswer = (receipt: AnswerReceipt, command: AnswerCommand): boolean =>
   sameQuestion(receipt.question, command) &&
   receipt.question.state.words === command.words
 
+const releaseAnswered = (task: Task, question: Question): Task => {
+  if (task.hold === null) {
+    return task
+  }
+  const questions = task.hold.questions.filter((reference) => !sameQuestion(reference, question))
+  if (questions.length === task.hold.questions.length) {
+    return task
+  }
+  return { ...task, revision: task.revision + 1, hold: questions.length === 0 ? null : { ...task.hold, questions } }
+}
+
 export const answerQuestion = (
   task: Task,
   expectedTaskRevision: Task["revision"],
@@ -50,16 +61,5 @@ export const answerQuestion = (
   }
   const question: AnsweredQuestion = { ...currentQuestion, state: { kind: "answered", words: command.words } }
   const receipt = { action: command.key.action, question }
-  let updatedTask = task
-  if (task.hold !== null) {
-    const questions = task.hold.questions.filter((reference) => !sameQuestion(reference, question))
-    if (questions.length !== task.hold.questions.length) {
-      updatedTask = {
-        ...task,
-        revision: task.revision + 1,
-        hold: questions.length === 0 ? null : { ...task.hold, questions }
-      }
-    }
-  }
-  return { kind: "accepted", task: updatedTask, receipt, delivery: task.state.kind === "assigned" ? command : null }
+  return { kind: "accepted", task: releaseAnswered(task, question), receipt, delivery: task.state.kind === "assigned" ? command : null }
 }
