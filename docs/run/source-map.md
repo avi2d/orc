@@ -301,6 +301,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/dispatch-store/attempts.ts` | The attempt records and the reservations a runner holds |
 | `packages/run/src/entities/dispatch-store/outbox.ts` | The unconfirmed commands, their retry by command key and the results recorded for them |
 | `packages/run/src/entities/dispatch-store/observations.ts` | The latest observation of each kind and object, and the recording of an adapter response |
+| `packages/run/src/entities/dispatch-store/reviews.ts` | The read of a saved review result: the confirmed `review.run` command of the same home whose stored input equals the request and whose result decodes as `ReviewResultV1` |
+| `packages/run/src/entities/dispatch-store/review-schema.ts` | The `completed_reviews_by_head` partial index on `commands` and the SQL conditions that mark a command as a completed review |
 
 ## entities/events
 

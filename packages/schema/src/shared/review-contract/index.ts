@@ -1,6 +1,26 @@
 import { Schema } from "effect"
-import { ReviewFindings } from "./finding"
-import { ReviewRange } from "./input"
+
+const CommitSha = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u))
+
+export const ReviewRange = Schema.Struct({
+  base: CommitSha,
+  mergeBase: CommitSha,
+  head: CommitSha
+})
+
+export const ReviewFinding = Schema.Struct({
+  topic: Schema.NonEmptyString,
+  id: Schema.NonEmptyString,
+  file: Schema.NonEmptyString,
+  line: Schema.NullOr(Schema.Int),
+  severity: Schema.Literals(["blocker", "major", "minor"]),
+  action: Schema.NonEmptyString,
+  description: Schema.NonEmptyString
+})
+
+export type ReviewFinding = typeof ReviewFinding.Type
+
+export const ReviewFindings = Schema.Array(ReviewFinding)
 
 const result = { version: Schema.Literal("review-result.v1"), ...ReviewRange.fields }
 

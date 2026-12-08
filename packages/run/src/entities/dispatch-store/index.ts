@@ -7,6 +7,7 @@ import { applyLegacySnapshot, type LegacySnapshot } from "./legacy-import"
 import { type CommandReads, commandRecords, type CommandWrites, commandWrites } from "./outbox"
 import { immediateTransaction, sqlite, type StoreResult } from "./result"
 import { taskRecords, type TaskReads, taskWrites, type TaskWrites } from "./records"
+import { type ReviewReads, reviewRecords } from "./reviews"
 import { createDispatchSchema } from "./schema"
 
 export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
@@ -16,7 +17,7 @@ export type { QuestionRecord, TaskRecord } from "./records"
 export type { LegacySnapshot } from "./legacy-import"
 
 
-type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads
+type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads & ReviewReads
 
 export type DispatchTransaction = DispatchReads & TaskWrites & AttemptWrites & CommandWrites & ObservationWrites
 
@@ -32,7 +33,8 @@ const storeOver = (db: Database, homeId: string): DispatchStore => {
     ...taskRecords(db, homeId),
     ...attemptRecords(db, homeId),
     ...commandRecords(db, homeId),
-    ...observationRecords(db)
+    ...observationRecords(db),
+    ...reviewRecords(db, homeId)
   }
   return {
     ...reads,
