@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite"
 import { Effect, Option, Schema, type FileSystem, type Path } from "effect"
 import { AttemptV1 } from "../../shared/dispatch-contract/records"
-import { historyFailure, recordSignal, sqlite, stepIdFor, stepsForRun, type RunRecord } from "../../entities/run-history/index"
+import { historyFailure, recordSignal, runBoundarySignalName, sqlite, stepIdFor, stepsForRun, type RunRecord } from "../../entities/run-history/index"
 import { orcCompletionLine, sessionPrintedSignal } from "../../entities/agent/index"
 import { OrcRunError, withFileClaim } from "../../shared/lib/index"
 import { runGit } from "../../shared/process/index"
@@ -39,7 +39,6 @@ const Boundary = Schema.Union([
 ])
 type Boundary = typeof Boundary.Type
 
-const signalName = "run-boundary-v1"
 const decodeBoundary = Schema.decodeUnknownEffect(Schema.Struct({ value: Schema.fromJsonString(Boundary) }))
 const refuse = (message: string) => new OrcRunError({ message: "orc: " + message })
 
@@ -63,6 +62,25 @@ export const withRunClaim = <A, R>(lock: string, subject: string, use: Effect.Ef
 export const branchRunLock = Effect.fnUntraced(function*(run: RunGit, path: Path.Path) {
   const common = yield* gitRead(run, run.projectDir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
   return path.join(common.trimEnd(), "orc-run-" + digest(run.branch) + ".lock")
+})
+
+const BranchHome = Schema.fromJsonString(Schema.Struct({ home: Schema.NonEmptyString }))
+const decodeBranchHome = Schema.decodeUnknownEffect(BranchHome)
+
+export const claimBranchHome = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, lock: string, home: string) {
+  const owner = yield* fs.readFileString(lock + ".owner").pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
+    Effect.mapError((cause) => refuse("cannot read the branch owner: " + cause.message))
+  )
+  const realHome = yield* fs.realPath(home).pipe(Effect.mapError((cause) => refuse("cannot resolve the run home: " + cause.message)))
+  if (owner !== null) {
+    const saved = yield* decodeBranchHome(owner).pipe(Effect.mapError(() => refuse("cannot verify the branch owner")))
+    if (saved.home !== realHome) return yield* refuse("the branch belongs to another orc home at " + saved.home)
+    return
+  }
+  yield* fs.writeFileString(lock + ".owner", JSON.stringify({ home: realHome }), { mode: 0o600 }).pipe(
+    Effect.mapError((cause) => refuse("cannot save the branch owner: " + cause.message))
+  )
 })
 
 const copyOf = Effect.fnUntraced(function*(run: RunGit & RunFiles) {
@@ -91,6 +109,13 @@ const snapshot = Effect.fnUntraced(function*(run: RunGit & RunFiles, copy: strin
   const ref = yield* git(["symbolic-ref", "HEAD"])
   if (ref.trimEnd() !== "refs/heads/" + run.branch) return yield* refuse("the copy at " + copy + " is no longer on " + run.branch)
   const head = (yield* git(["rev-parse", "--verify", "HEAD"])).trimEnd()
+  const operations = yield* git(["rev-parse", "--path-format=absolute",
+    "--git-path", "rebase-merge", "--git-path", "rebase-apply", "--git-path", "MERGE_HEAD",
+    "--git-path", "CHERRY_PICK_HEAD", "--git-path", "REVERT_HEAD", "--git-path", "sequencer"])
+  for (const file of operations.trimEnd().split("\n")) {
+    const active = yield* run.fs.exists(file).pipe(Effect.mapError((cause) => refuse("cannot inspect the Git operation: " + cause.message)))
+    if (active) return yield* refuse("the copy at " + copy + " has an unfinished Git operation")
+  }
   const status = yield* git(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none"])
   if (status === "") return { head, changes: null }
   if (status.split("\0").some((entry) => /^[12u] \S+ S.(?:M.|.U)/.test(entry))) {
@@ -118,7 +143,7 @@ const snapshot = Effect.fnUntraced(function*(run: RunGit & RunFiles, copy: strin
 const readBoundary = Effect.fnUntraced(function*(db: Database, attemptId: string) {
   const row = yield* sqlite(() => db.query(
     "SELECT signals.value FROM steps JOIN signals ON signals.step_id = steps.id WHERE steps.run_id = ? AND signals.name = ? ORDER BY signals.id DESC LIMIT 1"
-  ).get(attemptId, signalName)).pipe(Effect.mapError((cause) => historyFailure("read the run boundary in", cause)))
+  ).get(attemptId, runBoundarySignalName)).pipe(Effect.mapError((cause) => historyFailure("read the run boundary in", cause)))
   if (row === null) return null
   const { value } = yield* decodeBoundary(row).pipe(Effect.mapError((cause) => historyFailure("decode the run boundary in", cause)))
   if (value.attemptId !== attemptId) return yield* refuse("the saved boundary belongs to another attempt, not " + attemptId)
@@ -138,7 +163,7 @@ const interrupted = Effect.fnUntraced(function*(db: Database, run: RunGit & RunF
     : current.changes !== null ? "the copy has uncommitted changes"
     : input !== null && input.head !== current.head ? "the copy has a different commit"
     : "the copy is clean"
-  return yield* refuse("cannot resume " + prior.id + ": " + label(step) + " has no recorded result (" + copyState + "; " + sessionState + "). Inspect the run and its copy before continuing.")
+  return yield* refuse("cannot resume " + prior.id + ": " + label(step) + " has no recorded result (" + copyState + "; " + sessionState + "). Inspect the run and its copy. Start a new attempt with orc run <task-file> --branch <new-branch>.")
 })
 
 const branchHead = Effect.fnUntraced(function*(run: RunGit) {
@@ -149,12 +174,7 @@ const branchHead = Effect.fnUntraced(function*(run: RunGit) {
 })
 
 export const verifyRunBoundary = Effect.fnUntraced(function*(db: Database, run: RunGit & RunFiles, prior: RunRecord | null, inputs: Inputs) {
-  if (prior === null || prior.kind !== "ship") {
-    if ((yield* branchHead(run)) !== null) {
-      return yield* refuse("branch " + run.branch + " already exists without a ship attempt in this home. Choose an unused branch.")
-    }
-    return null
-  }
+  if (prior === null || prior.kind !== "ship") return null
   const boundary = yield* readBoundary(db, prior.id)
   if (boundary === null) {
     const steps = yield* stepsForRun(db, prior.id).pipe(Effect.mapError((cause) => historyFailure("read prior steps in", cause)))
@@ -167,7 +187,41 @@ export const verifyRunBoundary = Effect.fnUntraced(function*(db: Database, run: 
     }
     const last = steps.at(-1)
     if (last !== undefined) {
-      return yield* refuse("cannot resume " + prior.id + ": " + last.name + " step " + last.attempt.toString() + " has no verified checkpoint")
+      const step = yield* Schema.decodeUnknownEffect(Step)({ name: last.name, attempt: last.attempt }).pipe(
+        Effect.mapError(() => refuse("cannot verify the last step of " + prior.id))
+      )
+      const mismatch = (detail: string) => refuse("cannot resume " + prior.id + ": " + detail + ". Start a new attempt with orc run <task-file> --branch <new-branch>.")
+      const instructions = run.path.join(run.path.dirname(prior.taskFile), "session", "instructions.md")
+      const hasInstructions = yield* run.fs.exists(instructions).pipe(Effect.mapError((cause) => refuse("cannot inspect the saved instructions: " + cause.message)))
+      const savedInputs = yield* runInputs(run.fs, prior.taskFile, hasInstructions ? instructions : null)
+      if (!sameInputs(savedInputs, inputs)) return yield* mismatch("the task or instructions differ from the recorded input")
+      const rows = yield* sqlite(() => db.query(
+        "SELECT evidence.path FROM steps JOIN evidence ON evidence.step_id = steps.id WHERE steps.run_id = ? AND evidence.direction = 'out' AND evidence.kind = 'evidence' ORDER BY evidence.id DESC LIMIT 1"
+      ).get(prior.id)).pipe(
+        Effect.mapError((cause) => historyFailure("read the legacy evidence in", cause)),
+        Effect.flatMap(Schema.decodeUnknownEffect(Schema.NullOr(Schema.Struct({ path: Schema.String }))))
+      )
+      const evidence = rows === null ? null : yield* run.fs.readFileString(rows.path).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
+      const commits = evidence?.split("\n").flatMap((line) => {
+        const match = /^([0-9a-f]{40}|[0-9a-f]{64}) /.exec(line)
+        return match?.[1] === undefined ? [] : [match[1]]
+      }) ?? []
+      if (commits.length === 0) return yield* mismatch("the last recorded step has no durable commit evidence")
+      const heads = yield* gitRead(run, run.projectDir, ["merge-base", "--independent", ...commits])
+      const recorded = heads.trim().split("\n")
+      const head = recorded[0]
+      if (recorded.length !== 1 || head === undefined) return yield* mismatch("the recorded commits have no single result")
+      const existing = yield* copyOf(run)
+      if (existing !== null && existing !== prior.worktree) return yield* mismatch("the branch copy does not belong to this attempt")
+      const output = existing === null
+        ? { head: yield* branchHead(run), changes: null }
+        : yield* snapshot(run, existing)
+      if (output.head !== head) return yield* mismatch("the branch head differs from the last recorded commit " + head)
+      if (output.changes !== null) return yield* mismatch("the copy has uncommitted changes")
+      const verified = { head, changes: null } satisfies Snapshot
+      if (prior.worktree === null) return yield* mismatch("the attempt has no recorded copy")
+      yield* saveBoundary(db, { attemptId: prior.id, copy: prior.worktree, inputs, step, state: "recorded", output: verified })
+      return { ...verified, step }
     }
     const existing = yield* copyOf(run)
     if (existing !== null && existing !== prior.worktree) {
@@ -195,7 +249,7 @@ export const verifyRunBoundary = Effect.fnUntraced(function*(db: Database, run: 
 const saveBoundary = Effect.fnUntraced(function*(db: Database, boundary: Boundary) {
   const stepId = yield* stepIdFor(db, boundary.attemptId, "implement", 1).pipe(Effect.mapError((cause) => historyFailure("read the run boundary owner in", cause)))
   if (stepId === null) return yield* refuse("no implement step owns the run boundary for " + boundary.attemptId)
-  yield* recordSignal(db, { stepId, name: signalName, value: JSON.stringify(boundary) }).pipe(Effect.mapError((cause) => historyFailure("save the run boundary in", cause)))
+  yield* recordSignal(db, { stepId, name: runBoundarySignalName, value: JSON.stringify(boundary) }).pipe(Effect.mapError((cause) => historyFailure("save the run boundary in", cause)))
 })
 
 export const runBoundaries = (db: Database, run: HistoryRun, inputs: Inputs) => {
@@ -204,28 +258,41 @@ export const runBoundaries = (db: Database, run: HistoryRun, inputs: Inputs) => 
   let expected: Snapshot | null = null
   const record = (step: Step, output: Snapshot) =>
     saveBoundary(db, { ...owner, step, state: "recorded", output }).pipe(Effect.tap(() => Effect.sync(() => { expected = output })))
+  const start = (step: Step) => Effect.gen(function*() {
+    const input = yield* current
+    if (expected !== null && !sameSnapshot(expected, input)) return yield* refuse("the copy changed before " + label(step))
+    yield* saveBoundary(db, { ...owner, step, state: "started", input })
+    return input
+  })
   return {
-    start: (step: Step) => Effect.gen(function*() {
-      const input = yield* current
-      if (expected !== null && !sameSnapshot(expected, input)) return yield* refuse("the copy changed before " + label(step))
-      yield* saveBoundary(db, { ...owner, step, state: "started", input })
+    initial: (prior: Snapshot | null) => Effect.gen(function*() {
+      const output = yield* current
+      if (prior !== null && !sameSnapshot(prior, output)) return yield* refuse("the copy changed before prepare step 1")
+      expected = output
+      return JSON.stringify({ ...owner, step: { name: "prepare", attempt: 1 }, state: "recorded", output } satisfies Boundary)
     }),
+    start: (step: Step) => start(step).pipe(Effect.asVoid),
     done: (step: Step) => Effect.gen(function*() {
       const output = yield* current
-      if ((step.name === "checks" || step.name === "review") && expected !== null && !sameSnapshot(expected, output)) {
-        return yield* refuse(label(step) + " changed the copy it checked")
-      }
       yield* record(step, output)
     }),
-    canClose: readBoundary(db, run.runId).pipe(Effect.map((boundary) => boundary?.state === "recorded")),
+    failed: Effect.gen(function*() {
+      const saved = yield* readBoundary(db, run.runId)
+      if (saved?.state !== "started" || saved.step.name === "pr" || (saved.step.name === "rebase" && run.rebase !== undefined)) return
+      const output = yield* current
+      if (sameSnapshot(saved.input, output)) yield* record(saved.step, output)
+    }),
+    canClose: readBoundary(db, run.runId).pipe(
+      Effect.flatMap((boundary) => boundary?.state === "recorded"
+        ? current.pipe(Effect.map((seen) => sameSnapshot(seen, boundary.output)), Effect.catchTag("OrcRunError", () => Effect.succeed(false)))
+        : Effect.succeed(false))
+    ),
     prepare: (work: Effect.Effect<void, OrcRunError>, prior: Snapshot | null) => Effect.gen(function*() {
       const step: Step = { name: "prepare", attempt: 1 }
+      const input = yield* start(step)
       const saved = yield* runInputs(run.fs, run.taskPath, run.instructions)
       const agentTask = yield* readInput(run.fs, run.path.join(run.piSessionDir, "task.md"))
       if (!sameInputs(saved, inputs) || agentTask !== inputs.task) return yield* refuse("the task or instructions changed before " + label(step))
-      const input = yield* current
-      if (prior !== null && !sameSnapshot(prior, input)) return yield* refuse("the copy changed before " + label(step))
-      yield* saveBoundary(db, { ...owner, step, state: "started", input })
       yield* work
       const output = yield* current
       if (prior !== null && !sameSnapshot(input, output)) return yield* refuse(label(step) + " changed the saved checkout")

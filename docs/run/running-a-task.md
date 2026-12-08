@@ -89,12 +89,18 @@ A running tool is not interrupted by the idle limit.
 
 In the same checkout, run `orc run --branch <name>`.
 Orc checks the task, instructions, and branch worktree against the previous attempt's checkpoint before reusing its progress.
+If the run used `--instructions <file>`, pass the same file again.
 Include `--delivery direct-PR` again to resume that delivery mode.
 A resume uses the recorded sandbox and refuses a different `--sandbox` value.
 
+After a caught error, Orc permits a retry when it can verify that the failed step left the copy unchanged.
+A failed PR operation remains blocked when its remote result is unknown.
 If a step did not record its result, Orc names the step and stops instead of running it again.
 Inspect the run and its worktree before starting another attempt on a new branch.
 Orc keeps the worktree if it holds uncommitted changes or the last step did not record its result.
+For an attempt without a checkpoint, Orc verifies that its clean copy matches the commit in its recorded evidence.
+A match creates a checkpoint before the run continues.
+An unknown result or a mismatch stops the resume and names how to start on a new branch.
 
 ## Results
 
@@ -122,4 +128,6 @@ For `--sandbox none` with a Pi login provider, Pi uses your own compaction setti
 With the nono sandbox, orc pins each agent model window in `models.json` as that provider model override `contextWindow`.
 
 Orc puts its worktrees under `$ORC_HOME/worktrees/<project>-<hash>/<branch>`, where `<hash>` is the first 8 hex digits of the SHA-256 of the checkout path.
-A resumed run can also reuse an older worktree found by Git.
+A resumed run can reuse the worktree recorded by its previous attempt.
+A fresh run can use an existing branch that no other Orc home owns.
+Orc records the owning home beside the branch lock in Git's common directory.
