@@ -3,11 +3,11 @@ import { defineConfig, DEV_ONLY } from "@avi2dg/checks/dependency-cruiser";
 const pkg = "^packages/([^/]+)/src/";
 const own = "^packages/$1/src/";
 const unlayered = {
-  path: "^packages/(run|schema)/src/",
+  path: "^packages/(run|schema|review)/src/",
   pathNot: [
-    "^packages/(run|schema)/src/(app|widgets|features|entities|shared)/",
+    "^packages/(run|schema|review)/src/(app|widgets|features|entities|shared)/",
     "^packages/run/src/bin\\.ts$",
-    "^packages/schema/src/index\\.ts$",
+    "^packages/(schema|review)/src/index\\.ts$",
   ],
 };
 const below = (layer: string, above: string) => ({
@@ -19,7 +19,7 @@ const below = (layer: string, above: string) => ({
 });
 
 export default defineConfig({
-  devOnly: [...DEV_ONLY, "^scripts/", "^packages/herdr-app/scripts/", "^docs/\\.vitepress/", "^docs/map/"],
+  devOnly: [...DEV_ONLY, "^scripts/", "^packages/herdr-app/scripts/", "^packages/review/src/", "^docs/\\.vitepress/", "^docs/map/"],
   orphans: ["^packages/herdr-app/scripts/", "^packages/run/scripts/", "^docs/map/"],
   // The swc parser reads no Vue file, so the modules only a Vue file imports are named as orphans above.
   options: { exclude: "[.]vue$", builtInModules: { add: ["bun", "gpui-kit", "gpui-base", "gpui-shell", "herdr"] } },
@@ -28,8 +28,26 @@ export default defineConfig({
       name: "panel-imports-package",
       severity: "error",
       comment: "A panel package reaches the others only through @avi2dg/orc-schema and @avi2dg/orc-ui, and the dashboard reaches panels only through the modules the cli hands it.",
-      from: { path: "^packages/([^/]+)/", pathNot: "^packages/(cli|schema|ui)/" },
+      from: { path: "^packages/([^/]+)/", pathNot: "^packages/(cli|schema|ui|run|review)/" },
       to: { path: "^packages/", pathNot: ["^packages/$1/", "^packages/(schema|ui)/"] },
+    },
+    {
+      name: "run-imports-package",
+      severity: "error",
+      from: { path: "^packages/run/" },
+      to: { path: "^packages/", pathNot: "^packages/(run|schema|ui|review)/" },
+    },
+    {
+      name: "review-imports-package",
+      severity: "error",
+      from: { path: "^packages/review/" },
+      to: { path: "^packages/", pathNot: "^packages/review/" },
+    },
+    {
+      name: "only-run-imports-review",
+      severity: "error",
+      from: { path: "^packages/", pathNot: "^packages/(run|review)/" },
+      to: { path: "^packages/review/" },
     },
     {
       name: "herdr-app-imports-package",
@@ -55,9 +73,9 @@ export default defineConfig({
     {
       name: "test-relative-into-library",
       severity: "error",
-      comment: "Root tests import a library package by name. Only the run application, which publishes no entry, is reached by path.",
+      comment: "Root tests import workspace libraries by name when they publish an entry.",
       from: { path: "^tests/" },
-      to: { path: "^packages/", pathNot: "^packages/(run|herdr-app)/", dependencyTypes: ["local"], dependencyTypesNot: ["aliased-workspace"] },
+      to: { path: "^packages/", pathNot: "^packages/(run|herdr-app|review)/", dependencyTypes: ["local"], dependencyTypesNot: ["aliased-workspace"] },
     },
     below("shared", "app|widgets|features|entities|bin|index"),
     below("entities", "app|widgets|features|bin|index"),
