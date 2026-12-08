@@ -4,7 +4,7 @@ import type { Reading } from "../../shared/lib";
 import { ActionRun } from "../../entities/queues";
 import type { CiReport } from "../../entities/queues";
 import { PueueStatus } from "../../entities/queues";
-import { accountStandings, orcQuotaUnreadCauses, QuotaAvailability, QuotaProviderState, QuotaWindow, shownQuotaProviders } from "../../entities/session-quota";
+import { accountStandings, orcQuotaUnreadCauses, QuotaProviderState, QuotaWindow, shownQuotaProviders } from "../../entities/session-quota";
 
 import type { QuotaBlock } from "../../entities/session-quota";
 import type { MachinesView } from "../../entities/resources";
@@ -28,7 +28,7 @@ const AccountJoin = Schema.Union([
 const harvested = { kind: Schema.Literal("harvested"), observedAt: Instant, file: Schema.String, join: AccountJoin };
 
 const WindowSource = Schema.Union([
-  Schema.Struct({ kind: Schema.Literals(["quota-axi", "subquo"]), readAt: Instant }),
+  Schema.Struct({ kind: Schema.Literal("subquo"), readAt: Instant }),
   Schema.Struct({ ...harvested, harness: Schema.Literal("codex"), via: Schema.Literal("log") }),
   Schema.Struct({ ...harvested, harness: Schema.Literal("claude-code"), via: Schema.Literals(["log", "statusline", "headless"]) }),
 ]);
@@ -51,7 +51,6 @@ export const QuotaBlocksCodec: Schema.Codec<ReadonlyArray<QuotaBlock>, unknown> 
         reportedAt: Instant,
         state: QuotaProviderState,
         windows: Schema.Array(SourcedWindow),
-        exhaustion: Schema.Array(QuotaAvailability),
       }),
       Schema.Struct({
         kind: Schema.Literal("account"),

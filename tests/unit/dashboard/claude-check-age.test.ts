@@ -6,7 +6,7 @@ import { boxLines, glanceLines } from "../../lib/host-fixture";
 
 const threeMinutesBefore = DateTime.subtract(dashboardNow, { minutes: 3 });
 
-// quota-axi's answer when the Claude endpoint refuses the check: its last reading from the cache, marked stale.
+// subquo's answer when the Claude endpoint refuses the check: its last reading from the cache, marked stale.
 const refusedClaude = (refreshedAt: DateTime.Utc | undefined): QuotaBlock => ({
   provider: "claude",
   title: "claude second",
@@ -27,10 +27,9 @@ const refusedClaude = (refreshedAt: DateTime.Utc | undefined): QuotaBlock => ({
         kind: "session",
         percentRemaining: 62,
         resetsAt: DateTime.add(dashboardNow, { hours: 2 }),
-        source: { kind: "quota-axi", readAt: refreshedAt ?? dashboardNow },
+        source: { kind: "subquo", readAt: refreshedAt ?? dashboardNow },
       },
     ],
-    exhaustion: [],
   },
 });
 
@@ -38,7 +37,7 @@ const glance = (block: QuotaBlock): string => glanceLines({ blocks: [block] }).j
 
 const compact = (block: QuotaBlock): string => boxLines({ blocks: [block] }).join("\n");
 
-describe("a Claude reading quota-axi served from its cache after the check was refused", () => {
+describe("a Claude reading subquo served from its cache after the check was refused", () => {
   test("shows how long ago it was checked in the quota panel, not that it is out of date", () => {
     const frame = glance(refusedClaude(threeMinutesBefore));
     expect(frame).toContain("checked 3m ago");
@@ -52,7 +51,7 @@ describe("a Claude reading quota-axi served from its cache after the check was r
     expect(frame).not.toContain("out of date");
   });
 
-  test("still says it is out of date when quota-axi gives no time it was read", () => {
+  test("still says it is out of date when subquo gives no time it was read", () => {
     const frame = glance(refusedClaude(undefined));
     expect(frame).toContain("reading out of date");
     expect(frame).not.toContain("checked");

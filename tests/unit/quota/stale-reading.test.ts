@@ -26,21 +26,14 @@ const live = (): QuotaBlockBody => ({
   plan: "max",
   reportedAt,
   state: { status: "fresh", stale: false },
-  windows: [{ ...week(), source: { kind: "quota-axi", readAt: reportedAt } }],
-  exhaustion: [
-    {
-      scope: "all",
-      status: "known",
-      runway: { status: "exhausted_now", limitingWindowId: "seven_day" },
-    },
-  ],
+  windows: [{ ...week(), source: { kind: "subquo", readAt: reportedAt } }],
 });
 
 const block = (body: QuotaBlockBody): QuotaBlock => ({ provider: "claude", title: "claude main", body });
 
 const text = (now: DateTime.Utc): string => quotaLines([block(live())], 84, true, now).map(plain).join("\n");
 
-describe("a quota-axi reading thirteen hours old", () => {
+describe("a subquo reading thirteen hours old", () => {
   test("shows its age instead of a live percentage or an exhausted verdict", () => {
     expect(thirteenHoursMillis).toBeGreaterThan(logFreshMillis);
     const frame = text(thirteenHoursLater);
@@ -51,12 +44,13 @@ describe("a quota-axi reading thirteen hours old", () => {
   });
 });
 
-describe("a quota-axi reading thirty minutes old", () => {
-  test("keeps its live percentage and its exhausted verdict", () => {
+describe("a subquo reading thirty minutes old", () => {
+  test("keeps its live percentage and pace instead of marking the reading stale", () => {
     expect(thirtyMinutesMillis).toBeLessThan(logFreshMillis);
     const frame = text(thirtyMinutesLater);
     expect(frame).toContain("0%");
-    expect(frame).toContain("exhausted now");
+    expect(frame).toContain("ahead of pace");
+    expect(frame).not.toContain("exhausted now");
   });
 });
 const weekRow = (frame: string): string => frame.split("\n").find((line) => line.startsWith("week ")) ?? "";

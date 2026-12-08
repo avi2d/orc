@@ -4,7 +4,7 @@ import type { FailedQuotaEntry, QuotaProvider, QuotaProviderEntry, QuotaWindow }
 import { type AccountJoin, readingJoin } from "./account-join";
 
 export type WindowSource =
-  | { readonly kind: "quota-axi" | "subquo"; readonly readAt: DateTime.Utc }
+  | { readonly kind: "subquo"; readonly readAt: DateTime.Utc }
   | (HarvestOrigin & {
       readonly kind: "harvested";
       readonly observedAt: DateTime.Utc;
@@ -78,14 +78,15 @@ export const sourcedProvider = (
   readings: ReadonlyArray<JoinedReading>,
   now: DateTime.Utc,
 ): SourcedProvider => {
-  const readAt = entry.state.refreshedAt ?? reportedAt;
+  const providerReadAt = entry.state.refreshedAt ?? reportedAt;
   const nowMillis = DateTime.toEpochMillis(now);
   const own = readings.filter((joined) => joined.entry === entry);
   const windows = entry.windows.map((window): SourcedWindow => {
-    const asRead: SourcedWindow = { ...window, source: window.subquoReadAt === undefined ? { kind: "quota-axi", readAt } : { kind: "subquo", readAt: window.subquoReadAt } };
+    const readAt = window.subquoReadAt ?? providerReadAt;
+    const asRead: SourcedWindow = { ...window, source: { kind: "subquo", readAt } };
     if (!("percentRemaining" in window)) return asRead;
     const newer = own.find(
-      ({ reading }) => reading.windowId === window.id && reading.resetsAt > nowMillis && reading.observedAt > DateTime.toEpochMillis(window.subquoReadAt ?? readAt),
+      ({ reading }) => reading.windowId === window.id && reading.resetsAt > nowMillis && reading.observedAt > DateTime.toEpochMillis(readAt),
     );
     return newer === undefined ? asRead : harvestedWindow(window, newer.reading, newer.join, nowMillis);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DateTime } from "effect";
-import type { QuotaAvailability, QuotaWindow } from "@avi2dg/orc-schema";
+import type { QuotaWindow } from "@avi2dg/orc-schema";
 import { quotaLines } from "@avi2dg/orc-quota";
 import { type Line, lineWidth, plain } from "@avi2dg/orc-quota";
 import type { QuotaBlock, QuotaBlockBody } from "@avi2dg/orc-schema";
@@ -18,21 +18,12 @@ const week = (overrides: Partial<Extract<QuotaWindow, { readonly percentRemainin
   ...overrides,
 });
 
-type Runway = NonNullable<QuotaAvailability["runway"]>;
-
-const limitedBy = (runway: Omit<Runway, "limitingWindowId">): QuotaAvailability => ({
-  scope: "all",
-  status: "known",
-  runway: { ...runway, limitingWindowId: "seven_day" },
-});
-
 const live = (windows: ReadonlyArray<QuotaWindow>, overrides: Partial<Extract<QuotaBlockBody, { kind: "live" }>> = {}): QuotaBlockBody => ({
   kind: "live",
   plan: "max",
   reportedAt,
   state: { status: "fresh", stale: false },
-  windows: windows.map((window) => ({ ...window, source: { kind: "quota-axi", readAt: reportedAt } })),
-  exhaustion: [],
+  windows: windows.map((window) => ({ ...window, source: { kind: "subquo", readAt: reportedAt } })),
   ...overrides,
 });
 
@@ -55,45 +46,7 @@ const verdictOf = (body: QuotaBlockBody): string => verdictIn(rowText(body)[0] ?
 
 const styleOf = (line: Line, text: string) => line.find((part) => part.text.trim().startsWith(text))?.style;
 
-describe("a window that limits its scope, worded as quota-axi 0.1.56's runwayVerdict words its headline", () => {
-  test.each([
-    [{ status: "through_reset" }, "on pace ✓"],
-    [{ status: "exhausted_now" }, "✗ exhausted now"],
-    [{ status: "unknown" }, "runway unknown"],
-    [{ status: "projected_exhaustion" }, "exhaustion projected"],
-    [{ status: "projected_exhaustion", usableRunwaySeconds: 160614 }, "empty in 1d 20h"],
-    [{ status: "projected_exhaustion", projectionConfidence: "early" }, "exhaustion projected · early"],
-    [
-      { status: "projected_exhaustion", usableRunwaySeconds: 160614, projectionConfidence: "early" },
-      "empty in 1d 20h · early",
-    ],
-  ] as const)("%o reads %s", (runway, words) => {
-    expect(verdictOf(live([week()], { exhaustion: [limitedBy(runway)] }))).toBe(words);
-  });
-
-  test("an early projection reads muted, never as a warning", () => {
-    const row = (runway: Omit<Runway, "limitingWindowId">) =>
-      linesOf([block(live([week()], { exhaustion: [limitedBy(runway)] }))])[1] ?? [];
-    const dated = row({ status: "projected_exhaustion", usableRunwaySeconds: 160614, projectionConfidence: "early" });
-    const dateless = row({ status: "projected_exhaustion", projectionConfidence: "early" });
-    expect(styleOf(dated, "empty in")).toEqual({ tone: "muted" });
-    expect(styleOf(dateless, "exhaustion")).toEqual({ tone: "muted" });
-  });
-
-  test("in quota-axi's styles: dim then a bold ok tick, bold crit, bold warn", () => {
-    const row = (runway: Omit<Runway, "limitingWindowId">) =>
-      linesOf([block(live([week()], { exhaustion: [limitedBy(runway)] }))])[1] ?? [];
-    const through = row({ status: "through_reset" });
-    expect([styleOf(through, "on pace"), styleOf(through, "✓")]).toEqual([{ tone: "muted" }, { tone: "success", bold: true }]);
-    expect(styleOf(row({ status: "exhausted_now" }), "✗ exhausted")).toEqual({ tone: "error", bold: true });
-    expect(styleOf(row({ status: "projected_exhaustion", usableRunwaySeconds: 60 }), "empty in")).toEqual({
-      tone: "warning",
-      bold: true,
-    });
-  });
-});
-
-describe("a window no scope names as limiting, worded from quota-axi's own pace status", () => {
+describe("a window with a subquo reading", () => {
   test.each([
     ["ahead", "ahead of pace", "warning"],
     ["on_pace", "on pace", "muted"],
@@ -191,52 +144,29 @@ describe("a block's header and its state, against the Python dash's quota_text_e
 });
 
 describe("quota row verdict widths", () => {
-  test("a verdict longer than the usual column widens the column for every row, and a narrow panel cuts it", () => {
-    const body = live([week({ id: "five_hour", label: "session" }), week()], {
-      exhaustion: [limitedBy({ status: "projected_exhaustion" })],
-    });
+  test("keeps the percent and pace columns aligned when only one window has pace", () => {
+    const body = live([week({ id: "five_hour", label: "session" }), week({ pace: { status: "ahead" } })]);
     const wide = linesOf([block(body)]).slice(1).map(plain);
-    expect(wide.map(verdictIn)).toEqual(["", "exhaustion projected"]);
-    expect(wide.map((row) => (row.slice(8).match(/[━╸─┃]/gu) ?? []).length)).toEqual([15, 15]);
+    expect(wide.map(verdictIn)).toEqual(["", "ahead of pace"]);
+    expect(wide.map((row) => row.indexOf("%"))).toEqual([32, 32]);
     expect(wide.every((row) => Bun.stringWidth(row) <= width)).toBe(true);
-    const narrow = quotaLines([block(body)], 38, false, now).slice(1).map(plain);
-    expect(narrow[1]).toBe("week    ━━────  31%  exhaustion proj… ");
   });
-
 });
 
 describe("the edges of a quota row", () => {
   const styled = (line: Line) => line.map((part) => [part.text, part.style.tone, part.style.bold === true]);
-  const limiting = (runway: Omit<Runway, "limitingWindowId">) => live([week()], { exhaustion: [limitedBy(runway)] });
 
-  test("runway unknown reads muted, and a projection with no runway reads in bold warning", () => {
-    const verdicts = [limiting({ status: "unknown" }), limiting({ status: "projected_exhaustion" })].map(
-      (body) => linesOf([block(body)])[1] ?? [],
-    );
-    expect([styleOf(verdicts[0] ?? [], "runway"), styleOf(verdicts[1] ?? [], "exhaustion")]).toEqual([
-      { tone: "muted" },
-      { tone: "warning", bold: true },
-    ]);
+  test("a pace status that would touch the next column is cut with one blank cell before it", () => {
+    const body = live([week({ pace: { status: "ahead" } })]);
+    const row = quotaLines([block(body)], 30, false, now)[1] ?? [];
+    expect(plain(row)).toBe("week    ━━────  31%  ahead o… ");
+    expect(styled(row).at(-2)).toEqual(["ahead o…", "warning", false]);
   });
 
-  test("a scope with no runway limits no window, so the window keeps its own pace words", () => {
-    const body = live([week({ pace: { status: "ahead" } })], { exhaustion: [{ scope: "all", status: "known" }] });
-    expect(verdictOf(body)).toBe("ahead of pace");
-  });
-
-  test("a verdict that would touch the next column is cut, keeping one blank cell before it", () => {
-    const row = (body: QuotaBlockBody, columns: number) => quotaLines([block(body)], columns, false, now)[1] ?? [];
-    expect(plain(row(limiting({ status: "projected_exhaustion" }), 41))).toBe("week    ━━────  31%  exhaustion project… ");
-    const cut = row(limiting({ status: "through_reset" }), 30);
-    expect(plain(cut)).toBe("week    ━━────  31%  on pace… ");
-    expect(styled(cut).at(-2)).toEqual(["on pace…", "muted", false]);
-  });
-
-  test("a column too narrow to hold a whole word of its verdict drops out, as the reset column does, and the bar takes its room", () => {
-    const row = (body: QuotaBlockBody, columns: number) => plain(quotaLines([block(body)], columns, true, now)[1] ?? []);
-    expect(row(live([week({ pace: { status: "behind" } })]), 30)).toBe("week    ━━━───────  31% 2d 0h");
-    expect(row(limiting({ status: "projected_exhaustion" }), 39)).toBe(`week    ${"━".repeat(6)}${"─".repeat(13)}  31% 2d 0h`);
-    expect(row(limiting({ status: "projected_exhaustion" }), 40)).toBe("week    ━━────  31%  exhaustion…  2d 0h");
+  test("a column too narrow to hold a whole word of its verdict drops out and the bar takes its room", () => {
+    const body = live([week({ pace: { status: "behind" } })]);
+    const row = plain(quotaLines([block(body)], 30, true, now)[1] ?? []);
+    expect(row).toBe("week    ━━━───────  31% 2d 0h");
   });
 
   test("a narrow row holds only spans, with no reset column", () => {

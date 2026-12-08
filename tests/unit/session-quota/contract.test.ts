@@ -62,15 +62,15 @@ describe("the session quota JSON contract, version 3", () => {
     expect(report().sources).toEqual({ quota: { status: "ok" }, herdr: { status: "ok" }, processes: { status: "ok" } });
   });
 
-  test("names quota-axi as the source of every window it read last, with the recorded report's refreshedAt time", () => {
+  test("preserves each provider's refreshedAt time instead of using the report time for every window", () => {
     expect(report().windows.map((window) => [window.account.title, window.id, window.source])).toEqual([
-      ["claude main", "five_hour", { kind: "quota-axi", readAt: "2026-10-13T20:18:15.232Z" }],
-      ["claude main", "seven_day", { kind: "quota-axi", readAt: "2026-10-13T20:18:15.232Z" }],
-      ["codex", "five_hour", { kind: "quota-axi", readAt: "2026-10-13T20:18:15.337Z" }],
-      ["codex", "weekly", { kind: "quota-axi", readAt: "2026-10-13T20:18:15.337Z" }],
-      ["opencode-go", "rolling", { kind: "quota-axi", readAt: "2026-10-13T20:18:15.239Z" }],
-      ["opencode-go", "weekly", { kind: "quota-axi", readAt: "2026-10-13T20:18:15.239Z" }],
-      ["opencode-go", "monthly", { kind: "quota-axi", readAt: "2026-10-13T20:18:15.239Z" }],
+      ["claude main", "five_hour", { kind: "subquo", readAt: "2026-10-13T20:18:15.232Z" }],
+      ["claude main", "seven_day", { kind: "subquo", readAt: "2026-10-13T20:18:15.232Z" }],
+      ["codex", "five_hour", { kind: "subquo", readAt: "2026-10-13T20:18:15.337Z" }],
+      ["codex", "weekly", { kind: "subquo", readAt: "2026-10-13T20:18:15.337Z" }],
+      ["opencode-go", "rolling", { kind: "subquo", readAt: "2026-10-13T20:18:15.239Z" }],
+      ["opencode-go", "weekly", { kind: "subquo", readAt: "2026-10-13T20:18:15.239Z" }],
+      ["opencode-go", "monthly", { kind: "subquo", readAt: "2026-10-13T20:18:15.239Z" }],
     ]);
   });
 
@@ -127,13 +127,13 @@ const composedReport = (remote = southReading()) =>
   );
 
 describe("a version-1 north.json report from before window sources and credential keys", () => {
-  test("still decodes, every window read by quota-axi at the 2026-10-16T12:00:00Z generation read", () => {
+  test("defaults missing sources to subquo at the report time instead of refusing the older report", () => {
     const view = machineView("north");
     const sources = view.accounts.flatMap((account) => (account.body.kind === "windows" ? account.body.windows : [])).map((window) => window.source);
     expect(sources.length).toBeGreaterThan(0);
-    expect(new Set(sources.map((source) => (source.kind === "quota-axi" ? DateTime.formatIso(source.readAt) : source.kind)))).toEqual(
-      new Set(["2026-10-16T12:00:00.000Z"]),
-    );
+    for (const source of sources) {
+      expect(source).toEqual({ kind: "subquo", readAt: DateTime.makeUnsafe("2026-10-16T12:00:00.000Z") });
+    }
     expect(view.accounts.map((account) => account.credentialKey)).toEqual(view.accounts.map(() => undefined));
   });
 });

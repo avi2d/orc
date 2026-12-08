@@ -85,6 +85,18 @@ describe("a remote's printed report", () => {
     );
   });
 
+  test("reads a window the 0.26.0 report tags quota-axi as one with no source, keeping no readAt of its own", () => {
+    const sourceless = machineReport("south");
+    const released = {
+      ...sourceless,
+      windows: sourceless.windows.map((window) => ({ ...window, source: { kind: "quota-axi", readAt: "2026-10-16T11:59:00.000Z" } })),
+    };
+    expect(sourceless.windows.every((window) => window.source === undefined)).toBe(true);
+    const read = decodeRemoteSessionQuota("south");
+    const expected = valueOf(read(JSON.stringify(sourceless)));
+    expect(valueOf(read(JSON.stringify(released)))).toEqual(expected);
+  });
+
   // A remote composing its own remote would count a machine twice.
   test("refuses a composed version 2 report, since only a machine's own report composes", () => {
     const composedLine = JSON.stringify(composedSessionQuotaReport(composedSessionQuota(machineView("south"), "south", [southReading()]), "south"));

@@ -105,15 +105,15 @@ describe("the banded dashboard", () => {
     expect(lines.at(tabs + 1)).toContain("4 running · 1 waiting · 2 queued in pueue");
   });
 
-  test("draws each quota row with a pace bar and a reserve column under its header's run-out figure", () => {
+  test("draws each quota row with a pace bar and reserve below the header's pace warning", () => {
     const text = texts(120, 40).join("\n");
-    expect(text).toContain("● claude main · max · runs out in 1d 20h");
-    expect(text).toContain("● opencode-go · runs out in 22d");
+    expect(text).toContain("● claude main · max · spending fast");
+    expect(text).toContain("● opencode-go · spending fast");
     expect(text).toContain("98%");
     expect(text).toContain("┃");
     expect(text).toContain("spare");
     expect(text).toContain("1h 11m");
-    expect(text).not.toMatch(/runs out in 1h 11m/u);
+    expect(text).not.toContain("runs out in");
   });
 
   test("opens the gluttons first and swaps the shared box to the alerts with the gluttons count kept", () => {

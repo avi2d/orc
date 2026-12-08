@@ -153,20 +153,20 @@ const summary = (window: SourcedWindow) => ({
 
 // quota-axi was asked about every provider here, as it is whenever no log reading covers one.
 describe("quotaBlocks with harvested readings", () => {
-  test("keeps quota-axi's window, and says so, when its read is newer than every harvested reading", () => {
+  test("keeps the direct reading instead of an older harvested reading", () => {
     const blocks = quotaBlocks(quotaReadOf(fullReport(), harvest()), noOrcAccounts(recordedNow), recordedNow);
     expect(windowsOf(blocks, "codex").map(summary)).toEqual([
-      { id: "five_hour", left: 100, source: "quota-axi" },
-      { id: "weekly", left: 82, source: "quota-axi" },
+      { id: "five_hour", left: 100, source: "subquo" },
+      { id: "weekly", left: 82, source: "subquo" },
     ]);
     expect(windowsOf(blocks, "codex")[0]?.source).toEqual({
-      kind: "quota-axi",
+      kind: "subquo",
       readAt: DateTime.makeUnsafe("2026-10-13T20:18:15.337Z"),
     });
     expect(windowsOf(blocks, "claude").map(summary)).toEqual([
-      { id: "five_hour", left: 98, source: "quota-axi" },
-      { id: "seven_day", left: 31, source: "quota-axi" },
-      { id: "model:fable", left: 100, source: "quota-axi" },
+      { id: "five_hour", left: 98, source: "subquo" },
+      { id: "seven_day", left: 31, source: "subquo" },
+      { id: "model:fable", left: 100, source: "subquo" },
     ]);
   });
 
@@ -200,9 +200,9 @@ describe("quotaBlocks with harvested readings", () => {
   test("takes a newer Claude rejection for its week as an assumption, and ignores one whose window has since reset", () => {
     const blocks = quotaBlocks(quotaReadOf(fullReport(readEarlier(fixture("quota-axi/full.json"))), harvest()), noOrcAccounts(recordedNow), recordedNow);
     expect(windowsOf(blocks, "claude").map(summary)).toEqual([
-      { id: "five_hour", left: 98, source: "quota-axi" },
+      { id: "five_hour", left: 98, source: "subquo" },
       { id: "seven_day", left: 0, source: "harvested" },
-      { id: "model:fable", left: 100, source: "quota-axi" },
+      { id: "model:fable", left: 100, source: "subquo" },
     ]);
     const week = windowsOf(blocks, "claude")[1];
     expect(week.source.kind === "harvested" ? week.source.join : undefined).toEqual({ kind: "only-account" });
@@ -263,12 +263,12 @@ describe("the account a harvested reading joins, against the recorded replays, n
   test("lands a rollout reading on the codex-home account and leaves the Pi Codex key's account alone", () => {
     const blocks = sixBlocks(fixture("quota-axi/schema-6.json"));
     expect(windowsOf(blocks, "codex codex-home").map(summary)).toEqual([
-      { id: "five_hour", left: 100, source: "quota-axi" },
+      { id: "five_hour", left: 100, source: "subquo" },
       { id: "weekly", left: 40, source: "harvested" },
     ]);
     expect(windowsOf(blocks, "codex openai-codex").map(summary)).toEqual([
-      { id: "five_hour", left: 29, source: "quota-axi" },
-      { id: "weekly", left: 20, source: "quota-axi" },
+      { id: "five_hour", left: 29, source: "subquo" },
+      { id: "weekly", left: 20, source: "subquo" },
     ]);
   });
 
@@ -277,8 +277,8 @@ describe("the account a harvested reading joins, against the recorded replays, n
     const piKeyed = readEarlier(fixture("quota-axi/full.json")).replace('"codex-home"', '"openai-codex"');
     const blocks = quotaBlocks(quotaReadOf(fullReport(piKeyed), harvest()), noOrcAccounts(recordedNow), recordedNow);
     expect(windowsOf(blocks, "codex").map(summary)).toEqual([
-      { id: "five_hour", left: 100, source: "quota-axi" },
-      { id: "weekly", left: 82, source: "quota-axi" },
+      { id: "five_hour", left: 100, source: "subquo" },
+      { id: "weekly", left: 82, source: "subquo" },
     ]);
   });
 });
@@ -333,7 +333,7 @@ describe("the edges of a harvested window", () => {
     expect(windowsOf(earlierBlocks([reset]), "claude").map(summary)[0]).toEqual({
       id: "five_hour",
       left: 98,
-      source: "quota-axi",
+      source: "subquo",
     });
   });
 
@@ -381,7 +381,7 @@ const twoClaudeLogins = (defaultKey: string) =>
     ),
   );
 
-const sourceOf = (window: SourcedWindow) => (window.source.kind === "harvested" ? window.source.join.kind : "quota-axi");
+const sourceOf = (window: SourcedWindow) => (window.source.kind === "harvested" ? window.source.join.kind : "subquo");
 
 const claudeSources = (report: Outcome<QuotaReport>) =>
   quotaBlocks(quotaReadOf({ ...report, capturedAt: sixNow }, [claudeWeekAt("2026-10-16T19:29:00Z")]), noOrcAccounts(sixNow), sixNow)
@@ -391,15 +391,15 @@ const claudeSources = (report: Outcome<QuotaReport>) =>
 describe("a Claude reading with more than one login, never the first login listed", () => {
   test("lands on the default login, as an assumption", () => {
     expect(claudeSources(twoClaudeLogins("default"))).toEqual([
-      ["claude work", ["quota-axi", "quota-axi", "quota-axi"]],
-      ["claude", ["quota-axi", "default-account", "quota-axi"]],
+      ["claude work", ["subquo", "subquo", "subquo"]],
+      ["claude", ["subquo", "default-account", "subquo"]],
     ]);
   });
 
   test("joins no login when none is the default", () => {
     expect(claudeSources(twoClaudeLogins("home"))).toEqual([
-      ["claude work", ["quota-axi", "quota-axi", "quota-axi"]],
-      ["claude home", ["quota-axi", "quota-axi", "quota-axi"]],
+      ["claude work", ["subquo", "subquo", "subquo"]],
+      ["claude home", ["subquo", "subquo", "subquo"]],
     ]);
   });
 });

@@ -116,31 +116,28 @@ describe("the dashboard draws the pace marker on every paced limit", () => {
   });
 });
 
-describe("the dashboard says how much is left, whether it lasts, and when it resets", () => {
+describe("the dashboard says how much is left, whether spending is fast, and when it resets", () => {
   const lines = printed();
 
   test("for a limit that lasts", () => {
     expect(rowOf(lines, "claude", "5 hours")).toMatch(/ 98% left +resets in 1h 11m$/u);
   });
 
-  test("for a limit projected to run out before its reset", () => {
-    expect(rowOf(lines, "claude", "week")).toMatch(/ 31% left {2}runs out in 1d 20h +resets in 2d 20h$/u);
-    expect(rowOf(lines, "opencode-go", "month")).toMatch(/ 81% left {2}runs out in 22d +resets in 25d$/u);
-  });
-
-  test("for a projection made too early to trust", () => {
-    expect(rowOf(lines, "codex", "week")).toMatch(/ 82% left {2}may run out in 2d 7h +resets in 6d 11h$/u);
+  test("shows spending fast instead of projecting when a window will run out", () => {
+    expect(rowOf(lines, "claude", "week")).toMatch(/ 31% left {2}spending fast +resets in 2d 20h$/u);
+    expect(rowOf(lines, "opencode-go", "month")).toMatch(/ 81% left {2}spending fast +resets in 25d$/u);
+    expect(rowOf(lines, "codex", "week")).toMatch(/ 82% left {2}spending fast +resets in 6d 11h$/u);
   });
 
   test("keeping the reset's words when the bar gives way at 60 columns", () => {
-    expect(rowOf(printed(Number.POSITIVE_INFINITY, 60), "claude", "week")).toMatch(/ 31%.* {2}runs out in 1d 20h +resets in 2d 20h$/u);
+    expect(rowOf(printed(Number.POSITIVE_INFINITY, 60), "claude", "week")).toMatch(/ 31%.* {2}spending fast +resets in 2d 20h$/u);
   });
 
-  test("keeping every run-out figure whole in a 30 column terminal", () => {
+  test("shows the short pace status without cutting it off in a 30 column terminal", () => {
     const narrow = printed(Number.POSITIVE_INFINITY, 30);
     const limits = narrow.slice(0, narrow.indexOf(""));
     expect(limits.join("\n")).not.toContain("…");
-    expect(limits).toEqual(expect.arrayContaining(["    runs out in 1d 20h", "    may run out in 2d 7h", "    runs out in 22d"]));
+    expect(rowOf(limits, "claude", "week")).toMatch(/31% {2}fast$/u);
   });
 
   test("for a limit with nothing left", () => {
@@ -267,7 +264,7 @@ const freshSessionsAtAlerts = (): Option.Option<SessionQuotaView> => {
               ...account.body,
               windows: account.body.windows.map((window) => ({
                 ...window,
-                source: window.source.kind === "quota-axi" ? { ...window.source, readAt } : { ...window.source, observedAt: readAt },
+                source: window.source.kind === "subquo" ? { ...window.source, readAt } : { ...window.source, observedAt: readAt },
               })),
             },
           }),

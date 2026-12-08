@@ -1,5 +1,5 @@
 import type { DateTime } from "effect";
-import { staleSourceAgeSeconds, type AccountJoin, type QuotaAvailability, type QuotaWindow, type SourcedWindow } from "@avi2dg/orc-schema";
+import { staleSourceAgeSeconds, type AccountJoin, type QuotaWindow, type SourcedWindow } from "@avi2dg/orc-schema";
 import type { QuotaBlock, QuotaBlockBody } from "@avi2dg/orc-schema";
 import {
   type Block,
@@ -31,20 +31,6 @@ const verdictMinimum = 16;
 const resetWidth = 6;
 const minimumBar = 6;
 
-type Runway = NonNullable<QuotaAvailability["runway"]>;
-
-const runwayVerdict = (runway: Runway): Line => {
-  if (runway.status === "through_reset") return [span("on pace ", "muted"), span("✓", "success", { bold: true })];
-  if (runway.status === "exhausted_now") return [span("✗ exhausted now", "error", { bold: true })];
-  if (runway.status === "unknown") return [span("runway unknown", "muted")];
-  const words =
-    runway.usableRunwaySeconds === undefined
-      ? "exhaustion projected"
-      : `empty in ${countdown(runway.usableRunwaySeconds)}`;
-  if (runway.projectionConfidence === "early") return [span(`${words} · early`, "muted")];
-  return [span(words, "warning", { bold: true })];
-};
-
 const paceWords = {
   ahead: [span("ahead of pace", "warning")],
   on_pace: [span("on pace", "muted")],
@@ -52,19 +38,9 @@ const paceWords = {
   unknown: [span("pace unknown", "muted")],
 } satisfies Record<NonNullable<QuotaWindow["pace"]>["status"], Line>;
 
-// A runway rests on the reading that projected it, so a harvested window speaks with its own pace, or the words for nothing left.
-const harvestedVerdict = (window: SourcedWindow): Line => {
-  if ("percentRemaining" in window && window.percentRemaining === 0) return runwayVerdict({ status: "exhausted_now" });
-  return window.pace === undefined ? [] : paceWords[window.pace.status];
-};
-
-const liveVerdict = (window: SourcedWindow, exhaustion: ReadonlyArray<QuotaAvailability>): Line => {
-  if (window.source.kind === "harvested") return harvestedVerdict(window);
-  const runway =
-    window.source.kind === "quota-axi"
-      ? exhaustion.find((scope) => scope.runway?.limitingWindowId === window.id)?.runway
-      : undefined;
-  if (runway !== undefined) return runwayVerdict(runway);
+const liveVerdict = (window: SourcedWindow): Line => {
+  if (window.source.kind === "harvested" && "percentRemaining" in window && window.percentRemaining === 0)
+    return [span("✗ exhausted now", "error", { bold: true })];
   return window.pace === undefined ? [] : paceWords[window.pace.status];
 };
 
@@ -182,7 +158,7 @@ const liveRow = (
     shape,
     window.percentRemaining,
     quotaBar(window.percentRemaining, window.pace?.timeRemainingPercent, shape.bar),
-    liveVerdict(window, body.exhaustion),
+    liveVerdict(window),
     reset,
   );
 };
@@ -292,7 +268,7 @@ const bodyLines = (body: QuotaBlockBody, width: number, shape: RowShape, now: Da
 const verdictsOf = (body: QuotaBlockBody, now: DateTime.Utc): ReadonlyArray<Line> => {
   if (body.kind === "live")
     return body.windows.flatMap((window) =>
-      staleSourceAgeSeconds(window.source, now) === undefined ? [liveVerdict(window, body.exhaustion)] : [],
+      staleSourceAgeSeconds(window.source, now) === undefined ? [liveVerdict(window)] : [],
     );
   if (body.kind === "account") return [accountVerdict(body)];
   return [];
