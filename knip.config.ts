@@ -1,22 +1,8 @@
 import { unusedSymbols } from "@avi2dg/mantis/knip";
 import type { KnipConfig } from "knip";
+import appTypeScript from "./packages/herdr-app/tsconfig.json" with { type: "json" };
 
 const rootEntry = [
-  "packages/run/src/bin.ts",
-  "packages/schema/src/index.ts",
-  "packages/ui/src/index.ts",
-  "packages/quota/src/index.ts",
-  "packages/session-quota/src/index.ts",
-  "packages/session-quota/src/capture-bin.ts",
-  "packages/resources/src/index.ts",
-  "packages/queues/src/index.ts",
-  "packages/alerts/src/index.ts",
-  "packages/tasks/src/index.ts",
-  "packages/dashboard/src/index.ts",
-  "packages/cli/src/index.ts",
-  "packages/cli/src/bin.ts",
-  "docs/.vitepress/config.ts",
-  "docs/.vitepress/theme/index.ts",
   "docs/map/client.ts",
   "scripts/docs-commands.ts",
   "scripts/lint-all.ts",
@@ -35,10 +21,22 @@ const rootEntry = [
   "tests/fixtures/situations/herdr/settings-reader.ts",
 ];
 
+const appHostPaths = Object.fromEntries(
+  Object.entries(appTypeScript.compilerOptions.paths).map(([name, files]) => [
+    name,
+    files.map((file) => `packages/herdr-app/${file}`),
+  ]),
+);
+
 export default {
   include: ["files", ...unusedSymbols.include],
   workspaces: {
-    ".": { entry: [...rootEntry, "tests/**/*.test.ts", "dependency-cruiser.config.ts", "checks.config.ts"] },
+    ".": {
+      entry: [...rootEntry, "tests/**/*.test.ts", "dependency-cruiser.config.ts", "checks.config.ts"],
+      paths: appHostPaths,
+      ignoreBinaries: ["flock"],
+      ignoreDependencies: [/^@stryker-mutator\/\*$/, "@stryker-mutator/bun-runner"],
+    },
     "packages/review": { entry: ["src/entities/review-agent/index.ts", "scripts/compile.ts", "scripts/fixtures/scripted-launch.ts"] },
     "packages/run": { entry: ["scripts/launch.ts", "scripts/build-heavy-standin.ts", "scripts/bundle.ts", "scripts/patch-knip-jiti.ts", "scripts/sync-run-version.ts"] },
   },
