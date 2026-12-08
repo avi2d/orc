@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
-import { rename, writeFile } from "node:fs/promises"
+import { rename, unlink, writeFile } from "node:fs/promises"
 import { Database } from "bun:sqlite"
 import { Schema } from "effect"
 import { join } from "node:path"
@@ -359,6 +359,53 @@ test("orc run migrates clean legacy evidence instead of refusing all pre-checkpo
     } finally {
       db.close()
     }
+  })
+}, 40_000)
+
+test("orc run uses earlier legacy commit evidence instead of requiring the latest attempt to record a commit", async () => {
+  await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
+    const ready = join(fakeBin, "legacy-prepare-ready")
+    await writeFile(ready, "")
+    await writeFile(join(repo, ".no-mistakes.yaml"), "commands:\n  prepare: test -f " + ready + "\n  lint: test -f greeting.txt\n")
+    git(repo, ["commit", "-qam", "Require prepare readiness"], env)
+    const branch = "orc/legacy-earlier-evidence"
+    const flags = ["--sandbox", "none", "--delivery", "direct-PR", "--branch", branch]
+    expect((await runOrc(["run", "task.md", ...flags], repo, env)).exitCode).toBe(0)
+    const recorded = git(repo, ["rev-parse", branch], env)
+
+    await unlink(ready)
+    const failed = await runOrc(["run", ...flags], repo, env)
+    expect(failed.exitCode).toBe(1)
+    expect(failed.stdout).toContain("so Pi did not start")
+    await writeFile(ready, "")
+    stripBoundaries(env)
+
+    const resumed = await runOrc(["run", ...flags], repo, env)
+    expect(resumed.exitCode).toBe(0)
+    expect(resumed.stdout).toContain("status: completed")
+    expect(git(repo, ["rev-parse", branch], env)).toBe(recorded)
+  })
+}, 40_000)
+
+test("orc run gives a fresh-attempt command instead of adopting an unrecorded legacy rebase", async () => {
+  await withNoSandboxFixture(async ({ repo, env }) => {
+    const branch = "orc/legacy-rebased"
+    const flags = ["--sandbox", "none", "--delivery", "direct-PR", "--branch", branch]
+    expect((await runOrc(["run", "task.md", ...flags], repo, env)).exitCode).toBe(0)
+    const recorded = git(repo, ["rev-parse", branch], env)
+    const base = git(repo, ["branch", "--show-current"], env)
+    await writeFile(join(repo, "base-only"), "upstream\n")
+    git(repo, ["add", "base-only"], env)
+    git(repo, ["commit", "-qm", "Advance the base"], env)
+    git(repo, ["rebase", base, branch], env)
+    git(repo, ["switch", base], env)
+    expect(git(repo, ["rev-parse", branch], env)).not.toBe(recorded)
+    stripBoundaries(env)
+
+    const retry = await runOrc(["run", ...flags], repo, env)
+    expect(retry.exitCode).toBe(1)
+    expect(retry.stderr).toContain("the branch head differs from the last recorded commit " + recorded)
+    expect(retry.stderr).toContain("Start the task again as a fresh attempt: orc run <task-file> --branch <new-branch>.")
   })
 }, 40_000)
 

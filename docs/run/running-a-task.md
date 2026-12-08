@@ -96,15 +96,21 @@ If the run used `--instructions <file>`, pass the same file again.
 Include `--delivery direct-PR` again to resume that delivery mode.
 A resume uses the recorded sandbox and refuses a different `--sandbox` value.
 
+### When a resume stops
+
 After a caught error, Orc permits a retry when it can verify that the failed step left the copy unchanged.
 This includes a rebase conflict that Orc aborts and a local failure before PR publication starts.
 A failed PR operation or rebase push remains blocked when its remote result is unknown.
 If a step did not record its result, Orc names the step and stops instead of running it again.
 Inspect the run and its worktree before starting another attempt on a new branch.
 Orc keeps the worktree if it holds uncommitted changes or the last step did not record its result.
-For an attempt without a checkpoint, Orc verifies that its clean copy matches the commit in its recorded evidence.
-A match creates a checkpoint before the run continues.
-An unknown result or a mismatch stops the resume and names how to start on a new branch.
+
+### Runs started before checkpoints
+
+Orc looks for the newest commit in the recorded evidence from this or an earlier attempt on the same branch.
+If the copy is clean and its commit matches, Orc saves a checkpoint and continues.
+A resume stops if the result is unknown or the commit does not match, such as when a rebase changed the commit without recording it.
+The refusal shows how to start the task again on a new branch.
 
 ## Results
 

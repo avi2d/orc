@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite"
 import { Effect, Option, Schema, type FileSystem, type Path } from "effect"
 import { AttemptV1 } from "../../shared/dispatch-contract/records"
-import { historyFailure, recordSignal, runBoundarySignalName, sqlite, stepIdFor, stepsForRun, type RunRecord } from "../../entities/run-history/index"
+import { historyFailure, recordSignal, runBoundarySignalName, runsForBranch, sqlite, stepIdFor, stepsForRun, type RunRecord } from "../../entities/run-history/index"
 import { orcCompletionLine, sessionPrintedSignal } from "../../entities/agent/index"
 import { OrcRunError, withFileClaim } from "../../shared/lib/index"
 import { runGit } from "../../shared/process/index"
@@ -179,6 +179,41 @@ const branchHead = Effect.fnUntraced(function*(run: RunGit) {
   return yield* refuse("cannot read branch " + run.branch + ": " + branch.stderr.trim())
 })
 
+const legacyMismatch = (prior: RunRecord, detail: string) =>
+  refuse("cannot resume " + prior.id + ": " + detail + ". Start the task again as a fresh attempt: orc run <task-file> --branch <new-branch>.")
+
+const legacyCommits = Effect.fnUntraced(function*(db: Database, fs: FileSystem.FileSystem, prior: RunRecord) {
+  const attempts = yield* runsForBranch(db, prior.project, prior.branch).pipe(
+    Effect.mapError((cause) => historyFailure("read earlier attempts in", cause))
+  )
+  const from = attempts.findIndex((attempt) => attempt.id === prior.id)
+  if (from < 0) return []
+  for (const attempt of attempts.slice(from)) {
+    if (attempt.kind !== "ship") continue
+    const row = yield* sqlite(() => db.query(
+      "SELECT evidence.path FROM steps JOIN evidence ON evidence.step_id = steps.id WHERE steps.run_id = ? AND evidence.direction = 'out' AND evidence.kind = 'evidence' ORDER BY evidence.id DESC LIMIT 1"
+    ).get(attempt.id)).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.NullOr(Schema.Struct({ path: Schema.String })))),
+      Effect.mapError((cause) => historyFailure("read the legacy evidence in", cause))
+    )
+    if (row === null) continue
+    const evidence = yield* fs.readFileString(row.path).pipe(
+      Effect.mapError(() => legacyMismatch(prior, "cannot read the legacy evidence at " + row.path))
+    )
+    const lines = evidence.split("\n")
+    const header = lines.indexOf("Commits on " + prior.branch + ".")
+    if (header === -1) continue
+    const commits: Array<string> = []
+    for (const line of lines.slice(header + 1)) {
+      const sha = /^([0-9a-f]{40}|[0-9a-f]{64}) /.exec(line)?.[1]
+      if (sha === undefined) break
+      commits.push(sha)
+    }
+    if (commits.length > 0) return commits
+  }
+  return []
+})
+
 export const verifyRunBoundary = Effect.fnUntraced(function*(db: Database, run: RunGit & RunFiles, prior: RunRecord | null, inputs: Inputs) {
   if (prior === null || prior.kind !== "ship") return null
   const boundary = yield* readBoundary(db, prior.id)
@@ -196,23 +231,13 @@ export const verifyRunBoundary = Effect.fnUntraced(function*(db: Database, run: 
       const step = yield* Schema.decodeUnknownEffect(Step)({ name: last.name, attempt: last.attempt }).pipe(
         Effect.mapError(() => refuse("cannot verify the last step of " + prior.id))
       )
-      const mismatch = (detail: string) => refuse("cannot resume " + prior.id + ": " + detail + ". Start a new attempt with orc run <task-file> --branch <new-branch>.")
+      const mismatch = (detail: string) => legacyMismatch(prior, detail)
       const instructions = run.path.join(run.path.dirname(prior.taskFile), "session", "instructions.md")
       const hasInstructions = yield* run.fs.exists(instructions).pipe(Effect.mapError((cause) => refuse("cannot inspect the saved instructions: " + cause.message)))
       const savedInputs = yield* runInputs(run.fs, prior.taskFile, hasInstructions ? instructions : null)
       if (!sameInputs(savedInputs, inputs)) return yield* mismatch("the task or instructions differ from the recorded input")
-      const rows = yield* sqlite(() => db.query(
-        "SELECT evidence.path FROM steps JOIN evidence ON evidence.step_id = steps.id WHERE steps.run_id = ? AND evidence.direction = 'out' AND evidence.kind = 'evidence' ORDER BY evidence.id DESC LIMIT 1"
-      ).get(prior.id)).pipe(
-        Effect.mapError((cause) => historyFailure("read the legacy evidence in", cause)),
-        Effect.flatMap(Schema.decodeUnknownEffect(Schema.NullOr(Schema.Struct({ path: Schema.String }))))
-      )
-      const evidence = rows === null ? null : yield* run.fs.readFileString(rows.path).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
-      const commits = evidence?.split("\n").flatMap((line) => {
-        const match = /^([0-9a-f]{40}|[0-9a-f]{64}) /.exec(line)
-        return match?.[1] === undefined ? [] : [match[1]]
-      }) ?? []
-      if (commits.length === 0) return yield* mismatch("the last recorded step has no durable commit evidence")
+      const commits = yield* legacyCommits(db, run.fs, prior)
+      if (commits.length === 0) return yield* mismatch("the branch has no durable commit evidence")
       const heads = yield* gitRead(run, run.projectDir, ["merge-base", "--independent", ...commits])
       const recorded = heads.trim().split("\n")
       const head = recorded[0]
