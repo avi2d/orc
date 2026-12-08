@@ -1,4 +1,4 @@
-import { DateTime, Duration, Effect, FileSystem, Option, Path, Predicate, Schema, Stream } from "effect"
+import { DateTime, Duration, Effect, FileSystem, Option, Path, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { decodeJson, decodeSecret, ensureGroup, pueue, type Command, type Reach } from "../../shared/process/index"
 import { readOrcConfig } from "../../shared/config/index"
@@ -248,13 +248,9 @@ const queueTask = (
     return yield* enqueueHeld(home, request, key, self, run, add, holdArgs)
   })
 
-const versionedRequest = (text: string): boolean => {
-  try {
-    return Predicate.hasProperty(JSON.parse(text), "schema")
-  } catch {
-    return false
-  }
-}
+const decodeVersioned = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ schema: Schema.Unknown })))
+
+const versionedRequest = (text: string): boolean => Option.isSome(decodeVersioned(text))
 
 export const queueFromText = (text: string, self: Command, home: string): Effect.Effect<string, RunnerError, RunnerRequirements> =>
   versionedRequest(text) ? Effect.map(serveExecutor(text, self, home), (reply) => JSON.stringify(reply)) :

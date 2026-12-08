@@ -1,18 +1,20 @@
 import type { Database } from "bun:sqlite"
 import { Effect, Schema } from "effect"
 import type { RunnerError } from "../../shared/process/index"
-import { type Executor, sql, withExecutorDatabase } from "./database"
+import { decoder, type Executor, sql, withExecutorDatabase } from "./database"
 import { type AttemptKey, attemptObjectId, type CommandOutcome, type ExecutorCommand, type Launch } from "./identity"
 
 const Question = Schema.Struct({ question: Schema.String, revision: Schema.Int, text: Schema.String, deadline: Schema.NullOr(Schema.Int), words: Schema.NullOr(Schema.String) })
-const decodeQuestion = Schema.decodeUnknownSync(Schema.NullOr(Question))
-const decodeQuestions = Schema.decodeUnknownSync(Schema.Array(Question))
-const decodeAnswer = Schema.decodeUnknownSync(Schema.NullOr(Schema.Struct({ question: Schema.String, revision: Schema.Int, words: Schema.String })))
+const decodeQuestion = decoder(Schema.NullOr(Question))
+const decodeQuestions = decoder(Schema.Array(Question))
+const decodeAnswer = decoder(Schema.NullOr(Schema.Struct({ question: Schema.String, revision: Schema.Int, words: Schema.String })))
 
-export const openQuestions = (db: Database, id: string, now: number) =>
+type OwnerAnswer = { readonly question: string; readonly answer: string; readonly decider: "owner" }
+
+export const openQuestions = (db: Database, id: string, now: number): Effect.Effect<ReadonlyArray<typeof Question.Type>, RunnerError> =>
   sql("read open questions", () => decodeQuestions(db.query("SELECT question, revision, text, deadline, words FROM questions WHERE attempt = ? AND closed = 0 AND (deadline IS NULL OR deadline > ?) AND words IS NULL ORDER BY question").all(id, now)))
 
-export const registerQuestions = (launch: Launch, questions: ReadonlyArray<{ readonly id: string; readonly text: string; readonly deadline: number | null }>) =>
+export const registerQuestions = (launch: Launch, questions: ReadonlyArray<{ readonly id: string; readonly text: string; readonly deadline: number | null }>): Effect.Effect<void, RunnerError> =>
   withExecutorDatabase(launch.dir, false, (db) => sql("open questions", () => db.transaction(() => {
     const upsert = db.query(`
       INSERT INTO questions (attempt, question, revision, text, deadline) VALUES (?, ?, 1, ?, ?)
@@ -22,14 +24,14 @@ export const registerQuestions = (launch: Launch, questions: ReadonlyArray<{ rea
     for (const question of questions) upsert.run(launch.id, question.id, question.text, question.deadline)
   }).immediate()))
 
-const openAnswers = (db: Database, id: string) =>
+const openAnswers = (db: Database, id: string): Array<OwnerAnswer> =>
   decodeQuestions(db.query("SELECT question, revision, text, deadline, words FROM questions WHERE attempt = ? AND closed = 0 AND words IS NOT NULL").all(id))
-    .flatMap(({ question, words }) => words === null ? [] : [{ question, answer: words, decider: "owner" as const }])
+    .flatMap(({ question, words }): Array<OwnerAnswer> => words === null ? [] : [{ question, answer: words, decider: "owner" }])
 
-export const readQuestionAnswers = (launch: Launch) =>
+export const readQuestionAnswers = (launch: Launch): Effect.Effect<Array<OwnerAnswer>, RunnerError> =>
   withExecutorDatabase(launch.dir, false, (db) => sql("read answers", () => openAnswers(db, launch.id)))
 
-export const closeQuestions = (launch: Launch, questions: ReadonlyArray<string>) =>
+export const closeQuestions = (launch: Launch, questions: ReadonlyArray<string>): Effect.Effect<Array<OwnerAnswer>, RunnerError> =>
   withExecutorDatabase(launch.dir, false, (db) => sql("close questions", () => db.transaction(() => {
     const answers = openAnswers(db, launch.id).filter((answer) => questions.includes(answer.question))
     const close = db.query("UPDATE questions SET closed = 1 WHERE attempt = ? AND question = ?")

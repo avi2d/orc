@@ -1,10 +1,10 @@
 import { type Effect, Schema } from "effect"
 import type { Database } from "bun:sqlite"
 import type { RunnerError } from "../../shared/process/index"
-import { type Executor, sql } from "./database"
+import { decoder, type Executor, sql } from "./database"
 import { type AttemptKey, attemptObjectId, branchFor, type QueueInput } from "./identity"
 
-export const Finished = Schema.Literals(["succeeded", "failed", "stopped"])
+const Finished = Schema.Literals(["succeeded", "failed", "stopped"])
 
 const Receipt = Schema.Struct({
   id: Schema.String,
@@ -20,7 +20,8 @@ const Receipt = Schema.Struct({
 })
 
 type Receipt = typeof Receipt.Type
-const decodeReceipt = Schema.decodeUnknownSync(Schema.NullOr(Receipt))
+const decodeReceipt = decoder(Schema.NullOr(Receipt))
+const decodeNewReceipt = decoder(Receipt)
 
 const receiptFor = (db: Database, id: string): Receipt | null =>
   decodeReceipt(db.query("SELECT * FROM attempts WHERE id = ?").get(id))
@@ -33,7 +34,7 @@ type Reservation =
   | { readonly kind: "rejected"; readonly reason: string }
 
 const ActiveCount = Schema.Struct({ used: Schema.Int, home: Schema.Int, task: Schema.Int })
-const decodeCount = Schema.decodeUnknownSync(ActiveCount)
+const decodeCount = decoder(ActiveCount)
 
 export const reserveAttempt = (executor: Executor, key: AttemptKey, input: QueueInput, project: string | null): Effect.Effect<Reservation, RunnerError> =>
   sql("reserve the attempt", () => executor.db.transaction((): Reservation => {
@@ -64,7 +65,7 @@ export const reserveAttempt = (executor: Executor, key: AttemptKey, input: Queue
     const branch = branchFor(key)
     const row = db.query("INSERT INTO attempts (id, home_id, task_id, action, project, branch, input) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *")
       .get(id, key.homeId, key.taskId, key.action, project, branch, encoded)
-    return { kind: "new", receipt: Schema.decodeUnknownSync(Receipt)(row) }
+    return { kind: "new", receipt: decodeNewReceipt(row) }
   }).immediate())
 
 export const markQueued = (db: Database, id: string, queueId: string): Effect.Effect<void, RunnerError> =>
@@ -80,7 +81,7 @@ export const finishAttempt = (db: Database, id: string, outcome: typeof Finished
     db.query("UPDATE attempts SET outcome = ?, observed_at = ? WHERE id = ? AND outcome IS NULL").run(outcome, now, id)
   })
 
-const decodeActive = Schema.decodeUnknownSync(Schema.Array(Receipt))
+const decodeActive = decoder(Schema.Array(Receipt))
 
 export const activeAttempts = (db: Database): Effect.Effect<ReadonlyArray<Receipt>, RunnerError> =>
   sql("read active attempts", () => decodeActive(db.query("SELECT * FROM attempts WHERE outcome IS NULL").all()))

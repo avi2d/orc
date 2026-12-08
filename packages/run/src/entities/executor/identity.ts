@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { Option, Schema } from "effect"
 import type { AdapterRequestV1, AdapterResponseV1 } from "../../shared/dispatch-contract/index"
 import { AbsolutePath, ProviderId } from "../../shared/config/index"
-import { reportKinds, TaskId } from "../../shared/lib/index"
+import { reportKinds } from "../../shared/lib/index"
 
 export const QueueInputSchema = Schema.Struct({
   checkout: AbsolutePath,

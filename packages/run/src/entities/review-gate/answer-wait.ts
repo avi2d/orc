@@ -1,7 +1,7 @@
 import { Console, Duration, Effect, FileSystem, Schema } from "effect"
 import { readJsonFileIfPresent, writeWhole } from "../../shared/config/index"
 import { OrcRunError } from "../../shared/lib/index"
-import { closeQuestions, executorForRun, readQuestionAnswers, registerQuestions } from "../executor/index"
+import { closeQuestions, executorForRun, type Launch, readQuestionAnswers, registerQuestions } from "../executor/index"
 import { findingContext, OpenQuestion, QuestionAnswer, type QuestionContext } from "./question"
 
 export const askingFileName = "asking.json"
@@ -73,6 +73,30 @@ const readRelayed = (file: string, asked: string): Effect.Effect<ReadonlyArray<Q
     Effect.catchTag("ConfigError", () => Effect.succeed([]))
   )
 
+const openExecutorQuestions = (executor: Launch, fresh: ReadonlyArray<OpenQuestion>, deadline: number): Effect.Effect<boolean> =>
+  registerQuestions(executor, fresh.map(({ id, text }) => ({ id, text, deadline }))).pipe(
+    Effect.as(true),
+    Effect.catchTag("RunnerError", (error) => Console.error(error.detail).pipe(Effect.as(false)))
+  )
+
+const settleAsking = (
+  fs: FileSystem.FileSystem,
+  files: { readonly asking: string; readonly relayed: string },
+  missing: ReadonlyArray<WaitingQuestion>,
+  window: { readonly asked: string; readonly until: string }
+): Effect.Effect<void, never, FileSystem.FileSystem> =>
+  Effect.gen(function*() {
+    const { asking, relayed } = files
+    const { asked, until } = window
+    const remaining = (yield* readJsonFileIfPresent(asking, Asking).pipe(Effect.catchTag("ConfigError", () => Effect.succeed(null))))?.questions.filter((question) => !missing.some((finding) => finding.id === question.id)) ?? []
+    if (remaining.length === 0) {
+      yield* fs.remove(asking, { force: true }).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(undefined)))
+      yield* fs.remove(relayed, { force: true }).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(undefined)))
+      return
+    }
+    yield* writeWhole(asking, JSON.stringify({ asked, until: remaining.some(isBlockingQuestion) ? until : asked, questions: remaining }))
+  })
+
 export const waitForAnswers = (runDir: string, waitSeconds: number, waiter: string) =>
   (missing: ReadonlyArray<WaitingQuestion>): Effect.Effect<WaitResult, never, FileSystem.FileSystem> =>
     Effect.gen(function*() {
@@ -106,12 +130,8 @@ export const waitForAnswers = (runDir: string, waitSeconds: number, waiter: stri
       if (!(yield* writeWhole(asking, JSON.stringify({ asked, until, questions: merged })))) {
         return { asked: null, answers: [], askedAt: [] }
       }
-      if (executor !== null) {
-        const opened = yield* registerQuestions(executor, fresh.map(({ id, text }) => ({ id, text, deadline }))).pipe(
-          Effect.as(true),
-          Effect.catchTag("RunnerError", (error) => Console.error(error.detail).pipe(Effect.as(false)))
-        )
-        if (!opened) return { asked: null, answers: [], askedAt: [] }
+      if (executor !== null && !(yield* openExecutorQuestions(executor, fresh, deadline))) {
+        return { asked: null, answers: [], askedAt: [] }
       }
       yield* Console.log("orc: " + waiter + " waits until " + until + " for the owner's answer to " + missing.map((finding) => finding.id).join(", ") + (executor === null ? ", read from " + relayed : ""))
       const answeredOf = (answers: ReadonlyArray<QuestionAnswer>) => answers.filter((entry) => missing.some((finding) => finding.id === entry.question))
@@ -127,13 +147,6 @@ export const waitForAnswers = (runDir: string, waitSeconds: number, waiter: stri
           Effect.catchTag("RunnerError", (error) => Console.error(error.detail).pipe(Effect.as(answered)))
         )
       }
-      const remaining = (yield* readJsonFileIfPresent(asking, Asking).pipe(Effect.catchTag("ConfigError", () => Effect.succeed(null))))?.questions.filter((question) => !missing.some((finding) => finding.id === question.id)) ?? []
-      if (remaining.length === 0) {
-        yield* fs.remove(asking, { force: true }).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(undefined)))
-        yield* fs.remove(relayed, { force: true }).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(undefined)))
-      } else {
-        const nextUntil = remaining.some(isBlockingQuestion) ? until : asked
-        yield* writeWhole(asking, JSON.stringify({ asked, until: nextUntil, questions: remaining }))
-      }
+      yield* settleAsking(fs, { asking, relayed }, missing, { asked, until })
       return { asked, answers: answered, askedAt: merged.map((question) => ({ question: question.id, asked: question.asked ?? asked })) }
     })

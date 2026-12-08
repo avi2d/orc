@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite"
-import { Effect, FileSystem, Schema } from "effect"
+import { Effect, FileSystem, Result, Schema } from "effect"
 import { AbsolutePath } from "../../shared/config/index"
 import { decodeSecret, RunnerError } from "../../shared/process/index"
 
@@ -17,6 +17,11 @@ export interface Executor {
 
 export const sql = <A>(operation: string, exec: () => A): Effect.Effect<A, RunnerError> =>
   Effect.try({ try: exec, catch: () => new RunnerError({ detail: "executor SQLite could not " + operation }) })
+
+export const decoder = <S extends Schema.Decoder<unknown>>(schema: S): ((input: unknown) => S["Type"]) => {
+  const decode = Schema.decodeUnknownResult(schema)
+  return (input) => Result.getOrThrow(decode(input))
+}
 
 const createTables = `
   CREATE TABLE IF NOT EXISTS attempts (
@@ -36,20 +41,20 @@ const createTables = `
   ) STRICT;
 `
 
-export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use: (db: Database) => Effect.Effect<A, E, R>) =>
+export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use: (db: Database) => Effect.Effect<A, E, R>): Effect.Effect<A, E | RunnerError, R> =>
   Effect.acquireUseRelease(
     sql("open receipts", () => new Database(dir + "/receipts.sqlite", { create, strict: true })),
     (db) => sql("prepare receipts", () => {
-      db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON")
+      db.run("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON")
       if (create) {
-        db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")
-        db.exec(createTables)
+        db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")
+        db.run(createTables)
       }
     }).pipe(Effect.andThen(use(db))),
     (db) => Effect.sync(() => db.close())
   )
 
-export const openExecutor = <A, E, R>(dir: string, use: (executor: Executor) => Effect.Effect<A, E, R>) =>
+export const openExecutor = <A, E, R>(dir: string, use: (executor: Executor) => Effect.Effect<A, E, R>): Effect.Effect<A, E | RunnerError, R | FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const source = yield* fs.readFileString(dir + "/machine.json").pipe(Effect.mapError(() => new RunnerError({ detail: "cannot read executor machine.json" })))

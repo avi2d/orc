@@ -65,8 +65,8 @@ Beat and unversioned runner requests still use the existing path.
 
 ### Set up an executor
 
-Send the same request to `orc runner queue` locally or through an SSH command that runs Orc on the executor.
-Use one executor directory per Pueue daemon.
+Send the same request to `orc runner queue` locally or through an [SSH](https://www.openssh.com) command that runs Orc on the executor.
+Use one executor directory per [Pueue](https://github.com/Nukesor/pueue) daemon.
 Set the connection's `ORC_HOME` to that directory and write a `machine.json` there:
 
 ```json
@@ -87,7 +87,7 @@ Keep `receipts.sqlite` in the executor directory on its local disk.
 
 Use an `execute` command with operation `enqueue` and an attempt ID to reserve a slot and submit a job.
 The input has an absolute `checkout` path on the executor, a `provider` ID, the task `body`, and an optional report `kind`.
-The executor reads the task body from SQLite before launch.
+The executor reads the task body from [SQLite](https://sqlite.org) before launch.
 The Markdown copies in the run folder are agent inputs, not task records.
 
 If Pueue setup fails before reservation, the executor returns `rejected` without reserving a slot or adding a job.

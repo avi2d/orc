@@ -180,7 +180,7 @@ const registerNew = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<
         replied: false
       }
       if (setup.executor !== null) {
-        const registered = yield* registerQuestions(setup.executor, [ask]).pipe(Effect.as(true), Effect.orElseSucceed(() => false))
+        const registered = yield* registerQuestions(setup.executor, [ask]).pipe(Effect.as(true), Effect.catchTag("RunnerError", () => Effect.succeed(false)))
         if (!registered) continue
       }
       shared.asks.push(ask)
@@ -235,7 +235,7 @@ const relayReplies = (fs: FileSystem.FileSystem, setup: AskSetup, asked: string)
         Effect.map((relayed) => relayed === null || relayed.asking !== asked ? [] : relayed.answers),
         Effect.catchTag("ConfigError", () => Effect.succeed([]))
       ))
-      : yield* readQuestionAnswers(setup.executor).pipe(Effect.orElseSucceed(() => []))
+      : yield* readQuestionAnswers(setup.executor).pipe(Effect.catchTag("RunnerError", () => Effect.succeed([])))
     let changed = false
     for (const ask of setup.state.asks) {
       const answer = answers.find((entry) => entry.question === ask.id)
@@ -338,7 +338,7 @@ const serveAsks = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<vo
     if (changed) {
       if (setup.executor !== null) {
         const replied = setup.state.asks.filter((ask) => ask.replied).map((ask) => ask.id)
-        if (replied.length > 0) yield* closeQuestions(setup.executor, replied).pipe(Effect.ignore)
+        if (replied.length > 0) yield* closeQuestions(setup.executor, replied).pipe(Effect.catchTag("RunnerError", () => Effect.void))
       }
       yield* writeAsking(fs, setup)
     }

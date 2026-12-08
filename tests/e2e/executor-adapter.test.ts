@@ -64,7 +64,7 @@ test("does not enqueue a second job when the add reply or its queue entry is los
     expect((await added(fixture)).length).toBe(1)
 
     const [entry] = await added(fixture)
-    const [label, group] = entry?.split(" ") ?? []
+    const [label, group] = entry.split(" ")
     await writeFile(join(fixture.pueue, "status.json"), JSON.stringify({
       tasks: { 77: { id: 77, group, label, path: fixture.checkout, status: { Queued: {} } } }
     }))
@@ -183,7 +183,7 @@ for (const result of ["Success", "Killed", { Failed: 1 }] as const) {
         const launch = { dir: fixture.home, id: attemptObjectId(key) }
         await Effect.runPromise(registerQuestions(launch, [{ id: "branch", text: "Which branch?", deadline: blocking ? Date.now() + runnerTimeout : null }]))
         const [entry] = await added(fixture)
-        const [label, group] = entry?.split(" ") ?? []
+        const [label, group] = entry.split(" ")
         const status = (value: PueueStatus) => writeFile(join(fixture.pueue, "status.json"), JSON.stringify({
           tasks: { 77: { id: 77, group, label, path: fixture.checkout, status: value } }
         }))

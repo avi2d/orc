@@ -1,4 +1,5 @@
-import { Clock, Duration, Effect, Option, Schema } from "effect"
+import { Clock, Duration, Effect, type FileSystem, Option, Schema } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 import { type ExecutorCommand, type CommandOutcome, type AttemptKey, decodeQueueInput, openExecutor, recordAnswer } from "../../entities/executor/index"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest, decodeAdapterResponse } from "../../shared/dispatch-contract/index"
 import { TaskId } from "../../shared/lib/index"
@@ -32,7 +33,7 @@ const prepare = Effect.fnUntraced(function*(command: ExecutorCommand) {
 const observation = (query: Request["queries"][number], reading: Response["observations"][number]["reading"]): Response["observations"][number] =>
   ({ schema: "orc.observation.v1", ...query, reading })
 
-export const serveExecutor = (text: string, self: Command, dir: string) =>
+export const serveExecutor = (text: string, self: Command, dir: string): Effect.Effect<Response, RunnerError, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function*() {
     const request = yield* decodeAdapterRequest(text)
     const commands = yield* Effect.forEach(request.commands, prepare)
@@ -62,14 +63,12 @@ const queryOf = ({ kind, objectId }: Request["queries"][number]): string => JSON
 const matchingResponse = (request: Request, reply: Response): boolean =>
   request.commands.length === reply.results.length && request.queries.length === reply.observations.length &&
   request.commands.every((command, index) => {
-    const result = reply.results[index]
-    return result !== undefined && keyOf(command.key) === keyOf(result.key)
+    return keyOf(command.key) === keyOf(reply.results[index].key)
   }) && request.queries.every((query, index) => {
-    const reading = reply.observations[index]
-    return reading !== undefined && queryOf(query) === queryOf(reading)
+    return queryOf(query) === queryOf(reply.observations[index])
   })
 
-export const exchangeExecutor = (reach: Command, request: Request) =>
+export const exchangeExecutor = (reach: Command, request: Request): Effect.Effect<Response, never, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function*() {
     if (request.queries.length === 0 && request.commands.length === 0) return response([], [])
     const exchange = capture([...reach, "runner", "queue"], JSON.stringify(request)).pipe(
