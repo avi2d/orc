@@ -374,6 +374,12 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, the rejected results for a branch update conflict and an unmergeable proposal, and merge-files observations |
 | `packages/run/src/entities/repository-write/publish.ts` | Publication and retry reconciliation by remote commit, repository, source branch, and base |
 
+## entities/review-adapter
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/review-adapter/index.ts` | The v1 adapter for `review.run`, described in [Review adapter](./review-adapter.md) |
+
 ## entities/review-gate
 
 | Path | What it holds |
