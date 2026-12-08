@@ -115,9 +115,6 @@
       "dependencies": {
         "marked": "17.0.1",
       },
-      "devDependencies": {
-        "@avi2dg/checks": "0.124.0",
-      },
     },
     "packages/ledger": {
       "name": "@avi2dg/orc-ledger",
@@ -177,11 +174,9 @@
       "dependencies": {
         "@avi2dg/subquo": "0.1.1",
         "@effect/platform-bun": "4.1.6",
-        "@effect/platform-node-shared": "4.1.6",
         "effect": "4.1.6",
       },
       "devDependencies": {
-        "@avi2dg/checks": "0.124.0",
         "@avi2dg/orc-schema": "workspace:*",
       },
     },
