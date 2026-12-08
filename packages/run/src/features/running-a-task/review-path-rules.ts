@@ -1,32 +1,24 @@
-import { Effect, Schema } from "effect"
+import { type PathRule, readReviewConfig as readReviewSection } from "@avi2dg/orc-schema"
+import { Effect } from "effect"
 import { runGit } from "../../shared/process/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { readFailure } from "../../shared/config/index"
 import type { HistoryRun } from "./run-record"
 
-const PathRule = Schema.Struct({ path: Schema.String, instructions: Schema.String })
-export type PathRule = typeof PathRule.Type
-
-const ReviewConfig = Schema.Struct({
-  review: Schema.optional(Schema.NullOr(Schema.Struct({
-    path_instructions: Schema.optional(Schema.NullOr(Schema.Array(PathRule)))
-  })))
-})
-const decodeReviewConfig = Schema.decodeUnknownEffect(ReviewConfig)
+export type { PathRule }
 
 const configFile = ".no-mistakes.yaml"
 
-const readReviewConfig = (yamlText: string, source: string): Effect.Effect<(typeof ReviewConfig.Type)["review"], OrcRunError> =>
-  Effect.gen(function*() {
-    const parsed: unknown = yield* Effect.try({
-      try: () => Bun.YAML.parse(yamlText),
-      catch: () => new OrcRunError({ message: "orc: " + source + " is no YAML orc can read" })
-    })
-    const config = yield* decodeReviewConfig(parsed).pipe(
-      Effect.mapError((error) => new OrcRunError({ message: "orc: " + source + " holds review config orc cannot read: " + error.message }))
+const readReviewConfig = (yamlText: string, source: string) =>
+  readReviewSection(yamlText).pipe(
+    Effect.mapError((error) =>
+      new OrcRunError({
+        message: error.stage === "yaml"
+          ? "orc: " + source + " is no YAML orc can read"
+          : "orc: " + source + " holds review config orc cannot read: " + error.detail
+      })
     )
-    return config.review
-  })
+  )
 
 const rulesForChangedFiles = (rules: ReadonlyArray<PathRule>, changedFiles: ReadonlyArray<string>): ReadonlyArray<PathRule> =>
   rules.filter((rule) => {
