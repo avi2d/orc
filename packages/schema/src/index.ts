@@ -139,7 +139,8 @@ export { longStageOf, type Staleness, stalenessOf } from "./entities/task-board"
 export { LocalTasks, localTasksLayer, localTasksLayerWithin, type TasksMachine, TasksMachines, tasksMachinesLayer, watchedLocalTasksLayerWithin, watchedRead } from "./entities/task";
 export { type TaskHistoryMachine, RemoteTaskHistory, remoteTaskHistoryLayer } from "./entities/task-board";
 export { type TaskLiveMachine, RemoteTaskLive, remoteTaskLiveLayer } from "./entities/task-board";
-export { readBeside } from "./shared/config";
+export { readBeside, readReviewConfig, ReviewConfigRefused } from "./shared/config";
+export type { PathRule } from "./shared/config";
 
 export { composedSessionQuotaOf, localSessionQuotaOf, type QuotaReadings, type QuotaReadSources, readQuotas } from "./entities/session-quota";
 export { sessionQuotaOf, type SessionQuotaSources, type SessionSources, sessionSourcesLayer } from "./entities/session-quota";
