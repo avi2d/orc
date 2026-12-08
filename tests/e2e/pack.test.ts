@@ -189,6 +189,7 @@ const expectedFiles = [
   "src/shared/config/contribution.ts",
   "src/shared/config/dispatch-config.ts",
   "src/shared/config/dispatch-routing.ts",
+  ...["attempts", "index", "observations", "outbox", "records", "result", "schema"].map((name) => "src/entities/dispatch-store/" + name + ".ts"),
   "src/shared/dispatch-contract/index.ts",
   "src/shared/dispatch-contract/records.ts",
   "src/shared/dispatch-rules/attempts.ts",
@@ -422,7 +423,6 @@ const spawnPassing = (command: ReadonlyArray<string>, cwd: string, env: Record<s
   }
   return result.stdout.toString()
 }
-
 const platformTargets = ["darwin-arm64", "linux-x64"] as const
 
 const pack = (directory: string, output: string): string => {

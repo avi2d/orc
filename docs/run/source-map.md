@@ -254,6 +254,18 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/backlog/task-record-answer.ts` | The answer to a parked question: yours or the decider's, and the decider's answer yours replaced |
 | `packages/run/src/entities/backlog/notes.ts` | The task notes under `notes/`: one `<task-id>.jsonl` file per task, each note one appended line with its time, writer and text |
 
+## entities/dispatch-store
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/dispatch-store/index.ts` | The opening of `dispatch.sqlite` in a home in WAL mode and the store's one synchronous write transaction |
+| `packages/run/src/entities/dispatch-store/schema.ts` | The v1 tables for tasks, attempts, questions, commands and observations and their indexes, the `dispatch_home` table that holds the home ID, and the migration to v1 |
+| `packages/run/src/entities/dispatch-store/result.ts` | The `DispatchStoreError` and `StoreResult` type, the strict record decoders, the home check, and the `BEGIN IMMEDIATE` transaction and savepoint helpers |
+| `packages/run/src/entities/dispatch-store/records.ts` | The task and question records: their reads, writes and revision checks |
+| `packages/run/src/entities/dispatch-store/attempts.ts` | The attempt records and the reservations a runner holds |
+| `packages/run/src/entities/dispatch-store/outbox.ts` | The unconfirmed commands, their retry by command key and the results recorded for them |
+| `packages/run/src/entities/dispatch-store/observations.ts` | The latest observation of each kind and object, and the recording of an adapter response |
+
 ## entities/events
 
 | Path | What it holds |
@@ -370,7 +382,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response, observation, and proposal schemas, shared merge restrictions, and strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
+| `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response, observation, command, result and proposal schemas, shared merge restrictions, and strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
 | `packages/run/src/shared/dispatch-contract/records.ts` | The v1 task, attempt, question and command key record schemas |
 
 ## shared/dispatch-rules
