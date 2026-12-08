@@ -34,8 +34,30 @@ The scheduled panel includes delayed [pueue](https://github.com/Nukesor/pueue) t
 
 To show a remote heavy queue, set `ORC_DASH_REMOTE_HEAVY` to a command that prints its `orc heavy check --json`.
 Set `ORC_DASH_RUNNERS` to a command that prints this machine's GitHub runner `.runner` files.
-Without it, the queue lists pueue runs alone and the scheduled box has no GitHub workflows.
+Without runner configuration or a schedule snapshot, the scheduled box has no GitHub workflows.
+The queue reads active runs through `gh`, and runner configuration adds CI history to the dashboard.
 Configure task report commands as [Read the tasks report](dash-tasks.md#read-the-tasks-report) describes.
+
+### Saved CI and workflow schedules
+
+By default, the dashboard reads CI and workflows through GitHub commands.
+Each variable below selects a saved file for that source, with no command fallback.
+
+| Variable | What it holds |
+| --- | --- |
+| `ORC_DASH_CI_SNAPSHOT` | The path to the saved CI observation, for both active runs and CI history |
+| `ORC_DASH_SCHEDULES_SNAPSHOT` | The path to the saved workflow-schedules observation |
+
+There are no default file paths.
+A missing, invalid, unknown, or unsupported observation shows its reason rather than an empty list.
+Values remain visible with a stale notice when the observation says `stale` or its `observedAt` is at least 10 minutes old.
+Machine timers, delayed pueue tasks, and task-report schedules keep their own sources.
+
+The standalone `orc-dash snapshot` command still uses command sources.
+Work 17 of the approved architecture rollout makes saved snapshots the default and removes the old commands.
+Task report paths and their format are described in [Saved task reports](dash-tasks.md#saved-task-reports).
+
+The [saved observations reference](dash-saved-observations.md) defines the envelope, CI value, and workflow-schedules value.
 
 ### Follow the ledger
 

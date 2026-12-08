@@ -1,6 +1,8 @@
 import { type DateTime, Option } from "effect";
+import { observationIsStale } from "@avi2dg/orc-schema";
 import type { ActionsView, ActionView, EndedRow, FailureView, GroupView, MachineQueue, Outcome, PueueView, QueuesView, RunningRow } from "@avi2dg/orc-schema";
 import {
+  ageText,
   type Block,
   countdown,
   ellipsize,
@@ -231,13 +233,18 @@ const actionLine = (action: ActionView, width: number): Line => [
   span(ellipsize(`${action.running ? "▶" : "▷"} ${action.workflow} · ${action.title}`, width), action.running ? "foreground" : "subtle"),
 ];
 
-const actionsLines = (actions: ActionsView, room: number, width: number): Block => {
+const actionsLines = (actions: ActionsView, room: number, width: number, now: DateTime.Utc): Block => {
   if (Option.isNone(actions.runs)) return [readingLine];
   const read = actions.runs.value;
   if (read.kind !== "ok") return failureLines(read, width);
-  if (read.value.length === 0) return [[span("none queued", "muted")]];
+  const seen = actions.observation;
+  const stale = seen !== undefined && observationIsStale(seen.status, seen.capturedAt, now)
+    ? wrapped([`CI snapshot is stale (${ageText(secondsBetween(seen.capturedAt, now))} old)`], width, "warning")
+    : [];
+  if (read.value.length === 0) return [...stale, [span("none queued", "muted")]];
   const running = read.value.filter((action) => action.running).length;
   return [
+    ...stale,
     ...wrapped([`${running} running`, `${read.value.length - running} waiting`], width, "foreground"),
     ...listInto(read.value.map((action) => [actionLine(action, width)]), room),
   ];
@@ -281,7 +288,7 @@ const panelsAt = (view: QueuesView, rooms: ReadonlyArray<number>, width: number,
       panel(`pueue ${machine.name}`, pueueLines(machine.pueue, rooms[index] ?? 0, inner, now), width),
     ),
     ...panel("pueue groups", groupsLines(view.machines, inner), width),
-    ...panel(`actions · ${repoName(view.actions.repo)}`, actionsLines(view.actions, rooms.at(-1) ?? 0, inner), width),
+    ...panel(`actions · ${repoName(view.actions.repo)}`, actionsLines(view.actions, rooms.at(-1) ?? 0, inner, now), width),
   ];
 };
 

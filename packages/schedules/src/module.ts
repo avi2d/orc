@@ -11,6 +11,7 @@ import {
   readsCadence,
   refreshingOf,
   type ScheduleRead,
+  snapshotIsStale,
   shownValue,
   type Stamped,
   TaskBoardFeed,
@@ -39,7 +40,13 @@ export const nextOf = (reading: SchedulesReading): NextUp => {
     schedules: Option.getOrUndefined(reading.schedules)?.value,
     local: reading.listed.local,
     pueues: queues.machines.map((machine) => ({ machine: machine.name, status: Option.getOrUndefined(machine.status) })),
-    orchestrators: reading.listed.listings.map((listing) => ({ machine: listing.machine, read: orchestratorOf(listing) })),
+    orchestrators: reading.listed.listings.map((entry) => {
+      const { machine, listing } = entry;
+      const stale = listing.kind === "ok" && listing.value.fromSnapshot === true && snapshotIsStale(listing.value.generatedAt, reading.now)
+        ? { staleAt: listing.value.generatedAt }
+        : {};
+      return { machine, read: orchestratorOf(entry), ...stale };
+    }),
     now: reading.now,
     zone: reading.listed.zone,
   });

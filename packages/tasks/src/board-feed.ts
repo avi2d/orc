@@ -78,7 +78,14 @@ const machineOf = <P extends TaskPolls>(polls: P) =>
 const listingRead = <P extends TaskPolls>(machine: Machine<P>) =>
   Effect.gen(function* () {
     const fresh = yield* machine.polls.tasks;
-    if (fresh.value.kind === "ok") yield* machine.slot.keep(tasksReport(fresh.value.value), fresh.at);
+    if (fresh.value.kind === "ok") {
+      const report = fresh.value.value;
+      if (report.fromSnapshot === true) {
+        const at = DateTime.toEpochMillis(report.generatedAt);
+        return { machine: machine.polls.machine, fresh, shown: { kind: "live", value: fresh.value, at } } satisfies ListingRead;
+      }
+      yield* machine.slot.keep(tasksReport(report), fresh.at);
+    }
     return { machine: machine.polls.machine, fresh, shown: shownOf(answered(fresh), savedListing(yield* machine.last)) } satisfies ListingRead;
   });
 
