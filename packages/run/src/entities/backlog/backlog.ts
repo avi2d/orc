@@ -61,17 +61,19 @@ const readTasks = (
 
 export const listTasks = (root: string): ReturnType<typeof readTasks> => readTasks(root)
 
-const notClosedFolders = ["new", "taken"] as const satisfies ReadonlyArray<TaskFolder>
-
-export const notClosedTaskIds = (root: string): Effect.Effect<ReadonlySet<string>, BacklogError, FileSystem.FileSystem> =>
+const taskIdsIn = (root: string, folders: ReadonlyArray<TaskFolder>): Effect.Effect<ReadonlySet<string>, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const paths = backlogPaths(root)
-    const names = yield* Effect.forEach(notClosedFolders, (folder) => readNames(paths.folder(folder)))
+    const names = yield* Effect.forEach(folders, (folder) => readNames(paths.folder(folder)))
     return new Set(names.flat().flatMap((name) => {
       const id = taskFilePattern.test(name) ? name.slice(0, -".md".length) : grabbedTaskId(name)
       return id === null ? [] : [id]
     }))
   })
+
+export const notClosedTaskIds = (root: string): ReturnType<typeof taskIdsIn> => taskIdsIn(root, ["new", "taken"])
+
+export const closedTaskIds = (root: string): ReturnType<typeof taskIdsIn> => taskIdsIn(root, ["closed"])
 
 export const closedTasksForCleanup = Effect.fnUntraced(function*(root: string) {
   const folder = backlogPaths(root).folder("closed")
