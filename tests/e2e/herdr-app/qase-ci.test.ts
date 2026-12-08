@@ -21,7 +21,7 @@ const run = async (scenario: string, commit = sourceCommit, token = "test-token-
       cwd: root, stdout: "pipe", stderr: "pipe",
       env: {
         PATH: bin + ":" + process.env["PATH"], RUNNER_TEMP: directory,
-        QASE_TESTOPS_API_TOKEN: token, GITHUB_REPOSITORY: "example/orc",
+        QASE_TESTOPS_API_TOKEN: token, GITHUB_REPOSITORY: "example/orc", GITHUB_RUN_ATTEMPT: "3",
         SOURCE_RUN_ID: "123", SOURCE_RUN_ATTEMPT: "2", SOURCE_EVENT: "pull_request",
         SOURCE_BRANCH: "feature", QASE_SOURCE_COMMIT: commit,
         TEST_QASE_CI_SCENARIO: scenario, TEST_QASE_CI_LOG: log
@@ -69,6 +69,7 @@ test.each(["available", "failed-job", "cancelled-job", "timed-out-job"])(
     expect(result.exitCode, result.stderr).toBe(0)
     expect(result.stdout).toContain("published evidence from artifacts-202")
     expect(result.stdout).toContain(`commit=${sourceCommit} run=123 attempt=2 event=pull_request ref=refs/heads/feature`)
+    expect(result.stdout).toContain("publication_attempt=3")
     expect(result.calls).not.toContain("/attempts/1/")
   }
 )
