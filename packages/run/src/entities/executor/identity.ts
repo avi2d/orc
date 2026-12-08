@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import { Option, Schema } from "effect"
 import type { AdapterRequestV1, AdapterResponseV1 } from "../../shared/dispatch-contract/index"
 import { AbsolutePath, ProviderId } from "../../shared/config/index"
@@ -17,7 +16,7 @@ export type CommandOutcome = (typeof AdapterResponseV1.Type)["results"][number][
 type CommandKey = ExecutorCommand["key"]
 export type AttemptKey = CommandKey & { readonly attemptId: string }
 
-const digest = (value: string): string => createHash("sha256").update(value).digest("hex")
+const digest = (value: string): string => new Bun.CryptoHasher("sha256").update(value).digest("hex")
 
 export const attemptObjectId = (key: AttemptKey): string => digest(JSON.stringify([key.homeId, key.taskId, key.attemptId]))
 export const branchFor = (key: AttemptKey): string => "orc/executor/" + digest(key.homeId) + "/" + key.taskId
