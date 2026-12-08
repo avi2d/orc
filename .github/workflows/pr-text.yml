@@ -36,12 +36,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - id: pack
-        uses: ./.github/actions/private-pack
-        with:
-          pack: ${{ secrets.CHECKS_SECRETS_PACK }}
+        name: write the private pack or skip when unavailable
+        env:
+          PACK: ${{ secrets.CHECKS_SECRETS_PACK }}
+          IF_MISSING: skip
+        run: bunx checks-ci secrets-pack
       - if: steps.pack.outputs.configured == 'true'
         id: scan
-        run: bun run lint:pr-text
+        run: bunx checks-pr-text "$NUMBER"
       - if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         name: report the result on the head commit
         env:

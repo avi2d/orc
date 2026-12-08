@@ -23,7 +23,6 @@ const rootEntry = [
   "scripts/lint-repo.ts",
   "scripts/check-shell.ts",
   "scripts/check-static.ts",
-  "scripts/check-private-commits.ts",
   "tests/fixtures/situations/herdr/marker.ts",
   "tests/fixtures/situations/herdr/fake-chat.ts",
   "tests/fixtures/situations/herdr/case-driver.ts",

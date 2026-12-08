@@ -6,7 +6,7 @@ class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
   message: Schema.String
 }) {}
 
-export const commandResult = Effect.fnUntraced(function*(program: string, args: ReadonlyArray<string>, cwd: string) {
+const commandResult = Effect.fnUntraced(function*(program: string, args: ReadonlyArray<string>, cwd: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const child = yield* spawner.spawn(ChildProcess.make(program, args, { cwd, stdin: "ignore", forceKillAfter: "2 seconds" }))
   const [stdout, stderr, code] = yield* Effect.all([

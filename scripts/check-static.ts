@@ -1,6 +1,6 @@
 import { Effect } from "effect"
-import { git, workingFiles } from "./check-git"
-import { checkBase, commitOf } from "./check-scope"
+import { workingFiles } from "./check-git"
+import { checkRange } from "./check-scope"
 import { runPlannedStepsAndExit } from "./run-steps"
 
 const legacyPolicy = [
@@ -14,16 +14,10 @@ const legacyPolicy = [
 ]
 
 const plan = Effect.gen(function*() {
-  const { base, head } = yield* checkBase
-  const tip = yield* commitOf(head)
-  if (tip !== (yield* commitOf("HEAD"))) return yield* Effect.die("The code suite checks the current HEAD")
-  const baseCommit = yield* commitOf(base)
-  const mergeBase = (yield* git(["merge-base", "--all", baseCommit, tip])).trim()
-  if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(mergeBase)) return yield* Effect.die("The change has no unique merge base")
-  const range = mergeBase === tip ? [tip] : [mergeBase, tip]
+  const range = yield* checkRange
   const sources = (yield* Effect.forEach(["*.ts", "*.tsx", "*.cts", "*.mts"], workingFiles)).flat()
   return [
-    { command: ["bunx", "--no-install", "mantis", "lint", "--base", mergeBase === tip ? "HEAD^" : mergeBase] },
+    { command: ["bunx", "--no-install", "mantis", "lint", "--base", range.length === 1 ? "HEAD^" : range[0]] },
     { command: ["bunx", "--no-install", "knip", "--no-config-hints"] },
     { command: ["bunx", "--no-install", "depcruise", "--config", "dependency-cruiser.config.ts", ...sources] },
     ...legacyPolicy.map((gate) => ({
