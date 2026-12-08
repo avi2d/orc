@@ -40,23 +40,21 @@ bash "$repo/packages/herdr-app/scripts/scratch-app-archives-linux.sh" "$ORC_SCRA
 printf 'Scratch App archives: %s ms\n' "$(( $(uptime_ms) - started ))"
 cli="$repo/tests/fixtures/situations/herdr/cli.ts"
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-  case_ids=ORC-40
+  case_ids=$(bun --no-env-file "$cli" cases)
 else
   case_ids=ORC-1
 fi
 
 mkdir -- "$output"
 proof_status=0
-for trial in {1..10}; do
 while IFS= read -r id; do
   [[ $id =~ ^ORC-[1-9][0-9]*$ ]]
   if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then printf 'Native case: %s\n' "$id" >> "$GITHUB_STEP_SUMMARY"; fi
   status=0
-  bun --no-env-file "$cli" case "$id" --output "$output/$id-$trial" || status=$?
-  [[ $status -le 1 && -f $output/$id-$trial/result.json ]] || exit 90
+  bun --no-env-file "$cli" case "$id" --output "$output/$id" || status=$?
+  [[ $status -le 1 && -f $output/$id/result.json ]] || exit 90
   if [[ $status != 0 ]]; then proof_status=$status; fi
 done <<< "$case_ids"
-done
 
 status=0
 bun --no-env-file "$cli" case ORC-1 --output "$proof/rejected" --reject-wrong-assertion || status=$?
