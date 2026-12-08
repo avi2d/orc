@@ -173,5 +173,7 @@ export const withChat = (chat: "new" | "saved", selected: VisualCase): VisualCas
 export const withDialogOpen = ([frame]: readonly [VisualFrame]): readonly [VisualFrame] => [{ ...frame, dialogOpen: true }]
 export const inspect = (first: Check, ...rest: Check[]): readonly [VisualFrame] =>
   [{ input: { kind: "inspect" }, checks: [first, ...rest] }]
+export const within = (withinMs: number, [frame]: readonly [VisualFrame]): readonly [VisualFrame] =>
+  [{ ...frame, withinMs }]
 export const inPhase = (phase: number, withinMs: number, [frame]: readonly [VisualFrame]): readonly [VisualFrame] =>
   [{ ...frame, phase, withinMs }]
