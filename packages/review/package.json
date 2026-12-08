@@ -1,0 +1,12 @@
+{
+  "name": "@avi2dg/orc-review",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./review-input": "./src/entities/review-input/index.ts"
+  },
+  "dependencies": {
+    "effect": "4.1.6"
+  }
+}
