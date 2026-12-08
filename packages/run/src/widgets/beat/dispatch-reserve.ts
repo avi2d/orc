@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import type { DispatchTransaction } from "../../entities/dispatch-store/index"
+import type { DispatchTransaction, StoreResult } from "../../entities/dispatch-store/index"
 import type { QueueInput } from "../../entities/executor/index"
 import { reserveTask } from "../../shared/dispatch-rules/index"
 import { reportKinds } from "../../shared/lib/index"
@@ -19,7 +19,7 @@ export const reserveForBeat = (
   placement: DispatchPlacement,
   runner: { readonly machine: string; readonly slots: number },
   placedThisPass: number
-) => Result.gen(function*() {
+): StoreResult<boolean> => Result.gen(function*() {
   const task = yield* tx.getTask({ homeId, taskId: placement.taskId })
   if (task === null) return false
   const reservations = yield* tx.listReservations(placement.runnerId)

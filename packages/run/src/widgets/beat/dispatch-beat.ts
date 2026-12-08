@@ -32,7 +32,7 @@ const prepareBatches = (
   const pending = yield* tx.listPendingCommands()
   const uncertain = yield* tx.listUncertainCommands()
   const commands = new Map<string, Array<RunnerCommand>>()
-  for (const command of [...pending, ...uncertain.map(({ command }) => command)]) {
+  for (const command of [...pending, ...uncertain.map((entry) => entry.command)]) {
     const runner = yield* runnerForCommand(tx, command)
     if (runner === null || !runners.has(runner)) continue
     // Mark the intent before I/O. An interrupted exchange replays the identical key and payload.
@@ -56,19 +56,18 @@ const saveReply = (store: DispatchStore, batch: Batch, reply: RunnerReply, check
   store.transaction((tx) => Result.gen(function*() {
     const observations: Array<RunnerReply["observations"][number]> = []
     for (const [index, query] of batch.request.queries.entries()) {
-      const observation = reply.observations[index]
+      const observation = reply.observations.at(index)
       if (observation?.kind === query.kind && observation.objectId === query.objectId &&
           (yield* reconcileRunnerFact(tx, batch.attempts[index], observation))) observations.push(observation)
     }
     const results: Array<RunnerReply["results"][number]> = []
     for (const [index, command] of batch.request.commands.entries()) {
-      const result = reply.results[index]
+      const result = reply.results.at(index)
       if (result !== undefined && (yield* acceptRunnerResult(tx, command, result))) results.push(result)
     }
     yield* tx.recordAdapterResponse({ schema: "orc.adapter.response.v1", observations, results }, checkedAt)
   }))
 
-/** Run the SQLite-backed part of a beat. The caller supplies placements and configured runner connections. */
 export const runDispatchBeat = Effect.fnUntraced(function*(
   store: DispatchStore,
   runners: ReadonlyMap<string, DispatchRunner>,

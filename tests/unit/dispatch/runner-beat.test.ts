@@ -237,7 +237,7 @@ test("a stale, missing or out-of-order snapshot never frees a live reservation",
   commit(store, (tx) => { ok(tx.insertTask(taskFor(store.homeId))) })
   await beat(store, [placement], (_runner, request) => reply(request, running(40), { status: "confirmed", value: { queueId: "42" } }))
   const [active] = ok(store.listReservations("west"))
-  expect(active?.state.kind).toBe("running")
+  expect(active.state.kind).toBe("running")
   for (const reading of [finished("stale", 50), unknown, finished("fresh", 30)]) {
     await beat(store, [], (_runner, request) => reply(request, reading))
     expect(ok(store.getAttempt(active))).toEqual(active)

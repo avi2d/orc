@@ -1,5 +1,5 @@
 import { Option, Result, Schema } from "effect"
-import type { DispatchTransaction } from "../../entities/dispatch-store/index"
+import type { DispatchTransaction, StoreResult } from "../../entities/dispatch-store/index"
 import { attemptObjectId } from "../../entities/executor/index"
 import { type AttemptV1, EpochMilliseconds, type ObservationV1, QuestionV1 } from "../../shared/dispatch-contract/index"
 import { reconcileAttempt } from "../../shared/dispatch-rules/index"
@@ -7,8 +7,12 @@ import { reconcileAttempt } from "../../shared/dispatch-rules/index"
 export type DispatchAttempt = typeof AttemptV1.Type
 type Observation = typeof ObservationV1.Type
 
-const { questionId, questionRevision, text } = QuestionV1.fields
-const RunnerQuestion = Schema.Struct({ questionId, questionRevision, text, deadline: Schema.NullOr(EpochMilliseconds) })
+const RunnerQuestion = Schema.Struct({
+  questionId: QuestionV1.fields.questionId,
+  questionRevision: QuestionV1.fields.questionRevision,
+  text: QuestionV1.fields.text,
+  deadline: Schema.NullOr(EpochMilliseconds)
+})
 const RunnerFact = Schema.Union([
   Schema.Struct({
     state: Schema.Literals(["queued", "stashed", "locked", "running", "paused", "waiting-for-answer"]),
@@ -23,13 +27,13 @@ type RunnerFact = typeof RunnerFact.Type
 type RunnerQuestion = typeof RunnerQuestion.Type
 type ObservedState = Exclude<DispatchAttempt["state"], { kind: "reserved" }>
 
-export const attemptQuery = (attempt: DispatchAttempt) => ({
+export const attemptQuery = (attempt: DispatchAttempt): { readonly kind: string; readonly objectId: string } => ({
   kind: "attempt", objectId: attemptObjectId({ ...attempt, schema: "orc.command-key.v1", action: "start-attempt" })
 })
 
 export const observedQuestion = (
   tx: DispatchTransaction, attempt: DispatchAttempt, ref: Pick<RunnerQuestion, "questionId" | "questionRevision">
-) => Result.gen(function*() {
+): StoreResult<boolean> => Result.gen(function*() {
   const reading = (yield* tx.getObservation(attemptQuery(attempt)))?.reading
   const fact = reading?.status === "fresh" ? Option.getOrNull(factOf(reading.value)) : null
   return fact !== null && "questions" in fact && fact.questions.some((question) =>
@@ -71,7 +75,9 @@ const syncQuestions = (tx: DispatchTransaction, attempt: DispatchAttempt, questi
 })
 
 // Keep the last usable observation as a watermark. Missing and stale replies do not erase it.
-export const reconcileRunnerFact = (tx: DispatchTransaction, expected: DispatchAttempt, observation: Observation) => Result.gen(function*() {
+export const reconcileRunnerFact = (
+  tx: DispatchTransaction, expected: DispatchAttempt, observation: Observation
+): StoreResult<boolean> => Result.gen(function*() {
   const reading = observation.reading
   if (reading.status !== "fresh") return false
   const fact = Option.getOrNull(factOf(reading.value))
