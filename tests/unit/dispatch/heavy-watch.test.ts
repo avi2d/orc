@@ -384,6 +384,61 @@ describe("the watch loop", () => {
     }
   })
 
+  test("concurrent watch calls do not submit two watches", async () => {
+    const home = await setupHome("")
+    try {
+      const entered = join(home, "entered")
+      const release = join(home, "release")
+      await writeFile(join(home, "bin", "pueue"), fakeWatchPueue.replace(
+        'status) cat "$FAKE_STATE_FILE" || exit 1;;',
+        'status) touch "' + entered + '"; while [ ! -e "' + release + '" ]; do sleep 0.01; done; cat "$FAKE_STATE_FILE" || exit 1;;'
+      ), { mode: 0o755 })
+      await withFakePueue(home, async () => {
+        const first = runWatch(ensureHeavyWatch(home, ["orc"]))
+        try {
+          for (let attempts = 0; !(await Bun.file(entered).exists()); attempts++) {
+            if (attempts === 500) {
+              throw new Error("watch did not reach pueue status")
+            }
+            await Bun.sleep(10)
+          }
+          const second = await runWatch(ensureHeavyWatch(home, ["orc"]))
+          expect(second).toContain("another process is arming")
+        } finally {
+          await writeFile(release, "")
+          await first
+        }
+      })
+      const log = await readFile(join(home, "pueue.log"), "utf8")
+      expect(log.split("\n").filter((line) => line.startsWith("pueue add "))).toHaveLength(1)
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  test("a paused watch group is reported instead of resumed or treated as running", async () => {
+    const home = await setupHome("")
+    try {
+      const group = watchGroup(home)
+      await writeFile(join(home, "state.json"), JSON.stringify({
+        tasks: {
+          "9": {
+            id: 9, label: taskLabel(home, "heavy-watch"), command: "sh", created_at: at(Date.now(), 1),
+            group, priority: 0, status: { Queued: {} }
+          }
+        },
+        groups: { [group]: { status: "Paused", parallel_tasks: 1 }, other: { status: "Paused", parallel_tasks: 1 } }
+      }))
+      const line = await withFakePueue(home, () => runWatch(ensureHeavyWatch(home, ["orc"])))
+      expect(line).toContain("group " + group + " is paused")
+      const log = await readFile(join(home, "pueue.log"), "utf8")
+      expect(log).not.toContain("pueue start")
+      expect(log).not.toContain("pueue add")
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
   test("the watch queues once per home and then stands down", async () => {
     const home = await setupHome("")
     try {

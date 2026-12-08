@@ -4,6 +4,7 @@ import type { ChildProcessSpawner } from "effect/process"
 import { alertsFile } from "../../entities/events/index"
 import { heavyBinDir, readHeavySettings, standinTools } from "../../entities/heavy-queue/index"
 import { PueueStatus, taskLabel, type Command, ensureGroup, capture, decodeJson, pueue, RunnerError } from "../../shared/process/index"
+import { withFileClaim } from "../../shared/lib/index"
 
 export const watchTtlMinutes = 10
 const watchIntervalSeconds = watchTtlMinutes * 60
@@ -232,7 +233,7 @@ export const watchGroup = (home: string): string =>
 
 const watchLoop = "watch_log=$1; shift; while true; do \"$@\" >> \"$watch_log\" 2>&1 || exit \"$?\"; sleep " + String(watchIntervalSeconds) + "; done"
 
-export const ensureHeavyWatch = (home: string, orc: Command): Effect.Effect<string | null, RunnerError, ChildProcessSpawner.ChildProcessSpawner> =>
+const armHeavyWatch = (home: string, orc: Command): Effect.Effect<string | null, RunnerError, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function*() {
     const group = watchGroup(home)
     yield* ensureGroup(group, ["--parallel", "1"])
@@ -240,6 +241,9 @@ export const ensureHeavyWatch = (home: string, orc: Command): Effect.Effect<stri
     const state = yield* pueue(["status", "--json"]).pipe(
       Effect.flatMap((text) => decodeJson(text, WatchState, "pueue status --json"))
     )
+    if (state.groups[group]?.status === "Paused") {
+      return "heavy watch: group " + group + " is paused; the watch cannot run until it is resumed"
+    }
     const held = Object.values(state.tasks).some((task) => {
       if (task.group !== group || task.label !== label) {
         return false
@@ -257,6 +261,12 @@ export const ensureHeavyWatch = (home: string, orc: Command): Effect.Effect<stri
     ])
     return "queued the heavy watch as pueue task " + id.trim() + " in group " + group
   })
+
+export const ensureHeavyWatch = (home: string, orc: Command): Effect.Effect<string | null, RunnerError, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner> =>
+  withFileClaim(home + "/heavy/watch.lock", armHeavyWatch(home, orc)).pipe(
+    Effect.map((result) => Option.getOrElse(result, () => "heavy watch: another process is arming the watch")),
+    Effect.mapError((error) => error._tag === "RunnerError" ? error : new RunnerError({ detail: "heavy watch: cannot lock watch: " + error.message }))
+  )
 
 interface HeavyCheckTask {
   readonly id: number
