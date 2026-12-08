@@ -1,0 +1,46 @@
+---
+kind: reference
+---
+# GitHub write adapter
+
+`runGitHubWriteAdapter` takes a configured GitHub repository, a checkout with Git and the [GitHub CLI](https://cli.github.com/), and a JSON [local adapter request](dispatch-contract.md).
+It returns an `orc.adapter.response.v1` result with the original key for each command.
+The installed CLI and beat do not call this adapter.
+
+## Write commands
+
+| Operation | Input | Confirmed value |
+| --- | --- | --- |
+| `publish` | `branch`, `head`, `title`, and `body` | `proposalId` and the published `head`. |
+| `update-branch` | `proposalId` and `expectedHead` | `proposalId` and the checked `head`. GitHub accepted the request to update the branch. |
+| `merge` | `proposalId` and `expectedHead` | `proposalId` and the checked `head`. GitHub merged the proposal or had already merged that head. |
+
+Commits use full SHA values.
+The configured repository supplies the destination base.
+The caller assigns a branch to one attempt across all homes before publishing.
+The adapter reads the remote branch and searches proposals by repository, source branch, and base.
+If the same commit is already on the remote branch, the adapter skips the push.
+If the proposal already exists for that commit, the adapter returns its ID.
+If the branch points to a different commit, the adapter refuses to push.
+A push to a missing branch can only create the branch, not replace a ref that appeared since the read.
+
+An `unknown` result does not confirm success or failure.
+A publication retry uses the same command and reads the remote branch and proposals again.
+GitHub rejects an update or merge if the proposal's head no longer matches the check.
+A confirmed branch update does not confirm a new head or new checks.
+
+## Merge facts
+
+A query with kind `merge-files` takes the proposal ID as its `objectId`.
+A fresh result names both commit SHAs and supplies the changed paths, previous paths, file statuses, and version-change flags.
+GitHub caps comparison results at 300 files, so a result at that limit is unknown.
+The adapter also returns unknown when it cannot read a complete file list.
+
+Orc must use facts for the head it intends to merge.
+Orc still decides whether checks pass, whether the project allows automatic merges, and whether a change needs the owner's approval.
+The adapter does not grant permission to merge.
+
+## Related topics
+
+- [Local adapter contract](dispatch-contract.md)
+- [Merging a task's PR](merging-a-tasks-pr.md)
