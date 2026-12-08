@@ -349,6 +349,13 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/config/machine-reach.ts` | The sweep ownership check and the remote command prefix |
 | `packages/run/src/shared/config/delivery.ts` | The delivery modes and the run delivery a project and its tasks take |
 
+## shared/dispatch-contract
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response and observation schemas and the strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
+| `packages/run/src/shared/dispatch-contract/records.ts` | The v1 task, attempt, question and command key record schemas |
+
 ## shared/lib
 
 | Path | What it holds |
