@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { message, objectId, withControlRepository } from "../fixtures/gitlab-control/repository"
 
-const query = { kind: "merge-request", objectId }
+const query = { kind: "proposal", objectId }
 
 test("lost publication acknowledgement does not create a second merge request or turn green CI into merge authority", () =>
   withControlRepository(async (repo) => {
@@ -24,8 +24,8 @@ test("lost publication acknowledgement does not create a second merge request or
         reading: {
           status: "fresh",
           value: {
-            state: "opened", headSha: repo.headSha, targetBranch: "main",
-            checkStatus: "success", draft: true, mergeStatus: "not_approved"
+            state: "open", headSha: repo.headSha, targetBranch: "main",
+            checkState: "SUCCESS", draft: true, mergeable: { status: "no", reason: "draft" }
           }
         }
       })
@@ -33,7 +33,7 @@ test("lost publication acknowledgement does not create a second merge request or
     expect(repo.requests.map((request) => request.split(" ")[0])).toEqual(["GET", "POST", "GET", "GET"])
 
     repo.state.pipelineSha = repo.baseSha
-    expect((await repo.send(message([query]))).observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkStatus: null } })
+    expect((await repo.send(message([query]))).observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: null } })
     repo.state.failRead = true
     expect((await repo.send(message([query]))).observations[0]?.reading).toMatchObject({ status: "unknown" })
   }))

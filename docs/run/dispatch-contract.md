@@ -59,6 +59,49 @@ A command result returns its original key and distinguishes confirmed, rejected,
 An unknown result does not prove that the action ran or that it is safe to start another attempt.
 Adapters keep credentials out of messages and obtain them when they call a service.
 
+## Proposal readings
+
+Both repository adapters answer `{kind: "proposal", objectId}`.
+The object ID is the provider's proposal URL, opaque to core readers.
+A fresh or stale proposal reading carries a `ProposalV1` value.
+
+| Field | Value |
+| --- | --- |
+| `state` | `open`, `closed`, `merged`, or `locked`. |
+| `headSha` | The proposal's 40-character lowercase commit SHA. |
+| `targetBranch` | The target branch name. |
+| `checkState` | `ERROR`, `EXPECTED`, `FAILURE`, `PENDING`, `SUCCESS`, or `null`. Only checks for `headSha` count. |
+| `draft` | Whether the proposal is a draft. |
+| `mergeable` | A status and a reason, as listed below. |
+
+| Status | Reason |
+| --- | --- |
+| `yes` | `ready` |
+| `no` | `closed`, `merged`, `locked`, `draft`, `conflicts`, `approval`, `checks`, or `restricted` |
+| `unknown` | `unknown` |
+
+A closed, merged, or locked proposal reports `no` with its state as the reason.
+An open draft reports `no` with reason `draft`.
+For other open proposals, the adapter maps the provider's merge restrictions.
+A `yes` observation grants no merge authority.
+A successful check does not clear another restriction or prove that required checks passed.
+Unavailable proposal data produces an `unknown` reading, not a fresh value with invented defaults.
+
+These worked examples define equivalent readings for both adapters.
+All examples have head checks for the same commit and target branch `main`.
+
+| Case | GitHub facts | GitLab facts | Shared result |
+| --- | --- | --- | --- |
+| Ready | `OPEN`, not draft, `MERGEABLE`, `CLEAN`, approved, `SUCCESS` | `opened`, not draft, `mergeable`, `success` | `open`, `SUCCESS`, `yes/ready` |
+| Draft with green checks | Ready facts with `isDraft: true` | Ready facts with `draft: true` | `open`, `SUCCESS`, `no/draft` |
+| Conflict | `CONFLICTING`, `DIRTY`, `SUCCESS` | `conflict`, `success` | `open`, `SUCCESS`, `no/conflicts` |
+| Approval required | `REVIEW_REQUIRED`, `BLOCKED`, `SUCCESS` | `not_approved`, `success` | `open`, `SUCCESS`, `no/approval` |
+| Required checks running | `BLOCKED`, approved, `PENDING` | `ci_still_running`, `running` | `open`, `PENDING`, `no/checks` |
+| Other restriction | `BLOCKED`, approved, `SUCCESS` | `discussions_not_resolved`, `success` | `open`, `SUCCESS`, `no/restricted` |
+| Mergeability pending | `UNKNOWN` | `checking` | `open`, `unknown/unknown` |
+| Closed | `CLOSED` | `closed` | `closed`, `no/closed` |
+| Merged | `MERGED` | `merged` | `merged`, `no/merged` |
+
 ## Transition rules
 
 The [rule set](../../packages/run/src/shared/dispatch-rules/index.ts) holds the checks that the CLI and the beat will share for tasks, attempts and questions.

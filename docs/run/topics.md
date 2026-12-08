@@ -18,6 +18,7 @@ Each page below documents one part of the orc command.
 - [The backlog and the beat](./backlog-and-beat.md)
 - [Local adapter contract](./dispatch-contract.md)
 - [GitHub read adapter](./github-read-adapter.md)
+- [GitLab delivery adapter](./gitlab-adapter.md)
 - [Stop legacy task writers](./legacy-file-writers.md)
 - [Parked runs](./parked-runs.md)
 - [The attention queue](./attention-queue.md)

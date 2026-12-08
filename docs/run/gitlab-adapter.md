@@ -35,11 +35,22 @@ If a branch moves during creation, the adapter cannot confirm publication of the
 
 ## Checks and merge restrictions
 
-The `merge-request` query takes an `objectId` from publication.
-A fresh reading contains `state`, `headSha`, `targetBranch`, `checkStatus`, `draft`, and `mergeStatus`.
-The adapter reports a pipeline status only if the pipeline SHA matches the merge request head.
-Otherwise `checkStatus` is null.
-GitLab's `detailed_merge_status` supplies `mergeStatus`, including restrictions such as `not_approved`.
+The `proposal` query takes an `objectId` from publication and returns the [shared proposal value](dispatch-contract.md#proposal-readings).
+The adapter reports a check state only if the pipeline SHA matches the merge request head.
+Otherwise `checkState` is null.
+
+| Pipeline status | `checkState` |
+| --- | --- |
+| `success` | `SUCCESS` |
+| `failed`, `canceled` | `FAILURE` |
+| `created`, `manual`, `scheduled` | `EXPECTED` |
+| `pending`, `preparing`, `waiting_for_resource`, `running` | `PENDING` |
+| Absent, `skipped`, or unrecognized | `null` |
+
+GitLab's `detailed_merge_status` supplies the merge restriction.
+For example, `not_approved` becomes `{status: "no", reason: "approval"}`, and `conflict` becomes `{status: "no", reason: "conflicts"}`.
+Only an open, non-draft proposal with `mergeable` reports `yes`.
+A status that does not establish permission or a known restriction remains `unknown`.
 A successful pipeline does not clear a draft or an approval requirement.
 The adapter does not merge or grant merge authority.
 Empty batches make no external calls.

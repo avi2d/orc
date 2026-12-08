@@ -3,7 +3,7 @@ import type { ChildProcessSpawner } from "effect/process"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest } from "../../shared/dispatch-contract/index"
 import { capture, type Captured, type RunnerError } from "../../shared/process/index"
 import { itemAt, repositoryAt, RepositoryUrl } from "./address"
-import { baseCiFact, baseCiField, pullRequestFact, pullRequestField, upstreamFact, upstreamField } from "./facts"
+import { baseCiFact, baseCiField, proposalFact, proposalField, pullRequestFact, pullRequestField, upstreamFact, upstreamField } from "./facts"
 
 const Settings = Schema.Struct({ repositories: Schema.Record(Schema.NonEmptyString, RepositoryUrl) })
 const decodeSettings = Schema.decodeUnknownEffect(Settings)
@@ -48,11 +48,14 @@ const planFor = ({ kind, objectId }: Query, repositories: Repositories): ReadPla
         ? { status: "unknown", reason: "No GitHub repository is configured for this project" }
         : repositoryPlan(repo, baseCiField, baseCiFact)
     }
+    case "proposal":
     case "pull-request": {
       const item = itemAt(objectId)
       return item?.path !== "pull"
         ? { status: "unknown", reason: "Expected a GitHub pull request URL" }
-        : repositoryPlan(item, pullRequestField(item.number), pullRequestFact)
+        : kind === "proposal"
+          ? repositoryPlan(item, proposalField(item.number), proposalFact)
+          : repositoryPlan(item, pullRequestField(item.number), pullRequestFact)
     }
     case "upstream": {
       const item = itemAt(objectId)

@@ -2,6 +2,7 @@ import { Clock, Effect, Schema } from "effect"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest } from "../../shared/dispatch-contract/index"
 import { makeApi, type Proposal, Sha } from "./api"
 import { makeGit } from "./git"
+import { proposalFact } from "./facts"
 
 const ProjectUrl = Schema.URLFromString.check(Schema.makeFilter((url) =>
   url.protocol === "https:" && url.username === "" && url.password === "" && url.search === "" && url.hash === ""
@@ -87,11 +88,7 @@ const read = (api: ReturnType<typeof makeApi>, prefix: string) =>
       if (mr.iid !== iid || mr.source_project_id !== mr.target_project_id) return unknownReading
       const observedAt = yield* Clock.currentTimeMillis
       return {
-        status: "fresh", observedAt, value: {
-          state: mr.state, headSha: mr.sha, targetBranch: mr.target_branch,
-          checkStatus: mr.head_pipeline?.sha === mr.sha ? mr.head_pipeline.status : null,
-          draft: mr.draft, mergeStatus: mr.detailed_merge_status
-        }
+        status: "fresh", observedAt, value: proposalFact(mr)
       } satisfies Reading
     }).pipe(Effect.catch(() => Effect.succeed(unknownReading)))
   })
@@ -112,13 +109,13 @@ const runAdapter = (settings: Settings, readToken: () => string | undefined, tra
       return outcome.pipe(Effect.map((value) => ({ key, outcome: value })))
     })
     const byId = new Map(yield* Effect.forEach(
-      new Set(request.queries.filter(({ kind }) => kind === "merge-request").map(({ objectId }) => objectId)),
+      new Set(request.queries.filter(({ kind }) => kind === "proposal").map(({ objectId }) => objectId)),
       (objectId) => readProposal(objectId).pipe(Effect.map((reading) => [objectId, reading] as const))
     ))
     const observations = request.queries.map((query): Response["observations"][number] => ({
-      schema: "orc.observation.v1", ...query, reading: query.kind === "merge-request"
+      schema: "orc.observation.v1", ...query, reading: query.kind === "proposal"
         ? byId.get(query.objectId) ?? unknownReading
-        : { status: "unsupported", reason: "The GitLab adapter only reads merge requests" }
+        : { status: "unsupported", reason: "The GitLab adapter only reads proposals" }
     }))
     return { schema: "orc.adapter.response.v1", observations, results } satisfies Response
   })))

@@ -17,6 +17,7 @@ It never looks up a checkout's [Git](https://git-scm.com) remote.
 
 | Kind | Object ID | Value of a fresh reading |
 | --- | --- | --- |
+| `proposal` | Pull request URL | The [shared proposal value](dispatch-contract.md#proposal-readings). |
 | `pull-request` | Pull request URL | `state`, `headRefOid`, `baseRefName`, `mergeable`, `mergeCommit`, `mergedAt`, and `headCi`. |
 | `base-ci` | Project ID from `repositories` | `branch`, `sha`, and `checkState` at the current default branch head. |
 | `upstream` | Explicitly subscribed issue or pull request URL | `kind`, `state`, and `comments` as a count. A pull request also has `reviews` as a count and `head` as a commit SHA. |
@@ -25,6 +26,12 @@ Base CI reads the current head only, without commit history.
 A null `checkState` means GitHub returned no check rollup.
 A null `headCi` means GitHub did not return CI for the recorded pull request head SHA.
 The check rollup is an observation, not a merge check or proof that required checks passed.
+
+Proposal readings use `isDraft`, `mergeable`, `mergeStateStatus`, and `reviewDecision` to report merge restrictions.
+A conflict, missing approval, blocked checks, or another restriction prevents a `yes` reading.
+Only an open, non-draft proposal with `MERGEABLE` and `CLEAN` reports `yes`.
+Unknown mergeability remains `unknown`.
+The `pull-request` kind keeps its GitHub-specific value.
 
 ## Batches and failures
 
