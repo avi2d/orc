@@ -1,2 +1,3 @@
-export { type AskDecider, decideReviewQuestions, type DeciderRequest, DeciderUnheard } from "./decider"
+export { type DeciderRequest, DeciderUnheard } from "../../entities/conversation-adapter/index"
+export { type AskDecider, decideReviewQuestions } from "./decider"
 export { askDeciderWithPi } from "./decider-ask"
