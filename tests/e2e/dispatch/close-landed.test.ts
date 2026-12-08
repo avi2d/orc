@@ -118,7 +118,7 @@ for (const kind of ["review-question", "worker-question", "overdue-wait", "unask
 }
 
 for (const kind of ["review-question", "worker-question", "overdue-wait", "unasked-question"] as const) {
-  test.skipIf(process.platform !== "linux")("plan --drop does not leave a locked " + kind + " item in the Inbox", async () => {
+  test.skipIf(process.platform !== "linux")("answering a removed task’s " + kind + " item does not point to a failing command", async () => {
     await withFixture(async (fixture) => {
       await task(fixture, "orc-1", { kind: "parent" })
       await task(fixture, "orc-2", { parent: "orc-1" })
@@ -134,8 +134,14 @@ for (const kind of ["review-question", "worker-question", "overdue-wait", "unask
         expect(await orcOk(fixture, ["attention"])).toContain("nothing needs anyone")
         const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
         expect(answer.exitCode).toBe(1)
+        expect(answer.stderr).toContain("its write lock is held")
         expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
       })
+      const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
+      expect(answer.exitCode).toBe(1)
+      expect(answer.stderr).toContain("orc-2 was removed")
+      expect(answer.stderr).not.toContain("orc backlog answer")
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "withdrawn", reason: "task removed" } })
     })
   }, runnerTimeout)
 }

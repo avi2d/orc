@@ -364,7 +364,7 @@ export const routeTaskItems = (root: string, tasks: ReadonlyArray<TaskRecord>, a
     }
   })
 
-export type AnswerItemOutcome = CloseOutcome | { readonly kind: "answered elsewhere" | "task closed"; readonly task: string }
+export type AnswerItemOutcome = CloseOutcome | { readonly kind: "answered elsewhere" | "task closed" | "task removed"; readonly task: string }
 
 export const answerItem = (root: string, id: string, answer: typeof AnswerWords.Type): Effect.Effect<AnswerItemOutcome, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
@@ -375,6 +375,10 @@ export const answerItem = (root: string, id: string, answer: typeof AnswerWords.
         return { kind: "task closed", task: item.task } as const
       }
       if (taskItemKinds.has(item.kind)) {
+        if (task === undefined) {
+          yield* withdrawItem(root, id, "task removed", answer.at)
+          return { kind: "task removed", task: item.task } as const
+        }
         return { kind: "answered elsewhere", task: item.task } as const
       }
     }

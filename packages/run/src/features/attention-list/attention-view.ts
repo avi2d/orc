@@ -99,7 +99,9 @@ export const answerItemText = (root: string, id: string, answer: { readonly word
       default: {
         return yield* new BacklogError({ detail: outcome.kind === "task closed"
           ? id + " is no longer open because " + outcome.task + " is closed"
-          : id + " closes when its task hold or question is answered, so run orc backlog answer " + outcome.task })
+          : outcome.kind === "task removed"
+            ? id + " is no longer open because " + outcome.task + " was removed"
+            : id + " closes when its task hold or question is answered, so run orc backlog answer " + outcome.task })
       }
     }
   })
