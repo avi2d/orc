@@ -1,7 +1,8 @@
 import { Result, type Schema } from "effect"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
 import type { AdapterResponseV1, CommandKeyV1, CommandV1 } from "../../../packages/run/src/shared/dispatch-contract/index"
-import { ok, openStore, taskFor } from "../../unit/dispatch/store-fixture"
+import { ok, taskFor } from "../../unit/dispatch/store-fixture"
+import { openCrashStore } from "./store-crash-open"
 
 const range = { base: "a".repeat(40), mergeBase: "b".repeat(40), head: "c".repeat(40) }
 
@@ -51,12 +52,7 @@ export const seedReviewTask = (store: DispatchStore): void => {
 }
 
 if (import.meta.main) {
-  const home = process.argv.at(2)
-  const checkpoint = process.argv.at(3)
-  if (home === undefined || (checkpoint !== "before" && checkpoint !== "after")) {
-    throw new Error("Expected home and a before or after commit checkpoint")
-  }
-  const store = await openStore(home)
+  const { store, checkpoint } = await openCrashStore()
   const command = reviewCommand(store.homeId, "original")
   ok(store.transaction((tx) => Result.gen(function*() {
     yield* tx.enqueueCommand(command)
