@@ -247,7 +247,8 @@ Closing a task withdraws the items open at the time of the close, except a `pr-c
 When the closing carries a PR, the close also keeps its `pr-ready` and `check-red` items.
 The beat can open new items about the run's failure or the PR it tracks after the close.
 An answered item leaves `decided` when its task closes.
-When the Inbox record of an item cannot be written during the close, the close fails with an error that names the task, and the item stays on disk.
+When an item's Inbox record is locked during the close, the task still closes and the command exits with an error that names the locked item.
+The item stays on disk.
 Orc then leaves a question, hold, `failing-command` or `machine-unreached` item of that task out of `orc attention` and `orc attention --json`.
 It does the same for a `pr-ready` or `check-red` item when the closing carries no PR.
 The next beat withdraws the item.

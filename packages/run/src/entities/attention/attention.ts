@@ -1,5 +1,5 @@
 import { Effect, Option, type FileSystem } from "effect"
-import { BacklogError, findTask, listTasks, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
+import { BacklogError, findTask, listTasks, notClosedTaskIds, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
 import { isWorkerQuestion, loopQuestionId } from "../agent/index"
 
 export const deciderTimeoutMillis = 180 * 1000
@@ -199,6 +199,7 @@ export interface AttentionSnapshot {
 export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): Effect.Effect<AttentionSnapshot, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const tasksById = new Map(tasks.map((task) => [task.spec.id, task] as const))
+    const notClosed = yield* notClosedTaskIds(root)
     const entries = yield* readAllItems(root)
     return {
       open: entries.filter(({ item }) => {
@@ -207,7 +208,7 @@ export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): E
         }
         const task = tasksById.get(item.task)
         return task === undefined
-          ? !taskItemKinds.has(item.kind)
+          ? notClosed.has(item.task) || !taskItemKinds.has(item.kind)
           : task.state.kind !== "closed" || staleItemReason(item, task, false) === null
       }),
       decided: entries.filter((entry): entry is DecidedItem =>
@@ -332,8 +333,8 @@ export const withdrawTaskItems = (root: string, tasks: ReadonlyArray<string>, at
         continue
       }
       if (entry.item.kind === "pr-ready" || entry.item.kind === "check-red") {
-        const task = yield* findTask(root, entry.item.task).pipe(Effect.catchTag("TaskFileError", (error) => Effect.fail(new BacklogError({ detail: error.file + ": " + error.detail }))))
-        if (taskPr(task) !== null) {
+        const task = Option.getOrNull(yield* Effect.option(findTask(root, entry.item.task)))
+        if (task !== null && taskPr(task) !== null) {
           continue
         }
       }
@@ -375,7 +376,8 @@ export const answerItem = (root: string, id: string, answer: typeof AnswerWords.
         return { kind: "task closed", task: item.task } as const
       }
       if (taskItemKinds.has(item.kind)) {
-        return { kind: task === undefined ? "task removed" : "answered elsewhere", task: item.task } as const
+        const notClosed = yield* notClosedTaskIds(root)
+        return { kind: task === undefined && !notClosed.has(item.task) ? "task removed" : "answered elsewhere", task: item.task } as const
       }
     }
     return yield* closeItem(root, id, { ...answer, decider: "owner" })

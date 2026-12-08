@@ -146,7 +146,7 @@ for (const kind of ["review-question", "worker-question", "overdue-wait", "unask
   }, runnerTimeout)
 }
 
-test("answering a question while a live grab hides its task does not withdraw the question", async () => {
+test("a live grab does not hide a question or report its task removed", async () => {
   await withFixture(async (fixture) => {
     await task(fixture, "orc-1", {})
     const file = await openItem(fixture, "orc-1", "review-question")
@@ -154,11 +154,26 @@ test("answering a question while a live grab hides its task does not withdraw th
     const taskFile = backlog(fixture, "new", "orc-1.md")
     const grabbed = backlog(fixture, "new", ".orc-1.grab-" + process.pid.toString() + "-" + crypto.randomUUID() + ".tmp")
     await rename(taskFile, grabbed)
-    const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
-    await rename(grabbed, taskFile)
-    expect(answer.exitCode).toBe(1)
-    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
-    expect(await attention(fixture)).toMatchObject({ items: [expect.objectContaining({ id })] })
+    try {
+      expect(await attention(fixture)).toMatchObject({ items: [expect.objectContaining({ id })] })
+      const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
+      expect(answer.exitCode).toBe(1)
+      expect(answer.stderr).toContain("orc backlog answer orc-1")
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+    } finally {
+      await rename(grabbed, taskFile)
+    }
+  })
+}, runnerTimeout)
+
+test("plan drop withdraws a removed child's PR item instead of failing after deletion", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", { kind: "parent" })
+    await task(fixture, "orc-2", { parent: "orc-1" })
+    const file = await openItem(fixture, "orc-2", "pr-ready")
+    await orcOk(fixture, ["backlog", "plan", "orc-1", "--drop", "orc-2"])
+    expect(await Bun.file(backlog(fixture, "new", "orc-2.md")).exists()).toBe(false)
+    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "withdrawn" } })
   })
 }, runnerTimeout)
 
