@@ -35,17 +35,20 @@ export const shortcutGroups = [
 ] as const
 
 type Platform = NonNullable<ReturnType<typeof window>>["platform"]
-const modifiers = { linux: "ctrl", macos: "cmd", windows: "ctrl" } satisfies Record<Platform, string>
+const ctrl = { chord: "ctrl", plain: "Ctrl+", shifted: "Ctrl+Shift+" }
+const modifiers = {
+  linux: ctrl,
+  macos: { chord: "cmd", plain: "⌘", shifted: "⇧⌘" },
+  windows: ctrl
+} satisfies Record<Platform, { chord: string, plain: string, shifted: string }>
 
 export const shortcutLabel = (key: Key, platform: Platform): string => {
-  const shifted = key.startsWith("shift-")
-  const cap = shifted ? key.slice("shift-".length).toUpperCase() : key
-  if (platform === "macos") return (shifted ? "⇧⌘" : "⌘") + cap
-  return (shifted ? "Ctrl+Shift+" : "Ctrl+") + cap
+  const modifier = modifiers[platform]
+  return key.startsWith("shift-") ? modifier.shifted + key.slice("shift-".length).toUpperCase() : modifier.plain + key
 }
 
 const bindingKeys = (key: Key): ReadonlyArray<string> => {
-  const keys = [...new Set(Object.values(modifiers))].map(modifier => `${modifier}-${key}`)
+  const keys = [...new Set(Object.values(modifiers).map(({ chord }) => chord))].map(chord => `${chord}-${key}`)
   // X11 reports Shift+comma as less-than without the Shift modifier.
   return key === "shift-," ? [...keys, "ctrl-<"] : keys
 }
