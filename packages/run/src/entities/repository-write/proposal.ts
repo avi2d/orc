@@ -10,6 +10,7 @@ const readPull = Effect.fnUntraced(function*(github: GitHub, number: string) {
 })
 
 const MergeReply = Schema.Struct({ merged: Schema.Boolean })
+const CommitParents = Schema.Struct({ parents: Schema.Array(Schema.Struct({ sha: CommitSha })) })
 
 type Operation = "update-branch" | "merge"
 
@@ -24,6 +25,13 @@ export const changeProposal = Effect.fnUntraced(function*(
     return { status: "rejected", reason: "Proposal does not target the configured base" }
   }
   if (pull.head.sha !== expectedHead) {
+    if (operation === "update-branch") {
+      const result = yield* github.api(["repos/" + github.slug + "/commits/" + pull.head.sha])
+      const commit = yield* fromReply(result, CommitParents, "Commit parents")
+      if (commit.parents.some((parent) => parent.sha === expectedHead)) {
+        return { status: "confirmed", value: { proposalId, head: pull.head.sha } }
+      }
+    }
     return { status: "rejected", reason: "The proposal no longer points to the checked commit" }
   }
 

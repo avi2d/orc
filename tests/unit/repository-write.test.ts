@@ -177,6 +177,71 @@ test("update-branch sends the checked commit rather than updating whichever comm
   }
 })
 
+test.each(["first", "second"] as const)("owner-approved parent rule confirms a lost update reply with the checked SHA as %s parent without updating twice or merging it", async (position) => {
+  const dir = await mkdtemp(join(tmpdir(), "orc-repository-update-retry-"))
+  try {
+    let current = head
+    const bodyFile = join(dir, "update.json")
+    const calls: Array<ReadonlyArray<string>> = []
+    const commitPath = "repos/fixture/project/commits/" + foreignHead
+    const delivery = adapter(dir, (args) => {
+      calls.push(args)
+      if (args[0] === path + "/31") return { value: pull(current, base) }
+      if (args[0] === commitPath) {
+        const parents = position === "first" ? [head, base] : [base, head]
+        return { value: { parents: parents.map((sha) => ({ sha })) } }
+      }
+      expect(args).toEqual(["-X", "PUT", path + "/31/update-branch", "--input", "-"])
+      current = foreignHead
+      return { status: 255, bodyFile }
+    })
+    const update = request([command("update-branch", { proposalId, expectedHead: head })])
+    expect((await delivery(update)).results[0]?.outcome.status).toBe("unknown")
+    expect(await Bun.file(bodyFile).json()).toEqual({ expected_head_sha: head })
+    expect((await delivery(update)).results).toEqual([
+      { key: { ...key, action: "update-branch" }, outcome: { status: "confirmed", value: { proposalId, head: foreignHead } } }
+    ])
+    expect((await delivery(request([command("merge", { proposalId, expectedHead: head })]))).results[0]?.outcome.status).toBe("rejected")
+    expect(calls).toEqual([
+      [path + "/31"],
+      ["-X", "PUT", path + "/31/update-branch", "--input", "-"],
+      [path + "/31"],
+      [commitPath],
+      [path + "/31"]
+    ])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("owner-approved parent rule rejects an unrelated head without sending another update", async () => {
+  const calls: Array<ReadonlyArray<string>> = []
+  const commitPath = "repos/fixture/project/commits/" + foreignHead
+  const delivery = adapter(process.cwd(), (args) => {
+    calls.push(args)
+    if (args[0] === path + "/31") return { value: pull(foreignHead, base) }
+    expect(args).toEqual([commitPath])
+    return { value: { parents: [{ sha: base }] } }
+  })
+  const response = await delivery(request([command("update-branch", { proposalId, expectedHead: head })]))
+  expect(response.results[0]?.outcome.status).toBe("rejected")
+  expect(calls).toEqual([[path + "/31"], [commitPath]])
+})
+
+test.each(["unavailable", "malformed"] as const)("owner-approved parent rule keeps %s commit parents unknown instead of rejecting or updating", async (failure) => {
+  const calls: Array<ReadonlyArray<string>> = []
+  const commitPath = "repos/fixture/project/commits/" + foreignHead
+  const delivery = adapter(process.cwd(), (args) => {
+    calls.push(args)
+    if (args[0] === path + "/31") return { value: pull(foreignHead, base) }
+    expect(args).toEqual([commitPath])
+    return failure === "unavailable" ? { status: 255 } : { value: { parents: [{ sha: "not-a-sha" }] } }
+  })
+  const response = await delivery(request([command("update-branch", { proposalId, expectedHead: head })]))
+  expect(response.results[0]?.outcome.status).toBe("unknown")
+  expect(calls).toEqual([[path + "/31"], [commitPath]])
+})
+
 test("merge facts preserve owner-only changes instead of dropping old rename paths, deletions, or version edits", async () => {
   const files = [
     { status: "renamed", filename: "docs/old-workflow.yml", previous_filename: ".github/workflows/CI.yml" },

@@ -299,9 +299,19 @@ Each path below sits in the run package or the workspace tests that cover it.
 | --- | --- |
 | `packages/run/src/entities/pull-request/pr-view.ts` | The `gh pr view` reading of a task's PR and its check verdicts |
 | `packages/run/src/entities/pull-request/merge-basis.ts` | The `owner-word` and `yolo-green` bases `orc merge` takes |
-| `packages/run/src/entities/pull-request/changed-files.ts` | The PR's changed files from the [GitHub](https://github.com) files API and the changes that wait for the owner's merge word |
+| `packages/run/src/entities/pull-request/changed-files.ts` | The `ChangedFile` schema, the `changedFile` converter shared by the files API reader and merge-files observation, and the changes that wait for the owner's merge word |
 | `packages/run/src/entities/pull-request/direct-pr.ts` | The direct PR opener: the push, the existing check, the create, the refresh of an open PR's body, and the opened or failed record |
 | `packages/run/src/entities/pull-request/validation.ts` | Orc's delimited Validation record and the rule that replaces only an unedited record Orc owns |
+
+## entities/repository-write
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/repository-write/contract.ts` | The GitHub target, publication and checked-proposal inputs, result types, and repository write error |
+| `packages/run/src/entities/repository-write/github.ts` | Git and GitHub CLI calls, repository identity checks, and decoded API replies |
+| `packages/run/src/entities/repository-write/index.ts` | The `runGitHubWriteAdapter` request handler and command and observation routing |
+| `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, and merge-files observations |
+| `packages/run/src/entities/repository-write/publish.ts` | Publication and retry reconciliation by remote commit, repository, source branch, and base |
 
 ## entities/review-gate
 

@@ -12,7 +12,7 @@ The installed CLI and beat do not call this adapter.
 | Operation | Input | Confirmed value |
 | --- | --- | --- |
 | `publish` | `branch`, `head`, `title`, and `body` | `proposalId` and the published `head`. |
-| `update-branch` | `proposalId` and `expectedHead` | `proposalId` and the checked `head`. GitHub accepted the request to update the branch. |
+| `update-branch` | `proposalId` and `expectedHead` | `proposalId` and `head`. The head is the checked commit on acceptance, or the observed child commit on retry. |
 | `merge` | `proposalId` and `expectedHead` | `proposalId` and the checked `head`. GitHub merged the proposal or had already merged that head. |
 
 Commits use full SHA values.
@@ -26,8 +26,12 @@ A push to a missing branch can only create the branch, not replace a ref that ap
 
 An `unknown` result does not confirm success or failure.
 A publication retry uses the same command and reads the remote branch and proposals again.
-GitHub rejects an update or merge if the proposal's head no longer matches the check.
-A confirmed branch update does not confirm a new head or new checks.
+An update retry reads the observed head's immutable commit parents when that head differs from `expectedHead`.
+If those parents include `expectedHead`, the adapter confirms the observed head without sending another update.
+An unrelated head is rejected, and unreadable parents leave the result unknown.
+A merge still requires an exact match with `expectedHead`.
+GitHub rejects an update or merge if the head changes between the read and the write.
+A confirmed branch update does not confirm that checks on the new head passed.
 
 ## Merge facts
 
