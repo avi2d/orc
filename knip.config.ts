@@ -25,6 +25,7 @@ const rootEntry = [
   "tests/fixtures/qase/preload.ts",
   "tests/e2e/herdr-app/publish-qase.ts",
   "tests/e2e/review-extraction/compare.ts",
+  "tests/e2e/review-extraction/replay.ts",
   "tests/fixtures/situations/herdr/native-frame.ts",
   "tests/fixtures/situations/read-clock.ts",
   "tests/fixtures/situations/herdr/settings-reader.ts",

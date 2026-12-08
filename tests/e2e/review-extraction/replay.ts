@@ -64,12 +64,14 @@ const replayCase = async (project: string, scratch: string, entry: Case) => {
   ]
 }
 
-const main = async (args: ReadonlyArray<string>): Promise<void> => {
+const main = async (args: ReadonlyArray<string | undefined>): Promise<void> => {
   const [kind, sourceArg, scratchArg] = args
-  if (!((kind === "history" && args.length === 3) || (kind === "receipts" && args.length === 2)) || sourceArg === undefined) {
-    throw new Error("Usage: bun replay.ts history ORC-REPO NEW-SCRATCH-DIR | receipts NEW-SCRATCH-DIR")
+  const usage = "Usage: bun replay.ts history ORC-REPO NEW-SCRATCH-DIR | receipts NEW-SCRATCH-DIR"
+  const scratchPath = kind === "history" ? scratchArg : sourceArg
+  if ((kind !== "history" && kind !== "receipts") || sourceArg === undefined || scratchPath === undefined || args.length !== (kind === "history" ? 3 : 2)) {
+    throw new Error(usage)
   }
-  const scratch = resolve(scratchArg ?? sourceArg)
+  const scratch = resolve(scratchPath)
   const source = kind === "history" ? resolve(sourceArg) : join(scratch, "receipts")
   mkdirSync(scratch)
   const cases: ReadonlyArray<Case> = kind === "history"

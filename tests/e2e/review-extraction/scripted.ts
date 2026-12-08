@@ -1,7 +1,6 @@
-import history from "../../fixtures/review-extraction/history.json"
 import receipts from "../../fixtures/review-extraction/receipts.json"
 import { severity, type Mode } from "../../fixtures/review-extraction/severity"
-import { otherModel, replaySlots, writerModel, type ReplayRange } from "./legacy-replay"
+import { otherModel, replaySlots, writerModel, type ReplayRange, type ReplayResult } from "./legacy-replay"
 
 type Severity = typeof severity[number]["direct-PR"]
 
@@ -63,7 +62,7 @@ export const scripts: Readonly<Partial<Record<string, Script>>> = {
     legacy: [[[falseAlarm]], [[]]],
     extracted: { status: "Completed", attempts: [1, 1], findings: [] }
   }
-} satisfies Record<typeof history[number]["id"] | typeof receipts.cases[number]["id"], Script>
+} satisfies Record<string, Script>
 
 export const legacyReplies = (script: Script["legacy"], mode: Mode): Pair<ReadonlyArray<string>> => {
   if (script === "second-slot-blocked") return [[], []]
@@ -74,7 +73,7 @@ export const legacyReplies = (script: Script["legacy"], mode: Mode): Pair<Readon
   return [script[0].map(encode), script[1].map(encode)]
 }
 
-export const extractedReplay = (range: ReplayRange, reply: Script["extracted"]) => {
+export const extractedReplay = (range: ReplayRange, reply: Script["extracted"]): ReplayResult<Finding> => {
   const slots = reply.status === "Blocked"
     ? replaySlots(otherModel, null, 0, 0)
     : replaySlots(otherModel, writerModel, ...reply.attempts)

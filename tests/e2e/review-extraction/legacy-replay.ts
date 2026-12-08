@@ -8,6 +8,7 @@ import { reviewRound } from "../../../packages/run/src/features/running-a-task/r
 import type { HistoryRun } from "../../../packages/run/src/features/running-a-task/run-record"
 import type { ReviewerPick, RunCheckpoints, SandboxOps } from "../../../packages/run/src/features/running-a-task/run-ops"
 import { pickReviewer, reviewSlots, type ReviewSlot } from "../../../packages/run/src/features/running-a-task/reviewer-map"
+import type { ReviewFinding } from "../../../packages/run/src/features/running-a-task/review-outcome"
 import type { Mode } from "../../fixtures/review-extraction/severity"
 import { git, gitOutput, verifyRange } from "./git"
 
@@ -24,10 +25,16 @@ export interface ReplaySlot {
   attempts: number
 }
 
+export interface ReplayResult<Item> extends ReplayRange {
+  readonly status: "Completed" | "Incomplete" | "Blocked" | "Failed"
+  readonly slots: [ReplaySlot, ReplaySlot]
+  readonly findings: ReadonlyArray<Item>
+}
+
 export const otherModel = "script/other"
 export const writerModel = "script/writer"
 
-export const replaySlots = (first: string | null, second: string | null, firstAttempts: number, secondAttempts: number) => [
+export const replaySlots = (first: string | null, second: string | null, firstAttempts: number, secondAttempts: number): [ReplaySlot, ReplaySlot] => [
   { slot: reviewSlots[0].list, model: first, attempts: firstAttempts },
   { slot: reviewSlots[1].list, model: second, attempts: secondAttempts }
 ] satisfies [ReplaySlot, ReplaySlot]
@@ -82,20 +89,20 @@ export const legacyReplay = async (
   replies: readonly [ReadonlyArray<string>, ReadonlyArray<string>],
   blockSecond: boolean,
   receipt: boolean
-) => {
+): Promise<ReplayResult<ReviewFinding>> => {
   const worktreeDir = prepareLegacyInput(projectDir, runDir, range, receipt)
   const slots = replaySlots(null, null, 0, 0)
   const runAgent = (index: 0 | 1): SandboxOps["runAgent"] => () => Effect.sync(() => {
     const slot = slots[index]
-    const reply = replies[index][slot.attempts++]
+    const reply = replies[index].at(slot.attempts++)
     if (reply === undefined) throw new Error("No scripted reply left for " + slot.slot)
     const sessionFile = join(runDir, slot.slot + "-" + slot.attempts.toString() + ".jsonl")
     const message = { role: "assistant", content: [{ type: "text", text: reply }], stopReason: "stop" }
     writeFileSync(sessionFile, JSON.stringify({ type: "message", message }) + "\n")
     return { sessionId: null, sessionFile, end: { kind: "exited", exitCode: 0 }, commits: [] }
   })
-  const pick = (slot: ReviewSlot, index: 0 | 1): ReviewerPick => (_runAgent, { writerModel }) =>
-    pickReviewer({ default: { otherFamily: [otherModel], sameFamily: ["author"] } }, writerModel, slot,
+  const pick = (slot: ReviewSlot, index: 0 | 1): ReviewerPick => (_runAgent, { writerModel: author }) =>
+    pickReviewer({ default: { otherFamily: [otherModel], sameFamily: ["author"] } }, author, slot,
       () => blockSecond && index === 1 ? { kind: "no-room", reason: "scripted quota" } : { kind: "room" }).pipe(
       Effect.map(({ model }) => {
         slots[index].model = model
