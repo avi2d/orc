@@ -43,10 +43,16 @@ export const answerOf = ({ record, display }: DisplayedQuestion): typeof Decisio
   ? { words: record.state.words, at: display.answer?.at ?? display.asked, decider: display.answer?.decider ?? "owner" as const }
   : null
 
+const parkedAnswer = (display: QuestionDisplay, answer: typeof DecisionAnswer.Type | null): ParkedQuestion["answer"] => {
+  const relayedTo = display.relayedTo ?? null
+  return answer === null ? null : answer.decider === "agent" ? { ...answer, relayedTo, by: display.askedBack ? "asked-back" : "decider" } : {
+    ...answer, relayedTo, ...(display.correctionQueued ? { correctionQueued: true } : {}),
+    ...(display.overturned === undefined ? {} : { overturned: { ...display.overturned, relayedTo: null, by: "decider" } })
+  }
+}
+
 export const parkedQuestion = (question: DisplayedQuestion): ParkedQuestion => {
   const { record, display } = question
-  const answer = answerOf(question)
-  const relayedTo = display.relayedTo ?? null
   return {
     id: record.questionId, text: record.text, asked: display.asked, blocks: display.blocks ?? true,
     ...(display.subject === undefined ? {} : { subject: display.subject }),
@@ -54,10 +60,7 @@ export const parkedQuestion = (question: DisplayedQuestion): ParkedQuestion => {
     ...(display.recommendation === undefined ? {} : { recommendation: display.recommendation }),
     ...(display.asks === undefined ? {} : { asks: display.asks }),
     ...(display.owner === "user" ? { owner: "user" } : {}),
-    answer: answer === null ? null : answer.decider === "agent" ? { ...answer, relayedTo, by: display.askedBack ? "asked-back" : "decider" } : {
-      ...answer, relayedTo, ...(display.correctionQueued ? { correctionQueued: true } : {}),
-      ...(display.overturned === undefined ? {} : { overturned: { ...display.overturned, relayedTo: null, by: "decider" } })
-    }
+    answer: parkedAnswer(display, answerOf(question))
   }
 }
 

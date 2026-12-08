@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
 import * as BunServices from "@effect/platform-bun/BunServices"
-import { Console, Effect } from "effect"
+import { Console, Effect, Schema } from "effect"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
 import { type DispatchPlace, runDispatch } from "../../../packages/run/src/app/dispatch-cli"
@@ -126,7 +126,7 @@ const writeLegacy = (home: string, folder: string, id: string, fields: string) =
 }
 
 const boardTasks = async (home: string, backend: "legacy" | "sqlite"): Promise<unknown> => {
-  const board: { tasks: unknown } = JSON.parse(await command(home, "backlog", ["--json"], Effect.succeed(""), backend))
+  const board = Schema.decodeUnknownSync(Schema.Struct({ tasks: Schema.Unknown }))(JSON.parse(await command(home, "backlog", ["--json"], Effect.succeed(""), backend)))
   return board.tasks
 }
 

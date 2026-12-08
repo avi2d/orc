@@ -73,13 +73,32 @@ const closedView = (state: TaskRecord["state"]) => {
   }
 }
 
+const parkedView = (parked: TaskRecord["parked"]) => parked === null ? {} : { parked: {
+  branch: parked.branch, ...(parked.origin === undefined ? {} : { origin: parked.origin }),
+  ...(parked.at === undefined ? {} : { at: parked.at }), ...(parked.sentBackAt === undefined ? {} : { sentBackAt: parked.sentBackAt })
+} }
+
+const holdView = (hold: TaskRecord["hold"], liveHold: boolean) => ({
+  ...(hold?.history === undefined ? {} : { holdHistory: hold.history }),
+  ...(hold === null || liveHold ? {} : { releasedHold: { reason: hold.reason, at: hold.at, until: hold.until, repeat: hold.repeat === true } })
+})
+
+const metadataView = ({ ciReruns, merge, retry, rebase, ciSentBack, priorPr }: TaskRecord) => ({
+  ...(merge === undefined ? {} : { merge }), ...(retry === undefined ? {} : { retry }), ...(rebase === undefined ? {} : { rebase }),
+  ...(ciReruns === undefined ? {} : { ciReruns }), ...(ciSentBack === undefined ? {} : { ciSentBack }), ...(priorPr === undefined ? {} : { priorPr })
+})
+
+const taskView = (record: TaskRecord, liveHold: boolean) => ({
+  ...closedView(record.state), ...parkedView(record.parked), ...holdView(record.hold, liveHold), ...metadataView(record)
+})
+
 const time = (value: string | null) => value === null ? null
   : /^\d{4}-\d{2}-\d{2}$|(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? Date.parse(value) : NaN
 
 export const convertTask = (record: TaskRecord, homeId: string): Result.Result<
   { task: DispatchTask; rows: Array<QuestionRecord>; displays: Array<Displayed>; display: LegacySnapshot["taskDisplays"][number] }, BacklogError
 > => Result.gen(function*() {
-  const { spec, state, hold, parked, ...metadata } = record
+  const { spec, state, hold } = record
   const { id, created, parent, dependsOn, ...fields } = spec
   if (state.kind === "taken" || state.kind === "started") {
     return yield* failure(`${id} is ${state.kind}; settle legacy claims and runs before importing`)
@@ -107,17 +126,6 @@ export const convertTask = (record: TaskRecord, homeId: string): Result.Result<
       questions: held.map(({ row }) => ({ questionId: row.questionId, questionRevision: row.questionRevision }))
     }
   }
-  const { ciReruns, merge, retry, rebase, ciSentBack, priorPr } = metadata
-  const display = yield* displayOf(TaskDisplay, id)({
-    ...closedView(state),
-    ...(parked === null ? {} : { parked: {
-      branch: parked.branch, ...(parked.origin === undefined ? {} : { origin: parked.origin }),
-      ...(parked.at === undefined ? {} : { at: parked.at }), ...(parked.sentBackAt === undefined ? {} : { sentBackAt: parked.sentBackAt })
-    } }),
-    ...(hold?.history === undefined ? {} : { holdHistory: hold.history }),
-    ...(hold === null || liveHold ? {} : { releasedHold: { reason: hold.reason, at: hold.at, until: hold.until, repeat: hold.repeat === true } }),
-    ...(merge === undefined ? {} : { merge }), ...(retry === undefined ? {} : { retry }), ...(rebase === undefined ? {} : { rebase }),
-    ...(ciReruns === undefined ? {} : { ciReruns }), ...(ciSentBack === undefined ? {} : { ciSentBack }), ...(priorPr === undefined ? {} : { priorPr })
-  })
+  const display = yield* displayOf(TaskDisplay, id)(taskView(record, liveHold))
   return { task, rows, displays, display: { taskId: id, display } }
 })
