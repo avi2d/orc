@@ -171,9 +171,6 @@ const copiedBeforeSharing = async (root: string, runId: string): Promise<string>
   return copy
 }
 
-// Each test spawns a sandbox plan per run, which outlasts bun's 5 s default on a loaded CI machine.
-const packageTestTimeoutMs = 20_000
-
 describe("Pi git packages shared between runs", () => {
   test("starting a run and resuming it twice links one shared package folder instead of installing a copy on each resume", async () => {
     await withRoot(async (root) => {
@@ -197,7 +194,7 @@ describe("Pi git packages shared between runs", () => {
       expect(await exists(agentDirOf(root, "run-1"))).toBe(false)
       expect(await exists(agentDirOf(root, "run-2"))).toBe(false)
     })
-  }, packageTestTimeoutMs)
+  })
 
   test("an ended run drops its link without deleting the shared packages the next run loads", async () => {
     await withRoot(async (root) => {
@@ -214,7 +211,7 @@ describe("Pi git packages shared between runs", () => {
       await planRun(root, "run-2")
       expect(await installs(installLog, bridgeDir)).toBe(1)
     })
-  }, packageTestTimeoutMs)
+  })
 
   test("a run parked with its own copy resumes with shared packages and drops its old copy", async () => {
     await withRoot(async (root) => {
@@ -232,7 +229,7 @@ describe("Pi git packages shared between runs", () => {
       expect((await realpath(resumedCopy)).startsWith(await realpath(join(orcHomeOf(root), "pi-packages")))).toBe(true)
       expect(await exists(parkedCopy)).toBe(false)
     })
-  }, packageTestTimeoutMs)
+  })
 
   test("a git source with no ref installs fresh in each run instead of every run loading the first run's checkout", async () => {
     await withRoot(async (root) => {
@@ -245,7 +242,7 @@ describe("Pi git packages shared between runs", () => {
       }
       expect(await exists(join(orcHomeOf(root), "pi-packages"))).toBe(false)
     })
-  }, packageTestTimeoutMs)
+  })
 
   test("a source that failed to install stays out of the shared folder instead of a later run installing it into every linked run", async () => {
     await withRoot(async (root) => {
@@ -264,5 +261,5 @@ describe("Pi git packages shared between runs", () => {
       expect(await realpath(join(agentDirOf(root, "run-3"), relayDir))).toBe(await realpath(join(agentDirOf(root, "run-2"), relayDir)))
       expect(await realpath(join(agentDirOf(root, "run-3"), relayDir))).not.toBe(await realpath(join(agentDirOf(root, "run-3"), bridgeDir)))
     })
-  }, packageTestTimeoutMs)
+  })
 })
