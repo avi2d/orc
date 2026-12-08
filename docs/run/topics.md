@@ -16,6 +16,8 @@ Each page below documents one part of the orc command.
 - [Seeing runs](./seeing-runs.md)
 - [Cleaning up](./cleaning-up.md)
 - [The backlog and the beat](./backlog-and-beat.md)
+- [Local adapter contract](./dispatch-contract.md)
+- [Stop legacy task writers](./legacy-file-writers.md)
 - [Parked runs](./parked-runs.md)
 - [The attention queue](./attention-queue.md)
 - [Task kinds](./task-kinds.md)
