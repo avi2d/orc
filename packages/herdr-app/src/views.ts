@@ -53,10 +53,17 @@ export interface ShownRefresh<T> extends Refreshed<T> {
 }
 
 const refreshInto = <T>(host: Refreshed<T>, spot: AsyncContext): void => {
-  if (host.busy) return
+  const key = "visible" in host ? "view." + host.constructor.name : "background." + host.load.name
+  const stamp = (phase: string) => console.log("ORC40TRACE", key, phase, Date.now())
+  stamp("refresh")
+  if (host.busy) { stamp("alreadyBusy"); return }
   host.busy = true
   host.lastRead = Date.now()
-  spot.spawn((task) => host.load().then((reading) => {
+  stamp("scheduled")
+  spot.spawn((task) => {
+    stamp("entered")
+    return host.load().then((reading) => {
+    stamp("loaded")
     host.reading = reading
     host.busy = false
     if (host.stale === true) {
@@ -64,8 +71,13 @@ const refreshInto = <T>(host: Refreshed<T>, spot: AsyncContext): void => {
       refreshInto(host, task)
     } else {
       task.notify()
+      stamp("notified")
     }
-  }))
+    }).catch((error: unknown) => {
+      stamp("rejected " + String(error))
+      throw error
+    })
+  })
 }
 
 export interface NullRetry {

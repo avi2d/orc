@@ -128,6 +128,10 @@ const runStage = async (
     if (await Bun.file(join(home, "fleet-guard-failed")).exists()) throw error
     outcome = "launcher-failed"
   }
+  if (id === "ORC-40") {
+    const log = await Bun.file(join(home, "capture", "app-" + theme + ".log")).text()
+    console.log("ORC-40", theme, log.split("\n").filter(line => line.includes("ORC40TRACE") || /exception|panicked/i.test(line)).join("\n"))
+  }
   const frames = await collect(join(home, "capture"), output, theme, run)
   if (frames.some(({ checks }) => checks.some(({ passed }) => !passed))) outcome = "assertion-failed"
   const recorded = join(home, "capture", unknownReadsFile)
