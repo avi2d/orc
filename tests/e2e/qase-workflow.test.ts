@@ -74,19 +74,16 @@ test("retrying publication schedules no product jobs or extra shell commands", a
   expect(qase.permissions).toEqual({ contents: "read", actions: "read", statuses: "write" })
 })
 
-test.each([
-  { state: "success", target: "https://app.qase.io/run/ORC/dashboard/92" },
-  { state: "failure", target: "https://github.com/example/orc/actions/runs/456" }
-])("publication posts a %s status to the source commit rather than the publisher commit", async ({ state, target }) => {
+test("publication posts only a success status, on the source commit rather than the publisher commit or on failure", async () => {
+  const target = "https://app.qase.io/run/ORC/dashboard/92"
   const qase = await workflow("qase")
   const step = qase.jobs.publish.steps?.find(({ name }) => name === "report publication on the source commit")
   if (step?.run === undefined) throw new Error("Publication must report a source-commit status.")
-  expect(step.if).toBe("${{ always() && (failure() || steps.publish.outputs.run_url != '') }}")
+  expect(step.if).toBe("${{ success() && steps.publish.outputs.run_url != '' }}")
   expect(step.env).toEqual({
     GH_TOKEN: "${{ github.token }}",
     SOURCE_COMMIT: "${{ github.event.workflow_run.head_sha }}",
-    STATE: "${{ job.status == 'success' && 'success' || 'failure' }}",
-    TARGET_URL: "${{ steps.publish.outputs.run_url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}"
+    TARGET_URL: "${{ steps.publish.outputs.run_url }}"
   })
   const directory = await mkdtemp(join(process.cwd(), ".qase-status-test-"))
   try {
@@ -99,7 +96,7 @@ test.each([
     const child = Bun.spawn(["bash", "-e", "-c", step.run], {
       env: {
         PATH: bin + ":" + process.env["PATH"], GITHUB_REPOSITORY: "example/orc",
-        SOURCE_COMMIT: "b".repeat(40), STATE: state, TARGET_URL: target, TEST_QASE_CI_LOG: log
+        SOURCE_COMMIT: "b".repeat(40), TARGET_URL: target, TEST_QASE_CI_LOG: log
       },
       stdout: "pipe", stderr: "pipe"
     })
@@ -108,7 +105,7 @@ test.each([
     ])
     expect(exitCode, stdout + stderr).toBe(0)
     expect(await readFile(log, "utf8")).toBe(
-      `api --method POST repos/example/orc/statuses/${"b".repeat(40)} -f state=${state} -f context=qase -f target_url=${target} -f description=Qase evidence publication\n`
+      `api --method POST repos/example/orc/statuses/${"b".repeat(40)} -f state=success -f context=qase -f target_url=${target} -f description=Qase evidence publication\n`
     )
   } finally {
     await rm(directory, { recursive: true, force: true })

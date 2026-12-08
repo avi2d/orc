@@ -230,7 +230,8 @@ An attachment upload times out after 180 seconds and retries up to three times, 
 The command stops with an error after 20 minutes in total, and the error names the step it was on.
 When `herdr-app` leaves only diagnostics, the `qase` workflow fails and publishes nothing.
 A run without the token, such as a pull request from a fork, skips publishing and says so in the job summary.
-The `qase` commit status links to the completed Qase run on success and to the publisher's Actions run on failure.
+Successful publication posts a `qase` commit status on the source commit that links to the completed Qase run.
+Publication never posts a failing status, so a failed publication leaves the source commit untouched and shows only in the `qase` workflow run.
 Skipped publication leaves any existing status unchanged.
 You can also open the Qase run from the `publish` job summary in the `qase` workflow.
 

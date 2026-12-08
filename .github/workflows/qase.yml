@@ -33,10 +33,9 @@ jobs:
           SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: bash tests/e2e/herdr-app/run-qase-ci.sh
       - name: report publication on the source commit
-        if: ${{ always() && (failure() || steps.publish.outputs.run_url != '') }}
+        if: ${{ success() && steps.publish.outputs.run_url != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
-          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
-          TARGET_URL: ${{ steps.publish.outputs.run_url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
+          TARGET_URL: ${{ steps.publish.outputs.run_url }}
         run: bash tests/e2e/herdr-app/post-qase-status.sh
