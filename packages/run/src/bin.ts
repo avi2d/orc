@@ -21,7 +21,7 @@ import { readReviewerRoom } from "./widgets/beat/index"
 import { decodeJson, pueue, PueueState, queuedTasks, RunnerError, selfCommand } from "./shared/process/index"
 import { formatReport, formatReportOutcome, runAgentStep, runReportStep } from "./features/running-a-task/index"
 import { backlogPaths, backlogRoot as backlogRootOf, Rebase, type ReportKind, runDirFor } from "./entities/backlog/index"
-import { encodeRefusalsJson, formatHistoryError, formatRefusalsTable, listAllRuns, listRuns, openDatabase, orcHomeDir, readRefusals } from "./entities/run-history/index"
+import { encodeRefusalsJson, formatHistoryError, formatRefusalsTable, listAllRuns, listRuns, listRunsPage, openDatabase, orcHomeDir, readRefusals } from "./entities/run-history/index"
 import { encodeMachinesJson, encodeMetricsJson, encodeRunsJson, encodeShowJson, encodeVersionJson, formatMetricsTable, formatRunsTable, formatShow, readListedRuns, readMachineVersions, readOtherMachinesFrom, readRunMetrics, readRunsJsonRuns, readShow, readStepLog, recordStepScore, runsJson, withOtherMachines, withQueued } from "./features/seeing-runs/index"
 
 const self = launcherCommand(Bun.env, process.execPath, Bun.main) ?? selfCommand(process.execPath, Bun.main)
@@ -164,12 +164,19 @@ const printRuns = (args: Extract<OrcArgs, { readonly kind: "ListRuns" }>) =>
     if (args.json) {
       const home = orcHomeDir(Bun.env.ORC_HOME)
       const listed = yield* readHistory((db) =>
-        listAllRuns(db).pipe(
-          Effect.flatMap((runs) => readListedRuns(db, runs)),
-          Effect.flatMap((runs) => readRunsJsonRuns(runs, (runId) => runDirFor(home, runId)))
+        (args.limit === undefined ? listAllRuns(db) : listRunsPage(db, args.limit, args.after)).pipe(
+          Effect.flatMap((runs) =>
+            runs === null
+              ? Effect.succeed(null)
+              : readListedRuns(db, runs).pipe(Effect.flatMap((listedRuns) => readRunsJsonRuns(listedRuns, (runId) => runDirFor(home, runId))))
+          )
         )
       )
-      const local = withQueued(runsJson(listed), yield* queuedOf(home))
+      if (listed === null) {
+        yield* Console.error("orc: unknown run " + args.after)
+        return yield* Effect.fail("unknown run")
+      }
+      const local = args.limit === undefined ? withQueued(runsJson(listed), yield* queuedOf(home)) : runsJson(listed)
       const others = args.local ? null : yield* otherMachinesOf(backlogPaths(backlogRootOf(orcHomeDir(Bun.env.ORC_HOME))).dispatchConfig)
       yield* Console.log(yield* encodeRunsJson(others === null ? local : withOtherMachines(local, others)))
     } else {

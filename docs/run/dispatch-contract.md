@@ -5,6 +5,7 @@ kind: reference
 
 The v1 [dispatch contract](../../packages/run/src/shared/dispatch-contract/index.ts) defines JSON messages between Orc and its adapters.
 The executor accepts v1 requests on the existing `orc runner queue` standard input.
+No installed command uses the [transition rules](#transition-rules) yet.
 
 ## Requests and responses
 
@@ -109,6 +110,27 @@ Hash the UTF-8 bytes and encode the digest as 64 lowercase hexadecimal character
 The action ID is not part of this digest.
 To answer a question, send `answer-question` for the same home, task, and attempt with the observed question ID and revision.
 Use a distinct action ID for each intended answer.
+
+## Transition rules
+
+The [rule set](../../packages/run/src/shared/dispatch-rules/index.ts) holds the checks that the CLI and the beat will share for tasks, attempts and questions.
+Each rule takes records and the revision the caller read, and returns the new records or a refusal with a reason.
+Callers read the records in the transaction that writes the result.
+
+- **Reserve.** A task is reserved only when its revision is current, it is waiting, it is not a decision, it has a priority and no hold or open question, its prerequisites are met, its machine constraint matches, its quota is available and a confirmed free slot exists.
+  The result assigns the task to a new reserved attempt and returns the `start-attempt` command key.
+- **Reconcile.** A fresh reading of an attempt moves it only when the attempt revision is current, the reading names the same attempt, and the reading is newer than the last one.
+  A queued reading means the work is in the queue, not that it runs, and applies only to a reserved attempt.
+  A stale, unknown or unsupported reading leaves the attempt as it is.
+  A finished attempt never changes.
+  Every attempt that is not finished holds its slot.
+- **Answer.** An answer applies only to the current open revision of a question on a task that is not closed.
+  An answer to a closed, withdrawn or replaced question is refused.
+  The same answer repeated returns the first receipt and writes no second record, and different words under the same key are refused.
+  When the last held question is answered, the task's hold becomes `null`.
+  An answer is delivered to the adapter only when the task is assigned.
+- **Close.** A task assigned to an attempt closes only after that attempt is finished.
+  Closing clears the hold and withdraws the task's open questions.
 
 ## Related topics
 
