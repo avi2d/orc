@@ -141,7 +141,7 @@ test("does not leave open questions on a closed task or let an old Inbox action 
 test("does not write or enqueue a second answer when the same command is replayed", () => {
   const result = answerQuestion(assignedTask, 6, question, answer, null)
   if (result.kind !== "accepted") throw new Error("Expected the current question to accept an answer")
-  const receipt = { action: "answer-branch-2", question: { ...question, state: { kind: "answered", words: answer.words } } }
+  const receipt = { action: "answer-branch-2", question: { ...question, state: { kind: "answered", words: answer.words } as const } }
 
   expect(result).toEqual({ kind: "accepted", task: assignedTask, receipt, delivery: answer })
   expect(answerQuestion(assignedTask, 6, { ...question, questionRevision: 3 }, answer, result.receipt)).toEqual({
