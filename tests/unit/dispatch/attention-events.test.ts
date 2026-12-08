@@ -8,9 +8,9 @@ import { Effect, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
-import { answerItem, openItem, openItems, routeTaskItems } from "../../../packages/run/src/entities/attention/attention"
+import { answerItem, openItem, openItems, readAttention, routeTaskItems } from "../../../packages/run/src/entities/attention/attention"
 import { openRunDeaths } from "../../../packages/run/src/entities/attention/beat-items"
-import { addTask, claimTask, closeStartedTask, writeTaken, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, closeStartedTask, listTasks, writeTaken, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
 import { formatBeat } from "../../../packages/run/src/widgets/beat/board"
 import type { PullRequestView } from "../../../packages/run/src/entities/pull-request/pr-view"
@@ -139,13 +139,29 @@ describe("run events in the attention queue", () => {
     })
   })
 
+  test("a retained PR keeps its items visible and answerable instead of treating every closed-task item as stale", async () => {
+    await withBacklog(async (root) => {
+      await closeWithPr(root)
+      const kinds = ["pr-ready", "check-red", "pr-closed", "run-died", "update-failed"] as const
+      for (const kind of kinds) {
+        await run(openItem(root, "task-1." + kind, { kind, task: "task-1", text: "The branch still needs a decision", asked: "2026-10-27T12:00:00.000Z", owner: "user" }))
+      }
+      expect((await run(readAttention(root, await run(listTasks(root))))).open.map(({ item }) => item.kind).toSorted()).toEqual([...kinds].toSorted())
+      for (const kind of kinds) {
+        expect(await run(answerItem(root, "task-1." + kind, { words: "Keep it", at: "2026-10-27T12:05:00.000Z" }))).toBe("closed")
+      }
+      expect((await run(readAttention(root, await run(listTasks(root))))).open).toEqual([])
+    })
+  })
+
   test("a run-died item closes on orc attention answer, while a review question is sent to orc backlog answer", async () => {
     await withBacklog(async (root) => {
       await run(openRunDeaths(root, [{ kind: "start-failed", task: "orc-4", machine: "mac", reason: "no shell" }], "2026-10-27T12:00:00.000Z"))
-      await run(openItem(root, "orc-1.r2.a", { ...flagQuestion, kind: "review-question", task: "orc-1", text: "Keep the flag?", asked: "2026-10-27T12:00:00.000Z", owner: "user" }))
+      const { id } = (await run(addTask(root, spec))).spec
+      await run(openItem(root, id + ".r2.a", { ...flagQuestion, kind: "review-question", task: id, text: "Keep the flag?", asked: "2026-10-27T12:00:00.000Z", owner: "user" }))
       expect(await run(answerItem(root, "orc-4.run-died.2026-10-27T12_00_00_000Z", { words: "Requeue it", at: "2026-10-27T12:05:00.000Z" }))).toBe("closed")
-      expect(await run(answerItem(root, "orc-1.r2.a", { words: "Keep it", at: "2026-10-27T12:05:00.000Z" }))).toEqual({ kind: "answered elsewhere", task: "orc-1" })
-      expect((await run(openItems(root))).map(({ id }) => id)).toEqual(["orc-1.r2.a"])
+      expect(await run(answerItem(root, id + ".r2.a", { words: "Keep it", at: "2026-10-27T12:05:00.000Z" }))).toEqual({ kind: "answered elsewhere", task: id })
+      expect((await run(openItems(root))).map((item) => item.id)).toEqual([id + ".r2.a"])
       expect(parseDispatchArgs("attention", ["answer", "orc-4.run-died", "Requeue", "it"])).toEqual({ kind: "AnswerItem", id: "orc-4.run-died", words: "Requeue it" })
       expect(parseDispatchArgs("attention", ["answer", "../task", "x"])).toMatchObject({ kind: "UsageError" })
     })
@@ -285,7 +301,7 @@ describe("overdue waits in the attention queue", () => {
 describe("the beat and the attention queue", () => {
   test("the beat lists open items oldest first before the new tasks it considers, instead of after a launch", async () => {
     await withBacklog(async (root) => {
-      await run(openItem(root, "newer", { ...flagQuestion, kind: "review-question", task: "orc-9", text: "Keep the flag?", asked: "2026-10-27T11:58:00.000Z", owner: "user" }))
+      await run(openItem(root, "newer", { kind: "update-failed", task: "orc-9", text: "Keep the flag?", asked: "2026-10-27T11:58:00.000Z", owner: "user" }))
       await run(openItem(root, "older", { kind: "run-died", task: "orc-3", text: "the run died", asked: "2026-10-27T11:50:00.000Z", owner: "user" }))
       await run(addTask(root, spec))
       const lines = (await beat(root, "2026-10-27T12:00:00.000Z")).split("\n")

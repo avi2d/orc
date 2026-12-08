@@ -7,7 +7,7 @@ import { configuredModels, providerOfModel, readOrcConfig, routeOfAgents, type O
 import { planSandbox, type SandboxPlan } from "./sandbox-plan"
 import type { Checkout } from "../../entities/task-copy/index"
 import { OrcRunError } from "../../shared/lib/index"
-import { prepareRunFolders, type RunFolders } from "./run-folders"
+import { prepareRunFolders, type RunFolders, type RunTaskInput } from "./run-folders"
 import type { PreparedReviewer } from "./run-deliverer"
 import { modelRoom, pickReviewer, reviewSlots } from "./reviewer-map"
 
@@ -74,7 +74,7 @@ export const prepareAgents = (
   checkout: Checkout,
   home: string,
   runDir: string,
-  effectiveTaskFile: string,
+  taskInput: RunTaskInput,
   instructionsFile: string | null,
   agentsDir: string | undefined,
   sandboxKind: SandboxKind,
@@ -86,7 +86,7 @@ export const prepareAgents = (
     const config = yield* readOrcConfig(home).pipe(
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read " + cause.file + ": " + cause.detail }))
     )
-    const folders = yield* prepareRunFolders(fs, path, runDir, effectiveTaskFile, instructionsFile)
+    const folders = yield* prepareRunFolders(fs, path, runDir, taskInput, instructionsFile)
     const routeText = Bun.env.ORC_DISPATCH_ROUTED_MODELS
     const route = routeText === undefined ? undefined : yield* Schema.decodeEffect(RoutedModelsJson)(routeText, { onExcessProperty: "error" }).pipe(
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read dispatched models: " + cause.message }))

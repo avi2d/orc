@@ -5,6 +5,7 @@ import { historyFailure, recordSignal, runBoundarySignalName, runsForBranch, sql
 import { orcCompletionLine, sessionPrintedSignal } from "../../entities/agent/index"
 import { OrcRunError, withFileClaim } from "../../shared/lib/index"
 import { runGit } from "../../shared/process/index"
+import type { RunTaskInput } from "./run-folders"
 import type { HistoryRun } from "./run-record"
 
 type RunGit = Pick<HistoryRun, "spawner" | "git" | "projectDir" | "branch">
@@ -103,8 +104,8 @@ const readTextInput = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, fil
   return yield* fs.readFileString(file).pipe(Effect.map(digest), Effect.mapError((cause) => refuse("cannot read " + file + ": " + cause.message)))
 })
 
-export const runInputs = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, task: string, instructions: string | null): Effect.fn.Return<Inputs, OrcRunError> {
-  return { task: yield* readTextInput(fs, task), instructions: instructions === null ? null : yield* readTextInput(fs, instructions) }
+export const runInputs = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, task: RunTaskInput, instructions: string | null): Effect.fn.Return<Inputs, OrcRunError> {
+  return { task: typeof task === "string" ? yield* readTextInput(fs, task) : digest(task.text), instructions: instructions === null ? null : yield* readTextInput(fs, instructions) }
 })
 
 const sameInputs = (left: Inputs, right: Inputs) => left.task === right.task && left.instructions === right.instructions

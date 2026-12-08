@@ -143,6 +143,9 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/queueing-a-task/runner-result.ts` | The reading of a task's result and the `orc.runner.v1` JSON |
 | `packages/run/src/features/queueing-a-task/runner-answer.ts` | `orc runner answer`: the answers it hands an asking run and the corrected answers it queues for a live run, locally or through a machine's command |
 | `packages/run/src/features/queueing-a-task/hold.ts` | `orc runner hold`: the wait for a live token, the rerun and the folder removal |
+| `packages/run/src/features/queueing-a-task/executor-adapter.ts` | The v1 adapter request `orc runner queue` serves for an executor: the command and query dispatch and the check that a reply matches its request |
+| `packages/run/src/features/queueing-a-task/executor-queue.ts` | The executor's enqueue into one [pueue](https://github.com/Nukesor/pueue) group, the match of a receipt to its job and the attempt reading |
+| `packages/run/src/features/queueing-a-task/runner-project.ts` | The project folder a checkout path resolves to |
 | `packages/run/src/features/queueing-a-task/cli-stop.ts` | The stop of a started task: the kill, the result read and the close as stopped |
 
 ## features/running-a-task
@@ -159,7 +162,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/agent-failure.ts` | The reason a step's Pi exit or error reply gives, with the step, the account and the sign-in need |
 | `packages/run/src/features/running-a-task/run-resume.ts` | The prior run's session and passed steps a resume starts from |
 | `packages/run/src/features/running-a-task/checks.ts` | The check commands `.no-mistakes.yaml` names and their run in the copy |
-| `packages/run/src/features/running-a-task/run-folders.ts` | A run's folders, its copy of the task file and the instructions file `--instructions` names |
+| `packages/run/src/features/running-a-task/run-folders.ts` | A run's folders, its copy of the task text from a file or from an executor receipt and the instructions file `--instructions` names |
 | `packages/run/src/features/running-a-task/history-write.ts` | The history checkpoints a run records as each step starts and ends |
 | `packages/run/src/features/running-a-task/context-mark.ts` | The 150 thousand token compaction mark orc writes into the run’s Pi folder |
 | `packages/run/src/features/running-a-task/report-run.ts` | The report run: the Pi run that writes a report file instead of opening a PR |
@@ -216,7 +219,17 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/agent/asset-path.ts` | `assetPath`, which turns a bundled file import such as `./implementer-<hash>.md` into a path beside the running bundle and passes an absolute path through |
 | `packages/run/src/entities/agent/long-session.ts` | The long session watch: the turn and compaction counts, the handover note and the handover prompt |
 | `packages/run/src/entities/agent/orc-ask-extension.ts` | The Pi extension orc copies into the run's Pi folder, which adds the `orc_ask` tool |
-| `packages/run/src/entities/agent/worker-ask.ts` | The orc side of `orc_ask`: the `ask-<n>` ids, the `asking.json` it writes, the answers it hands back, the corrected answers it hands on after Pi's next tool call and the 10 minute wait |
+| `packages/run/src/entities/agent/worker-ask.ts` | The orc side of `orc_ask`: the `ask-<n>` ids, the `asking.json` it writes, the answers it hands back, the corrected answers it hands on after Pi's next tool call and the 10 minute wait. A run started by an executor registers its asks and reads its answers in the executor's `receipts.sqlite` |
+
+## entities/executor
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/executor/database.ts` | The executor folder's `machine.json` check and the `receipts.sqlite` tables of attempts, questions and answers |
+| `packages/run/src/entities/executor/identity.ts` | The enqueue input, the attempt object ID, the per-home branch and the Pueue label and group |
+| `packages/run/src/entities/executor/receipts.ts` | The attempt receipts: the reservation against the home and machine limits, the queue ID and the finished outcome |
+| `packages/run/src/entities/executor/questions.ts` | The question versions a run registers, the answers the executor accepts for an observed revision and their close |
+| `packages/run/src/entities/executor/launch.ts` | The check that a started run matches its receipt, and the single claim of that receipt |
 
 ## entities/attention
 
@@ -226,6 +239,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/attention/attention.ts` | The attention queue, item answers and withdrawals, and the review questions, run events, and overdue waits it holds |
 | `packages/run/src/entities/attention/attention-store.ts` | The item files and their exclusive write claims |
 | `packages/run/src/entities/attention/attention-overdue.ts` | The age of an attention item and whether an open item is overdue |
+| `packages/run/src/entities/attention/attention-hold.ts` | The overdue-wait item a held task opens once its `--until` day has passed |
+| `packages/run/src/entities/attention/attention-stale.ts` | Which open items a closed task or a changed task leaves stale |
 | `packages/run/src/entities/attention/attention-item.ts` | The item file shape, the decider's decisions it records and their text |
 | `packages/run/src/entities/attention/pull-request-retry.ts` | The one rerun of a red PR's failed Actions jobs, before the `check-red` item |
 | `packages/run/src/entities/attention/failing-command.ts` | The `failing-command` items of running runs whose command keeps failing |
@@ -254,6 +269,18 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/backlog/task-record-answer.ts` | The answer to a parked question: yours or the decider's, and the decider's answer yours replaced |
 | `packages/run/src/entities/backlog/notes.ts` | The task notes under `notes/`: one `<task-id>.jsonl` file per task, each note one appended line with its time, writer and text |
 
+## entities/dispatch-store
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/dispatch-store/index.ts` | The opening of `dispatch.sqlite` in a home in WAL mode and the store's one synchronous write transaction |
+| `packages/run/src/entities/dispatch-store/schema.ts` | The v1 tables for tasks, attempts, questions, commands and observations and their indexes, the `dispatch_home` table that holds the home ID, and the migration to v1 |
+| `packages/run/src/entities/dispatch-store/result.ts` | The `DispatchStoreError` and `StoreResult` type, the strict record decoders, the home check, and the `BEGIN IMMEDIATE` transaction and savepoint helpers |
+| `packages/run/src/entities/dispatch-store/records.ts` | The task and question records: their reads, writes and revision checks |
+| `packages/run/src/entities/dispatch-store/attempts.ts` | The attempt records and the reservations a runner holds |
+| `packages/run/src/entities/dispatch-store/outbox.ts` | The unconfirmed commands, their retry by command key and the results recorded for them |
+| `packages/run/src/entities/dispatch-store/observations.ts` | The latest observation of each kind and object, and the recording of an adapter response |
+
 ## entities/events
 
 | Path | What it holds |
@@ -262,6 +289,14 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/events/alert-events.ts` | The reading of each `alerts.jsonl` line as one alert fire |
 | `packages/run/src/entities/events/chat-event.ts` | The chat event shape: its key, time and text |
 | `packages/run/src/entities/events/pr-state.ts` | The PR state the beat records under `pr-state/`: its read and write, and a task's PR state from its merged and closed events before that file |
+
+## entities/github-read
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/github-read/index.ts` | The read-only adapter that answers v1 requests with batched [GitHub](https://github.com) readings, described in [GitHub read adapter](./github-read-adapter.md) |
+| `packages/run/src/entities/github-read/address.ts` | The checks and parsing of a repository URL and of an issue or pull request URL |
+| `packages/run/src/entities/github-read/facts.ts` | The query field and the decoded value of each query kind: pull request, base CI and upstream |
 
 ## entities/heavy-queue
 
@@ -307,7 +342,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/entities/review-gate/answer-wait.ts` | Read and wait for answers in the run folder |
+| `packages/run/src/entities/review-gate/answer-wait.ts` | Read and wait for answers in the run folder, or in the executor's `receipts.sqlite` for a run an executor started |
 | `packages/run/src/entities/review-gate/hold-release.ts` | Read hold releases and format the guidance they carry |
 
 ## entities/run-history
@@ -353,7 +388,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response and observation schemas and the strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
+| `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response, observation, command and result schemas and the strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
 | `packages/run/src/shared/dispatch-contract/records.ts` | The v1 task, attempt, question and command key record schemas |
 
 ## shared/dispatch-rules
@@ -385,6 +420,16 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/process/runner-error.ts` | The runner's error |
 | `packages/run/src/shared/process/pueue-status.ts` | The pueue status shapes and the held-task lookup the runner reads |
 | `packages/run/src/shared/process/runner-exec.ts` | The process running helpers: the quiet spawn, the output capture, the pueue call, the JSON reads and the group setup |
+
+## shared/quota-source
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/shared/quota-source/index.ts` | The entry that exports the quota command, the subquo decoding and the quota adapter |
+| `packages/run/src/shared/quota-source/adapter.ts` | The quota adapter and the check of a quota observation at the time of use, described in [Dispatch quota adapter](./dispatch-quota-adapter.md) |
+| `packages/run/src/shared/quota-source/quota-command.ts` | The run of the configured quota command and the account readings it prints |
+| `packages/run/src/shared/quota-source/subquo.ts` | The decoding of a `subquo.v1` snapshot into account readings |
+| `packages/run/src/shared/quota-source/subquo-program.ts` | The path of the subquo copy installed with orc's npm package |
 
 ## shared/sandbox
 
