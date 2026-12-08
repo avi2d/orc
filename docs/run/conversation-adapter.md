@@ -38,6 +38,8 @@ It keeps that first confirmed result on every subsequent read.
 A release removes an unconfirmed claim, so the next claim for that key returns `claimed`.
 The adapter writes no task or receipt files.
 
+## Releasing a claim
+
 The adapter releases the claim only when the failure shows that nothing reached the chat or the question.
 The result is then `unknown` with the reason for the failure, and a retry with the same command key runs the work again.
 The assistant failure reason does not include Pi's error output, the prompt, or environment values.

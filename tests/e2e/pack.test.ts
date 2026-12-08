@@ -10,10 +10,7 @@ import runManifest from "../../packages/run/package.json" with { type: "json" }
 const packageDir = new URL("../../packages/run/", import.meta.url).pathname
 const repoRoot = new URL("../../", import.meta.url).pathname
 
-const PackReport = Schema.Tuple([Schema.Struct({
-  filename: Schema.String,
-  files: Schema.Array(Schema.Struct({ path: Schema.String }))
-})])
+const PackReport = Schema.Tuple([Schema.Struct({ filename: Schema.String, files: Schema.Array(Schema.Struct({ path: Schema.String })) })])
 const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarball: string } => {
   const result = Bun.spawnSync(["npm", "pack", "--dry-run", "--json"], { cwd: packageDir, timeout: 60_000 })
   if (result.exitCode !== 0) {
@@ -200,6 +197,7 @@ const expectedFiles = [
   "src/shared/dispatch-rules/questions.ts",
   "src/shared/dispatch-rules/tasks.ts",
   "src/shared/dispatch-rules/types.ts",
+  ...["assistant", "chat", "index", "pi-assistant", "receipts"].map((name) => "src/entities/conversation-adapter/" + name + ".ts"),
   "src/features/decider/decider-ask.ts",
   "src/features/decider/decider.ts",
   "src/features/decider/decider-guard.ts",
