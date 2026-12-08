@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import { Effect, Schema } from "effect"
 import type { AdapterRequestV1, AdapterResponseV1 } from "../../shared/dispatch-contract/index"
 
@@ -32,7 +31,7 @@ type Recoverable<R> = (maySend: boolean, identity: ReceiptIdentity) => Effect.Ef
 
 export const withReceipt = <R>(receipts: ConversationReceipts, command: Command, content: ReadonlyArray<string | number>, transport: Recoverable<R>): Effect.Effect<Outcome, never, R> =>
   Effect.gen(function*() {
-    const fingerprint = createHash("sha256").update(JSON.stringify(content)).digest("hex")
+    const fingerprint = new Bun.CryptoHasher("sha256").update(JSON.stringify(content)).digest("hex")
     const identity: ReceiptIdentity = { key: command.key, fingerprint }
     const receipt = yield* receipts.claim(identity)
     switch (receipt.kind) {
