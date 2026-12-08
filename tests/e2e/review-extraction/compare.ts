@@ -9,7 +9,7 @@ const byTopic = (result: Capture) => new Map(result.findings.map((finding) => [f
   needsPerson: needsPerson(finding)
 }]))
 
-const compareFindings = (legacy: Capture, extracted: Capture) => {
+export const compareFindings = (legacy: Capture, extracted: Capture) => {
   const before = byTopic(legacy)
   const after = byTopic(extracted)
   return [...new Set([...before.keys(), ...after.keys()])].sort().flatMap((key) => {
@@ -21,7 +21,7 @@ const compareFindings = (legacy: Capture, extracted: Capture) => {
 
 type Defect = NonNullable<typeof receipts.cases[number]["defect"]>
 
-const score = (result: Capture, defect: Defect | null) => {
+export const score = (result: Capture, defect: Defect | null) => {
   if (result.status !== "Completed") return { unscored: result.status }
   const expected = defect === null ? null : findingKey({ file: receipts.file, topic: defect.topic })
   const findings = byTopic(result)
