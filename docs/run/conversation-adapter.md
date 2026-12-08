@@ -46,7 +46,7 @@ When the adapter cannot tell whether the message or reply was stored, it keeps t
 | Work | Released after | Kept after |
 | --- | --- | --- |
 | `ask-assistant` | An unreadable orc config, no `models.decider`, Pi failing to start, Pi exiting or timing out without a reply, or an empty reply. | A reply whose confirmation was lost. |
-| `send-chat-message` | Pi rejecting the append, or the session changing after the claim. | Pi accepting the message without recording it yet, which it does during a model turn. |
+| `send-chat-message` | Pi rejecting the append, or the session being inactive or not yet saving messages when the send runs. | Pi accepting the message without recording it yet, which it does during a model turn. |
 
 If the send confirmation is lost, the adapter looks for the original key in the Pi session and does not send again.
 If the entry is not found and the receipt is still pending, the result remains `unknown`.
