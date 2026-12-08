@@ -96,6 +96,51 @@ test("a lost reply replays the durable enqueue key and batches both reservations
   }
 })
 
+test.each(["rejected", "unsupported"] as const)(
+  "%s enqueue must release its slot instead of stranding the task after an unknown reply",
+  (status) => withStore(async (store) => {
+    const task = taskFor(store.homeId)
+    commit(store, (tx) => { ok(tx.insertTask(task)) })
+    const sent: Array<Request> = []
+    await beat(store, [placement], (_runner, request) => {
+      sent.push(request)
+      return reply(request, unknown)
+    })
+    const [reserved] = ok(store.listReservations("west"))
+    expect(reserved.state).toEqual({ kind: "reserved" })
+    expect(ok(store.getTask(task))?.state).toEqual({ kind: "assigned", attemptId: reserved.attemptId })
+    const outcome = { status, reason: "No slot is available for this attempt" }
+    await beat(store, [placement], (_runner, request) => {
+      expect(request).toEqual(sent[0])
+      return reply(request, unknown, outcome)
+    })
+    expect(ok(store.getAttempt(reserved))?.state).toEqual({ kind: "finished", outcome: "failed", reason: outcome.reason })
+    expect(ok(store.listReservations("west"))).toEqual([])
+    const waiting = ok(store.getTask(task))
+    if (waiting === null) throw new Error("Rejected task disappeared")
+    expect(waiting.state).toEqual({ kind: "waiting" })
+    expect(ok(store.getCommand(sent[0].commands[0].key))?.result?.outcome).toEqual(outcome)
+    expect(ok(store.listUncertainCommands())).toEqual([])
+    let exchanges = 0
+    await beat(store, [{ ...placement, taskRevision: waiting.revision }], (_runner, request) => {
+      exchanges++
+      expect(request.commands).toHaveLength(1)
+      expect(request.queries).toHaveLength(1)
+      expect(request.commands[0].key.attemptId).not.toBe(reserved.attemptId)
+      expect(request.commands[0]).toEqual({
+        ...sent[0].commands[0], key: request.commands[0].key
+      })
+      return reply(request, unknown, { status: "confirmed", value: { queueId: "42" } })
+    })
+    expect(exchanges).toBe(1)
+    const [replacement] = ok(store.listReservations("west"))
+    expect(ok(store.listReservations("west"))).toHaveLength(1)
+    expect(replacement.state).toEqual({ kind: "queued", queueId: "42" })
+    expect(ok(store.getTask(task))?.state).toEqual({ kind: "assigned", attemptId: replacement.attemptId })
+    expect(ok(store.getAttempt(reserved))?.state).toEqual({ kind: "finished", outcome: "failed", reason: outcome.reason })
+  })
+)
+
 const running = (observedAt: number, questions: ReadonlyArray<{ questionId: string; questionRevision: number; text: string; deadline: number | null }> = []): Reading => ({
   status: "fresh", observedAt, value: { state: "running", queueId: "42", runId: null, questions }
 })
@@ -117,6 +162,38 @@ test("a stale, missing or out-of-order snapshot never frees a live reservation",
   expect(ok(store.getAttempt(active))?.state).toEqual({ kind: "finished", outcome: "failed", reason: "" })
   expect(ok(store.listReservations("west"))).toEqual([])
 }))
+
+test.each(["rejected", "unsupported"] as const)(
+  "%s answer stays final without releasing its running attempt",
+  (status) => withStore(async (store) => {
+    const task = taskFor(store.homeId)
+    commit(store, (tx) => { ok(tx.insertTask(task)) })
+    const question = { questionId: "ask-1", questionRevision: 1, text: "Proceed?", deadline: null }
+    await beat(store, [placement], (_runner, request) =>
+      reply(request, running(10, [question]), { status: "confirmed", value: { queueId: "42" } }))
+    const [attempt] = ok(store.listReservations("west"))
+    const answer = {
+      kind: "answer-question", questionId: question.questionId, questionRevision: question.questionRevision, words: "Proceed",
+      key: { schema: "orc.command-key.v1", homeId: task.homeId, taskId: task.taskId, attemptId: attempt.attemptId, action: "answer-1" }
+    } as const
+    commit(store, (tx) => { ok(tx.acceptAnswer(answer, "adapter")) })
+    const outcome = { status, reason: "The runner rejected the answer" }
+    await beat(store, [], (_runner, request) => {
+      expect(request.commands).toEqual([answer])
+      return reply(request, unknown, outcome)
+    })
+    expect(ok(store.getCommand(answer.key))?.result?.outcome).toEqual(outcome)
+    expect(ok(store.listReservations("west"))).toEqual([attempt])
+    expect(ok(store.getTask(task))?.state).toEqual({ kind: "assigned", attemptId: attempt.attemptId })
+    let exchanges = 0
+    await beat(store, [], (_runner, request) => {
+      exchanges++
+      expect(request.commands).toEqual([])
+      return reply(request, unknown)
+    })
+    expect(exchanges).toBe(1)
+  })
+)
 
 test("an answer confirmation must echo the delivered question revision; a replacement uses its own key", () => withStore(async (store) => {
   const task = taskFor(store.homeId)

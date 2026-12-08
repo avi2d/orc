@@ -31,7 +31,26 @@ export const acceptRunnerResult = (
   tx: DispatchTransaction, command: RunnerCommand, result: RunnerReply["results"][number]
 ) => Result.gen(function*() {
   if (!Equal.equals(command.key, result.key)) return false
-  if (result.outcome.status !== "confirmed") return true
+  if (result.outcome.status === "rejected" || result.outcome.status === "unsupported") {
+    const { key } = command
+    if (isEnqueue(command) && key.attemptId !== null) {
+      const attempt = yield* tx.getAttempt({ ...key, attemptId: key.attemptId })
+      if (attempt?.state.kind === "reserved") {
+        yield* tx.updateAttempt(attempt.revision, {
+          ...attempt, revision: attempt.revision + 1,
+          state: { kind: "finished", outcome: "failed", reason: result.outcome.reason }
+        })
+        const task = yield* tx.getTask(key)
+        if (task?.state.kind === "assigned" && task.state.attemptId === attempt.attemptId) {
+          yield* tx.updateTask(task.revision, {
+            ...task, revision: task.revision + 1, state: { kind: "waiting" }
+          })
+        }
+      }
+    }
+    return true
+  }
+  if (result.outcome.status === "unknown") return true
   const value = result.outcome.value
   if (!objectValue(value)) return false
   if (command.kind === "answer-question") {
