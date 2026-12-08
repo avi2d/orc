@@ -44,6 +44,10 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/widgets/beat/board.ts` | The terminal board and the `orc.backlog.v1` and `orc.beat.v1` JSON |
 | `packages/run/src/widgets/beat/upstream.ts` | The beat’s read of each project’s upstream contributions and the scout task a change adds |
 | `packages/run/src/widgets/beat/beat-attention.ts` | The beat attention pass: the actions it reports and queues and the questions the decider owns |
+| `packages/run/src/widgets/beat/dispatch-beat.ts` | The SQLite beat pass: its reservations and command intents in one transaction, one batch to each executor with work, and the saved reply, described in [Local adapter contract](./dispatch-contract.md#sqlite-beat-pass) |
+| `packages/run/src/widgets/beat/dispatch-reserve.ts` | The recheck of a proposed placement against the task and the runner's slots, and the attempt and enqueue command it writes |
+| `packages/run/src/widgets/beat/dispatch-attempt.ts` | The attempt query, and the reading of a runner fact into the attempt state and the runner's questions |
+| `packages/run/src/widgets/beat/dispatch-delivery.ts` | The choice of the runner for each command and the acceptance of its result, including the hold after a rejected enqueue |
 
 ## features/attention-list
 
