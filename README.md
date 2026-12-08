@@ -91,6 +91,7 @@ To open the dashboard, run `bun run dashboard` from the repository root.
 | Path | What it holds |
 | --- | --- |
 | `packages/run` | The orc command |
+| `packages/review` | The review of one change as a library: its input and result contract, and the reviewer pick and turn engine |
 | `packages/cli` | The `orc-dash` command, which composes the panels into the dashboard |
 | `packages/dashboard` | The dashboard host, which lays out the panels it is given |
 | `packages/schema`, `packages/ui` | The dashboard's shared decoders and view models, and its OpenTUI theme and layout helpers |
