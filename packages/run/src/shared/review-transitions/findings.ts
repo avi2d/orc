@@ -10,7 +10,7 @@ const severityAtBoundary = {
 type ReportedSeverity = keyof typeof severityAtBoundary
 type Severity = typeof severityAtBoundary[ReportedSeverity]
 
-export const normalizeReviewFinding = <T extends { readonly severity: ReportedSeverity }>({ severity, ...finding }: T) =>
+export const normalizeReviewFinding = <T extends { readonly severity: ReportedSeverity }>({ severity, ...finding }: T): Omit<T, "severity"> & { readonly severity: Severity } =>
   ({ ...finding, severity: severityAtBoundary[severity] })
 
 export interface Finding {
