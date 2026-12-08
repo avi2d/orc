@@ -17,6 +17,7 @@ Each page below documents one part of the orc command.
 - [Cleaning up](./cleaning-up.md)
 - [The backlog and the beat](./backlog-and-beat.md)
 - [Local adapter contract](./dispatch-contract.md)
+- [GitHub write adapter](./repository-write-adapter.md)
 - [GitHub read adapter](./github-read-adapter.md)
 - [Dispatch quota adapter](./dispatch-quota-adapter.md)
 - [Stop legacy task writers](./legacy-file-writers.md)
