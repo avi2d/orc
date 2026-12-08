@@ -28,7 +28,10 @@ A null `headCi` means GitHub did not return CI for the recorded pull request hea
 The check rollup is an observation, not a merge check or proof that required checks passed.
 
 Proposal readings use `isDraft`, `mergeable`, `mergeStateStatus`, and `reviewDecision` to report merge restrictions.
-A conflict, missing approval, blocked checks, or another restriction prevents a `yes` reading.
+A conflict, missing approval, or another restriction prevents a `yes` reading.
+GitHub `BLOCKED` alone cannot distinguish a missing required check from another restriction.
+It reports `no/restricted` unless explicit facts identify a conflict or an approval requirement.
+The head check rollup does not identify the blocking rule.
 An open, non-draft proposal with no conflict or approval restriction reports `yes` when GitHub returns `MERGEABLE` and `CLEAN`, `UNSTABLE`, or `HAS_HOOKS`.
 GitHub describes `UNSTABLE` as mergeable with non-passing commit status and `HAS_HOOKS` as mergeable with passing commit status and pre-receive hooks.
 These states report `yes/ready`, while `checkState` independently reports the head check result.

@@ -59,11 +59,20 @@ const examples = [
     gl: { detailed_merge_status: "conflict" }, expected: { ...ready, mergeable: { status: "no", reason: "conflicts" } } },
   { name: "missing approval does not disappear behind green checks", gh: { reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED" },
     gl: { detailed_merge_status: "not_approved" }, expected: { ...ready, mergeable: { status: "no", reason: "approval" } } },
-  { name: "running required checks do not grant merge authority", gh: { mergeStateStatus: "BLOCKED" },
+  { name: "running checks do not identify the GitHub blocking rule", gh: { mergeStateStatus: "BLOCKED" },
     gl: { detailed_merge_status: "ci_still_running" }, check: ["PENDING", "running"] as const,
-    expected: { ...ready, checkState: "PENDING", mergeable: { status: "no", reason: "checks" } } },
+    expected: { ...ready, checkState: "PENDING", mergeable: { status: "no", reason: "restricted" } },
+    glExpected: { ...ready, checkState: "PENDING", mergeable: { status: "no", reason: "checks" } } },
   { name: "other restrictions do not become ready", gh: { mergeStateStatus: "BLOCKED" },
     gl: { detailed_merge_status: "discussions_not_resolved" }, expected: { ...ready, mergeable: { status: "no", reason: "restricted" } } },
+  ...([
+    ["EXPECTED", "created"], ["FAILURE", "failed"], ["PENDING", "running"]
+  ] as const).map(([ghState, glState]) => ({
+    name: `${ghState} rollups do not turn other restrictions into required-check failures`,
+    gh: { mergeStateStatus: "BLOCKED" }, gl: { detailed_merge_status: "discussions_not_resolved" },
+    check: [ghState, glState] as const,
+    expected: { ...ready, checkState: ghState, mergeable: { status: "no", reason: "restricted" } }
+  })),
   { name: "unknown mergeability does not become permission", gh: { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" },
     gl: { detailed_merge_status: "checking" }, expected: { ...ready, mergeable: { status: "unknown", reason: "unknown" } } },
   { name: "closed proposals do not remain mergeable", gh: { state: "CLOSED" }, gl: { state: "closed" },
@@ -80,10 +89,14 @@ for (const example of examples) {
       gh.commits = { nodes: [{ commit: { oid: sha, statusCheckRollup: { state: example.check[0] } } }] }
       gl.head_pipeline = { sha, status: example.check[1] }
     }
-    for (const response of await readBoth(gh, gl)) {
+    const [ghResponse, glResponse] = await readBoth(gh, gl)
+    for (const [response, expected] of [
+      [ghResponse, example.expected],
+      [glResponse, "glExpected" in example ? example.glExpected : example.expected]
+    ] as const) {
       expect(response.observations).toHaveLength(1)
       expect(response.observations[0]?.reading).toEqual({
-        status: "fresh", observedAt: expect.any(Number), value: example.expected
+        status: "fresh", observedAt: expect.any(Number), value: expected
       })
     }
   })
@@ -112,6 +125,23 @@ test("checks for an older head do not describe the proposal head", async () => {
   }, { ...gitlab, head_pipeline: { sha: oldSha, status: "success" } })
   for (const response of responses) {
     expect(response.observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: null } })
+  }
+})
+
+test("absent rollups do not hide GitLab explicit check restrictions or invent GitHub reasons", async () => {
+  for (const commits of [
+    { nodes: [] },
+    { nodes: [{ commit: { oid: sha, statusCheckRollup: null } }] }
+  ]) {
+    const [gh, gl] = await readBoth({ ...github, mergeStateStatus: "BLOCKED", commits }, {
+      ...gitlab, detailed_merge_status: "ci_must_pass", head_pipeline: null
+    })
+    expect(gh.observations[0]?.reading).toMatchObject({
+      status: "fresh", value: { checkState: null, mergeable: { status: "no", reason: "restricted" } }
+    })
+    expect(gl.observations[0]?.reading).toMatchObject({
+      status: "fresh", value: { checkState: null, mergeable: { status: "no", reason: "checks" } }
+    })
   }
 })
 
@@ -166,11 +196,14 @@ test("skipped GitLab checks do not become passing checks", async () => {
   expect(gl.observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: null } })
 })
 
-test("GitHub check errors do not become passing checks", async () => {
+test("GitHub check errors do not identify the blocking rule or become passing checks", async () => {
   const [gh] = await readBoth({
-    ...github, commits: { nodes: [{ commit: { oid: sha, statusCheckRollup: { state: "ERROR" } } }] }
+    ...github, mergeStateStatus: "BLOCKED",
+    commits: { nodes: [{ commit: { oid: sha, statusCheckRollup: { state: "ERROR" } } }] }
   }, gitlab)
-  expect(gh.observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: "ERROR" } })
+  expect(gh.observations[0]?.reading).toMatchObject({
+    status: "fresh", value: { checkState: "ERROR", mergeable: { status: "no", reason: "restricted" } }
+  })
 })
 
 test("malformed provider data does not become a fresh proposal", async () => {

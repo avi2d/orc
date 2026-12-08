@@ -49,14 +49,10 @@ export const proposalField = (number: number): string =>
 
 type Proposal = typeof ProposalV1.Type
 const githubMergeability = (
-  pr: Pick<typeof ProposalPullRequest.Type, "mergeable" | "mergeStateStatus" | "reviewDecision">,
-  checkState: Proposal["checkState"]
+  pr: Pick<typeof ProposalPullRequest.Type, "mergeable" | "mergeStateStatus" | "reviewDecision">
 ): Proposal["mergeable"] => {
   if (pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") return { status: "no", reason: "conflicts" }
   if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.reviewDecision === "CHANGES_REQUESTED") return { status: "no", reason: "approval" }
-  if (pr.mergeStateStatus === "BLOCKED" && checkState !== null && checkState !== "SUCCESS") {
-    return { status: "no", reason: "checks" }
-  }
   if (pr.mergeStateStatus === "BEHIND" || pr.mergeStateStatus === "BLOCKED") {
     return { status: "no", reason: "restricted" }
   }
@@ -72,7 +68,7 @@ export const proposalFact = (input: unknown): Effect.Effect<Proposal, Schema.Sch
     const checkState = head?.oid === pr.headRefOid ? head.statusCheckRollup?.state ?? null : null
     return {
       state, headSha: pr.headRefOid, targetBranch: pr.baseRefName, checkState, draft: pr.isDraft,
-      mergeable: proposalMergeability(state, pr.isDraft, githubMergeability(pr, checkState))
+      mergeable: proposalMergeability(state, pr.isDraft, githubMergeability(pr))
     }
   })
 )
