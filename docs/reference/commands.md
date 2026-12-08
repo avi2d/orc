@@ -126,8 +126,8 @@ Subcommands:
 Options:
   --json            Print the runs as an orc.runs.v1 JSON document.
   --local           With --json, read only this machine's runs.
-  --limit <count>   With --json --local, read up to 1000 recorded runs without
-                    queued tasks.
+  --limit <count>   With --json --local, read up to <count> recorded runs
+                    without queued tasks. The count must be between 1 and 1000.
   --after <run-id>  With --limit, read the page after this recorded run.
 
 Examples:

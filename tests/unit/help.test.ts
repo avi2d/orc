@@ -159,6 +159,12 @@ describe("orc help", () => {
     expect(pages).toEqual(invocations.map((invocation) => ({ path: invocation.path.join(" "), usageNamesOnlyIt: true, overview: false })))
   })
 
+  test("runs help uses the requested count instead of advertising fixed 1000-run pages", () => {
+    const text = helpText(["runs"]).replace(/\s+/g, " ")
+    expect(text).toContain("With --json --local, read up to <count> recorded runs without queued tasks.")
+    expect(text).toContain("The count must be between 1 and 1000.")
+  })
+
   test("run help agrees with the resolved host default instead of hiding a nono default", async () => {
     const home = await mkdtemp(join(tmpdir(), "orc-help-"))
     try {

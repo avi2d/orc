@@ -37,7 +37,7 @@ export const runsHelp: HelpEntry = {
   options: [
     { flag: "--json", meaning: "Print the runs as an orc.runs.v1 JSON document." },
     { flag: "--local", meaning: "With --json, read only this machine's runs." },
-    { flag: "--limit <count>", meaning: "With --json --local, read up to 1000 recorded runs without queued tasks." },
+    { flag: "--limit <count>", meaning: "With --json --local, read up to <count> recorded runs without queued tasks. The count must be between 1 and 1000." },
     { flag: "--after <run-id>", meaning: "With --limit, read the page after this recorded run." }
   ],
   examples: ["orc runs", "orc runs --json", "orc runs --json --local --limit 20"]
