@@ -65,7 +65,7 @@ export default {
       name: "review-entry-only",
       severity: "error",
       from: { path: "^packages/run/src/entities/review-adapter/" },
-      to: { path: "^packages/review/", pathNot: "^packages/review/src/index[.]ts$" },
+      to: { path: "^packages/review/", pathNot: "^packages/review/src/app/review-api/index[.]ts$" },
     },
     {
       name: "review-imports-package",

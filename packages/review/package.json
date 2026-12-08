@@ -3,8 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "orc-review": "dist/orc-review"
+  },
+  "scripts": {
+    "start": "bun src/index.ts",
+    "build": "bun --no-env-file build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig ./src/index.ts --outfile=dist/orc-review"
+  },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/app/review-api/index.ts"
   },
   "dependencies": {
     "@avi2dg/orc-schema": "workspace:*",
