@@ -425,7 +425,6 @@ const spawnPassing = (command: ReadonlyArray<string>, cwd: string, env: Record<s
   }
   return result.stdout.toString()
 }
-
 const platformTargets = ["darwin-arm64", "linux-x64"] as const
 
 const pack = (directory: string, output: string): string => {
