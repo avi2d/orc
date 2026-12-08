@@ -1,6 +1,6 @@
 import { constants } from "node:os"
 import { BunServices } from "@effect/platform-bun"
-import { Console, Data, Effect, FileSystem, type Path, type PlatformError } from "effect"
+import { Console, Data, Effect, FileSystem, type PlatformError } from "effect"
 
 class StepError extends Data.TaggedError("StepError")<{
   readonly message: string
@@ -77,9 +77,12 @@ const withArguments = (steps: ReadonlyArray<Step>, extra: ReadonlyArray<string>)
   return last === undefined || "fileWork" in last ? steps : [...steps.slice(0, -1), { ...last, command: [...last.command, ...extra] }]
 }
 
-export const runPlannedStepsAndExit = (planned: Effect.Effect<ReadonlyArray<Step>, never, FileSystem.FileSystem | Path.Path>): void => {
+export const runPlannedStepsAndExit = (
+  planned: Effect.Effect<ReadonlyArray<Step>, never, BunServices.BunServices>,
+  extra: ReadonlyArray<string> = process.argv.slice(2)
+): void => {
   const program = planned.pipe(
-    Effect.flatMap((steps) => runInOrder(withArguments(steps, process.argv.slice(2)))),
+    Effect.flatMap((steps) => runInOrder(withArguments(steps, extra))),
     Effect.tap((code) => Effect.sync(() => {
       process.exitCode = code
     })),

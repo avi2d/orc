@@ -473,6 +473,15 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/quota-source/subquo.ts` | The decoding of a `subquo.v1` snapshot into account readings |
 | `packages/run/src/shared/quota-source/subquo-program.ts` | The path of the subquo copy installed with orc's npm package |
 
+## shared/review-transitions
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/shared/review-transitions/index.ts` | The entry that exports the review start and result rules and the finding severity mapping |
+| `packages/run/src/shared/review-transitions/requests.ts` | The rules that decide whether a review may start, waits for an answer, a result or reviewer room, or applies a result to the current attempt and commit |
+| `packages/run/src/shared/review-transitions/continuation.ts` | The next step after a review result in `orc` mode and `direct-PR` mode: fix, publish, stop or wait for quota |
+| `packages/run/src/shared/review-transitions/findings.ts` | The mapping of `error`, `warning` and `info` to `blocker`, `major` and `minor`, and the finding identity checks |
+
 ## shared/sandbox
 
 | Path | What it holds |

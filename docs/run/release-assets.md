@@ -51,7 +51,7 @@ Both the `binaries` and `assets` jobs run `bun run release:assets` on macOS arm6
 The `binaries` job runs before `release` so [npm](https://www.npmjs.com) can publish the platform packages before `@avi2dg/orc`.
 The `assets` job builds the files again from the tag and attaches them to the GitHub release.
 The build runs both dashboard executables with `--help`.
-The `@avi2dg/checks` kit writes these jobs from the release settings in `checks.config.ts`.
+Orc maintains these jobs directly in `.github/workflows/main.yml`.
 
 ## Build the assets by hand
 
