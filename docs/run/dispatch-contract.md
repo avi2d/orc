@@ -5,7 +5,7 @@ kind: reference
 
 The v1 [dispatch contract](../../packages/run/src/shared/dispatch-contract/index.ts) defines JSON messages between Orc and its adapters.
 The executor accepts v1 requests on the existing `orc runner queue` standard input.
-No installed command uses the [transition rules](#transition-rules) yet.
+The SQLite beat uses the [transition rules](#transition-rules), but the installed `orc beat` does not select it yet.
 
 ## Requests and responses
 
@@ -120,7 +120,16 @@ GitLab facts follow the [merge request API](https://docs.gitlab.com/api/merge_re
 
 ## Executor connection
 
-Beat and unversioned runner requests still use the existing path.
+The installed `orc beat` and unversioned runner requests still use the existing path.
+
+### SQLite beat pass
+
+The SQLite beat takes proposed placements and one executor connection per machine.
+It rechecks the task and slot reservations when it writes the attempt and enqueue command in one transaction.
+It sends one batch of queries and commands to each executor with work and makes no request to an idle executor.
+A lost reply leaves the reservation in place and the next pass can resend the same command key and input.
+Only a newer fresh attempt reading can change the observed state or replace the runner's questions.
+The beat sends an answer for the question revision it observed and accepts a confirmation only for that revision.
 
 ### Set up an executor
 
