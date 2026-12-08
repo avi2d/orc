@@ -8,7 +8,7 @@ const steps = Effect.gen(function*() {
   if (files.trim() === "") return yield* Effect.die("The lint checkout contains no tracked source")
   const range = yield* checkRange
   return [
-    { command: ["bunx", "--no-install", "checks-secrets", ...range] },
+    { command: ["bun", "x", "--no-install", "checks-secrets", ...range] },
     { command: ["bun", "scripts/lint-repo.ts"] },
     { command: ["bun", "scripts/check-shell.ts"] },
     { command: ["oxlint"] },

@@ -3,6 +3,12 @@
     "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "bundler",
+    "paths": {
+      "gpui-base": ["./app-types/0.1.15/gpui-kit.d.ts"],
+      "gpui-kit": ["./app-types/0.1.15/gpui-kit.d.ts"],
+      "gpui-shell": ["./app-types/0.1.15/gpui-kit.d.ts"],
+      "herdr": ["./app-types/0.1.15/herdr.d.ts"]
+    },
     "lib": ["ES2022"],
     "types": [],
     "strict": true,
