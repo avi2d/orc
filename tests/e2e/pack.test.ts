@@ -25,7 +25,6 @@ const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarb
 
 let packedFiles: ReadonlyArray<string> = []
 let packedTarballName = ""
-
 beforeAll(() => {
   const result = Bun.spawnSync([process.execPath, "run", "build:pack"], { cwd: repoRoot })
   if (result.exitCode !== 0) {
