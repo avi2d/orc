@@ -18,9 +18,9 @@ const commandResult = Effect.fnUntraced(function*(program: string, args: Readonl
 }, Effect.scoped)
 
 export const command = Effect.fnUntraced(function*(program: string, args: ReadonlyArray<string>, cwd: string) {
-  const failure = new CommandError({ message: "Cannot run " + program + " " + args[0] })
-  const result = yield* commandResult(program, args, cwd).pipe(Effect.mapError(() => failure))
-  return result.code === 0 ? result.stdout : yield* failure
+  const failed = (reason: string) => new CommandError({ message: "Cannot run " + program + " " + args[0] + ": " + reason.trim() })
+  const result = yield* commandResult(program, args, cwd).pipe(Effect.mapError((cause) => failed(cause.message)))
+  return result.code === 0 ? result.stdout : yield* failed(result.stderr)
 })
 
 export const git = (args: ReadonlyArray<string>): ReturnType<typeof command> => command("git", args, root)

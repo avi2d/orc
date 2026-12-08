@@ -81,8 +81,13 @@ To preview the docs site:
 The base path is `/orc/`, set once in `docs/.vitepress/config.ts`.
 For a preview served at the site root, run `DOCS_BASE=/ bun run docs:build`, then `DOCS_BASE=/ bun run docs:preview`.
 
-`bun run lint` runs Mantis Core against committed changes and checks the working tree with [Oxlint](https://oxc.rs), Knip, and dependency-cruiser.
-Orc keeps its Vue and shell rules in this repository.
+## Know what lint runs
+
+`bun run lint` runs Mantis Core against committed changes and [Oxlint](https://oxc.rs).
+It also runs these Checks gates: test-layout, secrets, lint-coverage, plain-steps, effect-scope, no-plain-js, no-mistakes-test, graphwalk, advisories, commit-identity, quarantine-clock, and docs.
+Graphwalk runs Knip's unused file, export, and type checks, and dependency-cruiser with `dependency-cruiser.config.ts`.
+Orc keeps its Vue style budget in `scripts/check-vue-styles.ts` and its shell rules in `scripts/check-shell.ts`.
+Orc maintains its workflows in `.github/workflows/` directly, so no generator rewrites them.
 
 The [Checks private scan](https://github.com/avi2d/checks/blob/main/docs/gates/checks-secrets.md#the-private-pack) rejects a term from the private pack in a commit patch or message.
 Set `CHECKS_SECRETS_PACK` to the file path, or put the file at `~/.config/checks/secrets-pack.json`.

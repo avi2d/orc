@@ -5,6 +5,12 @@ type Options = Omit<NonNullable<IConfiguration["options"]>, "builtInModules"> & 
   builtInModules: { add: string[] };
 };
 
+const testFile = "[.](?:spec|test)[.](?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$";
+const toolConfig = "(^|/)[^/]*[.]config[.](?:js|cjs|mjs|ts|cts|mts)$";
+const orphanAllowed = ["(^|/)[.][^/]+[.](?:js|cjs|mjs|ts|cts|mts|json)$", "[.]d[.]ts$", "(^|/)tsconfig[.]json$", "(^|/)(?:babel|webpack)[.]config[.](?:js|cjs|mjs|ts|cts|mts|json)$", toolConfig, testFile];
+const orcOrphans = ["^packages/herdr-app/scripts/", "^packages/run/scripts/", "^docs/map/"];
+const orcDevOnly = ["^tests/", "^scripts/", "^packages/herdr-app/scripts/", "^docs/\\.vitepress/", "^docs/map/"];
+
 const pkg = "^packages/([^/]+)/src/";
 const own = "^packages/$1/src/";
 const unlayered = {
@@ -34,8 +40,8 @@ export default {
   forbidden: [
     ...core.forbidden.map((rule) => ({ ...rule, severity: "error" as const })),
     {name: "no-folder-cycle", severity: "error", scope: "folder", from: {}, to: {circular: true}},
-    {name: "no-orphans", severity: "error", from: {orphan: true, pathNot: ["(^|/)[.][^/]+[.](?:js|cjs|mjs|ts|cts|mts|json)$", "[.]d[.]ts$", "(^|/)tsconfig[.]json$", "(^|/)(?:babel|webpack)[.]config[.](?:js|cjs|mjs|ts|cts|mts|json)$", "(^|/)[^/]*[.]config[.](?:js|cjs|mjs|ts|cts|mts)$", "[.](?:spec|test)[.](?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$", "^packages/herdr-app/scripts/", "^packages/run/scripts/", "^docs/map/"]}, to: {}},
-    {name: "not-to-dev-dep", severity: "error", from: {pathNot: ["[.](?:spec|test)[.](?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$", "(^|/)[^/]*[.]config[.](?:js|cjs|mjs|ts|cts|mts)$", "^tests/", "^scripts/", "^packages/herdr-app/scripts/", "^docs/\\.vitepress/", "^docs/map/"]}, to: {dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only", "npm-peer"]}},
+    {name: "no-orphans", severity: "error", from: {orphan: true, pathNot: [...orphanAllowed, ...orcOrphans]}, to: {}},
+    {name: "not-to-dev-dep", severity: "error", from: {pathNot: [testFile, toolConfig, ...orcDevOnly]}, to: {dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only", "npm-peer"]}},
     {name: "no-non-package-json", severity: "error", from: {}, to: {dependencyTypes: ["npm-no-pkg", "npm-unknown"], dependencyTypesNot: ["npm", "npm-dev", "npm-optional", "npm-peer"]}},
     {name: "not-to-unresolvable", severity: "error", from: {}, to: {couldNotResolve: true}},
     {name: "no-deep-imports", severity: "error", from: {}, to: {couldNotResolve: true, path: "^(@[^/]+/[^/]+|[^@./#][^/]*)/"}},
