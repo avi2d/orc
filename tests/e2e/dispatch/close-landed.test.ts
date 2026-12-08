@@ -166,6 +166,43 @@ test("a live grab does not hide a question or report its task removed", async ()
   })
 }, runnerTimeout)
 
+test("a live closed-task grab does not expose stale answers or hide the independent PR warning", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", { beat: "beat-example", taken_for: "runner", account: "main", taken_at: at, started_at: at }, "taken")
+    await orcOk(fixture, ["backlog", "close", "orc-1", "failed", "work did not finish"])
+    const staleKinds = ["review-question", "worker-question", "overdue-wait", "unasked-question", "pr-ready", "check-red", "failing-command", "machine-unreached"] as const
+    const files = await Promise.all(staleKinds.map((kind) => openItem(fixture, "orc-1", kind)))
+    const warning = await openItem(fixture, "orc-1", "pr-closed")
+    const expected = { items: [expect.objectContaining({ id: "orc-1.pr-closed.record" })] }
+    expect(await attention(fixture)).toMatchObject(expected)
+    const taskFile = backlog(fixture, "closed", "orc-1.md")
+    const grabbed = backlog(fixture, "closed", ".orc-1.grab-" + process.pid.toString() + "-" + crypto.randomUUID() + ".tmp")
+    await rename(taskFile, grabbed)
+    try {
+      expect(await attention(fixture)).toMatchObject(expected)
+      const text = await orcOk(fixture, ["attention"])
+      expect(text).toContain("orc-1.pr-closed.record")
+      for (const kind of staleKinds) {
+        const id = "orc-1." + kind + ".record"
+        expect(text).not.toContain(id)
+        const answer = await runOrc(fixture, ["attention", "answer", id, "merge"])
+        expect(answer.exitCode).toBe(1)
+        expect(answer.stderr).toContain("orc-1 moved while orc read it, run again")
+      }
+      for (const file of [...files, warning]) {
+        expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+      }
+    } finally {
+      await rename(grabbed, taskFile)
+    }
+    expect(await attention(fixture)).toMatchObject(expected)
+    const answer = await runOrc(fixture, ["attention", "answer", "orc-1.pr-ready.record", "merge"])
+    expect(answer.exitCode).toBe(1)
+    expect(answer.stderr).toContain("is no longer open because orc-1 is closed")
+    await orcOk(fixture, ["attention", "answer", "orc-1.pr-closed.record", "noted"])
+  })
+}, runnerTimeout)
+
 test("plan drop withdraws a removed child's PR item instead of failing after deletion", async () => {
   await withFixture(async (fixture) => {
     await task(fixture, "orc-1", { kind: "parent" })

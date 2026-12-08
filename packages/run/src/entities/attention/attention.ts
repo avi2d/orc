@@ -1,5 +1,5 @@
 import { Effect, Option, type FileSystem } from "effect"
-import { BacklogError, findTask, listTasks, notClosedTaskIds, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
+import { BacklogError, closedTaskIds, findTask, listTasks, notClosedTaskIds, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
 import { isWorkerQuestion, loopQuestionId } from "../agent/index"
 
 export const deciderTimeoutMillis = 180 * 1000
@@ -200,6 +200,7 @@ export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): E
   Effect.gen(function*() {
     const tasksById = new Map(tasks.map((task) => [task.spec.id, task] as const))
     const notClosed = yield* notClosedTaskIds(root)
+    const closed = yield* closedTaskIds(root)
     const entries = yield* readAllItems(root)
     return {
       open: entries.filter(({ item }) => {
@@ -207,6 +208,9 @@ export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): E
           return false
         }
         const task = tasksById.get(item.task)
+        if (task === undefined && closed.has(item.task)) {
+          return item.kind === "pr-closed"
+        }
         return task === undefined
           ? notClosed.has(item.task) || !taskItemKinds.has(item.kind)
           : task.state.kind !== "closed" || staleItemReason(item, task, false) === null
@@ -372,6 +376,9 @@ export const answerItem = (root: string, id: string, answer: typeof AnswerWords.
     const item = yield* readItem(root, id)
     if (item !== null) {
       const task = (yield* listTasks(root)).find((candidate) => candidate.spec.id === item.task)
+      if (task === undefined && (yield* closedTaskIds(root)).has(item.task)) {
+        return yield* new BacklogError({ detail: item.task + " moved while orc read it, run again" })
+      }
       if (task?.state.kind === "closed" && staleItemReason(item, task, false) !== null) {
         return { kind: "task closed", task: item.task } as const
       }
