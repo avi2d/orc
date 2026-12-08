@@ -1,6 +1,5 @@
 import { BunServices } from "@effect/platform-bun"
-import { Effect, FileSystem, Path, Redacted, Schema, Stream } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { Effect, FileSystem, Path, Redacted, Schema } from "effect"
 import { homedir, tmpdir } from "node:os"
 import { isAbsolute, relative, sep } from "node:path"
 import { parseArgs } from "node:util"
@@ -72,24 +71,31 @@ class ReviewCliError extends Schema.TaggedError<ReviewCliError>()("ReviewCliErro
 
 const asCliError = Effect.mapError((error: { readonly message: string }) => new ReviewCliError({ message: error.message }))
 
-const git = Effect.fnUntraced(function*(copy: string, args: ReadonlyArray<string>) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const command = ChildProcess.make("git", ["--no-replace-objects", ...args], {
-    cwd: copy,
-    env: { PATH: Bun.env.PATH ?? "", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", LC_ALL: "C" },
-    extendEnv: false
-  })
-  const result = yield* Effect.scoped(Effect.gen(function*() {
-    const child = yield* spawner.spawn(command)
-    return yield* Effect.all({
-      stdout: child.stdout.pipe(Stream.decodeText(), Stream.mkString),
-      stderr: child.stderr.pipe(Stream.decodeText(), Stream.mkString),
-      exitCode: child.exitCode
-    }, { concurrency: "unbounded" })
-  })).pipe(asCliError)
-  if (result.exitCode !== 0) return yield* new ReviewCliError({ message: `git ${args[0]}: ${result.stderr.trim()}` })
-  return result.stdout
-})
+const gitEnv = Object.fromEntries([
+  ["PATH", Bun.env.PATH ?? ""],
+  ["GIT_CONFIG_GLOBAL", "/dev/null"],
+  ["GIT_CONFIG_NOSYSTEM", "1"],
+  ["LC_ALL", "C"]
+])
+
+const git = (copy: string, args: ReadonlyArray<string>) =>
+  Effect.tryPromise({
+    try: () => {
+      const child = Bun.spawn(["git", "--no-replace-objects", ...args], {
+        cwd: copy,
+        env: gitEnv,
+        stdin: "ignore"
+      })
+      return Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    },
+    catch: (cause) => new ReviewCliError({ message: String(cause) })
+  }).pipe(
+    Effect.flatMap(([stdout, stderr, code]) =>
+      code === 0
+        ? Effect.succeed(stdout)
+        : Effect.fail(new ReviewCliError({ message: `git ${args[0]}: ${stderr.trim()}` }))
+    )
+  )
 
 const decodeProject = Schema.decodeUnknownEffect(Schema.fromJsonString(ProjectConfig))
 const decodeUser = Schema.decodeUnknownEffect(Schema.fromJsonString(UserConfig))
