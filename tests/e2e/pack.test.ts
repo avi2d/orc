@@ -193,6 +193,7 @@ const expectedFiles = [
   "src/shared/config/contribution.ts",
   "src/shared/config/dispatch-config.ts",
   "src/shared/config/dispatch-routing.ts",
+  ...["attempts", "index", "observations", "outbox", "records", "result", "schema"].map((name) => "src/entities/dispatch-store/" + name + ".ts"),
   "src/shared/dispatch-contract/index.ts",
   "src/shared/dispatch-contract/records.ts",
   "src/features/decider/decider-ask.ts",
