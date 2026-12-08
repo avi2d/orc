@@ -91,11 +91,13 @@ export interface RunFolders {
   readonly instructionsPath: string | null
 }
 
+export type RunTaskInput = string | { readonly text: string }
+
 export const prepareRunFolders = (
   fs: FileSystem.FileSystem,
   path: Path.Path,
   runDir: string,
-  taskFile: string,
+  taskFile: RunTaskInput,
   instructionsFile: string | null
 ): Effect.Effect<RunFolders, OrcRunError> =>
   Effect.gen(function*() {
@@ -108,7 +110,7 @@ export const prepareRunFolders = (
     yield* fs.makeDirectory(hostSessionsDir, { recursive: true }).pipe(
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot create the sessions folder: " + String(cause) }))
     )
-    const taskText = yield* fs.readFileString(taskFile).pipe(
+    const taskText = typeof taskFile !== "string" ? taskFile.text : yield* fs.readFileString(taskFile).pipe(
       Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read the task file " + taskFile + ": " + readFailure(cause) }))
     )
     const taskPath = path.join(runDir, "task.md")

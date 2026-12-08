@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Option, Schema } from "effect"
 import type { Decider } from "../../shared/lib/index"
+import { closeQuestions, executorForRun, type Launch, readQuestionAnswers, registerQuestions } from "../executor/index"
 import { assetPath } from "./asset-path"
 import { readJsonFileIfPresent, writeWhole } from "../../shared/config/index"
 import { AnswersFile, answersFileName, Asking, AskOption, askingFileName, CorrectionsFile, correctionsFileName, hasBlockingQuestion, isBlockingQuestion, type OpenQuestion, type QuestionAnswer } from "../review-gate/index"
@@ -50,6 +51,7 @@ export interface AskSetup {
   readonly waitSeconds: number
   readonly state: AskRunState
   readonly priorOpen: ReadonlyArray<OpenQuestion>
+  readonly executor: Launch | null
 }
 
 const askNumbers = (ids: ReadonlyArray<string>): Array<number> =>
@@ -78,6 +80,7 @@ export const askSetupFor = (
     corrected: new Map(),
     correctionsSent: 0
   },
+  executor: executorForRun(runDir),
   priorOpen: priorOpen.filter((question) => !answered.some((answer) => answer.question === question.id))
 })
 
@@ -165,7 +168,7 @@ const registerNew = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<
         continue
       }
       const now = new Date().toISOString()
-      shared.asks.push({
+      const ask: WorkerAsk = {
         id: "ask-" + String(shared.next),
         stem,
         question: decoded.question.trim(),
@@ -175,7 +178,12 @@ const registerNew = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<
         deadline: decoded.blocks ? Date.parse(now) + setup.waitSeconds * 1000 : null,
         askedAt: now,
         replied: false
-      })
+      }
+      if (setup.executor !== null) {
+        const registered = yield* registerQuestions(setup.executor, [ask]).pipe(Effect.as(true), Effect.orElseSucceed(() => false))
+        if (!registered) continue
+      }
+      shared.asks.push(ask)
       shared.next += 1
       added = true
     }
@@ -222,8 +230,12 @@ const writeAsking = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<
 const relayReplies = (fs: FileSystem.FileSystem, setup: AskSetup, asked: string): Effect.Effect<boolean> =>
   Effect.gen(function*() {
     const answersFile = setup.runDir + "/" + answersFileName
-    const relayed = yield* provideFs(fs, readJsonFileIfPresent(answersFile, AnswersFile).pipe(Effect.catchTag("ConfigError", () => Effect.succeed(null))))
-    const answers = relayed === null || relayed.asking !== asked ? [] : relayed.answers
+    const answers = setup.executor === null
+      ? yield* provideFs(fs, readJsonFileIfPresent(answersFile, AnswersFile).pipe(
+        Effect.map((relayed) => relayed === null || relayed.asking !== asked ? [] : relayed.answers),
+        Effect.catchTag("ConfigError", () => Effect.succeed([]))
+      ))
+      : yield* readQuestionAnswers(setup.executor).pipe(Effect.orElseSucceed(() => []))
     let changed = false
     for (const ask of setup.state.asks) {
       const answer = answers.find((entry) => entry.question === ask.id)
@@ -268,9 +280,9 @@ const relayCorrections = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Ef
     }
   })
 
-const expireAsks = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<boolean> =>
+const expireAsks = (fs: FileSystem.FileSystem, setup: AskSetup, observedAt: number): Effect.Effect<boolean> =>
   Effect.gen(function*() {
-    const late = setup.state.asks.filter((ask) => !ask.replied && ask.deadline !== null && Date.now() >= ask.deadline)
+    const late = setup.state.asks.filter((ask) => !ask.replied && ask.deadline !== null && observedAt >= ask.deadline)
     if (late.length === 0) {
       return false
     }
@@ -288,7 +300,7 @@ const expireAsks = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<b
   })
 
 export const openWorkerAsks = (fs: FileSystem.FileSystem, setup: AskSetup): WorkerAsks => ({
-  tick: Effect.andThen(serveAsks(fs, setup), relayCorrections(fs, setup)),
+  tick: Effect.andThen(serveAsks(fs, setup), setup.executor === null ? relayCorrections(fs, setup) : Effect.void),
   timedOut: () => {
     const timedOut = setup.state.timedOut
     return timedOut === null ? null : {
@@ -316,13 +328,18 @@ const serveAsks = (fs: FileSystem.FileSystem, setup: AskSetup): Effect.Effect<vo
     if (asked === null) {
       return
     }
+    const observedAt = Date.now()
     if (yield* relayReplies(fs, setup, asked)) {
       changed = true
     }
-    if (yield* expireAsks(fs, setup)) {
+    if (yield* expireAsks(fs, setup, observedAt)) {
       changed = true
     }
     if (changed) {
+      if (setup.executor !== null) {
+        const replied = setup.state.asks.filter((ask) => ask.replied).map((ask) => ask.id)
+        if (replied.length > 0) yield* closeQuestions(setup.executor, replied).pipe(Effect.ignore)
+      }
       yield* writeAsking(fs, setup)
     }
   })

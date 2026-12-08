@@ -1,0 +1,108 @@
+import { Effect, FileSystem, Option, Schema } from "effect"
+import {
+  activeAttempts, attemptById, attemptInputPath, type AttemptKey, type CommandOutcome, type Executor, executorGroup, executorLaunchEnv,
+  finishAttempt, markQueued, openQuestions, type QueueInput, receiptLabel, reserveAttempt
+} from "../../entities/executor/index"
+import { type Command, decodeJson, PueueState, PueueStatus, type PueueTask, pueue, ensureGroup } from "../../shared/process/index"
+import { resolveProjectDir } from "./runner-project"
+
+type Receipt = NonNullable<Effect.Success<ReturnType<typeof attemptById>>>
+
+const readQueue = pueue(["status", "--json"]).pipe(Effect.flatMap((text) => decodeJson(text, PueueState, "pueue status --json")))
+const queueIdFrom = Schema.decodeUnknownOption(Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]*)$/)))
+
+const matchingJob = (tasks: PueueState["tasks"], receipt: Receipt): PueueTask | null => {
+  const matches = Object.values(tasks).filter((job) => job.group === executorGroup && job.label === receiptLabel(receipt.id))
+  const job = matches.length === 1 ? matches[0] : undefined
+  return job === undefined || (receipt.queue_id !== null && receipt.queue_id !== String(job.id)) ? null : job
+}
+
+const stateOf = Schema.decodeUnknownOption(PueueStatus)
+
+const terminalOutcome = (status: typeof PueueStatus.Type) =>
+  "Done" in status ? status.Done.result === "Success" ? "succeeded" : status.Done.result === "Killed" ? "stopped" : "failed" : null
+
+const reconcile = (executor: Executor, receipt: Receipt, tasks: PueueState["tasks"], now: number) =>
+  Effect.gen(function*() {
+    const job = matchingJob(tasks, receipt)
+    if (job === null) return null
+    const queueId = String(job.id)
+    yield* markQueued(executor.db, receipt.id, queueId)
+    const status = Option.getOrNull(stateOf(job.status))
+    const outcome = status === null ? null : terminalOutcome(status)
+    if (outcome !== null) yield* finishAttempt(executor.db, receipt.id, outcome, now)
+    return { queueId, status }
+  })
+
+export const refreshAttempts = (executor: Executor, now: number) =>
+  Effect.gen(function*() {
+    const active = yield* activeAttempts(executor.db)
+    if (active.length === 0) return null
+    const queue = yield* Effect.option(readQueue)
+    if (Option.isNone(queue)) return null
+    yield* Effect.forEach(active, (receipt) => reconcile(executor, receipt, queue.value.tasks, now), { discard: true })
+    return queue.value.tasks
+  })
+
+const accepted = (queueId: string): CommandOutcome => ({ status: "confirmed", value: { queueId } })
+const unknown = (reason: string): CommandOutcome => ({ status: "unknown", reason })
+const rejected = (reason: string): CommandOutcome => ({ status: "rejected", reason })
+
+export const enqueue = (executor: Executor, self: Command, key: AttemptKey, input: QueueInput) =>
+  Effect.gen(function*() {
+    const home = Object.hasOwn(executor.machine.homes, key.homeId) ? executor.machine.homes[key.homeId] : undefined
+    if (home === undefined) return rejected("The runner does not serve this home")
+    const fs = yield* FileSystem.FileSystem
+    const checkout = yield* Effect.option(fs.stat(input.checkout))
+    const project = Option.isSome(checkout) && checkout.value.type === "Directory"
+      ? Option.getOrNull(yield* resolveProjectDir(input.checkout).pipe(Effect.flatMap((path) => fs.realPath(path)), Effect.option))
+      : null
+    const reservation = yield* reserveAttempt(executor, key, input, project)
+    if (reservation.kind === "rejected") return rejected(reservation.reason)
+    const { receipt } = reservation
+    if (reservation.kind === "recorded") {
+      if (receipt.queue_id !== null) return accepted(receipt.queue_id)
+      // A missing job cannot distinguish a lost request from a removed job.
+      return unknown("The runner cannot prove whether Pueue accepted the attempt")
+    }
+    const queued = yield* Effect.option(Effect.gen(function*() {
+      yield* ensureGroup(executorGroup, ["--parallel", String(executor.machine.slots)])
+      const run = [
+        "env", "ORC_HOME=" + home.path, executorLaunchEnv + "=" + JSON.stringify({ dir: executor.dir, id: receipt.id }),
+        ...self, "run", attemptInputPath(home.path, receipt.id), "--branch", receipt.branch, "--sandbox", "none", "--provider", input.provider,
+        ...(input.kind === undefined ? [] : ["--kind", input.kind])
+      ]
+      const raw = yield* pueue(["add", "--group", executorGroup, "--label", receiptLabel(receipt.id), "--working-directory", receipt.project, "--print-task-id", "--escape", "--", ...run])
+      return Option.getOrNull(queueIdFrom(raw.trim()))
+    }))
+    const queueId = Option.getOrNull(queued)
+    if (queueId === null) return unknown("The runner cannot prove whether Pueue accepted the attempt")
+    yield* markQueued(executor.db, receipt.id, queueId)
+    return accepted(queueId)
+  })
+
+const noReading = (reason: string) => ({ status: "unknown", reason } as const)
+
+export const readAttempt = (executor: Executor, id: string, tasks: PueueState["tasks"] | null, now: number) =>
+  Effect.gen(function*() {
+    const receipt = yield* attemptById(executor.db, id)
+    if (receipt === null) return noReading("The runner has no receipt for this attempt")
+    if (receipt.outcome !== null && receipt.observed_at !== null) {
+      return { status: "fresh", observedAt: receipt.observed_at, value: { state: "finished", outcome: receipt.outcome, queueId: receipt.queue_id, runId: receipt.started === 1 ? id : null } } as const
+    }
+    const job = tasks === null ? null : matchingJob(tasks, receipt)
+    const status = job === null ? null : Option.getOrNull(stateOf(job.status))
+    if (job === null || status === null) return noReading("The runner cannot verify the Pueue job")
+    const questions = "Running" in status || "Paused" in status
+      ? yield* openQuestions(executor.db, id, now)
+      : []
+    const state = questions.some((question) => question.deadline !== null) ? "waiting-for-answer"
+      : "Running" in status ? "running"
+      : "Paused" in status ? "paused"
+      : "Stashed" in status ? "stashed"
+      : "Locked" in status ? "locked" : "queued"
+    return {
+      status: "fresh", observedAt: now,
+      value: { state, queueId: String(job.id), runId: receipt.started === 1 ? id : null, questions: questions.map(({ question, revision, text, deadline }) => ({ questionId: question, questionRevision: revision, text, deadline })) }
+    } as const
+  })

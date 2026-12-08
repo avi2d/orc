@@ -4,7 +4,7 @@ kind: reference
 # Local adapter contract
 
 The v1 [dispatch contract](../../packages/run/src/shared/dispatch-contract/index.ts) defines JSON messages between Orc and its adapters.
-No installed command uses these schemas yet.
+The executor accepts v1 requests on the existing `orc runner queue` standard input.
 
 ## Requests and responses
 
@@ -58,6 +58,43 @@ A stale reading does not change the attempt's state by itself.
 A command result returns its original key and distinguishes confirmed, rejected, unknown, and unsupported.
 An unknown result does not prove that the action ran or that it is safe to start another attempt.
 Adapters keep credentials out of messages and obtain them when they call a service.
+
+## Executor connection
+
+Send the same request to `orc runner queue` locally or through an SSH command that runs Orc on the executor.
+Use one executor directory per Pueue daemon.
+Set the connection's `ORC_HOME` to that directory and write a `machine.json` there:
+
+```json
+{
+  "slots": 3,
+  "homes": {
+    "work": { "path": "/srv/orc/work", "slots": 2 },
+    "personal": { "path": "/srv/orc/personal", "slots": 1 }
+  }
+}
+```
+
+Each home path must exist on the executor and resolve to a distinct directory.
+The home limits must add up to no more than the machine limit.
+Keep `receipts.sqlite` in the executor directory on its local disk.
+
+Use an `execute` command with operation `enqueue` and an attempt ID to reserve a slot and submit a job.
+The input has an absolute `checkout` path on the executor, a `provider` ID, the task `body`, and an optional report `kind`.
+The executor reads the task body from SQLite before launch.
+The Markdown copies in the run folder are agent inputs, not task records.
+
+Retry with the same key and input if the reply is lost.
+A confirmed receipt returns the same Pueue job ID.
+If the executor cannot match an unconfirmed receipt to exactly one job, it returns `unknown`, keeps the slot reserved, and does not add another job.
+A terminal Pueue observation releases the slot.
+Removing a job before that observation can leave the slot reserved.
+
+Query `attempt` with the opaque ID from `attemptObjectId` to read the current observation.
+To answer a question, send `answer-question` for the same home, task, and attempt with the observed question ID and revision.
+Use a distinct action ID for each intended answer.
+
+Beat and unversioned runner requests still use the existing path.
 
 ## Related topics
 
