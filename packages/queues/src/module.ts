@@ -57,6 +57,7 @@ const boxReadingsOf = (reading: QueueReading): QueueBoxReadings => {
     pueues: view.machines.map((machine) => ({ name: machine.name, pueue: machine.pueue })),
     heavies: view.machines.map((machine) => ({ name: machine.name, heavy: machine.heavy })),
     ci,
+
   };
 };
 
@@ -96,7 +97,7 @@ const mountQueue = Effect.gen(function* () {
       yield* Effect.yieldNow;
       return { ...reading, refreshing: yield* refreshingOf([queue, ci, board]) };
     }),
-    pending: (reading) => reading.queue.shown.kind !== "live" || (reading.ci.kind !== "unset" && reading.ci.kind !== "live"),
+    pending: (reading) => reading.queue.shown.kind !== "live" || reading.ci.kind === "pending" || (reading.ci.kind === "saved" && reading.ci.value.snapshotStatus === undefined),
     refreshing: (reading) => reading.refreshing,
     freshness: (reading) => queueFreshness(reading),
     placed: queuePlaced,

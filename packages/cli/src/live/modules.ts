@@ -1,24 +1,27 @@
 import { BunFileSystem } from "@effect/platform-bun";
-import { type Config, Duration, Effect, Layer } from "effect";
+import { type Config, Duration, Effect, Layer, Option } from "effect";
 import { alertSourcesLive } from "@avi2dg/orc-alerts";
 import { dispatchSourcesLive } from "@avi2dg/orc-dispatch";
 import { conversationSourceLive } from "@avi2dg/orc-ledger";
-import { queueFeedLayer, queueSourcesLive } from "@avi2dg/orc-queues";
+import { queueFeedLayer, queuePanelSourcesLive } from "@avi2dg/orc-queues";
 import {
   attentionSourceLayer,
-  ciRunsLayer,
   configuredQuotaSourceLayer,
   hostSourcesLayer,
   linuxTaskProcessesSourceLayer,
   macTaskProcessesSourceLayer,
   machineSchedulesLayer,
+  savedSchedulesPanelLayer,
   orcMachinesLayer,
   orcQuotaSourceLayer,
   quotaFeedLayer,
   remoteTaskHistoryLayer,
   remoteTaskLiveLayer,
   resourceMachinesLayer,
+  RemoteTaskHistory,
+  RemoteTaskLive,
   runnerReposLayer,
+  selector,
   type ConfigRefused,
   noSavedReadings,
   type ReadMode,
@@ -26,6 +29,7 @@ import {
   savedReadingsLayer,
   sessionsFeedLayer,
   taskSamplesSourceLayer,
+  savedTasksPanelLayer,
   tasksMachinesLayer,
   watchedLocalTasksLayerWithin,
 } from "@avi2dg/orc-schema";
@@ -36,10 +40,29 @@ import type { ModuleSources } from "../modules";
 
 const onMac = process.platform === "darwin";
 
-// The orchestrator's report can take most of a minute on a loaded machine, and the screen reads it in the background.
-const tasksTimeout = Duration.minutes(2);
+const taskSources = Layer.unwrap(Effect.gen(function* () {
+  const local = yield* selector("ORC_DASH_TASKS_SNAPSHOT");
+  const remote = yield* selector("ORC_DASH_REMOTE_TASKS_SNAPSHOT");
+  if (local !== undefined || remote !== undefined) return Layer.mergeAll(
+    savedTasksPanelLayer(local, remote),
+    Layer.succeed(RemoteTaskHistory, Option.none()),
+    Layer.succeed(RemoteTaskLive, Option.none()),
+  );
+  return Layer.mergeAll(
+    watchedLocalTasksLayerWithin(Duration.minutes(2)),
+    tasksMachinesLayer,
+    remoteTaskHistoryLayer,
+    remoteTaskLiveLayer,
+  );
+})).pipe(Layer.provide(BunFileSystem.layer));
 
-const runnerSources = Layer.mergeAll(ciRunsLayer, machineSchedulesLayer(onMac ? "mac" : "linux")).pipe(Layer.provideMerge(runnerReposLayer));
+const schedulesSources = Layer.unwrap(Effect.gen(function* () {
+  const path = yield* selector("ORC_DASH_SCHEDULES_SNAPSHOT");
+  const host = onMac ? "mac" : "linux";
+  return path === undefined
+    ? machineSchedulesLayer(host).pipe(Layer.provide(runnerReposLayer))
+    : savedSchedulesPanelLayer(host, path).pipe(Layer.provide(BunFileSystem.layer));
+}));
 
 const commandSources = Layer.mergeAll(
   configuredQuotaSourceLayer.pipe(Layer.provide(BunFileSystem.layer)),
@@ -48,12 +71,9 @@ const commandSources = Layer.mergeAll(
   hostSourcesLayer,
   resourceMachinesLayer,
   onMac ? macTaskProcessesSourceLayer : linuxTaskProcessesSourceLayer,
-  watchedLocalTasksLayerWithin(tasksTimeout).pipe(Layer.provide(BunFileSystem.layer)),
-  tasksMachinesLayer,
   orcMachinesLayer,
-  remoteTaskHistoryLayer,
-  remoteTaskLiveLayer,
-  runnerSources,
+  taskSources,
+  schedulesSources,
 ).pipe(Layer.provide(liveCommandRunner));
 
 const sources = Layer.mergeAll(
@@ -62,7 +82,7 @@ const sources = Layer.mergeAll(
   harvestLogSourceLive,
   sessionSourcesLive,
   conversationSourceLive,
-  queueSourcesLive,
+  queuePanelSourcesLive,
   alertSourcesLive,
   dispatchSourcesLive,
 );

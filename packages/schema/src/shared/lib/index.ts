@@ -6,3 +6,4 @@ export { type Source, runDecoded, stamped, sourceOf } from "./source";
 export { type Listed, type Grown, bytesBetween, wholeLines, decodedLines, readGrown, grownRecords } from "./append-only";
 export { nonEmptyLines, splitEach } from "./lines";
 export { CountText, AmountText } from "./numerals";
+export { observationIsStale, observationOf, readSnapshotFile, snapshotIsStale } from "./snapshot-file";

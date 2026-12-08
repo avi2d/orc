@@ -134,7 +134,13 @@ const newestFirst = (a: ActionRun, b: ActionRun): number => DateTime.toEpochMill
 const actionViews = (runs: ReadonlyArray<ActionRun>): ReadonlyArray<ActionView> =>
   runs.toSorted(newestFirst).map((run) => ({ title: run.displayTitle, workflow: run.workflowName, running: run.status === "in_progress" }));
 
+interface ActionObservation {
+  readonly status: "fresh" | "stale";
+  readonly capturedAt: DateTime.Utc;
+}
+
 export interface ActionsView {
+  readonly observation?: ActionObservation;
   readonly repo: string;
   readonly runs: Option.Option<Outcome<ReadonlyArray<ActionView>>>;
 }
@@ -150,7 +156,7 @@ export interface QueueReadings {
     readonly status: Option.Option<Outcome<PueueStatus>>;
     readonly heavy: Option.Option<Outcome<HeavyCheck>>;
   }>;
-  readonly actions: { readonly repo: string; readonly runs: Option.Option<Outcome<ReadonlyArray<ActionRun>>> };
+  readonly actions: { readonly repo: string; readonly observation?: ActionObservation; readonly runs: Option.Option<Outcome<ReadonlyArray<ActionRun>>> };
 }
 
 export interface QueueOutcomes {
@@ -164,7 +170,7 @@ export const queuesView = (readings: QueueReadings, projects?: MachineProjects):
     pueue: Option.map(status, (read) => mapOutcome(read, (current) => pueueView(current, projects?.get(name)))),
     heavy,
   })),
-  actions: { repo: readings.actions.repo, runs: Option.map(readings.actions.runs, (read) => mapOutcome(read, actionViews)) },
+  actions: { ...readings.actions, runs: Option.map(readings.actions.runs, (read) => mapOutcome(read, actionViews)) },
 });
 
 export const queuesPending = (view: QueuesView): boolean =>

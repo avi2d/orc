@@ -1,7 +1,8 @@
-import type { DateTime } from "effect";
+import { DateTime } from "effect";
 import { projectNameOf, type ProjectRow, type TaskLevels } from "@avi2dg/orc-schema";
 import {
   behind,
+  ageText,
   type Block,
   type Drawn,
   ellipsize,
@@ -65,6 +66,9 @@ const projectsContent = (levels: TaskLevels, navigation: Navigation, width: numb
   const list = projectList(levels, width);
   const notices = [
     ...failureLines(levels.failures, width),
+    ...(levels.staleSnapshots ?? []).flatMap(({ machine, at }) =>
+      noticeLines(`Tasks snapshot for ${machine} is stale (${ageText((DateTime.toEpochMillis(levels.now) - DateTime.toEpochMillis(at)) / 1000)} old)`, width),
+    ),
     ...(levels.unset
       ? noticeLines(
           levels.source === "remote"
@@ -75,12 +79,13 @@ const projectsContent = (levels: TaskLevels, navigation: Navigation, width: numb
       : []),
   ];
   const empty = levels.pending ? "reading the tasks\u2026" : levels.registered.length > 0 ? "no registered project has a task" : levels.interval === "today" ? "no task today" : `no task in the last ${levels.days} days`;
+  const emptyLines = levels.failures.some(({ source }) => source === "tasks") ? [] : noticeLines(empty, width);
   const window = levels.interval === "today" ? "today" : "all";
   // A remote machine names itself in the title, so its projects are never read as this machine's.
   const title = levels.source === "remote" ? `projects \u00b7 ${levels.machine} \u00b7 ${window}` : `projects \u00b7 ${window}`;
   return {
     title,
-    head: levels.projects.length === 0 ? [...notices, ...noticeLines(empty, width)] : [...notices, list.head, ...list.sums],
+    head: levels.projects.length === 0 ? [...notices, ...emptyLines] : [...notices, list.head, ...list.sums],
     rows: list.rows.map(({ row, line }) => ({
       lines: [line],
       open: { focus: "tasks", project: row.name, task: undefined, detail: 0 },
