@@ -10,7 +10,7 @@ export interface AnswerReceipt {
 type AnswerResult =
   | Refusal<"wrong-task" | "command-conflict" | "task-changed" | "task-closed" | "question-changed" | "question-not-open" | "wrong-attempt">
   | { readonly kind: "replayed"; readonly receipt: AnswerReceipt }
-  | { readonly kind: "accepted"; readonly receipt: AnswerReceipt; readonly delivery: AnswerCommand | null }
+  | { readonly kind: "accepted"; readonly task: Task; readonly receipt: AnswerReceipt; readonly delivery: AnswerCommand | null }
 
 const sameAnswer = (receipt: AnswerReceipt, command: AnswerCommand): boolean =>
   receipt.action === command.key.action &&
@@ -20,7 +20,7 @@ const sameAnswer = (receipt: AnswerReceipt, command: AnswerCommand): boolean =>
   receipt.question.state.words === command.words
 
 export const answerQuestion = (
-  task: Pick<Task, "homeId" | "taskId" | "revision" | "state">,
+  task: Task,
   expectedTaskRevision: Task["revision"],
   currentQuestion: Question | null,
   command: AnswerCommand,
@@ -50,5 +50,16 @@ export const answerQuestion = (
   }
   const question: AnsweredQuestion = { ...currentQuestion, state: { kind: "answered", words: command.words } }
   const receipt = { action: command.key.action, question }
-  return { kind: "accepted", receipt, delivery: task.state.kind === "assigned" ? command : null }
+  let updatedTask = task
+  if (task.hold !== null) {
+    const questions = task.hold.questions.filter((reference) => !sameQuestion(reference, question))
+    if (questions.length !== task.hold.questions.length) {
+      updatedTask = {
+        ...task,
+        revision: task.revision + 1,
+        hold: questions.length === 0 ? null : { ...task.hold, questions }
+      }
+    }
+  }
+  return { kind: "accepted", task: updatedTask, receipt, delivery: task.state.kind === "assigned" ? command : null }
 }

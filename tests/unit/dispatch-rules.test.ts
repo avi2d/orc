@@ -143,7 +143,7 @@ test("does not write or enqueue a second answer when the same command is replaye
   if (result.kind !== "accepted") throw new Error("Expected the current question to accept an answer")
   const receipt = { action: "answer-branch-2", question: { ...question, state: { kind: "answered", words: answer.words } } }
 
-  expect(result).toEqual({ kind: "accepted", receipt, delivery: answer })
+  expect(result).toEqual({ kind: "accepted", task: assignedTask, receipt, delivery: answer })
   expect(answerQuestion(assignedTask, 6, { ...question, questionRevision: 3 }, answer, result.receipt)).toEqual({
     kind: "replayed", receipt
   })
@@ -152,9 +152,75 @@ test("does not write or enqueue a second answer when the same command is replaye
   })
 })
 
+test.each([
+  { name: "pre-assignment", task, attemptId: null },
+  { name: "assigned", task: assignedTask, attemptId: "run-3" },
+  { name: "parked", task, attemptId: "run-3" }
+])("does not retain the final answered hold reference for a $name task", ({ task: currentTask, attemptId }) => {
+  const heldTask = {
+    ...currentTask,
+    hold: { reason: "Choose a branch", repeat: false, at: 1, until: null, questions: [{ questionId: "branch", questionRevision: 2 }] }
+  }
+  const currentQuestion = { ...question, attemptId }
+  const command = { ...answer, key: { ...answer.key, attemptId } }
+  const result = answerQuestion(heldTask, currentTask.revision, currentQuestion, command, null)
+  if (result.kind !== "accepted") throw new Error("Expected the held question to accept an answer")
+
+  expect(result.task).toEqual({ ...currentTask, revision: currentTask.revision + 1, hold: null })
+  expect(result.delivery).toEqual(currentTask.state.kind === "assigned" ? command : null)
+  if (currentTask.state.kind === "waiting") {
+    expect(reserveTask(result.task, result.task.revision, placement, [result.receipt.question]).kind).toBe("reserved")
+  }
+})
+
+test("does not release a two-question hold early or keep it after both answers", () => {
+  const heldTask = {
+    ...task,
+    hold: {
+      reason: "Choose a branch and reviewer", repeat: true, at: 1, until: 10,
+      questions: [{ questionId: "branch", questionRevision: 2 }, { questionId: "reviewer", questionRevision: 1 }]
+    }
+  }
+  const command = { ...answer, key: { ...answer.key, attemptId: null } }
+  const first = answerQuestion(heldTask, 5, { ...question, attemptId: null }, command, null)
+  if (first.kind !== "accepted") throw new Error("Expected the first held question to accept an answer")
+
+  expect(first.task).toEqual({
+    ...heldTask, revision: 6, hold: { ...heldTask.hold, questions: [{ questionId: "reviewer", questionRevision: 1 }] }
+  })
+  expect(reserveTask(first.task, 6, placement, [])).toEqual({ kind: "refused", reason: "held" })
+  expect(answerQuestion(first.task, 5, first.receipt.question, command, first.receipt)).toEqual({
+    kind: "replayed", receipt: first.receipt
+  })
+
+  const nextQuestion = { ...question, attemptId: null, questionId: "reviewer", questionRevision: 1 }
+  const nextCommand = {
+    ...command, questionId: "reviewer", questionRevision: 1,
+    key: { ...command.key, action: "answer-reviewer-1" }
+  }
+  const last = answerQuestion(first.task, 6, nextQuestion, nextCommand, null)
+  if (last.kind !== "accepted") throw new Error("Expected the final held question to accept an answer")
+
+  expect(last.task).toEqual({ ...task, revision: 7, hold: null })
+  expect(reserveTask(last.task, 7, placement, [first.receipt.question, last.receipt.question]).kind).toBe("reserved")
+})
+
+test.each([
+  { questions: [] },
+  { questions: [{ questionId: "branch", questionRevision: 3 }] },
+  { questions: [{ questionId: "reviewer", questionRevision: 2 }] }
+])("does not remove a hold for an answer outside its exact question references: %j", ({ questions }) => {
+  const heldTask = { ...task, hold: { reason: "Wait", repeat: false, at: 1, until: null, questions } }
+  const result = answerQuestion(heldTask, 5, question, answer, null)
+  if (result.kind !== "accepted") throw new Error("Expected the unrelated open question to accept an answer")
+
+  expect(result.task).toEqual(heldTask)
+})
+
 test("does not send a parked task's answer to the attempt it already left", () => {
   expect(answerQuestion(task, 5, question, answer, null)).toEqual({
     kind: "accepted",
+    task,
     receipt: { action: "answer-branch-2", question: { ...question, state: { kind: "answered", words: answer.words } } },
     delivery: null
   })
