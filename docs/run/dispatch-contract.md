@@ -91,7 +91,9 @@ The input has an absolute `checkout` path on the executor, a `provider` ID, the 
 The executor reads the task body from [SQLite](https://sqlite.org) before launch.
 The Markdown copies in the run folder are agent inputs, not task records.
 
+The executor sets the parallel limit of its Pueue group to the machine's `slots`.
 If Pueue setup fails before reservation, the executor returns `rejected` without reserving a slot or adding a job.
+A command with an invalid task ID or input gets `rejected` on its own, and the other commands in the request still run.
 
 ### Retry after a lost reply
 
@@ -110,6 +112,8 @@ Hash the UTF-8 bytes and encode the digest as 64 lowercase hexadecimal character
 The action ID is not part of this digest.
 To answer a question, send `answer-question` for the same home, task, and attempt with the observed question ID and revision.
 Use a distinct action ID for each intended answer.
+The executor confirms an answer only while it observes a running or paused Pueue job for the attempt.
+If it cannot read Pueue or finds no such job, it returns `unknown` and records nothing.
 
 ## Transition rules
 
