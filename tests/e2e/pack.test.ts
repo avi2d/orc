@@ -3,6 +3,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Schema } from "effect"
+import { adapterFiles } from "./pack-adapter-files"
 import { designSystemModFiles } from "./pack-design-system-mod"
 import runManifest from "../../packages/run/package.json" with { type: "json" }
 
@@ -38,6 +39,7 @@ beforeAll(() => {
 
 const expectedFiles = [
   ...designSystemModFiles,
+  ...adapterFiles,
   "CHANGELOG.md",
   "LICENSE",
   "README.md",

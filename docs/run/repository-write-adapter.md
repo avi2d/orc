@@ -24,6 +24,8 @@ If the proposal already exists for that commit, the adapter returns its ID.
 If the branch points to a different commit, the adapter refuses to push.
 A push to a missing branch can only create the branch, not replace a ref that appeared since the read.
 
+## Retries and refusals
+
 An `unknown` result does not confirm success or failure.
 A publication retry uses the same command and reads the remote branch and proposals again.
 An update retry reads the observed head's immutable commit parents when that head differs from `expectedHead`.
