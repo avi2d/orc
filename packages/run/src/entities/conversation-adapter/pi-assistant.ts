@@ -13,8 +13,10 @@ type PiFailure =
   | { readonly kind: "exit"; readonly exitCode: number }
 
 class PiUnheard extends DeciderUnheard {
-  constructor(readonly failure: PiFailure, reason: string) {
+  readonly failure: PiFailure
+  constructor(failure: PiFailure, reason: string) {
     super({ reason })
+    this.failure = failure
   }
 }
 
@@ -31,7 +33,7 @@ const deciderArgv = (model: string, policy: string): Argv => [
   "--model", model, "--thinking", "low", "--system-prompt", policy
 ]
 
-export const askPiAssistant = (home: string, timeoutMillis: number) =>
+export const askPiAssistant = (home: string, timeoutMillis: number): (request: DeciderRequest) => Effect.Effect<string, PiUnheard, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.fnUntraced(function*(request: DeciderRequest) {
     const config = yield* readOrcConfig(home).pipe(Effect.mapError((error) => new PiUnheard({ kind: "config" }, error.file + ": " + error.detail)))
     const model = config.models?.decider

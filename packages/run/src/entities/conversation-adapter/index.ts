@@ -1,17 +1,17 @@
-import { Effect } from "effect"
+import { Effect, type FileSystem, type Schema } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest } from "../../shared/dispatch-contract/index"
 import { type AskAssistant, askVersionedQuestion } from "./assistant"
-import { type PiChat, readChatMessages, sendChatMessage } from "./chat"
+import { type PiChat, type Reading, readChatMessages, sendChatMessage } from "./chat"
 import { askPiAssistant } from "./pi-assistant"
 import { type Command, type ConversationReceipts, NoEffect, type Outcome } from "./receipts"
 
 export type { PiChat } from "./chat"
 export { askPiAssistant, type AskModel, type DeciderRequest, DeciderUnheard } from "./pi-assistant"
-export { ConversationUnavailable, type ConversationReceipts, NoEffect, type ReceiptIdentity } from "./receipts"
+export { ConversationUnavailable, type ConversationReceipts, type ReceiptIdentity } from "./receipts"
 
 type Request = typeof AdapterRequestV1.Type
 type Response = typeof AdapterResponseV1.Type
-type Reading = Response["observations"][number]["reading"]
 
 interface ConversationPorts<R> {
   readonly receipts: ConversationReceipts
@@ -42,7 +42,7 @@ const readQueries = (chat: PiChat | undefined, queries: Request["queries"]) =>
     }))
   })
 
-export const makeConversationAdapter = <R = never>(ports: ConversationPorts<R>) => (message: unknown) =>
+export const makeConversationAdapter = <R = never>(ports: ConversationPorts<R>) => (message: unknown): Effect.Effect<Response, Schema.SchemaError, R> =>
   Effect.gen(function*() {
     const request = yield* decodeAdapterRequest(message)
     const observations = yield* readQueries(ports.chat, request.queries)
@@ -51,9 +51,9 @@ export const makeConversationAdapter = <R = never>(ports: ConversationPorts<R>) 
     return { schema: "orc.adapter.response.v1", observations, results } satisfies Response
   })
 
-export const makePiAssistant = (home: string, timeoutMillis: number) => {
+export const makePiAssistant = (home: string, timeoutMillis: number): AskAssistant<FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner> => {
   const ask = askPiAssistant(home, timeoutMillis)
-  return (request: Parameters<typeof ask>[0]) => ask(request).pipe(Effect.mapError(({ failure }) => {
+  return (request) => ask(request).pipe(Effect.mapError(({ failure }) => {
     switch (failure.kind) {
       case "config":
         return new NoEffect({ reason: "Could not read the Orc config." })

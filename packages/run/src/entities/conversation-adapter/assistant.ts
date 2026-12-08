@@ -8,7 +8,7 @@ const decodeInput = Schema.decodeUnknownEffect(AssistantInput)
 
 export type AskAssistant<R> = (input: DeciderRequest) => Effect.Effect<string, NoEffect, R>
 
-export const askVersionedQuestion = <R>(ask: AskAssistant<R>, receipts: ConversationReceipts, command: Extract<Command, { readonly kind: "execute" }>) =>
+export const askVersionedQuestion = <R>(ask: AskAssistant<R>, receipts: ConversationReceipts, command: Extract<Command, { readonly kind: "execute" }>): Effect.Effect<Outcome, never, R> =>
   Effect.gen(function*() {
     const { question: raw, policy, prompt } = yield* decodeInput(command.input, { onExcessProperty: "error" })
     const question = yield* decodeQuestion(raw)

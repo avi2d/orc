@@ -1,4 +1,4 @@
-import { Clock, Effect, Schema } from "effect"
+import { Clock, Effect, Option, Schema } from "effect"
 import type { AdapterResponseV1 } from "../../shared/dispatch-contract/index"
 import { type Command, ConversationUnavailable, type ConversationReceipts, NoEffect, type Outcome, type ReceiptIdentity, withReceipt } from "./receipts"
 
@@ -46,24 +46,26 @@ const decodeDispatchMessage = Schema.decodeUnknownOption(DispatchMessage)
 const textOf = (content: typeof Content.Type): string =>
   typeof content === "string" ? content : content.flatMap((item) => {
     const fragment = decodeFragment(item)
-    return fragment._tag === "Some" ? [fragment.value.text] : []
+    return Option.isSome(fragment) ? [fragment.value.text] : []
   }).join("")
 
-const messages = (entries: ReadonlyArray<unknown>) => entries.flatMap((entry) => {
+type ChatMessage = { readonly id: string; readonly role: "user" | "assistant" | "orc"; readonly text: string }
+
+const messages = (entries: ReadonlyArray<unknown>): ReadonlyArray<ChatMessage> => entries.flatMap((entry): ReadonlyArray<ChatMessage> => {
   const turn = decodeTurn(entry)
-  if (turn._tag === "Some") {
+  if (Option.isSome(turn)) {
     const text = textOf(turn.value.message.content)
     return text === "" ? [] : [{ id: turn.value.id, role: turn.value.message.role, text }]
   }
   const dispatch = decodeDispatchMessage(entry)
-  return dispatch._tag === "Some" ? [{ id: dispatch.value.id, role: "orc" as const, text: dispatch.value.content }] : []
+  return Option.isSome(dispatch) ? [{ id: dispatch.value.id, role: "orc" as const, text: dispatch.value.content }] : []
 })
 
-type Reading = typeof AdapterResponseV1.Type.observations[number]["reading"]
+export type Reading = typeof AdapterResponseV1.Type.observations[number]["reading"]
 
 const accessPi = <A>(op: () => A) => Effect.try({ try: op, catch: () => new ConversationUnavailable() })
 
-export const readChatMessages = (chat: PiChat, sessionId: string) =>
+export const readChatMessages = (chat: PiChat, sessionId: string): Effect.Effect<Reading> =>
   Effect.gen(function*() {
     const value = yield* accessPi(() => {
       const session = chat.session()
@@ -79,7 +81,7 @@ const readySession = (chat: PiChat, sessionId: string) => {
   const session = chat.session()
   // Pi does not persist custom entries before a user or assistant message.
   return session?.getSessionId() === sessionId && session.getSessionFile() !== undefined &&
-    session.getEntries().some((entry) => decodeTurn(entry)._tag === "Some") ? session : undefined
+    session.getEntries().some((entry) => Option.isSome(decodeTurn(entry))) ? session : undefined
 }
 
 const messageKey = ({ key, fingerprint }: ReceiptIdentity) =>
@@ -88,7 +90,7 @@ const messageKey = ({ key, fingerprint }: ReceiptIdentity) =>
 const findMessage = (entries: ReadonlyArray<unknown>, orcCommand: string, text: string): string | null => {
   for (const entry of entries) {
     const message = decodeDispatchMessage(entry)
-    if (message._tag === "Some" && message.value.details.orcCommand === orcCommand && message.value.content === text) {
+    if (Option.isSome(message) && message.value.details.orcCommand === orcCommand && message.value.content === text) {
       return message.value.id
     }
   }
@@ -124,7 +126,7 @@ const dispatchMessage = (chat: PiChat, sessionId: string, text: string, orcComma
     return yield* missingMessage
   })
 
-export const sendChatMessage = (chat: PiChat, receipts: ConversationReceipts, command: Extract<Command, { readonly kind: "execute" }>) =>
+export const sendChatMessage = (chat: PiChat, receipts: ConversationReceipts, command: Extract<Command, { readonly kind: "execute" }>): Effect.Effect<Outcome> =>
   Effect.gen(function*() {
     const { sessionId, text } = yield* decodeInput(command.input, { onExcessProperty: "error" })
     return yield* withReceipt(receipts, command, [command.operation, sessionId, text], (maySend, identity) =>

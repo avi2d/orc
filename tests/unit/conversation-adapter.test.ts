@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Exit, Layer, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import {
   ConversationUnavailable,
@@ -42,7 +42,7 @@ type Confirmation = "kept" | "stored-then-lost" | "lost"
 const receiptFixture = (confirmation: Confirmation = "kept") => {
   let firstConfirmation = confirmation
   const entries = new Map<string, { readonly fingerprint: string; readonly value?: StoredReceipt }>()
-  const idOf = ({ key }: ReceiptIdentity) => JSON.stringify([key.homeId, key.taskId, key.attemptId, key.action])
+  const idOf = (identity: ReceiptIdentity) => JSON.stringify([identity.key.homeId, identity.key.taskId, identity.key.attemptId, identity.key.action])
   let calls = 0
   const receipts: ConversationReceipts = {
     claim: (identity) => Effect.sync(() => {
@@ -81,7 +81,7 @@ test("does not call either transport or claim a receipt for empty, unsupported, 
   const unsupported = await Effect.runPromise(handle(request([{ ...askCommand, operation: "start-attempt" }], [{ kind: "quota", objectId: "main" }])))
   expect(unsupported.results[0]?.outcome.status).toBe("unsupported")
   expect(unsupported.observations[0]?.reading.status).toBe("unsupported")
-  await expect(Effect.runPromise(handle(request([askCommand]).replace("orc.adapter.request.v1", "orc.adapter.request.v2")))).rejects.toThrow()
+  expect(Exit.isFailure(await Effect.runPromiseExit(handle(request([askCommand]).replace("orc.adapter.request.v1", "orc.adapter.request.v2"))))).toBe(true)
   expect(fixture.calls()).toBe(0)
 })
 
@@ -278,19 +278,27 @@ test("does not hide a confirmed chat send after a lost acknowledgment and sessio
   expect(fixture.sends()).toBe(1)
 })
 
+const chatAdapter = (send: Parameters<typeof chatFixture>[0]) => {
+  const fixture = chatFixture(send)
+  const { receipts } = receiptFixture()
+  return { fixture, handle: makeConversationAdapter({ receipts, chat: fixture.chat }) }
+}
+
+const expectChatRetryConfirmed = async (handle: ReturnType<typeof chatAdapter>["handle"]) => {
+  const retry = await Effect.runPromise(handle(request([chatCommand])))
+  expect(retry.results[0]?.outcome).toEqual({ status: "confirmed", value: { sessionId: "session-1", messageId: "orc-1" } })
+}
+
 const sentMessages = (entries: ReadonlyArray<unknown>) => entries.filter((entry) => typeof entry === "object" && entry !== null && "customType" in entry)
 
 test("does not leave a chat message stuck at unknown after Pi rejected its append", async () => {
-  const fixture = chatFixture((entries, message, attempt) => {
+  const { fixture, handle } = chatAdapter((entries, message, attempt) => {
     if (attempt === 1) return Promise.reject(new Error("ENOSPC: the session file could not be written"))
     append(entries, message)
     return Promise.resolve()
   })
-  const { receipts } = receiptFixture()
-  const handle = makeConversationAdapter({ receipts, chat: fixture.chat })
   expect((await Effect.runPromise(handle(request([chatCommand])))).results[0]?.outcome.status).toBe("unknown")
-  const retry = await Effect.runPromise(handle(request([chatCommand])))
-  expect(retry.results[0]?.outcome).toEqual({ status: "confirmed", value: { sessionId: "session-1", messageId: "orc-1" } })
+  await expectChatRetryConfirmed(handle)
   expect(sentMessages(fixture.entries)).toHaveLength(1)
 })
 
@@ -303,28 +311,25 @@ test("does not leave a chat message stuck at unknown when the session changed af
   let switched = false
   const receipts: ConversationReceipts = {
     ...store.receipts,
-    claim: (identity) => store.receipts.claim(identity).pipe(Effect.tap(() => {
+    claim: (identity) => store.receipts.claim(identity).pipe(Effect.tap(() => Effect.sync(() => {
       if (!switched) fixture.activate("session-2")
       switched = true
-    }))
+    })))
   }
   const handle = makeConversationAdapter({ receipts, chat: fixture.chat })
   expect((await Effect.runPromise(handle(request([chatCommand])))).results[0]?.outcome.status).toBe("unknown")
   expect(fixture.sends()).toBe(0)
   fixture.activate("session-1")
-  const retry = await Effect.runPromise(handle(request([chatCommand])))
-  expect(retry.results[0]?.outcome).toEqual({ status: "confirmed", value: { sessionId: "session-1", messageId: "orc-1" } })
+  await expectChatRetryConfirmed(handle)
   expect(fixture.sends()).toBe(1)
 })
 
 test("does not send again while Pi holds an accepted message during a model turn", async () => {
   const deferred: Array<Parameters<PiChat["sendMessage"]>[0]> = []
-  const fixture = chatFixture((_entries, message) => {
+  const { fixture, handle } = chatAdapter((_entries, message) => {
     deferred.push(message)
     return Promise.resolve()
   })
-  const { receipts } = receiptFixture()
-  const handle = makeConversationAdapter({ receipts, chat: fixture.chat })
   expect((await Effect.runPromise(handle(request([chatCommand])))).results[0]?.outcome.status).toBe("unknown")
   expect((await Effect.runPromise(handle(request([chatCommand])))).results[0]?.outcome.status).toBe("unknown")
   for (const message of deferred.splice(0)) append(fixture.entries, message)

@@ -30,7 +30,7 @@ export interface ConversationReceipts {
 
 type Recoverable<R> = (maySend: boolean, identity: ReceiptIdentity) => Effect.Effect<Schema.Json, ConversationUnavailable | NoEffect, R>
 
-export const withReceipt = <R>(receipts: ConversationReceipts, command: Command, content: ReadonlyArray<string | number>, transport: Recoverable<R>) =>
+export const withReceipt = <R>(receipts: ConversationReceipts, command: Command, content: ReadonlyArray<string | number>, transport: Recoverable<R>): Effect.Effect<Outcome, never, R> =>
   Effect.gen(function*() {
     const fingerprint = createHash("sha256").update(JSON.stringify(content)).digest("hex")
     const identity: ReceiptIdentity = { key: command.key, fingerprint }
