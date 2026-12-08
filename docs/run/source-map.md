@@ -367,6 +367,16 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response, observation, command and result schemas and the strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
 | `packages/run/src/shared/dispatch-contract/records.ts` | The v1 task, attempt, question and command key record schemas |
 
+## shared/dispatch-rules
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/shared/dispatch-rules/index.ts` | The entry that exports the transition rules, described in [Local adapter contract](./dispatch-contract.md#transition-rules) |
+| `packages/run/src/shared/dispatch-rules/tasks.ts` | The rules that reserve a waiting task for a new attempt and close a task |
+| `packages/run/src/shared/dispatch-rules/attempts.ts` | The rule that applies a fresh reading to an attempt and the check of which attempts hold a slot |
+| `packages/run/src/shared/dispatch-rules/questions.ts` | The rule that accepts, replays or refuses an answer and releases a hold with its last answer |
+| `packages/run/src/shared/dispatch-rules/types.ts` | The record and command types the rules share, the refusal shape and the task and question identity checks |
+
 ## shared/lib
 
 | Path | What it holds |
