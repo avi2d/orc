@@ -24,6 +24,7 @@ const rootEntry = [
   "tests/fixtures/situations/herdr/linux-frame.ts",
   "tests/fixtures/qase/preload.ts",
   "tests/e2e/herdr-app/publish-qase.ts",
+  "tests/e2e/review-extraction/compare.ts",
   "tests/fixtures/situations/herdr/native-frame.ts",
   "tests/fixtures/situations/read-clock.ts",
   "tests/fixtures/situations/herdr/settings-reader.ts",
@@ -33,6 +34,7 @@ export default defineConfig({
   entry: rootEntry,
   workspaces: {
   ".": { entry: [...rootEntry, ...DEFAULT_ENTRY] },
+  "packages/review": { entry: ["src/entities/review-agent/index.ts", "scripts/compile.ts", "scripts/fixtures/scripted-launch.ts"] },
   "packages/run": { entry: ["scripts/launch.ts", "scripts/build-heavy-standin.ts", "scripts/bundle.ts", "scripts/patch-knip-jiti.ts", "scripts/sync-run-version.ts"] },
   },
   ignoreIssues: {

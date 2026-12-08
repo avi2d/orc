@@ -22,7 +22,7 @@ const call = (path: ReadonlyArray<string>, positionals: ReadonlyArray<string> = 
 
 const invocations: ReadonlyArray<Invocation> = [
   call(["run"], ["t.md"]),
-  call(["runs"], [], ["--json"]),
+  call(["runs"], [], ["--json"], [], ["--local", "--limit", "20"]),
   call(["runs", "cleanup"], [], ["--apply"]),
   call(["show"], ["r1"]),
   call(["log"], ["r1", "1"]),
@@ -77,7 +77,7 @@ const entryOf = (invocation: Invocation) => {
   return topic.entry
 }
 
-const parserFlags = ["--json", "--local", "--kind", "--delivery", "--branch", "--sandbox", "--token-file", "--provider", "--implementer-model", "--fixer-model", "--implementer-thinking", "--fixer-thinking", "--instructions", "--answer", "--internal", "--machine", "--parent", "--depends-on", "--reason", "--until", "--question", "--expect", "--generation", "--on", "--clear", "--drop", "--basis", "--priority", "--label", "--stdin-label", "--force", "--dry-run", "--all", "--verbose", "--session", "--no-wait", "--landed-in", "--apply", "--replace-parked"]
+const parserFlags = ["--json", "--local", "--kind", "--delivery", "--branch", "--sandbox", "--token-file", "--provider", "--implementer-model", "--fixer-model", "--implementer-thinking", "--fixer-thinking", "--instructions", "--answer", "--internal", "--machine", "--parent", "--depends-on", "--reason", "--until", "--question", "--expect", "--generation", "--on", "--clear", "--drop", "--basis", "--priority", "--label", "--stdin-label", "--force", "--dry-run", "--all", "--verbose", "--session", "--no-wait", "--landed-in", "--apply", "--replace-parked", "--limit", "--after"]
 
 const values = ["", "x", "1", "orc-1", "q=1", "2026-12-01", "ship", "orc", "none", "ask-user", "parked", "yolo-green", "high", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]
 
@@ -87,7 +87,7 @@ const flagPlacements = (invocation: Invocation, probe: ReadonlyArray<string>): A
 }
 
 const parserTakesFlag = (invocation: Invocation, flag: string): boolean =>
-  [invocation.flags, [], [...invocation.flags, ...invocation.companions]].some((flags) =>
+  [invocation.flags, [], ...invocation.companions.map((_, end) => [...invocation.flags, ...invocation.companions.slice(0, end + 1)])].some((flags) =>
     values.some((value) =>
       flagPlacements(invocation, [...flags, flag, ...(value === "" ? [] : [value])]).some((args) => {
         const result = parseArgs(args)
@@ -157,6 +157,12 @@ describe("orc help", () => {
       return { path: invocation.path.join(" "), usageNamesOnlyIt: usage.length > 0 && usage.every((line) => line.replace(/^(Usage:)? +/, "").startsWith("orc " + invocation.path.join(" "))), overview: text.includes("Run a task:") }
     })
     expect(pages).toEqual(invocations.map((invocation) => ({ path: invocation.path.join(" "), usageNamesOnlyIt: true, overview: false })))
+  })
+
+  test("runs help uses the requested count instead of advertising fixed 1000-run pages", () => {
+    const text = helpText(["runs"]).replace(/\s+/g, " ")
+    expect(text).toContain("With --json --local, read up to <count> recorded runs without queued tasks.")
+    expect(text).toContain("The count must be between 1 and 1000.")
   })
 
   test("run help agrees with the resolved host default instead of hiding a nono default", async () => {
