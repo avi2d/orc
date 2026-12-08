@@ -31,14 +31,16 @@ export const runHelp: HelpEntry = {
 }
 
 export const runsHelp: HelpEntry = {
-  usage: ["orc runs [--json [--local]]", "orc runs cleanup"],
+  usage: ["orc runs [--json [--local [--limit <count> [--after <run-id>]]]]", "orc runs cleanup"],
   summary: "List recent runs with their status and PR",
   about: "Lists the recent runs this home recorded, newest first, with each run's project, branch, status and PR.",
   options: [
     { flag: "--json", meaning: "Print the runs as an orc.runs.v1 JSON document." },
-    { flag: "--local", meaning: "With --json, read only this machine's runs." }
+    { flag: "--local", meaning: "With --json, read only this machine's runs." },
+    { flag: "--limit <count>", meaning: "With --json --local, read up to 1000 recorded runs without queued tasks." },
+    { flag: "--after <run-id>", meaning: "With --limit, read the page after this recorded run." }
   ],
-  examples: ["orc runs", "orc runs --json"]
+  examples: ["orc runs", "orc runs --json", "orc runs --json --local --limit 20"]
 }
 
 export const runsCleanupHelp: HelpEntry = {

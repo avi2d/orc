@@ -10,7 +10,7 @@ export type OrcArgs =
   | { readonly kind: "Quota"; readonly json: boolean }
   | { readonly kind: "PrintHelp"; readonly words: ReadonlyArray<string> }
   | { readonly kind: "NoCommand" }
-  | { readonly kind: "ListRuns"; readonly json: boolean; readonly local: boolean }
+  | { readonly kind: "ListRuns"; readonly json: boolean; readonly local: boolean; readonly limit?: number; readonly after?: string }
   | { readonly kind: "CleanupRuns"; readonly apply: boolean }
   | { readonly kind: "ListRefusals"; readonly json: boolean }
   | { readonly kind: "ListMetrics"; readonly json: boolean }
@@ -100,8 +100,15 @@ const parseRunsArgs = (rest: readonly string[]): OrcArgs => {
   if (extra.length === 0) {
     return { kind: "ListRuns", json: true, local: false }
   }
-  if (extra.length === 1 && extra[0] === "--local") {
-    return { kind: "ListRuns", json: true, local: true }
+  if (extra[0] === "--local") {
+    if (extra.length === 1) return { kind: "ListRuns", json: true, local: true }
+    if (extra[1] === "--limit" && /^[1-9][0-9]*$/.test(extra[2] ?? "")) {
+      const limit = Number(extra[2])
+      if (limit <= 1000 && extra.length === 3) return { kind: "ListRuns", json: true, local: true, limit }
+      if (limit <= 1000 && extra.length === 5 && extra[3] === "--after" && extra[4] !== "") {
+        return { kind: "ListRuns", json: true, local: true, limit, after: extra[4] }
+      }
+    }
   }
   return { kind: "UsageError", detail: `unexpected argument: ${extra[0]}` }
 }

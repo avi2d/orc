@@ -59,6 +59,14 @@ export const listRuns = (db: Database, limit = 20): Effect.Effect<ReadonlyArray<
     Effect.map((rows) => rows.map(runRecordOf))
   )
 
+export const listRunsPage = (db: Database, limit: number, after?: string): Effect.Effect<ReadonlyArray<RunRecord>, Schema.SchemaError | SqliteFailure> =>
+  sqlite(() => after === undefined
+    ? db.query(runColumns + " ORDER BY started DESC, id ASC LIMIT ?").all(limit)
+    : db.query(runColumns + " WHERE (started < (SELECT started FROM runs WHERE id = ?) OR (started = (SELECT started FROM runs WHERE id = ?) AND id > ?)) ORDER BY started DESC, id ASC LIMIT ?").all(after, after, after, limit)).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(RunSqlRowSchema))),
+    Effect.map((rows) => rows.map(runRecordOf))
+  )
+
 export const listAllRuns = (db: Database): Effect.Effect<ReadonlyArray<RunRecord>, Schema.SchemaError | SqliteFailure> =>
   sqlite(() => db.query(runColumns + " ORDER BY started DESC, id ASC").all()).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(RunSqlRowSchema))),

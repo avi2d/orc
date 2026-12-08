@@ -20,6 +20,12 @@ It is named in `machines` with its `machine` and its `error`, what it printed or
 
 To print only this machine's runs, run `orc runs --json --local`.
 Poll with `--local` when you read every few seconds.
+To read a page of recorded runs, use `orc runs --json --local --limit 20`.
+The limit must be between 1 and 1000.
+For the next page, add `--after <run-id>` with the last run's `id`.
+Runs with the same start time are ordered by ID.
+The cursor must still exist in the history.
+A page contains recorded runs only, not queued tasks.
 Each run in the `--local` report also gives `title`, the first line of its task file, and `endReason`, the reason it ended.
 Each run's `step` is the step running now, else the step that started last, as an id, name, attempt and status, and `null` before the first step.
 Each run's `state` is `waiting` while a running run's folder holds `asking.json`, else `running`, `succeeded` or `failed` from its status, and a stopped run reads `failed`.
