@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test"
-import { Effect, Result } from "effect"
+import { Effect, Result, type Schema } from "effect"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeTask, decodeAttempt, decodeQuestion, decodeAdapterRequest, decodeAdapterResponse } from "../../packages/run/src/shared/dispatch-contract/index"
 
-const rejected = async (effect: Effect.Effect<unknown, unknown>): Promise<boolean> =>
+const rejected = async (effect: Effect.Effect<unknown, Schema.SchemaError>): Promise<boolean> =>
   Result.isFailure(await Effect.runPromise(Effect.result(effect)))
+
+const decoded = (effect: Effect.Effect<unknown, Schema.SchemaError>): Promise<unknown> => Effect.runPromise(effect)
 
 const commandKey = {
   schema: "orc.command-key.v1",
@@ -74,7 +76,7 @@ for (const probe of [numericProbe, namedProbe]) {
     expect(request.commands).toEqual([answer])
     const response = responseForProbe(probe, request)
 
-    expect(await Effect.runPromise(decodeAdapterResponse(JSON.stringify(response)))).toEqual({
+    expect(await decoded(decodeAdapterResponse(JSON.stringify(response)))).toEqual({
       schema: "orc.adapter.response.v1",
       observations: [{
         schema: "orc.observation.v1",
@@ -132,9 +134,9 @@ test("rejects a task assignment without an attempt, a queue confirmation without
     text: "Which branch?", state: { kind: "answered", words: "Use the existing branch." }
   }
 
-  expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
-  expect(await Effect.runPromise(decodeAttempt(attempt))).toEqual(attempt)
-  expect(await Effect.runPromise(decodeQuestion(question))).toEqual(question)
+  expect(await decoded(decodeTask(task))).toEqual(task)
+  expect(await decoded(decodeAttempt(attempt))).toEqual(attempt)
+  expect(await decoded(decodeQuestion(question))).toEqual(question)
 
   expect(await rejected(decodeTask({ ...task, state: { kind: "assigned" } }))).toBe(true)
   expect(await rejected(decodeAttempt({ ...attempt, state: { kind: "queued" } }))).toBe(true)
@@ -166,11 +168,11 @@ const questionRecord = {
 
 const strictRecordTest = (
   name: string,
-  decode: (input: unknown) => Effect.Effect<unknown, unknown>,
+  decode: (input: unknown) => Effect.Effect<unknown, Schema.SchemaError>,
   record: { readonly schema: string; readonly state: object }
 ) => {
   test(name + " decoding rejects future versions and fields instead of silently dropping them", async () => {
-    expect(await Effect.runPromise(decode(record))).toEqual(record)
+    expect(await decoded(decode(record))).toEqual(record)
     expect(await rejected(decode({ ...record, schema: "orc." + name + ".v2" }))).toBe(true)
     expect(await rejected(decode({ ...record, future: true }))).toBe(true)
     expect(await rejected(decode({ ...record, state: { ...record.state, future: true } }))).toBe(true)
@@ -184,11 +186,11 @@ strictRecordTest("question", decodeQuestion, questionRecord)
 test("task decoding does not discard routing, hierarchy, creation, or hold metadata", async () => {
   for (const kind of ["ship", "scout", "task", "parent", "decision"]) {
     const task = { ...taskRecord, kind }
-    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+    expect(await decoded(decodeTask(task))).toEqual(task)
   }
   for (const by of ["intake", "run"]) {
     const task = { ...taskRecord, split: { ...taskRecord.split, by } }
-    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+    expect(await decoded(decodeTask(task))).toEqual(task)
   }
   for (const field of ["parent", "split", "hold"] as const) {
     expect(await rejected(decodeTask({
@@ -208,11 +210,11 @@ test("decision tasks decode waiting and closed but reject assignment while runna
   expect(await rejected(decodeTask({ ...taskRecord, kind: "decision", state: assignment }))).toBe(true)
   for (const state of [{ kind: "waiting" }, { kind: "closed", outcome: "done", reason: "Answered" }]) {
     const task = { ...taskRecord, kind: "decision", state, hold: null }
-    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+    expect(await decoded(decodeTask(task))).toEqual(task)
   }
   for (const kind of ["ship", "scout", "task", "parent"]) {
     const task = { ...taskRecord, kind, hold: null, state: assignment }
-    expect(await Effect.runPromise(decodeTask(task))).toEqual(task)
+    expect(await decoded(decodeTask(task))).toEqual(task)
   }
 })
 
@@ -223,12 +225,12 @@ test("task-level answers and chat posts retain null command attempts without all
     { kind: "execute", key: { ...key, action: "chat-post-closed" }, operation: "chat-post", input: { text: "Task closed" } }
   ]
   const request = { schema: "orc.adapter.request.v1", queries: [], commands }
-  expect(await Effect.runPromise(decodeAdapterRequest(JSON.stringify(request)))).toEqual(request)
+  expect(await decoded(decodeAdapterRequest(JSON.stringify(request)))).toEqual(request)
   const response = {
     schema: "orc.adapter.response.v1", observations: [],
     results: commands.map((command) => ({ key: command.key, outcome: { status: "confirmed", value: null } }))
   }
-  expect(await Effect.runPromise(decodeAdapterResponse(JSON.stringify(response)))).toEqual(response)
+  expect(await decoded(decodeAdapterResponse(JSON.stringify(response)))).toEqual(response)
   expect(await rejected(decodeAttempt({ ...attemptRecord, attemptId: null }))).toBe(true)
   expect(await rejected(decodeTask({ ...taskRecord, state: { kind: "assigned", attemptId: null } }))).toBe(true)
 })
@@ -239,7 +241,7 @@ for (const status of ["fresh", "stale"]) {
       schema: "orc.observation.v1", kind: "attempt", objectId: "314", reading: { status, observedAt, value: "queued" }
     }
     const response = { schema: "orc.adapter.response.v1", observations: [observation], results: [] }
-    expect(await Effect.runPromise(decodeAdapterResponse(JSON.stringify(response)))).toEqual(response)
+    expect(await decoded(decodeAdapterResponse(JSON.stringify(response)))).toEqual(response)
     const invalid = { ...response, observations: [{ ...observation, reading: { status, value: "queued" } }] }
     expect(await rejected(decodeAdapterResponse(JSON.stringify(invalid)))).toBe(true)
   })
