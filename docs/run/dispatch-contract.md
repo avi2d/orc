@@ -90,7 +90,7 @@ Unavailable proposal data produces an `unknown` reading, not a fresh value with 
 These worked examples define equivalent readings for both adapters.
 All examples have head checks for the same commit and target branch `main`.
 
-| Case | GitHub facts | GitLab facts | Shared result |
+| Case | [GitHub](https://github.com) facts | GitLab facts | Shared result |
 | --- | --- | --- | --- |
 | Ready | `OPEN`, not draft, `MERGEABLE`, `CLEAN`, approved, `SUCCESS` | `opened`, not draft, `mergeable`, `success` | `open`, `SUCCESS`, `yes/ready` |
 | Draft with green checks | Ready facts with `isDraft: true` | Ready facts with `draft: true` | `open`, `SUCCESS`, `no/draft` |

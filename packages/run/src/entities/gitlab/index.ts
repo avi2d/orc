@@ -1,7 +1,7 @@
-import { Clock, Effect, Schema } from "effect"
+import { Clock, Effect, Option, Schema } from "effect"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest } from "../../shared/dispatch-contract/index"
-import { makeApi, type Proposal, Sha } from "./api"
-import { makeGit } from "./git"
+import { type Api, makeApi, type Proposal, Sha } from "./api"
+import { type Git, makeGit } from "./git"
 import { proposalFact } from "./facts"
 
 const ProjectUrl = Schema.URLFromString.check(Schema.makeFilter((url) =>
@@ -44,12 +44,12 @@ const sameBranches = (proposal: Proposal, publication: Publication): boolean =>
   proposal.source_project_id === proposal.target_project_id
   && proposal.source_branch === publication.sourceBranch && proposal.target_branch === publication.targetBranch
 
-const publish = (settings: Settings, api: ReturnType<typeof makeApi>, git: ReturnType<typeof makeGit>, prefix: string) =>
-  Effect.fnUntraced(function*(publication: Publication, homeId: string): Effect.fn.Return<Outcome, never, Effect.Services<ReturnType<typeof git.read>>> {
+const publish = (settings: Settings, api: Api, git: Git, prefix: string) =>
+  Effect.fnUntraced(function*(publication: Publication, homeId: string): Effect.fn.Return<Outcome, never, Effect.Services<ReturnType<Git["read"]>>> {
     const { sourceBranch, targetBranch, headSha, title } = publication
     return yield* Effect.gen(function*() {
       const home = yield* decodeHomeBranchComponent(homeId).pipe(Effect.option)
-      if (home._tag === "None" || !sourceBranch.startsWith(settings.sourceBranchPrefix + home.value + "/")
+      if (Option.isNone(home) || !sourceBranch.startsWith(settings.sourceBranchPrefix + home.value + "/")
         || sourceBranch === targetBranch || targetBranch !== settings.targetBranch) {
         return rejection("Publication is outside the home source branches or configured target branch")
       }
@@ -75,10 +75,16 @@ const publish = (settings: Settings, api: ReturnType<typeof makeApi>, git: Retur
         return unknownPublication
       }
       return { status: "confirmed", value: { objectId: prefix + proposal.iid, headSha } } satisfies Outcome
-    }).pipe(Effect.catch(() => Effect.succeed(unknownPublication)))
+    }).pipe(Effect.catchTags({
+      GitLabReadError: () => Effect.succeed(unknownPublication),
+      GitRefError: () => Effect.succeed(unknownPublication),
+      RunnerError: () => Effect.succeed(unknownPublication),
+      SchemaError: () => Effect.succeed(unknownPublication),
+      TimeoutError: () => Effect.succeed(unknownPublication)
+    }))
   })
 
-const read = (api: ReturnType<typeof makeApi>, prefix: string) =>
+const read = (api: Api, prefix: string) =>
   Effect.fnUntraced(function*(objectId: string): Effect.fn.Return<Reading> {
     const iid = Number(objectId.slice(prefix.length))
     if (!Number.isSafeInteger(iid) || iid < 1 || objectId !== prefix + iid) return unknownReading
@@ -90,7 +96,11 @@ const read = (api: ReturnType<typeof makeApi>, prefix: string) =>
       return {
         status: "fresh", observedAt, value: proposalFact(mr)
       } satisfies Reading
-    }).pipe(Effect.catch(() => Effect.succeed(unknownReading)))
+    }).pipe(Effect.catchTags({
+      GitLabReadError: () => Effect.succeed(unknownReading),
+      SchemaError: () => Effect.succeed(unknownReading),
+      TimeoutError: () => Effect.succeed(unknownReading)
+    }))
   })
 
 const runAdapter = (settings: Settings, readToken: () => string | undefined, transport: Parameters<typeof makeApi>[2]) => {
@@ -121,5 +131,9 @@ const runAdapter = (settings: Settings, readToken: () => string | undefined, tra
   })))
 }
 
-export const makeGitLabAdapter = (settings: unknown, readToken: () => string | undefined, transport: Parameters<typeof makeApi>[2] = fetch) =>
+type Adapter = ReturnType<typeof runAdapter>
+
+export const makeGitLabAdapter = (
+  settings: unknown, readToken: () => string | undefined, transport: Parameters<typeof makeApi>[2] = fetch
+): Effect.Effect<Adapter, Schema.SchemaError> =>
   decodeSettings(settings, strict).pipe(Effect.map((decoded) => runAdapter(decoded, readToken, transport)))

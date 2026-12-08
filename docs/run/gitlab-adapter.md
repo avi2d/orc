@@ -11,7 +11,7 @@ The installed CLI and beat do not call this adapter.
 | Field | Value |
 | --- | --- |
 | `projectUrl` | An HTTPS project URL without credentials, a query, or a `.git` suffix. Nested groups are supported. |
-| `checkout` | The path to a trusted Git checkout that contains the commit to publish. Git uses the checkout's configured credentials. |
+| `checkout` | The path to a trusted [Git](https://git-scm.com) checkout that contains the commit to publish. Git uses the checkout's configured credentials. |
 | `targetBranch` | The only branch that the adapter accepts as a merge request target. |
 | `sourceBranchPrefix` | The prefix for Orc-owned branches, such as `orc/`. |
 

@@ -1,4 +1,4 @@
-import { type Effect, Schema } from "effect"
+import { type Effect, Exit, Schema } from "effect"
 import { AttemptV1, CommandKeyV1, EpochMilliseconds, Id, QuestionRevision, QuestionV1, TaskV1 } from "./records"
 
 export const ProposalV1 = Schema.Struct({
@@ -24,7 +24,8 @@ export const proposalMergeability = (
   state !== "open" ? { status: "no", reason: state }
     : draft ? { status: "no", reason: "draft" } : mergeable
 
-const isProposal = Schema.is(ProposalV1)
+const decodeProposal = Schema.decodeUnknownExit(ProposalV1)
+const isProposal = (value: unknown) => Exit.isSuccess(decodeProposal(value, { onExcessProperty: "error" }))
 const Query = Schema.Struct({ kind: Id, objectId: Id })
 const Observed = Schema.Struct({ observedAt: EpochMilliseconds, value: Schema.Json })
 const NoObservation = Schema.Struct({ reason: Id })

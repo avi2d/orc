@@ -1,4 +1,4 @@
-import { Duration, Effect, Schema } from "effect"
+import { type Cause, Duration, Effect, Schema } from "effect"
 
 export const Sha = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/))
 const PositiveId = Schema.Int.check(Schema.isGreaterThan(0))
@@ -25,8 +25,15 @@ export type Proposal = typeof Proposal.Type
 class GitLabReadError extends Schema.TaggedError<GitLabReadError>()("GitLabReadError", {}) {}
 
 type Transport = (url: URL, options: RequestInit) => Promise<Response>
+type Read<A> = Effect.Effect<A, GitLabReadError | Cause.TimeoutError | Schema.SchemaError>
 
-export const makeApi = (project: URL, readToken: () => string | undefined, transport: Transport) => {
+export type Api = {
+  readonly list: (source: string, target: string) => Read<ReadonlyArray<Proposal>>
+  readonly create: (source: string, target: string, title: string) => Read<Proposal>
+  readonly read: (iid: number) => Read<typeof ProposalDetail.Type>
+}
+
+export const makeApi = (project: URL, readToken: () => string | undefined, transport: Transport): Api => {
   const collection = new URL("/api/v4/projects/" + encodeURIComponent(project.pathname.slice(1)) + "/merge_requests", project)
   const request = (url: URL, body?: Record<string, string>) =>
     Effect.tryPromise({

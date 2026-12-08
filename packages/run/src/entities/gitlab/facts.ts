@@ -15,6 +15,7 @@ const checkState = (status: string | undefined): Proposal["checkState"] => {
     case "preparing":
     case "waiting_for_resource":
     case "running": return "PENDING"
+    case undefined:
     default: return null
   }
 }
@@ -28,12 +29,19 @@ const mergeability = (status: string): Proposal["mergeable"] => {
     case "ci_must_pass":
     case "ci_still_running": return { status: "no", reason: "checks" }
     case "draft_status": return { status: "no", reason: "draft" }
+    case "blocked_status":
+    case "commits_status":
     case "discussions_not_resolved":
     case "external_status_checks":
     case "jira_association_missing":
+    case "locked_lfs_files":
+    case "locked_paths":
+    case "merge_request_blocked":
+    case "merge_time":
     case "need_rebase":
     case "security_policy_violations":
-    case "status_checks_must_pass": return { status: "no", reason: "restricted" }
+    case "status_checks_must_pass":
+    case "title_regex": return { status: "no", reason: "restricted" }
     default: return { status: "unknown", reason: "unknown" }
   }
 }

@@ -9,10 +9,7 @@ import runManifest from "../../packages/run/package.json" with { type: "json" }
 const packageDir = new URL("../../packages/run/", import.meta.url).pathname
 const repoRoot = new URL("../../", import.meta.url).pathname
 
-const PackReport = Schema.Tuple([Schema.Struct({
-  filename: Schema.String,
-  files: Schema.Array(Schema.Struct({ path: Schema.String }))
-})])
+const PackReport = Schema.Tuple([Schema.Struct({ filename: Schema.String, files: Schema.Array(Schema.Struct({ path: Schema.String })) })])
 
 const packedTarball = (): { readonly files: ReadonlyArray<string>; readonly tarball: string } => {
   const result = Bun.spawnSync(["npm", "pack", "--dry-run", "--json"], { cwd: packageDir, timeout: 60_000 })
@@ -221,10 +218,7 @@ const expectedFiles = [
   "src/entities/github-read/address.ts",
   "src/entities/github-read/facts.ts",
   "src/entities/github-read/index.ts",
-  "src/entities/gitlab/api.ts",
-  "src/entities/gitlab/facts.ts",
-  "src/entities/gitlab/git.ts",
-  "src/entities/gitlab/index.ts",
+  ...["api", "facts", "git", "index"].map((name) => "src/entities/gitlab/" + name + ".ts"),
   "src/features/heavy-commands/heavy-cli.ts",
   "src/entities/heavy-queue/heavy-setup.ts",
   "src/entities/heavy-queue/heavy-agent-wrapper.ts",

@@ -1,5 +1,6 @@
-import { Duration, Effect, Schema } from "effect"
-import { capture } from "../../shared/process/index"
+import { type Cause, Duration, Effect, Schema } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
+import { capture, type RunnerError } from "../../shared/process/index"
 import { Sha } from "./api"
 
 class GitRefError extends Schema.TaggedError<GitRefError>()("GitRefError", {}) {}
@@ -7,7 +8,15 @@ class GitRefError extends Schema.TaggedError<GitRefError>()("GitRefError", {}) {
 const decodeSha = Schema.decodeUnknownEffect(Sha)
 const gitTimeout = Duration.seconds(30)
 
-export const makeGit = (checkout: string, project: URL) => {
+type Remote<A, E = never> =
+  Effect.Effect<A, E | GitRefError | RunnerError | Cause.TimeoutError, ChildProcessSpawner.ChildProcessSpawner>
+
+export type Git = {
+  readonly read: (ref: string) => Remote<string | null, Schema.SchemaError>
+  readonly create: (ref: string, sha: string) => Remote<void>
+}
+
+export const makeGit = (checkout: string, project: URL): Git => {
   const remote = project.href + ".git"
   const git = (args: ReadonlyArray<string>) =>
     capture(["git", "-C", checkout, "-c", "http.followRedirects=false", ...args], null, {

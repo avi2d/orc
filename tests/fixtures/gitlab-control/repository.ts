@@ -13,7 +13,7 @@ const projectId = 1003
 const iid = 12
 const listPath = "/api/v4/projects/group%2Fsubgroup%2Fcontrol/merge_requests"
 export const objectId = projectUrl + "/-/merge_requests/" + iid
-export const sourceBranch = "orc/home-a/task"
+const sourceBranch = "orc/home-a/task"
 const ref = "refs/heads/" + sourceBranch
 
 const git = (repo: string, ...args: string[]) => {
@@ -22,7 +22,7 @@ const git = (repo: string, ...args: string[]) => {
   return reply.stdout.toString().trim()
 }
 
-export const withControlRepository = async (run: (repo: ReturnType<typeof setup>) => Promise<void>) => {
+export const withControlRepository = async (run: (repo: ReturnType<typeof setup>) => Promise<void>): Promise<void> => {
   const folder = mkdtempSync(join(tmpdir(), "orc-gitlab-"))
   try {
     await run(setup(folder))
@@ -84,7 +84,7 @@ const setup = (folder: string) => {
     const response = yield* adapter(message)
     return yield* decodeAdapterResponse(JSON.stringify(response))
   }).pipe(Effect.provide(BunServices.layer)))
-  const publishCommand = (homeId = "home-a"): Request["commands"][number] => ({
+  const publishCommand = (homeId = "home-a"): Extract<Request["commands"][number], { kind: "execute" }> => ({
     kind: "execute", operation: "publish",
     key: { schema: "orc.command-key.v1", homeId, taskId: "task", attemptId: "first", action: "publish" },
     input: { sourceBranch, targetBranch: "main", title: "Control change", headSha }
@@ -92,5 +92,5 @@ const setup = (folder: string) => {
   return { requests, remoteRef, state, send, publishCommand, headSha, baseSha }
 }
 
-export const message = (queries: Request["queries"] = [], commands: Request["commands"] = []) =>
+export const message = (queries: Request["queries"] = [], commands: Request["commands"] = []): string =>
   JSON.stringify({ schema: "orc.adapter.request.v1", queries, commands } satisfies Request)

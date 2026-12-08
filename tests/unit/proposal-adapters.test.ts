@@ -120,19 +120,30 @@ test("missing checks do not become successful checks", async () => {
 
 test("proposal reads do not replace the legacy GitHub pull-request representation", async () => {
   const [gh] = await readBoth(github, gitlab, ["proposal", "pull-request", "proposal"])
-  expect(gh?.observations[0]?.reading).toMatchObject({ status: "fresh", value: ready })
-  expect(gh?.observations[1]?.reading).toMatchObject({
+  expect(gh.observations[0]?.reading).toMatchObject({ status: "fresh", value: ready })
+  expect(gh.observations[1]?.reading).toMatchObject({
     status: "fresh", value: {
       state: "OPEN", headRefOid: sha, baseRefName: "main", mergeable: "MERGEABLE",
       mergeCommit: null, mergedAt: null, headCi: { checkState: "SUCCESS" }
     }
   })
-  expect(gh?.observations[2]?.reading).toEqual(gh?.observations[0]?.reading)
+  expect(gh.observations[2]?.reading).toEqual(gh.observations[0]?.reading)
 })
+
+for (const status of [
+  "blocked_status", "commits_status", "locked_lfs_files", "locked_paths", "merge_request_blocked", "merge_time", "title_regex"
+]) {
+  test(`GitLab ${status} is a restriction and not an unknown reading`, async () => {
+    const [, response] = await readBoth(github, { ...gitlab, detailed_merge_status: status })
+    expect(response.observations[0]?.reading).toMatchObject({
+      status: "fresh", value: { mergeable: { status: "no", reason: "restricted" } }
+    })
+  })
+}
 
 test("locked GitLab proposals do not become mergeable", async () => {
   const [, gl] = await readBoth(github, { ...gitlab, state: "locked" })
-  expect(gl?.observations[0]?.reading).toMatchObject({
+  expect(gl.observations[0]?.reading).toMatchObject({
     status: "fresh", value: { state: "locked", mergeable: { status: "no", reason: "locked" } }
   })
 })
@@ -141,21 +152,21 @@ test("unrecognized provider statuses do not become success or merge permission",
   const [, gl] = await readBoth(github, {
     ...gitlab, detailed_merge_status: "unrecognized", head_pipeline: { sha, status: "unrecognized" }
   })
-  expect(gl?.observations[0]?.reading).toMatchObject({
+  expect(gl.observations[0]?.reading).toMatchObject({
     status: "fresh", value: { checkState: null, mergeable: { status: "unknown", reason: "unknown" } }
   })
 })
 
 test("skipped GitLab checks do not become passing checks", async () => {
   const [, gl] = await readBoth(github, { ...gitlab, head_pipeline: { sha, status: "skipped" } })
-  expect(gl?.observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: null } })
+  expect(gl.observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: null } })
 })
 
 test("GitHub check errors do not become passing checks", async () => {
   const [gh] = await readBoth({
     ...github, commits: { nodes: [{ commit: { oid: sha, statusCheckRollup: { state: "ERROR" } } }] }
   }, gitlab)
-  expect(gh?.observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: "ERROR" } })
+  expect(gh.observations[0]?.reading).toMatchObject({ status: "fresh", value: { checkState: "ERROR" } })
 })
 
 test("malformed provider data does not become a fresh proposal", async () => {
@@ -168,7 +179,9 @@ for (const status of ["fresh", "stale"]) {
   test(`${status} proposal envelopes do not accept provider-specific or incomplete values`, async () => {
     for (const value of [
       { state: "opened", headSha: sha, targetBranch: "main", checkStatus: "success" },
-      { ...ready, mergeable: { status: "yes", reason: "approval" } }
+      { ...ready, mergeable: { status: "yes", reason: "approval" } },
+      { ...ready, checkStatus: "success" },
+      { ...ready, mergeable: { ...ready.mergeable, detailedMergeStatus: "mergeable" } }
     ]) {
       const result = await Effect.runPromise(Effect.result(decodeAdapterResponse(JSON.stringify({
         schema: "orc.adapter.response.v1", results: [],
