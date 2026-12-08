@@ -1,4 +1,4 @@
-import { type Duration, Effect, FileSystem, Path, Redacted, Schema, Stream } from "effect"
+import { type Cause, type Duration, Effect, FileSystem, Path, type PlatformError, Redacted, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { reviewProfile } from "./profile"
 
@@ -9,7 +9,15 @@ export interface ReviewAgentInstall {
   // Pi's grep and find tools run these by name from PATH: ripgrep must be named rg, fd must be named fd or fdfind.
   readonly rg: string
   readonly fd: string
+  // Read grants for the runtime. They must also cover the shared libraries and loader that rg and fd need: the launch
+  // runs both with --version under the sandbox first and refuses to start when either fails.
   readonly runtimeReadDirs: ReadonlyArray<string>
+}
+
+export interface ReviewAgentReply {
+  readonly stdout: string
+  readonly stderr: string
+  readonly exitCode: number
 }
 
 export interface ReviewAgentRequest {
@@ -20,10 +28,14 @@ export interface ReviewAgentRequest {
   readonly timeout: Duration.Input
   // Machine-owned Pi model config, never taken from the review copy. It can reference $ORC_REVIEW_PI_API_KEY.
   readonly modelsJson?: string
-  readonly apiKey?: Redacted.Redacted<string>
+  readonly apiKey?: Redacted.Redacted
 }
 
 export class ReviewAgentPathError extends Schema.TaggedError<ReviewAgentPathError>()("ReviewAgentPathError", {
+  message: Schema.String
+}) {}
+
+export class ReviewAgentPreflightError extends Schema.TaggedError<ReviewAgentPreflightError>()("ReviewAgentPreflightError", {
   message: Schema.String
 }) {}
 
@@ -59,12 +71,12 @@ const searchToolDir = Effect.fnUntraced(function*(tool: string, names: ReadonlyA
   if (dir.includes(":")) {
     return yield* new ReviewAgentPathError({ message: "Review agent cannot put " + tool + " on PATH from a folder whose name holds a colon: " + dir })
   }
-  return dir
+  return { command: real, dir }
 })
 
 const launchPaths = Effect.fnUntraced(function*(install: ReviewAgentInstall, request: ReviewAgentRequest) {
   const path = yield* Path.Path
-  const [copy, scratchParent, nono, pi, piEntry, rgDir, fdDir, runtimeDirs] = yield* Effect.all([
+  const [copy, scratchParent, nono, pi, piEntry, rg, fd, runtimeDirs] = yield* Effect.all([
     literalPath(request.copy),
     literalPath(request.scratchParent),
     literalPath(install.nono),
@@ -75,13 +87,13 @@ const launchPaths = Effect.fnUntraced(function*(install: ReviewAgentInstall, req
     Effect.forEach(install.runtimeReadDirs, literalPath)
   ])
   const piCommand = piEntry === null ? [pi] : [pi, piEntry]
-  const toolDirs = [...new Set([rgDir, fdDir])]
+  const toolDirs = [...new Set([rg.dir, fd.dir])]
   for (const outside of [scratchParent, nono, ...piCommand, ...toolDirs, ...runtimeDirs]) {
     if (inside(path, copy, outside)) {
       return yield* new ReviewAgentPathError({ message: "Review agent runtime and scratch must be outside the review copy: " + outside })
     }
   }
-  return { copy, scratchParent, nono, piCommand, toolDirs, runtimeDirs }
+  return { copy, scratchParent, nono, piCommand, rg: rg.command, fd: fd.command, toolDirs, runtimeDirs }
 })
 
 const openAgent = Effect.fnUntraced(function*(install: ReviewAgentInstall, request: ReviewAgentRequest) {
@@ -100,38 +112,78 @@ const openAgent = Effect.fnUntraced(function*(install: ReviewAgentInstall, reque
   }
   yield* fs.writeFileString(profile, JSON.stringify(reviewProfile(roots.copy, state, [...roots.toolDirs, ...roots.runtimeDirs], [...roots.piCommand, prompt])), { mode: 0o600 })
 
-  return ChildProcess.make(roots.nono, [
-    "wrap", "--silent", "--profile", profile, "--",
-    ...roots.piCommand,
-    "--agent-dir", state, "--model", request.model,
-    "--print", "--no-session", "--offline", "--no-approve",
-    "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
-    "--tools", "read,grep,find,ls",
-    "--", "@" + prompt
-  ], {
-    cwd: roots.copy,
-    env: {
-      HOME: home,
-      TMPDIR: state,
-      PATH: [...roots.toolDirs, "/usr/bin", "/bin"].join(":"),
-      ...(request.apiKey === undefined ? {} : { ORC_REVIEW_PI_API_KEY: Redacted.value(request.apiKey) })
-    },
-    extendEnv: false,
-    stdin: "ignore",
-    forceKillAfter: "1 second"
-  })
+  const sandboxed = (argv: ReadonlyArray<string>) =>
+    ChildProcess.make(roots.nono, ["wrap", "--silent", "--profile", profile, "--", ...argv], {
+      cwd: roots.copy,
+      env: {
+        HOME: home,
+        TMPDIR: state,
+        PATH: [...roots.toolDirs, "/usr/bin", "/bin"].join(":"),
+        ...(request.apiKey === undefined ? {} : { ORC_REVIEW_PI_API_KEY: Redacted.value(request.apiKey) })
+      },
+      extendEnv: false,
+      stdin: "ignore",
+      forceKillAfter: "1 second"
+    })
+
+  return {
+    searchTools: [
+      { tool: "ripgrep", command: roots.rg, banner: "ripgrep " },
+      { tool: "fd", command: roots.fd, banner: "fd " }
+    ],
+    sandboxed,
+    agent: sandboxed([
+      ...roots.piCommand,
+      "--agent-dir", state, "--model", request.model,
+      "--print", "--no-session", "--offline", "--no-approve",
+      "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
+      "--tools", "read,grep,find,ls",
+      "--", "@" + prompt
+    ])
+  }
 })
 
-export const runReviewAgent = (install: ReviewAgentInstall, request: ReviewAgentRequest) =>
-  Effect.scoped(Effect.gen(function*() {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const command = yield* openAgent(install, request)
-    const handle = yield* spawner.spawn(command)
-    const [stdout, stderr, code] = yield* Effect.all([
-      handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
-      handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
-      handle.exitCode
-    ], { concurrency: "unbounded" })
-    const exitCode: number = code
-    return { stdout, stderr, exitCode }
-  })).pipe(Effect.timeout(request.timeout))
+const capture = Effect.fnUntraced(function*(command: ChildProcess.Command) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const handle = yield* spawner.spawn(command)
+  const [stdout, stderr, code] = yield* Effect.all([
+    handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
+    handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
+    handle.exitCode
+  ], { concurrency: "unbounded" })
+  const exitCode: number = code
+  return { stdout, stderr, exitCode } satisfies ReviewAgentReply
+})
+
+// Pi counts any rg or fd that spawns as present, so an aborted one would leave the reviewer without search and no error.
+const requireSearchTool = Effect.fnUntraced(function*(
+  sandboxed: (argv: ReadonlyArray<string>) => ChildProcess.Command,
+  search: { readonly tool: string, readonly command: string, readonly banner: string }
+) {
+  const probe = yield* capture(sandboxed([search.command, "--version"]))
+  if (probe.exitCode !== 0 || !probe.stdout.startsWith(search.banner)) {
+    return yield* new ReviewAgentPreflightError({
+      message: "Review agent cannot start: " + search.tool + " at " + search.command + " failed `--version` under the sandbox (exit " +
+        probe.exitCode + ", stdout " + JSON.stringify(probe.stdout.trim()) + ", stderr " + JSON.stringify(probe.stderr.trim()) +
+        "). Add the folders of its shared libraries and loader to runtimeReadDirs."
+    })
+  }
+})
+
+const reviewAgentEffect = Effect.fnUntraced(function*(install: ReviewAgentInstall, request: ReviewAgentRequest) {
+  const { searchTools, sandboxed, agent } = yield* openAgent(install, request)
+  for (const search of searchTools) {
+    yield* requireSearchTool(sandboxed, search)
+  }
+  return yield* capture(agent)
+})
+
+export const runReviewAgent = (
+  install: ReviewAgentInstall,
+  request: ReviewAgentRequest
+): Effect.Effect<
+  ReviewAgentReply,
+  PlatformError.PlatformError | ReviewAgentPathError | ReviewAgentPreflightError | Cause.TimeoutError,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> =>
+  Effect.scoped(reviewAgentEffect(install, request)).pipe(Effect.timeout(request.timeout))

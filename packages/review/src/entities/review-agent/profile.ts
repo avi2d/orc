@@ -36,12 +36,26 @@ const systemReadFiles = [
   "/etc/ssl/openssl.cnf"
 ]
 
+interface ReviewProfile {
+  readonly meta: { readonly name: string, readonly description: string }
+  readonly groups: { readonly exclude: ReadonlyArray<string> }
+  readonly security: { readonly signal_mode: string, readonly capability_elevation: boolean }
+  readonly filesystem: {
+    readonly allow: ReadonlyArray<string>
+    readonly read: ReadonlyArray<string>
+    readonly read_file: ReadonlyArray<string>
+    readonly write_file: ReadonlyArray<string>
+  }
+  readonly workdir: { readonly access: string }
+  readonly unsafe_macos_seatbelt_rules: ReadonlyArray<string>
+}
+
 export const reviewProfile = (
   copy: string,
   state: string,
   runtimeDirs: ReadonlyArray<string>,
   inputFiles: ReadonlyArray<string>
-) => ({
+): ReviewProfile => ({
   meta: { name: "orc-review", description: "Read the review copy without changing it" },
   groups: { exclude: implicitGroups },
   security: { signal_mode: "isolated", capability_elevation: false },

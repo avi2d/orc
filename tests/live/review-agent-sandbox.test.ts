@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { exists, mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { nonoFixtureRoot } from "../lib/nono-home"
-import { start, withReviewProbe } from "../lib/review-agent-compiled"
+import { start, withReviewProbe } from "../e2e/lib/review-agent-compiled"
 
 const writeProbe = `#!/bin/sh
 set -eu

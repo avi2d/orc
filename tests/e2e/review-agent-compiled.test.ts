@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import { readdir, realpath, writeFile } from "node:fs/promises"
+import { exists, readdir, realpath, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { start, withReviewProbe } from "../lib/review-agent-compiled"
+import { searchToolStub, start, withReviewProbe } from "./lib/review-agent-compiled"
 
 const scriptedPi = `#!/bin/sh
 set -eu
@@ -55,5 +55,24 @@ test.skipIf(process.platform === "win32")("the compiled launch refuses to start 
     expect(misnamedFd.stdout.toString()).toBe("")
     expect(misnamedFd.stderr.toString()).toContain("needs fd named fd or fdfind")
     expect(await readdir(bin)).not.toContain("launched")
+    expect(await readdir(scratch)).toEqual([])
+  }), 60_000)
+
+test.skipIf(process.platform === "win32")("the compiled launch refuses to start Pi when a search tool aborts under the sandbox instead of counting it as present", () =>
+  withReviewProbe(tmpdir(), "#!/bin/sh\ntouch \"$(dirname \"$0\")/pi-ran\"\n", "fixture reply\n", async ({ binary, bin, copy, scratch, pi, rg, fd }) => {
+    const nono = join(bin, "nono")
+    await writeFile(nono, scriptedNono, { mode: 0o700 })
+    await writeFile(rg, "#!/bin/sh\necho 'dyld: Library not loaded: libpcre2-8.0.dylib' >&2\nexit 134\n", { mode: 0o700 })
+    const aborted = start([binary, copy, scratch, nono, pi, rg, fd], copy, { PATH: bin })
+    expect(aborted.exitCode).not.toBe(0)
+    expect(aborted.stdout.toString()).toBe("")
+    expect(aborted.stderr.toString()).toContain("ripgrep at " + (await realpath(rg)) + " failed `--version` under the sandbox (exit 134")
+    expect(aborted.stderr.toString()).toContain("libpcre2-8.0.dylib")
+    expect(await exists(join(bin, "pi-ran"))).toBe(false)
+    await writeFile(rg, searchToolStub("not ripgrep"), { mode: 0o700 })
+    const wrongBanner = start([binary, copy, scratch, nono, pi, rg, fd], copy, { PATH: bin })
+    expect(wrongBanner.exitCode).not.toBe(0)
+    expect(wrongBanner.stderr.toString()).toContain("ripgrep at")
+    expect(await exists(join(bin, "pi-ran"))).toBe(false)
     expect(await readdir(scratch)).toEqual([])
   }), 60_000)

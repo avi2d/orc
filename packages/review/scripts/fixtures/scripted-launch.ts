@@ -3,9 +3,6 @@ import { Console, Effect } from "effect"
 import { runReviewAgent } from "../../src/entities/review-agent/index"
 
 const [, , copy, scratchParent, nono, pi, rg, fd] = process.argv
-if (copy === undefined || scratchParent === undefined || nono === undefined || pi === undefined || rg === undefined || fd === undefined) {
-  process.exit(2)
-}
 
 const launch = runReviewAgent({ nono, pi, rg, fd, runtimeReadDirs: [] }, {
   copy,
