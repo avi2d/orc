@@ -1,12 +1,5 @@
+import { ReviewRange } from "@avi2dg/orc-schema"
 import { Schema } from "effect"
-
-const CommitSha = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u))
-
-export const ReviewRange = Schema.Struct({
-  base: CommitSha,
-  mergeBase: CommitSha,
-  head: CommitSha
-})
 
 const ReviewerSlot = Schema.Struct({
   slot: Schema.NonEmptyString,
