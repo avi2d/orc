@@ -39,8 +39,8 @@ const fixture = (fault?: Fault, finish: Effect.Effect<void> = Effect.void) => {
         ? Effect.fail(new ReviewProofUnavailable())
         : Effect.succeed({ kind: "accepted" })
     }),
-    save: (key, value) => Effect.suspend(() => {
-      const identity = id(key)
+    save: (saved, value) => Effect.suspend(() => {
+      const identity = id(saved)
       const stored = records.get(identity)
       if (stored === undefined || stored.result !== undefined) throw new Error("save requires a pending acceptance")
       if (fault !== "lost-result") records.set(identity, { ...stored, result: value })
