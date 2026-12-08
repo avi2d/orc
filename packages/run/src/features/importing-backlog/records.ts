@@ -1,4 +1,5 @@
 import { Result } from "effect"
+import { holdPassesAt } from "../../entities/attention/index"
 import { BacklogError, type HoldQuestion, type ParkedQuestion, type TaskRecord } from "../../entities/backlog/index"
 import type { LegacySnapshot, QuestionRecord, TaskRecord as DispatchTask } from "../../entities/dispatch-store/index"
 
@@ -44,7 +45,7 @@ export const convertTask = (record: TaskRecord, homeId: string) => Result.gen(fu
   }
   const createdAt = time(created)
   const heldAt = time(hold?.at ?? null)
-  const until = time(hold?.until ?? null)
+  const until = hold === null || hold.until === null ? null : holdPassesAt(hold.until)
   if ([createdAt, heldAt, until].some((date) => date !== null && (!Number.isSafeInteger(date) || date < 0)) || createdAt === null) {
     return yield* failure(`${id} has an invalid or timezone-ambiguous task or hold date`)
   }

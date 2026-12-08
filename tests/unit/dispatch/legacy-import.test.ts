@@ -65,7 +65,7 @@ test("two imports of a copy match and retain links, open questions, answers and 
       const parent = { ...ref, taskId: "orc-3" }
       expect(ok(store.getTask(ref))).toMatchObject({
         body: "Keep this body.\n", parent, dependsOn: [parent], priority: 0, state: { kind: "waiting" },
-        hold: { until: Date.UTC(2026, 11, 1), questions: [{ questionId: "region", questionRevision: 1 }] }
+        hold: { until: new Date(2026, 11, 2).getTime(), questions: [{ questionId: "region", questionRevision: 1 }] }
       })
       expect(ok(store.listClosedTasks())).toMatchObject([{ taskId: "orc-3", state: { kind: "closed", outcome: "dropped" } }])
       expect(ok(store.listOpenQuestions())).toMatchObject([{ text: "Which region?", questionId: "region" }])
@@ -81,6 +81,20 @@ test("two imports of a copy match and retain links, open questions, answers and 
   }
   expect(reports[0]).toEqual(reports[1])
   expect(readFileSync(file)).toEqual(original)
+})
+
+test("a live hold imports its until day as the local midnight after it, not the UTC start of that day", async () => {
+  const root = home()
+  fixture(root)
+  const store = await openStore(home())
+  try {
+    expect(await importCopy(root, store)).toMatchObject({ status: "matched" })
+    const until = ok(store.getTask({ homeId: store.homeId, taskId: "task-6" }))?.hold?.until
+    expect(until).toBe(new Date(2026, 11, 2).getTime())
+    expect(until).not.toBe(Date.UTC(2026, 11, 1))
+  } finally {
+    store.close()
+  }
 })
 
 test("a mismatch in either the source or the saved rows stops reconciliation without overwriting", async () => {
