@@ -203,6 +203,7 @@ const expectedFiles = [
   "src/shared/dispatch-rules/questions.ts",
   "src/shared/dispatch-rules/tasks.ts",
   "src/shared/dispatch-rules/types.ts",
+  ...["assistant", "chat", "index", "pi-assistant", "receipts"].map((name) => "src/entities/conversation-adapter/" + name + ".ts"),
   "src/features/decider/decider-ask.ts",
   "src/features/decider/decider.ts",
   "src/features/decider/decider-guard.ts",
