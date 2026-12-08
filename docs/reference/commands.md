@@ -113,7 +113,7 @@ Examples:
 ### orc runs
 
 ```text
-Usage: orc runs [--json [--local]]
+Usage: orc runs [--json [--local [--limit <count> [--after <run-id>]]]]
        orc runs cleanup
 
 Lists the recent runs this home recorded, newest first, with each run's project,
@@ -124,12 +124,16 @@ Subcommands:
            worktrees
 
 Options:
-  --json   Print the runs as an orc.runs.v1 JSON document.
-  --local  With --json, read only this machine's runs.
+  --json            Print the runs as an orc.runs.v1 JSON document.
+  --local           With --json, read only this machine's runs.
+  --limit <count>   With --json --local, read up to 1000 recorded runs without
+                    queued tasks.
+  --after <run-id>  With --limit, read the page after this recorded run.
 
 Examples:
   orc runs
   orc runs --json
+  orc runs --json --local --limit 20
 
 Run orc runs <subcommand> --help for one subcommand.
 ```
