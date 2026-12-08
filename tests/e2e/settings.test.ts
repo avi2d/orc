@@ -205,7 +205,7 @@ test("settings validation rejects bad reviewer and checkout references without s
     expect(runSettings(root, home, ["validate", "backlog/dispatch.json"], dispatch)).toEqual({
       ...validation("backlog/dispatch.json", "blocked"), dependency: "backlog/projects.json", reason: "invalid"
     })
-  }), 40_000)
+  }))
 
 test("settings follows regular-file symlinks for every file and validation dependency", () =>
   withHome(async (root, home) => {
