@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { type ProposalV1, proposalMergeability } from "../../shared/dispatch-contract/index"
 
 const Sha = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/))
 const Rollup = Schema.NullOr(Schema.Struct({
@@ -18,10 +19,12 @@ const PullRequest = Schema.Struct({
 
 const decodePullRequest = Schema.decodeUnknownEffect(Schema.Struct({ pullRequest: PullRequest }))
 
-export const pullRequestField = (number: number): string =>
-  "pullRequest(number: " + number + ") {" +
+const pullRequestSelection = (number: number, extraFields: string): string =>
+  "pullRequest(number: " + number + ") {" + extraFields +
   " state headRefOid baseRefName mergeable mergeCommit { oid } mergedAt" +
   " commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }"
+
+export const pullRequestField = (number: number): string => pullRequestSelection(number, "")
 
 export const pullRequestFact = (input: unknown): Effect.Effect<Schema.Json, Schema.SchemaError> => decodePullRequest(input).pipe(
   Effect.map(({ pullRequest: { commits, ...pullRequest } }) => {
@@ -29,6 +32,43 @@ export const pullRequestFact = (input: unknown): Effect.Effect<Schema.Json, Sche
     return {
       ...pullRequest,
       headCi: head?.oid === pullRequest.headRefOid ? { checkState: head.statusCheckRollup?.state ?? null } : null
+    }
+  })
+)
+
+const ProposalPullRequest = Schema.Struct({
+  ...PullRequest.fields,
+  isDraft: Schema.Boolean,
+  mergeStateStatus: Schema.Literals(["BEHIND", "BLOCKED", "CLEAN", "DIRTY", "DRAFT", "HAS_HOOKS", "UNKNOWN", "UNSTABLE"]),
+  reviewDecision: Schema.NullOr(Schema.Literals(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"]))
+})
+const decodeProposal = Schema.decodeUnknownEffect(Schema.Struct({ pullRequest: ProposalPullRequest }))
+
+export const proposalField = (number: number): string =>
+  pullRequestSelection(number, " isDraft mergeStateStatus reviewDecision")
+
+type Proposal = typeof ProposalV1.Type
+const githubMergeability = (
+  pr: Pick<typeof ProposalPullRequest.Type, "mergeable" | "mergeStateStatus" | "reviewDecision">
+): Proposal["mergeable"] => {
+  if (pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") return { status: "no", reason: "conflicts" }
+  if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.reviewDecision === "CHANGES_REQUESTED") return { status: "no", reason: "approval" }
+  if (pr.mergeStateStatus === "BEHIND" || pr.mergeStateStatus === "BLOCKED") {
+    return { status: "no", reason: "restricted" }
+  }
+  return pr.mergeable === "MERGEABLE"
+    && (pr.mergeStateStatus === "CLEAN" || pr.mergeStateStatus === "UNSTABLE" || pr.mergeStateStatus === "HAS_HOOKS")
+    ? { status: "yes", reason: "ready" } : { status: "unknown", reason: "unknown" }
+}
+
+export const proposalFact = (input: unknown): Effect.Effect<Proposal, Schema.SchemaError> => decodeProposal(input).pipe(
+  Effect.map(({ pullRequest: pr }) => {
+    const state = pr.state === "OPEN" ? "open" : pr.state === "CLOSED" ? "closed" : "merged"
+    const head = pr.commits.nodes?.at(0)?.commit
+    const checkState = head?.oid === pr.headRefOid ? head.statusCheckRollup?.state ?? null : null
+    return {
+      state, headSha: pr.headRefOid, targetBranch: pr.baseRefName, checkState, draft: pr.isDraft,
+      mergeable: proposalMergeability(state, pr.isDraft, githubMergeability(pr))
     }
   })
 )

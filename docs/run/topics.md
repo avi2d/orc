@@ -19,6 +19,7 @@ Each page below documents one part of the orc command.
 - [Local adapter contract](./dispatch-contract.md)
 - [GitHub write adapter](./repository-write-adapter.md)
 - [GitHub read adapter](./github-read-adapter.md)
+- [GitLab delivery adapter](./gitlab-adapter.md)
 - [Conversation adapter](./conversation-adapter.md)
 - [Dispatch quota adapter](./dispatch-quota-adapter.md)
 - [Stop legacy task writers](./legacy-file-writers.md)

@@ -60,6 +60,64 @@ A command result returns its original key and distinguishes confirmed, rejected,
 An unknown result does not prove that the action ran or that it is safe to start another attempt.
 Adapters keep credentials out of messages and obtain them when they call a service.
 
+## Proposal readings
+
+Both repository adapters answer `{kind: "proposal", objectId}`.
+The object ID is the provider's proposal URL, opaque to core readers.
+A fresh or stale proposal reading carries a `ProposalV1` value.
+The decoder rejects a proposal value with any field beyond those below.
+
+| Field | Value |
+| --- | --- |
+| `state` | `open`, `closed`, `merged`, or `locked`. |
+| `headSha` | The proposal's 40-character lowercase commit SHA. |
+| `targetBranch` | The target branch name. |
+| `checkState` | `ERROR`, `EXPECTED`, `FAILURE`, `PENDING`, `SUCCESS`, or `null`. Only checks for `headSha` count. |
+| `draft` | Whether the proposal is a draft. |
+| `mergeable` | A status and a reason, as listed below. |
+
+| Status | Reason |
+| --- | --- |
+| `yes` | `ready` |
+| `no` | `closed`, `merged`, `locked`, `draft`, `conflicts`, `approval`, `checks`, or `restricted` |
+| `unknown` | `unknown` |
+
+A closed, merged, or locked proposal reports `no` with its state as the reason.
+An open draft reports `no` with reason `draft`.
+For other open proposals, the adapter maps the provider's merge restrictions.
+Mergeability reports whether the forge allows merging, independently of the head check result.
+A failed optional check does not prevent a `yes/ready` reading.
+A `yes` observation grants no merge authority.
+A successful check does not clear another restriction or prove that required checks passed.
+Unavailable proposal data produces an `unknown` reading, not a fresh value with invented defaults.
+
+### Worked examples
+
+These worked examples define each adapter's readings.
+Equivalent provider facts produce the same result when both providers identify the restriction.
+GitHub `BLOCKED` alone does not identify the blocking rule and reports `no/restricted`, regardless of the head check rollup.
+GitLab preserves explicit check restrictions as `no/checks`.
+All examples target branch `main`.
+Any head checks refer to the proposal's head commit.
+The examples use GitHub's [MergeStateStatus enum](https://docs.github.com/en/graphql/reference/enums#mergestatestatus) and [PullRequestReviewDecision enum](https://docs.github.com/en/graphql/reference/enums#pullrequestreviewdecision).
+GitLab facts follow the [merge request API](https://docs.gitlab.com/api/merge_requests/) fields `head_pipeline` and `detailed_merge_status`.
+
+| Case | [GitHub](https://github.com) facts | GitLab facts | Normalized result |
+| --- | --- | --- | --- |
+| Ready | `OPEN`, not draft, `MERGEABLE`, `CLEAN`, approved, `SUCCESS` | `opened`, not draft, `mergeable`, `success` | `open`, `SUCCESS`, `yes/ready` |
+| Failed optional checks | Ready facts with `UNSTABLE`, `FAILURE` | Ready facts with `failed` and pipelines not required to succeed | `open`, `FAILURE`, `yes/ready` |
+| Pre-receive hooks allow merging | Ready facts with `HAS_HOOKS` | Ready facts | `open`, `SUCCESS`, `yes/ready` |
+| Draft with green checks | Ready facts with `isDraft: true` | Ready facts with `draft: true` | `open`, `SUCCESS`, `no/draft` |
+| Conflict | `CONFLICTING`, `DIRTY`, `SUCCESS` | `conflict`, `success` | `open`, `SUCCESS`, `no/conflicts` |
+| Approval required | `REVIEW_REQUIRED`, `BLOCKED`, `SUCCESS` | `not_approved`, `success` | `open`, `SUCCESS`, `no/approval` |
+| Required checks running | `BLOCKED`, approved, `PENDING` | `ci_still_running`, `running` | `open`, `PENDING`. GitHub `no/restricted`, GitLab `no/checks`. |
+| Required check never reported | `BLOCKED`, approved, absent rollup | `ci_must_pass`, no pipeline | `open`, `null`. GitHub `no/restricted`, GitLab `no/checks`. |
+| Other restriction with green checks | `BLOCKED`, approved, `SUCCESS` | `discussions_not_resolved`, `success` | `open`, `SUCCESS`, `no/restricted` |
+| Other restriction with failed optional checks | `BLOCKED`, approved, `FAILURE` | `discussions_not_resolved`, `failed` | `open`, `FAILURE`, `no/restricted` |
+| Mergeability pending | `UNKNOWN` | `checking` | `open`, `unknown/unknown` |
+| Closed | `CLOSED` | `closed` | `closed`, `no/closed` |
+| Merged | `MERGED` | `merged` | `merged`, `no/merged` |
+
 ## Executor connection
 
 Beat and unversioned runner requests still use the existing path.
