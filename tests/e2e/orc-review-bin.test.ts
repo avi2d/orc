@@ -22,12 +22,15 @@ shift
 exec "$@"
 `
 
-const pi = `#!/bin/sh
+const pi = (root: string) => `#!/bin/sh
 set -eu
+for prompt; do :; done
 until [ "$1" = --model ]; do shift; done
 case "$2" in
   scripted/fail) echo 'scripted failure' >&2; exit 19 ;;
   scripted/clean) printf '%s\\n' '[]' ;;
+  scripted/capture) cp "\${prompt#@}" '${root}/prompt.txt'; printf '%s\\n' '[]' ;;
+  scripted/race) : > '${root}/raced.json'; printf '%s\\n' '[]' ;;
   *) printf '%s\\n' '${JSON.stringify([finding])}' ;;
 esac
 `
@@ -46,7 +49,7 @@ const withInstalled = async <A>(use: (folder: string, binary: string, env: NodeJ
     await Promise.all([
       symlink(git, join(bin, "git")),
       writeFile(join(bin, "nono"), nono, { mode: 0o700 }),
-      writeFile(join(bin, "pi"), pi, { mode: 0o700 }),
+      writeFile(join(bin, "pi"), pi(root), { mode: 0o700 }),
       writeFile(join(bin, "rg"), searchToolStub("ripgrep 14.1.0"), { mode: 0o700 }),
       writeFile(join(bin, "fd"), searchToolStub("fd 10.2.0"), { mode: 0o700 })
     ])
@@ -117,6 +120,76 @@ test.skipIf(process.platform === "win32")("the installed orc-review emits only J
     for (const path of ["result.json", join(alias, "result.json")]) {
       expect(run(4, ["--out", path]).result).toMatchObject({ status: "Failed", reason: { message: expect.stringContaining("must not write") } })
     }
+    await mkdir(join(repo, "sub"))
+    expect(run(4, ["--repo", join(repo, "sub"), "--out", join(repo, "result.json")]).result)
+      .toMatchObject({ status: "Failed", reason: { message: expect.stringContaining("must not write") } })
     expect(await exists(join(repo, "result.json"))).toBe(false)
     expect(git("status", "--porcelain")).toBe("")
+  }), 60_000)
+
+test.skipIf(process.platform === "win32")("the installed orc-review sends each matched path rule under its glob and drops unmatched and empty rules", () =>
+  withInstalled(async (root, binary, env) => {
+    const repo = join(root, "copy")
+    await mkdir(repo)
+    const git = (...args: Array<string>): string => {
+      const result = start(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], repo, env)
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+      return result.stdout.toString().trim()
+    }
+    git("init", "-qb", "base")
+    await writeFile(join(repo, "hello.txt"), "hello\n")
+    await writeFile(join(repo, ".no-mistakes.yaml"), [
+      "review:",
+      "  path_instructions:",
+      "    - path: \"hello.txt\"",
+      "      instructions: |",
+      "        Keep the greeting.",
+      "    - path: \"docs/**\"",
+      "      instructions: \"Flag vague prose.\"",
+      "    - path: \"*.txt\"",
+      "      instructions: \"  \""
+    ].join("\n") + "\n")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    git("switch", "-qc", "candidate")
+    await writeFile(join(repo, "hello.txt"), "\n")
+    git("commit", "-qam", "candidate")
+
+    const child = start([binary, "run", "--base", "base", "--model", "scripted/capture"], repo, env)
+    expect(child.stderr.toString()).toBe("")
+    expect(child.exitCode).toBe(0)
+    const prompt = await readFile(join(root, "prompt.txt"), "utf8")
+    expect(prompt.slice(prompt.indexOf("Review rules:\n"), prompt.indexOf("\n\nDiff:\n"))).toBe("Review rules:\nRule for hello.txt:\nKeep the greeting.")
+  }), 60_000)
+
+test.skipIf(process.platform === "win32")("the installed orc-review saves a Failed input result to --out and keeps a completed review on stdout when --out cannot be saved", () =>
+  withInstalled(async (root, binary, env) => {
+    const repo = join(root, "copy")
+    await mkdir(repo)
+    const git = (...args: Array<string>): string => {
+      const result = start(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args], repo, env)
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+      return result.stdout.toString().trim()
+    }
+    git("init", "-qb", "base")
+    await writeFile(join(repo, "hello.txt"), "hello\n")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    git("switch", "-qc", "candidate")
+    await writeFile(join(repo, "hello.txt"), "\n")
+    git("commit", "-qam", "candidate")
+
+    await writeFile(join(repo, "untracked.txt"), "dirty\n")
+    const failedOut = join(root, "failed.json")
+    const dirty = start([binary, "run", "--base", "base", "--model", "scripted/clean", "--out", failedOut], repo, env)
+    expect(dirty.exitCode).toBe(4)
+    expect(decode(dirty.stdout.toString())).toMatchObject({ status: "Failed", reason: { kind: "input", message: expect.stringContaining("clean") } })
+    expect(await readFile(failedOut, "utf8")).toBe(dirty.stdout.toString())
+    await rm(join(repo, "untracked.txt"))
+
+    const raced = start([binary, "run", "--base", "base", "--model", "scripted/race", "--out", join(root, "raced.json")], repo, env)
+    expect(raced.exitCode).toBe(0)
+    expect(decode(raced.stdout.toString())).toMatchObject({ status: "Completed", findings: [] })
+    expect(raced.stderr.toString()).toContain("cannot save --out")
+    expect(await readFile(join(root, "raced.json"), "utf8")).toBe("")
   }), 60_000)

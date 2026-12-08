@@ -104,9 +104,12 @@ const inside = (copy: string, path: string): boolean => {
 }
 
 const outputPath = async (copy: string, target: string): Promise<string> => {
+  const root = await realpath(git(copy, ["rev-parse", "--show-toplevel"]).trim())
   const file = resolve(target)
   const destination = join(await realpath(dirname(file)), basename(file))
-  if (inside(copy, file) || inside(copy, destination)) throw new Error("--out must not write into the review copy.")
+  if ([copy, root].some((tree) => inside(tree, file) || inside(tree, destination))) {
+    throw new Error("--out must not write into the review copy.")
+  }
   const existing = await lstat(destination).catch((error: unknown) => {
     if (!missing(error)) throw error
     return undefined
@@ -155,47 +158,56 @@ const agent = (copy: string, options: Flags, user: typeof UserConfig.Type): Agen
 
 const exitCodes = { Completed: 0, Incomplete: 2, Blocked: 3, Failed: 4 } as const
 
-const print = (result: ReviewResultV1, code: number, json = JSON.stringify(result) + "\n"): void => {
-  process.stdout.write(json)
-  process.exitCode = code
-}
-
-const run = async (options: Flags): Promise<void> => {
-  const copy = await realpath(options.repo ?? process.cwd())
+const run = async (copy: string, options: Flags): Promise<[ReviewResultV1, number]> => {
   const range = await runEffect(loadReviewInput({ repo: copy, base: options.base ?? "origin/HEAD", head: options.head ?? "HEAD" }))
   const user = await userConfig()
   const project = projectConfig(copy, range.baseSha)
   const threshold = Schema.decodeUnknownSync(failOn)(options["fail-on"] ?? project.failOn ?? user.failOn ?? "none")
-  const out = options.out === undefined ? undefined : await outputPath(copy, options.out)
   const input = Schema.decodeUnknownSync(ReviewInputV1)({
     repo: copy, base: range.baseSha, mergeBase: range.mergeBaseSha, head: range.headSha,
     diff: range.diff, intent: options.intent ?? null, writerModel: options["writer-model"] ?? null,
-    rules: range.rules.filter(({ path }) => {
+    rules: range.rules.flatMap(({ path, instructions }) => {
       const glob = new Bun.Glob(path)
-      return range.changedPaths.some((file) => glob.match(file))
-    }).map(({ instructions }) => instructions),
+      return instructions.trim() !== "" && range.changedPaths.some((file) => glob.match(file))
+        ? [`Rule for ${path}:\n${instructions.trim()}`]
+        : []
+    }),
     reviewers: options.model === undefined
       ? project.reviewers ?? user.reviewers ?? { default: [{ slot: "review", models: ["author"] }] }
       : { default: [{ slot: "review", models: [options.model] }] }
   })
   const result = await runEffect(reviewChange(input, { roomOf: () => ({ kind: "room" }), runAgent: agent(copy, options, user) }))
-  const json = JSON.stringify(result) + "\n"
-  if (out !== undefined) await writeFile(out, json, { flag: "wx", mode: 0o600 })
   const overThreshold = result.status === "Completed" && threshold !== "none" &&
     result.findings.some((finding) => severities.indexOf(finding.severity) <= severities.indexOf(threshold))
-  print(result, overThreshold ? 1 : exitCodes[result.status], json)
+  return [result, overThreshold ? 1 : exitCodes[result.status]]
+}
+
+const main = async (command: string | undefined, args: Array<string>): Promise<[ReviewResultV1, number, string | undefined]> => {
+  let out: string | undefined
+  try {
+    if (command !== "run") throw new Error("Expected orc-review run. Use --help for options.")
+    const options = flags(args)
+    const copy = await realpath(options.repo ?? process.cwd())
+    out = options.out === undefined ? undefined : await outputPath(copy, options.out)
+    return [...await run(copy, options), out]
+  } catch (error) {
+    return [{ version: "review-result.v1", status: "Failed", reason: { kind: "input", message: message(error) } }, exitCodes.Failed, out]
+  }
 }
 
 if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2)
-  try {
-    if (command === "--help" || (command === "run" && args.length === 1 && args[0] === "--help")) {
-      process.stdout.write(usage)
-    } else {
-      if (command !== "run") throw new Error("Expected orc-review run. Use --help for options.")
-      await run(flags(args))
+  if (command === "--help" || (command === "run" && args.length === 1 && args[0] === "--help")) {
+    process.stdout.write(usage)
+  } else {
+    const [result, code, out] = await main(command, args)
+    const json = JSON.stringify(result) + "\n"
+    if (out !== undefined) {
+      await writeFile(out, json, { flag: "wx", mode: 0o600 }).catch((error: unknown) => {
+        process.stderr.write(`orc-review: cannot save --out: ${message(error)}\n`)
+      })
     }
-  } catch (error) {
-    print({ version: "review-result.v1", status: "Failed", reason: { kind: "input", message: message(error) } }, exitCodes.Failed)
+    process.stdout.write(json)
+    process.exitCode = code
   }
 }
