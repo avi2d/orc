@@ -54,14 +54,14 @@ const githubMergeability = (
 ): Proposal["mergeable"] => {
   if (pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") return { status: "no", reason: "conflicts" }
   if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.reviewDecision === "CHANGES_REQUESTED") return { status: "no", reason: "approval" }
-  if (pr.mergeStateStatus === "UNSTABLE"
-    || (pr.mergeStateStatus === "BLOCKED" && checkState !== null && checkState !== "SUCCESS")) {
+  if (pr.mergeStateStatus === "BLOCKED" && checkState !== null && checkState !== "SUCCESS") {
     return { status: "no", reason: "checks" }
   }
-  if (pr.mergeStateStatus === "BEHIND" || pr.mergeStateStatus === "BLOCKED" || pr.mergeStateStatus === "HAS_HOOKS") {
+  if (pr.mergeStateStatus === "BEHIND" || pr.mergeStateStatus === "BLOCKED") {
     return { status: "no", reason: "restricted" }
   }
-  return pr.mergeable === "MERGEABLE" && pr.mergeStateStatus === "CLEAN"
+  return pr.mergeable === "MERGEABLE"
+    && (pr.mergeStateStatus === "CLEAN" || pr.mergeStateStatus === "UNSTABLE" || pr.mergeStateStatus === "HAS_HOOKS")
     ? { status: "yes", reason: "ready" } : { status: "unknown", reason: "unknown" }
 }
 

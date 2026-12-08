@@ -84,16 +84,21 @@ A fresh or stale proposal reading carries a `ProposalV1` value.
 A closed, merged, or locked proposal reports `no` with its state as the reason.
 An open draft reports `no` with reason `draft`.
 For other open proposals, the adapter maps the provider's merge restrictions.
+Mergeability reports whether the forge allows merging, independently of the head check result.
+A failed optional check does not prevent a `yes/ready` reading.
 A `yes` observation grants no merge authority.
 A successful check does not clear another restriction or prove that required checks passed.
 Unavailable proposal data produces an `unknown` reading, not a fresh value with invented defaults.
 
 These worked examples define equivalent readings for both adapters.
 All examples have head checks for the same commit and target branch `main`.
+The examples use GitHub's [MergeStateStatus enum](https://docs.github.com/en/graphql/reference/enums#mergestatestatus) and GitLab's [merge request API](https://docs.gitlab.com/api/merge_requests/) fields `head_pipeline` and `detailed_merge_status`.
 
 | Case | [GitHub](https://github.com) facts | GitLab facts | Shared result |
 | --- | --- | --- | --- |
 | Ready | `OPEN`, not draft, `MERGEABLE`, `CLEAN`, approved, `SUCCESS` | `opened`, not draft, `mergeable`, `success` | `open`, `SUCCESS`, `yes/ready` |
+| Failed optional checks | Ready facts with `UNSTABLE`, `FAILURE` | Ready facts with `failed` and pipelines not required to succeed | `open`, `FAILURE`, `yes/ready` |
+| Pre-receive hooks allow merging | Ready facts with `HAS_HOOKS` | Ready facts | `open`, `SUCCESS`, `yes/ready` |
 | Draft with green checks | Ready facts with `isDraft: true` | Ready facts with `draft: true` | `open`, `SUCCESS`, `no/draft` |
 | Conflict | `CONFLICTING`, `DIRTY`, `SUCCESS` | `conflict`, `success` | `open`, `SUCCESS`, `no/conflicts` |
 | Approval required | `REVIEW_REQUIRED`, `BLOCKED`, `SUCCESS` | `not_approved`, `success` | `open`, `SUCCESS`, `no/approval` |

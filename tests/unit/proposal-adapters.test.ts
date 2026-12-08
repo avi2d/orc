@@ -49,6 +49,10 @@ const readBoth = (gh: object, gl: object, kinds = ["proposal"]) => Effect.runPro
 
 const examples = [
   { name: "ready proposals do not retain provider-specific fields", gh: {}, gl: {}, expected: ready },
+  { name: "failed optional checks do not become merge restrictions", gh: { mergeStateStatus: "UNSTABLE" },
+    gl: {}, check: ["FAILURE", "failed"] as const, expected: { ...ready, checkState: "FAILURE" } },
+  { name: "pre-receive hooks do not become merge restrictions when the forge allows merging", gh: { mergeStateStatus: "HAS_HOOKS" },
+    gl: {}, expected: ready },
   { name: "drafts do not become mergeable when checks pass", gh: { isDraft: true }, gl: { draft: true },
     expected: { ...ready, draft: true, mergeable: { status: "no", reason: "draft" } } },
   { name: "conflicts do not become mergeable when checks pass", gh: { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" },

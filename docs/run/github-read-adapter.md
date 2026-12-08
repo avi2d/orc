@@ -29,7 +29,10 @@ The check rollup is an observation, not a merge check or proof that required che
 
 Proposal readings use `isDraft`, `mergeable`, `mergeStateStatus`, and `reviewDecision` to report merge restrictions.
 A conflict, missing approval, blocked checks, or another restriction prevents a `yes` reading.
-Only an open, non-draft proposal with `MERGEABLE` and `CLEAN` reports `yes`.
+An open, non-draft proposal with no conflict or approval restriction reports `yes` when GitHub returns `MERGEABLE` and `CLEAN`, `UNSTABLE`, or `HAS_HOOKS`.
+GitHub describes `UNSTABLE` as mergeable with non-passing commit status and `HAS_HOOKS` as mergeable with passing commit status and pre-receive hooks.
+These states report `yes/ready`, while `checkState` independently reports the head check result.
+The status meanings come from GitHub's [MergeStateStatus enum](https://docs.github.com/en/graphql/reference/enums#mergestatestatus).
 Unknown mergeability remains `unknown`.
 The `pull-request` kind keeps its GitHub-specific value.
 
