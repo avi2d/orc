@@ -87,7 +87,7 @@ For a preview served at the site root, run `DOCS_BASE=/ bun run docs:build`, the
 `mantis.core.json` selects the Mantis gates: comments, css-size, repetition, and suppressions.
 Lint also runs these Checks gates: test-layout, secrets, lint-coverage, plain-steps, effect-scope, no-plain-js, no-mistakes-test, graphwalk, advisories, commit-identity, quarantine-clock, and docs.
 After Mantis Core, lint runs [Knip](https://knip.dev) for unused dependencies, unlisted packages, and binaries without a package.
-Knip resolves Herdr App host modules to the declarations named in `packages/herdr-app/tsconfig.json`.
+Knip resolves [Herdr](https://herdr.dev) App host modules to the declarations named in `packages/herdr-app/tsconfig.json`.
 It skips the system binary `flock` and the two Stryker plugin names that do not name npm packages.
 Graphwalk runs Knip for unused files, exports, and types.
 It also runs dependency-cruiser with `dependency-cruiser.config.ts`.
