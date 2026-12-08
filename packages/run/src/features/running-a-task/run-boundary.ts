@@ -67,7 +67,7 @@ export const branchRunLock = Effect.fnUntraced(function*(run: RunGit, path: Path
 const BranchHome = Schema.fromJsonString(Schema.Struct({ home: Schema.NonEmptyString }))
 const decodeBranchHome = Schema.decodeUnknownEffect(BranchHome)
 
-export const claimBranchHome = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, lock: string, home: string) {
+export const claimBranchHome = Effect.fnUntraced(function*(run: RunGit, fs: FileSystem.FileSystem, lock: string, home: string) {
   const owner = yield* fs.readFileString(lock + ".owner").pipe(
     Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
     Effect.mapError((cause) => refuse("cannot read the branch owner: " + cause.message))
@@ -75,8 +75,10 @@ export const claimBranchHome = Effect.fnUntraced(function*(fs: FileSystem.FileSy
   const realHome = yield* fs.realPath(home).pipe(Effect.mapError((cause) => refuse("cannot resolve the run home: " + cause.message)))
   if (owner !== null) {
     const saved = yield* decodeBranchHome(owner).pipe(Effect.mapError(() => refuse("cannot verify the branch owner")))
-    if (saved.home !== realHome) return yield* refuse("the branch belongs to another orc home at " + saved.home)
-    return
+    if (saved.home === realHome) return
+    if ((yield* branchHead(run)) !== null) {
+      return yield* refuse("the branch belongs to another orc home at " + saved.home + "; owner file: " + lock + ".owner")
+    }
   }
   yield* fs.writeFileString(lock + ".owner", JSON.stringify({ home: realHome }), { mode: 0o600 }).pipe(
     Effect.mapError((cause) => refuse("cannot save the branch owner: " + cause.message))
@@ -97,8 +99,12 @@ const readInput = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, file: s
   return yield* fs.readFile(file).pipe(Effect.map(digest), Effect.mapError((cause) => refuse("cannot read " + file + ": " + cause.message)))
 })
 
+const readTextInput = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, file: string) {
+  return yield* fs.readFileString(file).pipe(Effect.map(digest), Effect.mapError((cause) => refuse("cannot read " + file + ": " + cause.message)))
+})
+
 export const runInputs = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, task: string, instructions: string | null): Effect.fn.Return<Inputs, OrcRunError> {
-  return { task: yield* readInput(fs, task), instructions: instructions === null ? null : yield* readInput(fs, instructions) }
+  return { task: yield* readTextInput(fs, task), instructions: instructions === null ? null : yield* readTextInput(fs, instructions) }
 })
 
 const sameInputs = (left: Inputs, right: Inputs) => left.task === right.task && left.instructions === right.instructions
@@ -256,12 +262,14 @@ export const runBoundaries = (db: Database, run: HistoryRun, inputs: Inputs) => 
   const owner = { attemptId: run.runId, copy: run.worktreeDir, inputs }
   const current = snapshot(run, run.worktreeDir)
   let expected: Snapshot | null = null
+  let publishing = false
   const record = (step: Step, output: Snapshot) =>
     saveBoundary(db, { ...owner, step, state: "recorded", output }).pipe(Effect.tap(() => Effect.sync(() => { expected = output })))
   const start = (step: Step) => Effect.gen(function*() {
     const input = yield* current
     if (expected !== null && !sameSnapshot(expected, input)) return yield* refuse("the copy changed before " + label(step))
     yield* saveBoundary(db, { ...owner, step, state: "started", input })
+    publishing = false
     return input
   })
   return {
@@ -272,13 +280,14 @@ export const runBoundaries = (db: Database, run: HistoryRun, inputs: Inputs) => 
       return JSON.stringify({ ...owner, step: { name: "prepare", attempt: 1 }, state: "recorded", output } satisfies Boundary)
     }),
     start: (step: Step) => start(step).pipe(Effect.asVoid),
+    publicationStart: Effect.sync(() => { publishing = true }),
     done: (step: Step) => Effect.gen(function*() {
       const output = yield* current
       yield* record(step, output)
     }),
     failed: Effect.gen(function*() {
       const saved = yield* readBoundary(db, run.runId)
-      if (saved?.state !== "started" || saved.step.name === "pr" || (saved.step.name === "rebase" && run.rebase !== undefined)) return
+      if (saved?.state !== "started" || publishing) return
       const output = yield* current
       if (sameSnapshot(saved.input, output)) yield* record(saved.step, output)
     }),
@@ -291,7 +300,7 @@ export const runBoundaries = (db: Database, run: HistoryRun, inputs: Inputs) => 
       const step: Step = { name: "prepare", attempt: 1 }
       const input = yield* start(step)
       const saved = yield* runInputs(run.fs, run.taskPath, run.instructions)
-      const agentTask = yield* readInput(run.fs, run.path.join(run.piSessionDir, "task.md"))
+      const agentTask = yield* readTextInput(run.fs, run.path.join(run.piSessionDir, "task.md"))
       if (!sameInputs(saved, inputs) || agentTask !== inputs.task) return yield* refuse("the task or instructions changed before " + label(step))
       yield* work
       const output = yield* current

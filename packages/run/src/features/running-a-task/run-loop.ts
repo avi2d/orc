@@ -318,7 +318,7 @@ const runFullReport = (run: HistoryRun, ops: SandboxOps, resume: ResumePlan, tra
   Effect.gen(function*() {
     const rebase = tracked.rebase ?? ((work) => work)
     if (run.rebase !== undefined) {
-      return yield* rebase(runRebase(run, run.rebase, resume.priorWriter ?? null))
+      return yield* rebase(runRebase(run, run.rebase, resume.priorWriter ?? null, tracked.publicationStart ?? Effect.void))
     }
     const plan = resume
     const parkedLoop = loopAnswerOf(plan.answers)

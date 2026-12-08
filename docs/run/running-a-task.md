@@ -60,6 +60,9 @@ See [Delivery modes](delivery-modes.md) and [Task kinds](task-kinds.md).
 
 Orc creates `orc/<run-id>` unless you give `--branch <name>`.
 The name must pass `git check-ref-format --branch`.
+An existing branch is allowed unless another Orc home owns it.
+Deleting the local branch permits another home to claim the name.
+An ownership refusal names the owning home and its owner file.
 A run you start by hand with `orc run` runs without a per-agent sandbox by default.
 Pass `--sandbox nono` to sandbox it.
 Queued tasks always pass `--sandbox none`, so Pi and the checks run on the host without a per-agent sandbox.
@@ -94,7 +97,8 @@ Include `--delivery direct-PR` again to resume that delivery mode.
 A resume uses the recorded sandbox and refuses a different `--sandbox` value.
 
 After a caught error, Orc permits a retry when it can verify that the failed step left the copy unchanged.
-A failed PR operation remains blocked when its remote result is unknown.
+This includes a rebase conflict that Orc aborts and a local failure before PR publication starts.
+A failed PR operation or rebase push remains blocked when its remote result is unknown.
 If a step did not record its result, Orc names the step and stops instead of running it again.
 Inspect the run and its worktree before starting another attempt on a new branch.
 Orc keeps the worktree if it holds uncommitted changes or the last step did not record its result.

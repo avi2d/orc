@@ -309,7 +309,7 @@ const runAgentStepUnlocked = (request: AgentStepRequest) =>
     const { checkout, spawner, path } = location
     const branchLock = yield* branchRunLock({ ...checkout, spawner }, path)
     return yield* lockAttempt(location, (db) => withRunClaim(branchLock, "branch " + checkout.branch,
-      claimBranchHome(location.fs, branchLock, location.home).pipe(Effect.andThen(runClaimedAgentStep(db, location, request)))))
+      claimBranchHome({ ...checkout, spawner }, location.fs, branchLock, location.home).pipe(Effect.andThen(runClaimedAgentStep(db, location, request)))))
   }))
 
 const duringRun = <A, R>(request: OrcRunRequest, run: Effect.Effect<A, OrcRunError, R>) =>
@@ -353,6 +353,7 @@ export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps, d
     const checkpoints: RunCheckpoints = {
       rebase: (work) => boundary("rebase").start.pipe(Effect.andThen(work), Effect.tap(() => boundary("rebase").done)),
       ...delivery,
+      publicationStart: durable?.boundaries.publicationStart ?? Effect.void,
       reviewStart: (reviewer, attempt, started) => boundary("review", attempt).start.pipe(Effect.andThen(delivery.reviewStart(reviewer, attempt, started))),
       reviewDone: (reviewer, attempt, outcome, started, ended) => delivery.reviewDone(reviewer, attempt, outcome, started, ended).pipe(Effect.andThen(boundary("review", attempt).done)),
       pullRequestStart: (started) => boundary("pr").start.pipe(Effect.andThen(delivery.pullRequestStart(started))),
