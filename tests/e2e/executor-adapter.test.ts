@@ -6,6 +6,7 @@ import { Effect } from "effect"
 import { attemptObjectId, readQuestionAnswers, registerQuestions } from "../../packages/run/src/entities/executor/index"
 import { exchangeExecutor } from "../../packages/run/src/features/queueing-a-task/index"
 import { type AdapterRequestV1, decodeAdapterResponse } from "../../packages/run/src/shared/dispatch-contract/index"
+import type { PueueStatus } from "../../packages/run/src/shared/process/index"
 import { binPath, type Fixture, queuedArgs, runnerTimeout, runOrc, withFixture } from "./runner-helpers"
 
 type Request = typeof AdapterRequestV1.Type
@@ -89,6 +90,26 @@ test("does not enqueue a second job when the add reply or its queue entry is los
   })
 }, runnerTimeout)
 
+test("does not reserve an offline attempt or hide a confirmed receipt during an outage", async () => {
+  await withFixture(async (fixture) => {
+    await machine(fixture)
+    const wrapper = join(fixture.dir, "offline")
+    await mkdir(wrapper)
+    await writeFile(join(wrapper, "pueue"), "#!/bin/sh\nexit 69\n", { mode: 0o755 })
+    const offline = { PATH: wrapper + ":" + fixture.env["PATH"] }
+    const first = enqueue(fixture)
+    expect((await exchange(fixture, [first], [], offline)).results[0]?.outcome.status).toBe("rejected")
+    expect(await readFile(join(fixture.pueue, "added-tasks"), "utf8").catch(() => null)).toBeNull()
+
+    const next = enqueue(fixture, attempt("west", "demo-7", "second"))
+    expect((await exchange(fixture, [next])).results[0]?.outcome).toEqual({ status: "confirmed", value: { queueId: "77" } })
+    expect((await exchange(fixture, [next], [], offline)).results[0]?.outcome).toEqual({ status: "confirmed", value: { queueId: "77" } })
+    const differentAction = { ...next, key: { ...next.key, action: "another-enqueue" } }
+    expect((await exchange(fixture, [differentAction], [], offline)).results[0]?.outcome.status).toBe("rejected")
+    expect((await added(fixture)).length).toBe(1)
+  })
+}, runnerTimeout)
+
 test("does not let homes share a label or reserved slot during duplicate submission", async () => {
   await withFixture(async (fixture) => {
     await machine(fixture)
@@ -151,6 +172,36 @@ test("does not deliver an old or cross-home answer when a question is replaced",
     expect(await Effect.runPromise(readQuestionAnswers(launch))).toEqual([{ question: "branch", answer: "Use the release branch.", decider: "owner" }])
   })
 }, runnerTimeout)
+
+for (const result of ["Success", "Killed", { Failed: 1 }] as const) {
+  for (const blocking of [false, true]) {
+    test("does not confirm an answer-only request after " + JSON.stringify(result) + " for a " + (blocking ? "blocking" : "non-blocking") + " question", async () => {
+      await withFixture(async (fixture) => {
+        await machine(fixture)
+        const key = attempt()
+        await exchange(fixture, [enqueue(fixture, key)])
+        const launch = { dir: fixture.home, id: attemptObjectId(key) }
+        await Effect.runPromise(registerQuestions(launch, [{ id: "branch", text: "Which branch?", deadline: blocking ? Date.now() + runnerTimeout : null }]))
+        const [entry] = await added(fixture)
+        const [label, group] = entry?.split(" ") ?? []
+        const status = (value: PueueStatus) => writeFile(join(fixture.pueue, "status.json"), JSON.stringify({
+          tasks: { 77: { id: 77, group, label, path: fixture.checkout, status: value } }
+        }))
+        const query = { kind: "attempt", objectId: launch.id }
+        await status({ Running: { start: "2026-12-08T10:00:00Z" } })
+        expect((await exchange(fixture, [], [query])).observations[0]?.reading).toMatchObject({
+          status: "fresh", value: { questions: [{ questionId: "branch", questionRevision: 1 }] }
+        })
+        await status({ Done: { start: "2026-12-08T10:00:00Z", end: "2026-12-08T10:01:00Z", result } })
+        expect((await exchange(fixture, [answer(key, "late-answer", 1, "Use main.")])).results[0]?.outcome.status).toBe("rejected")
+        expect(await Effect.runPromise(readQuestionAnswers(launch))).toEqual([])
+        expect((await exchange(fixture, [], [query])).observations[0]?.reading).toMatchObject({
+          status: "fresh", value: { state: "finished" }
+        })
+      })
+    }, runnerTimeout)
+  }
+}
 
 test("does not treat a response for another key as evidence of acceptance", async () => {
   await withFixture(async (fixture) => {

@@ -39,7 +39,7 @@ export const serveExecutor = (text: string, self: Command, dir: string) =>
     if (commands.length === 0 && request.queries.length === 0) return response([], [])
     return yield* openExecutor(dir, (executor) => Effect.gen(function*() {
       const now = yield* Clock.currentTimeMillis
-      const hasQueueWork = commands.some((command) => command.kind === "enqueue") || request.queries.some((query) => query.kind === "attempt")
+      const hasQueueWork = commands.length > 0 || request.queries.some((query) => query.kind === "attempt")
       const tasks = hasQueueWork ? yield* refreshAttempts(executor, now) : null
       const observations = yield* Effect.forEach(request.queries, (query) => query.kind === "attempt"
         ? Effect.map(readAttempt(executor, query.objectId, tasks, now), (reading) => observation(query, reading))

@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Option, Schema } from "effect"
 import {
-  activeAttempts, attemptById, attemptInputPath, type AttemptKey, type CommandOutcome, type Executor, executorGroup, executorLaunchEnv,
+  activeAttempts, attemptById, attemptInputPath, attemptObjectId, type AttemptKey, type CommandOutcome, type Executor, executorGroup, executorLaunchEnv,
   finishAttempt, markQueued, openQuestions, type QueueInput, receiptLabel, reserveAttempt
 } from "../../entities/executor/index"
 import { type Command, decodeJson, PueueState, PueueStatus, type PueueTask, pueue, ensureGroup } from "../../shared/process/index"
@@ -52,6 +52,11 @@ export const enqueue = (executor: Executor, self: Command, key: AttemptKey, inpu
   Effect.gen(function*() {
     const home = Object.hasOwn(executor.machine.homes, key.homeId) ? executor.machine.homes[key.homeId] : undefined
     if (home === undefined) return rejected("The runner does not serve this home")
+    const existing = yield* attemptById(executor.db, attemptObjectId(key))
+    if (existing === null) {
+      const ready = yield* Effect.option(ensureGroup(executorGroup, ["--parallel", String(executor.machine.slots)]))
+      if (Option.isNone(ready)) return rejected("The runner cannot prepare the Pueue group")
+    }
     const fs = yield* FileSystem.FileSystem
     const checkout = yield* Effect.option(fs.stat(input.checkout))
     const project = Option.isSome(checkout) && checkout.value.type === "Directory"
@@ -66,7 +71,6 @@ export const enqueue = (executor: Executor, self: Command, key: AttemptKey, inpu
       return unknown("The runner cannot prove whether Pueue accepted the attempt")
     }
     const queued = yield* Effect.option(Effect.gen(function*() {
-      yield* ensureGroup(executorGroup, ["--parallel", String(executor.machine.slots)])
       const run = [
         "env", "ORC_HOME=" + home.path, executorLaunchEnv + "=" + JSON.stringify({ dir: executor.dir, id: receipt.id }),
         ...self, "run", attemptInputPath(home.path, receipt.id), "--branch", receipt.branch, "--sandbox", "none", "--provider", input.provider,

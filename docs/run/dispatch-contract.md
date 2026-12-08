@@ -61,6 +61,10 @@ Adapters keep credentials out of messages and obtain them when they call a servi
 
 ## Executor connection
 
+Beat and unversioned runner requests still use the existing path.
+
+### Set up an executor
+
 Send the same request to `orc runner queue` locally or through an SSH command that runs Orc on the executor.
 Use one executor directory per Pueue daemon.
 Set the connection's `ORC_HOME` to that directory and write a `machine.json` there:
@@ -79,22 +83,32 @@ Each home path must exist on the executor and resolve to a distinct directory.
 The home limits must add up to no more than the machine limit.
 Keep `receipts.sqlite` in the executor directory on its local disk.
 
+### Enqueue an attempt
+
 Use an `execute` command with operation `enqueue` and an attempt ID to reserve a slot and submit a job.
 The input has an absolute `checkout` path on the executor, a `provider` ID, the task `body`, and an optional report `kind`.
 The executor reads the task body from SQLite before launch.
 The Markdown copies in the run folder are agent inputs, not task records.
+
+If Pueue setup fails before reservation, the executor returns `rejected` without reserving a slot or adding a job.
+
+### Retry after a lost reply
 
 Retry with the same key and input if the reply is lost.
 A confirmed receipt returns the same Pueue job ID.
 If the executor cannot match an unconfirmed receipt to exactly one job, it returns `unknown`, keeps the slot reserved, and does not add another job.
 A terminal Pueue observation releases the slot.
 Removing a job before that observation can leave the slot reserved.
+A failure after reservation can also leave the slot reserved, because the executor cannot prove whether Pueue accepted the job.
 
-Query `attempt` with the opaque ID from `attemptObjectId` to read the current observation.
+### Read an attempt and answer a question
+
+Query `attempt` with the SHA-256 digest of the JSON array `[homeId, taskId, attemptId]` as its object ID.
+Serialize the three strings with `JSON.stringify`, without added whitespace or a trailing newline.
+Hash the UTF-8 bytes and encode the digest as 64 lowercase hexadecimal characters.
+The action ID is not part of this digest.
 To answer a question, send `answer-question` for the same home, task, and attempt with the observed question ID and revision.
 Use a distinct action ID for each intended answer.
-
-Beat and unversioned runner requests still use the existing path.
 
 ## Related topics
 
