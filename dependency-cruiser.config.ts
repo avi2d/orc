@@ -35,19 +35,13 @@ export default defineConfig({
       name: "run-imports-package",
       severity: "error",
       from: { path: "^packages/run/" },
-      to: { path: "^packages/", pathNot: "^packages/(run|schema|ui|review)/" },
+      to: { path: "^packages/", pathNot: "^packages/(run|schema|ui)/" },
     },
     {
       name: "review-imports-package",
       severity: "error",
       from: { path: "^packages/review/" },
       to: { path: "^packages/", pathNot: "^packages/review/" },
-    },
-    {
-      name: "only-run-imports-review",
-      severity: "error",
-      from: { path: "^packages/", pathNot: "^packages/(run|review)/" },
-      to: { path: "^packages/review/" },
     },
     {
       name: "herdr-app-imports-package",
