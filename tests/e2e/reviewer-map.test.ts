@@ -497,7 +497,7 @@ describe("a new send-back on a reviewer quota resume starts a fresh review cycle
       const body = await Bun.file(join(home, "runs", resumed.report.runId, "pr-body.md")).text()
       expect(body).not.toContain(askUserWarning.description)
     })
-  }, 60_000)
+  })
 })
 
 describe("reviewer quota resumes preserve the review cycle and checks budget", () => {
