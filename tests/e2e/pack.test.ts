@@ -147,6 +147,8 @@ const expectedFiles = [
   "src/entities/attention/attention-choice.ts",
   "src/entities/attention/attention-migration.ts",
   "src/entities/attention/attention-overdue.ts",
+  "src/entities/attention/attention-hold.ts",
+  "src/entities/attention/attention-stale.ts",
   "src/entities/attention/attention-store.ts",
   "src/entities/attention/update-result.ts",
   "src/features/backlog-planning/backlog-depend.ts",
@@ -505,9 +507,7 @@ describe("the npm release", () => {
         "--userconfig", npmrc, "--ignore-scripts", "--no-audit", "--no-fund", mainTarball], {
         cwd: dir, stdout: "pipe", stderr: "pipe"
       })
-      const [stdout, stderr, status] = await Promise.all([
-        new Response(install.stdout).text(), new Response(install.stderr).text(), install.exited
-      ])
+      const [stdout, stderr, status] = await Promise.all([new Response(install.stdout).text(), new Response(install.stderr).text(), install.exited])
       if (status !== 0) throw new Error("npm install -g failed: " + stdout + stderr)
     } finally {
       await registry.stop(true)
@@ -562,8 +562,7 @@ describe("the npm release", () => {
     const orcHome = join(dir, "shim-home")
     const orc = join(prefix, "bin/orc")
     const tool = "#!/bin/sh\nprintf '%s\\n' \"$NODE_OPTIONS\" \"$NODE_PATH\" \"$1\"\n"
-    await writeFile(join(bin, "tsc"), tool, { mode: 0o755 })
-    await writeFile(join(bin, "checks-test"), tool, { mode: 0o755 })
+    for (const name of ["tsc", "checks-test"]) await writeFile(join(bin, name), tool, { mode: 0o755 })
     const setup = { ...env, ORC_HOME: orcHome, HEAVY_QUEUE_BYPASS: "npm release test" }
     spawnPassing([orc, "heavy", "path"], dir, setup)
     const heavy = join(orcHome, "heavy/bin")

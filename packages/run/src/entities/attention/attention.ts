@@ -1,5 +1,5 @@
-import { Effect, type FileSystem } from "effect"
-import { readNames, type BacklogError, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskRecord } from "../backlog/index"
+import { Effect, Option, type FileSystem } from "effect"
+import { BacklogError, closedTaskIds, findTask, listTasks, notClosedTaskIds, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
 import { isWorkerQuestion, loopQuestionId } from "../agent/index"
 
 export const deciderTimeoutMillis = 180 * 1000
@@ -8,7 +8,9 @@ const deciderClaimMillis = deciderTimeoutMillis + 60 * 1000
 import { type AttentionItem, type Asked, type Decision, isQuestionChoice, type ItemAnswer } from "./attention-item"
 import type { AnswerWords } from "../../shared/lib/index"
 import type { OpenQuestion } from "../review-gate/index"
-import { choice, itemId, unaskedQuestion, writtenAnswerChoice, type Choice } from "./attention-ask"
+import { overdueWait } from "./attention-hold"
+import { staleItemReason, taskItemKinds } from "./attention-stale"
+import { itemId, unaskedQuestion, writtenAnswerChoice, type Choice } from "./attention-ask"
 import { sameChoice, withChoice } from "./attention-choice"
 import { attentionFolder, encodeItem, fileSuffix, openItem, readExistingItem, readItem, replaceItem, withItemClaim, writeItem } from "./attention-store"
 
@@ -196,40 +198,27 @@ export interface AttentionSnapshot {
 
 export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): Effect.Effect<AttentionSnapshot, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    const closedTasks = new Set(tasks.filter((task) => task.state.kind === "closed").map((task) => task.spec.id))
+    const tasksById = new Map(tasks.map((task) => [task.spec.id, task] as const))
+    const notClosed = yield* notClosedTaskIds(root)
+    const closed = yield* closedTaskIds(root)
     const entries = yield* readAllItems(root)
     return {
-      open: entries.filter((entry) => entry.item.state.kind === "open"),
+      open: entries.filter(({ item }) => {
+        if (item.state.kind !== "open") {
+          return false
+        }
+        const task = tasksById.get(item.task)
+        if (task === undefined && closed.has(item.task)) {
+          return item.kind === "pr-closed"
+        }
+        return task === undefined
+          ? notClosed.has(item.task) || !taskItemKinds.has(item.kind)
+          : task.state.kind !== "closed" || staleItemReason(item, task, false) === null
+      }),
       decided: entries.filter((entry): entry is DecidedItem =>
-        entry.item.state.kind === "closed" && !closedTasks.has(entry.item.task))
+        entry.item.state.kind === "closed" && tasksById.get(entry.item.task)?.state.kind !== "closed")
     }
   })
-
-type TaskItemKind = Extract<AttentionItem["kind"], "review-question" | "worker-question" | "overdue-wait" | "unasked-question">
-
-const taskItemKinds: ReadonlySet<AttentionItem["kind"]> = new Set<TaskItemKind>(["review-question", "worker-question", "overdue-wait", "unasked-question"])
-
-// A hold names the day it is answered by, so its wait passes once that whole day has.
-const overdueWait = (task: TaskRecord, at: string): { readonly id: string; readonly asked: Asked | null; readonly answer: ItemAnswer | null } | null => {
-  const hold = task.hold
-  if (hold === null || hold.until === null) {
-    return null
-  }
-  const parts = hold.until.split("-").map(Number)
-  const passed = parts.length === 3 && parts.every((part) => Number.isInteger(part))
-    ? new Date(parts[0], parts[1] - 1, parts[2] + 1).getTime()
-    : Number.NaN
-  const generation = hold.history?.length ?? 0
-  const id = generation === 0 ? itemId(task.spec.id, "overdue-wait", hold.until) : itemId(task.spec.id, "overdue-wait", hold.until, String(generation))
-  const text = "held for the owner: " + hold.reason + ", until " + hold.until + " passed"
-  const options = choice(
-    "the hold on " + task.spec.id + ": " + hold.reason,
-    { text: "answer", outcome: "orc backlog answer " + task.spec.id + " <words> answers the hold, and the task can start" },
-    { text: "drop", outcome: "orc backlog drop " + task.spec.id + " <reason> drops the task, and it never starts" }
-  )
-  const asked: Asked | null = Date.parse(at) >= passed ? { kind: "overdue-wait", task: task.spec.id, text, ...options, asked: new Date(passed).toISOString(), owner: "user" } : null
-  return { id, asked, answer: hold.answer }
-}
 
 // openItem publishes once and cannot rewrite an item, so this rewrites a withdrawn or open one with the text the task asks now.
 // A lost replace means another writer changed the item, so the item is live exactly when it reads open now.
@@ -344,27 +333,23 @@ export const withdrawTaskItems = (root: string, tasks: ReadonlyArray<string>, at
   Effect.gen(function*() {
     const closing = new Set(tasks)
     for (const entry of yield* openItems(root)) {
-      if (closing.has(entry.item.task)) {
-        yield* withdrawItem(root, entry.id, "task closed", at)
+      if (!closing.has(entry.item.task) || entry.item.kind === "pr-closed") {
+        continue
       }
+      if (entry.item.kind === "pr-ready" || entry.item.kind === "check-red") {
+        const task = Option.getOrNull(yield* Effect.option(findTask(root, entry.item.task)))
+        if (task !== null && taskPr(task) !== null) {
+          continue
+        }
+      }
+      yield* withdrawItem(root, entry.id, "task closed", at).pipe(Effect.catch((error) => Effect.gen(function*() {
+        const task = Option.getOrNull(yield* Effect.option(findTask(root, entry.item.task)))
+        return yield* task?.state.kind === "closed"
+          ? new BacklogError({ detail: task.spec.id + " is closed " + task.state.closing.outcome + ", but " + error.detail })
+          : error
+      })))
     }
   })
-
-const staleTaskItemReasons: Partial<Record<AttentionItem["kind"], string>> = {
-  "overdue-wait": "hold no longer waits",
-  "unasked-question": "each question it named has an answer or an open item"
-}
-
-const staleItemReason = (item: AttentionItem, task: TaskRecord, live: boolean): string | null => {
-  if (taskItemKinds.has(item.kind) && !live) {
-    return task.state.kind === "closed" ? "task closed" : staleTaskItemReasons[item.kind] ?? "question no longer asked"
-  }
-  if (task.state.kind !== "closed") {
-    return null
-  }
-  const prItem = item.kind === "check-red" || item.kind === "pr-ready"
-  return item.kind === "failing-command" || item.kind === "machine-unreached" || (prItem && taskPr(task) === null) ? "task closed" : null
-}
 
 export const routeTaskItems = (root: string, tasks: ReadonlyArray<TaskRecord>, at: string): Effect.Effect<void, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
@@ -384,13 +369,23 @@ export const routeTaskItems = (root: string, tasks: ReadonlyArray<TaskRecord>, a
     }
   })
 
-export type AnswerItemOutcome = CloseOutcome | { readonly kind: "answered elsewhere"; readonly task: string }
+export type AnswerItemOutcome = CloseOutcome | { readonly kind: "answered elsewhere" | "task closed" | "task removed"; readonly task: string }
 
-export const answerItem = (root: string, id: string, answer: typeof AnswerWords.Type): Effect.Effect<AnswerItemOutcome, BacklogError, FileSystem.FileSystem> =>
+export const answerItem = (root: string, id: string, answer: typeof AnswerWords.Type): Effect.Effect<AnswerItemOutcome, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const item = yield* readItem(root, id)
-    if (item !== null && taskItemKinds.has(item.kind)) {
-      return { kind: "answered elsewhere", task: item.task } as const
+    if (item !== null) {
+      const task = (yield* listTasks(root)).find((candidate) => candidate.spec.id === item.task)
+      if (task === undefined && (yield* closedTaskIds(root)).has(item.task)) {
+        return yield* new BacklogError({ detail: item.task + " moved while orc read it, run again" })
+      }
+      if (task?.state.kind === "closed" && staleItemReason(item, task, false) !== null) {
+        return { kind: "task closed", task: item.task } as const
+      }
+      if (taskItemKinds.has(item.kind)) {
+        const notClosed = yield* notClosedTaskIds(root)
+        return { kind: task === undefined && !notClosed.has(item.task) ? "task removed" : "answered elsewhere", task: item.task } as const
+      }
     }
     return yield* closeItem(root, id, { ...answer, decider: "owner" })
   })

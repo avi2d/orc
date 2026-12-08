@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test"
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { type Fixture, orcOk, runOrc, runnerTimeout, withFixture } from "../runner-helpers"
+import type { AttentionItem } from "../../../packages/run/src/entities/attention/index"
 
 const at = "2026-01-01T00:00:00.000Z"
 const mergedPr = "https://github.com/example/project/pull/42"
@@ -31,7 +34,7 @@ const parked = {
   ]
 }
 
-const openItem = async (fixture: Fixture, taskId: string, kind: "pr-ready" | "review-question" | "check-red"): Promise<string> => {
+const openItem = async (fixture: Fixture, taskId: string, kind: AttentionItem["kind"]): Promise<string> => {
   await mkdir(backlog(fixture, "attention"), { recursive: true })
   const file = backlog(fixture, "attention", taskId + "." + kind + ".record.json")
   await writeFile(file, JSON.stringify({ task: taskId, kind, text: "Waiting on a choice", asked: at, owner: "user", state: { kind: "open" } }))
@@ -51,6 +54,165 @@ const forbidForgeCommands = async (fixture: Fixture): Promise<string> => {
 const markLanded = (fixture: Fixture, id: string) => orcOk(fixture, ["backlog", "close", id, "--landed-in", mergedPr])
 
 const attention = async (fixture: Fixture): Promise<unknown> => JSON.parse(await orcOk(fixture, ["attention", "--json"]))
+
+const holdingItemLock = async (fixture: Fixture, itemId: string, whileHeld: () => Promise<void>): Promise<void> => {
+  const lock = spawn("flock", ["-x", backlog(fixture, "attention", "." + itemId + ".lock.guard"), "sh", "-c", "printf ready; read done"], { stdio: ["pipe", "pipe", "pipe"] })
+  try {
+    await once(lock.stdout, "data")
+    await whileHeld()
+  } finally {
+    const exited = once(lock, "exit")
+    lock.stdin.end()
+    await exited
+  }
+}
+
+test.skipIf(process.platform !== "linux")("locked questions stay unavailable after closure without accepting a repeated manual or landed close", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", parked)
+    await task(fixture, "orc-2", { beat: "beat-example", taken_for: "runner", account: "main", taken_at: at, started_at: at }, "taken")
+    for (const [id, args] of [
+      ["orc-1", ["backlog", "close", "orc-1", "--landed-in", mergedPr]],
+      ["orc-2", ["backlog", "close", "orc-2", "failed", "work did not finish"]]
+    ] as const) {
+      const file = await openItem(fixture, id, "review-question")
+      const itemId = id + ".review-question.record"
+      await holdingItemLock(fixture, itemId, async () => {
+        const result = await runOrc(fixture, args)
+        expect(result.exitCode).toBe(1)
+        expect(result.stderr).toContain(id + " is closed")
+        expect(await attention(fixture)).toMatchObject({ items: [] })
+        const answer = await runOrc(fixture, ["attention", "answer", itemId, "yes"])
+        expect(answer.exitCode).toBe(1)
+        expect(answer.stderr).toContain("closed")
+      })
+      const again = await runOrc(fixture, args)
+      expect(again.exitCode).toBe(1)
+      expect(again.stderr).toContain(id === "orc-1" ? "is not a parked task" : "was closed")
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+      expect(await attention(fixture)).toMatchObject({ items: [] })
+    }
+  })
+}, runnerTimeout)
+
+for (const kind of ["review-question", "worker-question", "overdue-wait", "unasked-question", "pr-ready", "check-red", "failing-command", "machine-unreached"] as const) {
+  test.skipIf(process.platform !== "linux")("a locked " + kind + " item is neither listed nor answerable after a no-PR close", async () => {
+    await withFixture(async (fixture) => {
+      await task(fixture, "orc-1", { beat: "beat-example", taken_for: "runner", account: "main", taken_at: at, started_at: at }, "taken")
+      const file = await openItem(fixture, "orc-1", kind)
+      const id = "orc-1." + kind + ".record"
+      expect(await attention(fixture)).toMatchObject({ items: [expect.objectContaining({ id })] })
+      await holdingItemLock(fixture, id, async () => {
+        const closed = await runOrc(fixture, ["backlog", "close", "orc-1", "failed", "work did not finish"])
+        expect(closed.exitCode).toBe(1)
+        expect(closed.stderr).toContain("orc-1 is closed failed")
+        expect(await attention(fixture)).toMatchObject({ items: [] })
+        expect(await orcOk(fixture, ["attention"])).toContain("nothing needs anyone")
+        const answer = await runOrc(fixture, ["attention", "answer", id, "merge"])
+        expect(answer.exitCode).toBe(1)
+        expect(answer.stderr).toContain("is no longer open because orc-1 is closed")
+        expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+      })
+    })
+  }, runnerTimeout)
+}
+
+for (const kind of ["review-question", "worker-question", "overdue-wait", "unasked-question"] as const) {
+  test.skipIf(process.platform !== "linux")("answering a removed task’s " + kind + " item does not point to a failing command", async () => {
+    await withFixture(async (fixture) => {
+      await task(fixture, "orc-1", { kind: "parent" })
+      await task(fixture, "orc-2", { parent: "orc-1" })
+      const file = await openItem(fixture, "orc-2", kind)
+      const id = "orc-2." + kind + ".record"
+      expect(await attention(fixture)).toMatchObject({ items: [expect.objectContaining({ id })] })
+      await holdingItemLock(fixture, id, async () => {
+        const dropped = await runOrc(fixture, ["backlog", "plan", "orc-1", "--drop", "orc-2"])
+        expect(dropped.exitCode).toBe(1)
+        expect(dropped.stderr).toContain("cannot change attention item " + id + ": its write lock is held")
+        expect(await Bun.file(backlog(fixture, "new", "orc-2.md")).exists()).toBe(false)
+        expect(await attention(fixture)).toMatchObject({ items: [] })
+        expect(await orcOk(fixture, ["attention"])).toContain("nothing needs anyone")
+        const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
+        expect(answer.exitCode).toBe(1)
+        expect(answer.stderr).toContain("orc-2 was removed")
+        expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+      })
+      const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
+      expect(answer.exitCode).toBe(1)
+      expect(answer.stderr).toContain("orc-2 was removed")
+      expect(answer.stderr).not.toContain("orc backlog answer")
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+    })
+  }, runnerTimeout)
+}
+
+test("a live grab does not hide a question or report its task removed", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", {})
+    const file = await openItem(fixture, "orc-1", "review-question")
+    const id = "orc-1.review-question.record"
+    const taskFile = backlog(fixture, "new", "orc-1.md")
+    const grabbed = backlog(fixture, "new", ".orc-1.grab-" + process.pid.toString() + "-" + crypto.randomUUID() + ".tmp")
+    await rename(taskFile, grabbed)
+    try {
+      expect(await attention(fixture)).toMatchObject({ items: [expect.objectContaining({ id })] })
+      const answer = await runOrc(fixture, ["attention", "answer", id, "yes"])
+      expect(answer.exitCode).toBe(1)
+      expect(answer.stderr).toContain("orc backlog answer orc-1")
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+    } finally {
+      await rename(grabbed, taskFile)
+    }
+  })
+}, runnerTimeout)
+
+test("a live closed-task grab does not expose stale answers or hide the independent PR warning", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", { beat: "beat-example", taken_for: "runner", account: "main", taken_at: at, started_at: at }, "taken")
+    await orcOk(fixture, ["backlog", "close", "orc-1", "failed", "work did not finish"])
+    const staleKinds = ["review-question", "worker-question", "overdue-wait", "unasked-question", "pr-ready", "check-red", "failing-command", "machine-unreached"] as const
+    const files = await Promise.all(staleKinds.map((kind) => openItem(fixture, "orc-1", kind)))
+    const warning = await openItem(fixture, "orc-1", "pr-closed")
+    const expected = { items: [expect.objectContaining({ id: "orc-1.pr-closed.record" })] }
+    expect(await attention(fixture)).toMatchObject(expected)
+    const taskFile = backlog(fixture, "closed", "orc-1.md")
+    const grabbed = backlog(fixture, "closed", ".orc-1.grab-" + process.pid.toString() + "-" + crypto.randomUUID() + ".tmp")
+    await rename(taskFile, grabbed)
+    try {
+      expect(await attention(fixture)).toMatchObject(expected)
+      const text = await orcOk(fixture, ["attention"])
+      expect(text).toContain("orc-1.pr-closed.record")
+      for (const kind of staleKinds) {
+        const id = "orc-1." + kind + ".record"
+        expect(text).not.toContain(id)
+        const answer = await runOrc(fixture, ["attention", "answer", id, "merge"])
+        expect(answer.exitCode).toBe(1)
+        expect(answer.stderr).toContain("orc-1 moved while orc read it, run again")
+      }
+      for (const file of [...files, warning]) {
+        expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "open" } })
+      }
+    } finally {
+      await rename(grabbed, taskFile)
+    }
+    expect(await attention(fixture)).toMatchObject(expected)
+    const answer = await runOrc(fixture, ["attention", "answer", "orc-1.pr-ready.record", "merge"])
+    expect(answer.exitCode).toBe(1)
+    expect(answer.stderr).toContain("is no longer open because orc-1 is closed")
+    await orcOk(fixture, ["attention", "answer", "orc-1.pr-closed.record", "noted"])
+  })
+}, runnerTimeout)
+
+test("plan drop withdraws a removed child's PR item instead of failing after deletion", async () => {
+  await withFixture(async (fixture) => {
+    await task(fixture, "orc-1", { kind: "parent" })
+    await task(fixture, "orc-2", { parent: "orc-1" })
+    const file = await openItem(fixture, "orc-2", "pr-ready")
+    await orcOk(fixture, ["backlog", "plan", "orc-1", "--drop", "orc-2"])
+    expect(await Bun.file(backlog(fixture, "new", "orc-2.md")).exists()).toBe(false)
+    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ state: { kind: "withdrawn" } })
+  })
+}, runnerTimeout)
 
 test("a parked child closed as landed stays visible as done with its landing PR without touching its branch", async () => {
   await withFixture(async (fixture) => {
