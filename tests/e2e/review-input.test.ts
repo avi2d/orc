@@ -61,9 +61,11 @@ const diverge = async (repo: string) => {
   return { baseSha, mergeBaseSha, headSha }
 }
 
-const load = (repo: string) => Effect.runPromise(loadReviewInput({
-  repo, base: "main", head: "change"
-}).pipe(Effect.provide(BunServices.layer)))
+const loadEffect = (repo: string) => loadReviewInput({ repo, base: "main", head: "change" })
+
+const load = (repo: string) => Effect.runPromise(loadEffect(repo).pipe(Effect.provide(BunServices.layer)))
+
+const loadFailure = (repo: string) => Effect.runPromise(loadEffect(repo).pipe(Effect.flip, Effect.provide(BunServices.layer)))
 
 test("the patch excludes target-only changes and its path list preserves a newline in a name", () => withRepo(async (repo) => {
   const shas = await diverge(repo)
@@ -95,13 +97,13 @@ test("unrelated histories fail as a range error rather than an empty git error",
   fixtureGit(repo, ["switch", "-q", "--orphan", "change"])
   await Bun.write(join(repo, changedFile), "Unrelated content\n")
   commit(repo, "unrelated")
-  await expect(load(repo)).rejects.toMatchObject({ reason: "range", message: "The base and head must have one merge base." })
+  expect(await loadFailure(repo)).toMatchObject({ reason: "range", message: "The base and head must have one merge base." })
 }))
 
 test("a clean checkout of the target cannot stand in for the requested head", () => withRepo(async (repo) => {
   const { baseSha, headSha } = await diverge(repo)
   fixtureGit(repo, ["switch", "-q", "main"])
-  await expect(load(repo)).rejects.toMatchObject({ reason: "checkout", message: `The checkout is at ${baseSha}. Review needs ${headSha}.` })
+  expect(await loadFailure(repo)).toMatchObject({ reason: "checkout", message: `The checkout is at ${baseSha}. Review needs ${headSha}.` })
 }))
 
 test.each(["unstaged", "staged", "untracked"])("a checkout with %s edits cannot stand in for the committed head", (kind) => withRepo(async (repo) => {
@@ -109,7 +111,7 @@ test.each(["unstaged", "staged", "untracked"])("a checkout with %s edits cannot 
   const path = kind === "untracked" ? "untracked.txt" : changedFile
   await Bun.write(join(repo, path), "Dirty change\n")
   if (kind === "staged") fixtureGit(repo, ["add", "--", path])
-  await expect(load(repo)).rejects.toMatchObject({ reason: "checkout", message: "Review needs a clean working tree and index." })
+  expect(await loadFailure(repo)).toMatchObject({ reason: "checkout", message: "Review needs a clean working tree and index." })
 }))
 
 test("valid rules in head cannot hide invalid rules in the target", () => withRepo(async (repo) => {
@@ -118,7 +120,7 @@ test("valid rules in head cannot hide invalid rules in the target", () => withRe
   await writeSettings(repo, "[not, a, string]")
   const invalidBase = commit(repo, "bad target rules")
   fixtureGit(repo, ["switch", "-q", "change"])
-  await expect(load(repo)).rejects.toMatchObject({
+  expect(await loadFailure(repo)).toMatchObject({
     reason: "rules",
     message: expect.stringContaining(`Invalid ${settings} at base ${invalidBase}:`)
   })
@@ -131,5 +133,5 @@ test("a symlink in the target cannot stand in for the committed review config", 
   await symlink("target-only.txt", join(repo, settings))
   const symlinkBase = commit(repo, "symlink config")
   fixtureGit(repo, ["switch", "-q", "change"])
-  await expect(load(repo)).rejects.toMatchObject({ reason: "rules", message: `${settings} is not a regular file at base ${symlinkBase}.` })
+  expect(await loadFailure(repo)).toMatchObject({ reason: "rules", message: `${settings} is not a regular file at base ${symlinkBase}.` })
 }))
