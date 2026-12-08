@@ -10,7 +10,7 @@ export type OrcArgs =
   | { readonly kind: "Quota"; readonly json: boolean }
   | { readonly kind: "PrintHelp"; readonly words: ReadonlyArray<string> }
   | { readonly kind: "NoCommand" }
-  | { readonly kind: "ListRuns"; readonly json: boolean; readonly local: boolean }
+  | { readonly kind: "ListRuns"; readonly json: boolean; readonly local: boolean; readonly limit?: number; readonly after?: string }
   | { readonly kind: "CleanupRuns"; readonly apply: boolean }
   | { readonly kind: "ListRefusals"; readonly json: boolean }
   | { readonly kind: "ListMetrics"; readonly json: boolean }
@@ -100,10 +100,20 @@ const parseRunsArgs = (rest: readonly string[]): OrcArgs => {
   if (extra.length === 0) {
     return { kind: "ListRuns", json: true, local: false }
   }
-  if (extra.length === 1 && extra[0] === "--local") {
-    return { kind: "ListRuns", json: true, local: true }
-  }
+  if (extra[0] === "--local") return parseLocalRunsArgs(extra.slice(1))
   return { kind: "UsageError", detail: `unexpected argument: ${extra[0]}` }
+}
+const parseLocalRunsArgs = (rest: readonly string[]): OrcArgs => {
+  if (rest.length === 0) return { kind: "ListRuns", json: true, local: true }
+  if (rest[0] !== "--limit") return { kind: "UsageError", detail: `unexpected argument: ${rest[0]}` }
+  const limit = /^[1-9][0-9]*$/.test(rest[1] ?? "") ? Number(rest[1]) : 0
+  if (limit < 1 || limit > 1000) return { kind: "UsageError", detail: "--limit takes a count from 1 to 1000" }
+  if (rest.length === 2) return { kind: "ListRuns", json: true, local: true, limit }
+  if (rest[2] !== "--after") return { kind: "UsageError", detail: `unexpected argument: ${rest[2]}` }
+  const after = rest[3] ?? ""
+  if (after === "") return { kind: "UsageError", detail: "--after takes a run id" }
+  if (rest.length > 4) return { kind: "UsageError", detail: `unexpected argument: ${rest[4]}` }
+  return { kind: "ListRuns", json: true, local: true, limit, after }
 }
 const parseVersionArgs = (rest: readonly string[]): OrcArgs => {
   if (rest[0] !== "--json") {
