@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
-import { rename, unlink, writeFile } from "node:fs/promises"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { rename, rm, unlink, writeFile } from "node:fs/promises"
 import { Database } from "bun:sqlite"
 import { Schema } from "effect"
 import { join } from "node:path"
@@ -56,6 +56,34 @@ const interceptGit = async (fakeBin: string, lines: ReadonlyArray<string>) => {
   await writeScript(join(fakeBin, "git"), [...lines, "exec '" + realGit.replace(/'/g, "'\\''") + "' \"$@\""])
 }
 
+const attemptFolders = (home: string) => {
+  const runs = join(home, "runs")
+  return existsSync(runs) ? readdirSync(runs) : []
+}
+
+for (const kind of ["ship", "scout"]) {
+  test("orc run leaves no orphan evidence after early or agent setup refusals for " + kind, async () => {
+    await withNoSandboxFixture(async ({ repo, env }) => {
+      const flags = ["--sandbox", "none", "--kind", kind, "--branch", "orc/unpublished"]
+      const early = await runOrc(["run", "task.md", ...flags, "--instructions", "missing.md"], repo, env)
+      expect(early.exitCode).toBe(1)
+      expect(early.stderr).toContain("found no instructions file")
+      expect(attemptFolders(env["ORC_HOME"] ?? "")).toEqual([])
+
+      const setup = await runOrc(["run", "task.md", ...flags, "--implementer-model", "acme-go/missing-model"], repo, env)
+      expect(setup.exitCode).toBe(1)
+      expect(setup.stderr).toContain("missing-model")
+      expect(attemptFolders(env["ORC_HOME"] ?? "")).toEqual([])
+      const db = new Database(join(env["ORC_HOME"] ?? "", "orc.sqlite"))
+      try {
+        expect(Schema.decodeUnknownSync(Count)(db.query("SELECT COUNT(*) AS count FROM runs").get()).count).toBe(0)
+      } finally {
+        db.close()
+      }
+    })
+  }, 40_000)
+}
+
 test("orc run releases a clean copy after setup fails before publishing an attempt", async () => {
   await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
     const ready = join(fakeBin, "git-ready")
@@ -68,9 +96,11 @@ test("orc run releases a clean copy after setup fails before publishing an attem
     expect(failed.exitCode).toBe(1)
     expect(failed.stderr).toContain("write the agent's git config")
     expect(git(repo, ["worktree", "list", "--porcelain"], env)).not.toContain("branch refs/heads/" + branch)
+    expect(attemptFolders(env["ORC_HOME"] ?? "")).toEqual([])
     await writeFile(ready, "ready")
     const retry = await runOrc(["run", "task.md", ...flags], repo, env)
     expect(retry.exitCode).toBe(0)
+    expect(attemptFolders(env["ORC_HOME"] ?? "")).toHaveLength(1)
   })
 }, 40_000)
 
@@ -137,6 +167,65 @@ const stripBoundaries = (env: Record<string, string>) => {
     db.close()
   }
 }
+
+for (const mode of ["checkpoint", "legacy"]) {
+  test("orc run recovers a missing clean " + mode + " copy instead of rejecting its prunable registration", async () => {
+    await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
+      const branch = "orc/missing-" + mode
+      const flags = ["--sandbox", "none", "--delivery", "direct-PR", "--branch", branch]
+      expect((await runOrc(["run", "task.md", ...flags], repo, env)).exitCode).toBe(0)
+      const head = git(repo, ["rev-parse", branch], env)
+      const copy = readFileSync(join(fakeBin, "pi-cwd"), "utf8").trim()
+      git(repo, ["worktree", "add", copy, branch], env)
+      await rm(copy, { recursive: true })
+      expect(git(repo, ["worktree", "list", "--porcelain"], env)).toContain("prunable")
+      if (mode === "legacy") stripBoundaries(env)
+
+      const retry = await runOrc(["run", ...flags], repo, env)
+      expect(retry.exitCode).toBe(0)
+      expect(retry.stdout).toContain("status: completed")
+      expect(git(repo, ["rev-parse", branch], env)).toBe(head)
+    })
+  }, 40_000)
+}
+
+test("orc run refuses a lost dirty checkpoint instead of accepting its unchanged branch head", async () => {
+  await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
+    await writeFile(join(repo, ".no-mistakes.yaml"), "commands:\n  lint: touch generated.txt\n")
+    git(repo, ["commit", "-qam", "Generate an uncommitted check artifact"], env)
+    const branch = "orc/missing-dirty"
+    const flags = ["--sandbox", "none", "--delivery", "direct-PR", "--branch", branch]
+    expect((await runOrc(["run", "task.md", ...flags], repo, env)).exitCode).toBe(0)
+    const head = git(repo, ["rev-parse", branch], env)
+    const copy = readFileSync(join(fakeBin, "pi-cwd"), "utf8").trim()
+    expect(existsSync(join(copy, "generated.txt"))).toBe(true)
+    await rm(copy, { recursive: true })
+    expect(git(repo, ["worktree", "list", "--porcelain"], env)).toContain("prunable")
+
+    const retry = await runOrc(["run", ...flags], repo, env)
+    expect(retry.exitCode).toBe(1)
+    expect(retry.stderr).toContain("copy or commit no longer matches")
+    expect(git(repo, ["rev-parse", branch], env)).toBe(head)
+  })
+}, 40_000)
+
+test("orc run refuses a different live prunable copy instead of adopting its branch head", async () => {
+  await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
+    const branch = "orc/live-prunable"
+    const flags = ["--sandbox", "none", "--delivery", "direct-PR", "--branch", branch]
+    expect((await runOrc(["run", "task.md", ...flags], repo, env)).exitCode).toBe(0)
+    const copy = join(fakeBin, "live-copy")
+    git(repo, ["worktree", "add", copy, branch], env)
+    await unlink(join(copy, ".git"))
+    expect(git(repo, ["worktree", "list", "--porcelain"], env)).toContain("prunable")
+
+    const retry = await runOrc(["run", ...flags], repo, env)
+    expect(retry.exitCode).toBe(1)
+    expect(retry.stderr).toContain("copy or commit no longer matches")
+    expect(existsSync(join(copy, "greeting.txt"))).toBe(true)
+    expect(git(repo, ["worktree", "list", "--porcelain"], env)).toContain(copy)
+  })
+}, 40_000)
 
 test("orc run retries a recorded failure on the same commit but not after the branch moves", async () => {
   await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {

@@ -88,10 +88,17 @@ export const claimBranchHome = Effect.fnUntraced(function*(run: RunGit, fs: File
 
 const copyOf = Effect.fnUntraced(function*(run: RunGit & RunFiles) {
   const listed = yield* gitRead(run, run.projectDir, ["worktree", "list", "--porcelain", "-z"])
-  const paths = listed.split("\0\0").flatMap((block) => {
+  const paths: Array<string> = []
+  for (const block of listed.split("\0\0")) {
     const [dir, ...fields] = block.split("\0")
-    return dir?.startsWith("worktree ") === true && fields.includes("branch refs/heads/" + run.branch) ? [dir.slice(9)] : []
-  })
+    if (dir?.startsWith("worktree ") !== true || !fields.includes("branch refs/heads/" + run.branch)) continue
+    const copy = dir.slice(9)
+    if (fields.some((field) => field === "prunable" || field.startsWith("prunable "))) {
+      const exists = yield* run.fs.exists(copy).pipe(Effect.mapError((cause) => refuse("cannot inspect the copy at " + copy + ": " + cause.message)))
+      if (!exists) continue
+    }
+    paths.push(copy)
+  }
   if (paths.length > 1) return yield* refuse("more than one copy holds branch " + run.branch)
   return paths[0] ?? null
 })

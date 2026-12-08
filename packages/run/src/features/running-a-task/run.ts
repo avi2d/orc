@@ -199,12 +199,6 @@ const prepareRunAgents = (opened: OpenedRun, request: OrcRunRequest, delivery?: 
 
 const piPacing = (idleTimeoutSeconds: number): PiPacing => ({ tickMillis: 60_000, idleMillis: idleTimeoutSeconds * 1000 })
 
-const removeRunDir = (opened: OpenedRun) => opened.fs.readDirectory(opened.runDir).pipe(
-  Effect.flatMap((names) => Effect.forEach(names.filter((name) => name !== ".attempt.lock.guard"), (name) =>
-    opened.fs.remove(opened.path.join(opened.runDir, name), { recursive: true }))),
-  Effect.result
-)
-
 // A report run starts Pi on the host in its run folder, outside any task copy, so a nono run would go unsandboxed without saying so.
 const runClaimedReportStep = (db: Database, location: RunLocation, request: OrcRunRequest, kind: ReportKind) =>
   Effect.gen(function*() {
@@ -216,7 +210,7 @@ const runClaimedReportStep = (db: Database, location: RunLocation, request: OrcR
     if (opened.sandboxKind !== "none") {
       return yield* refuse("orc: a " + kind + " run starts Pi on the host in its run folder, so it takes --sandbox none and refuses --sandbox " + opened.sandboxKind)
     }
-    const { folders, agent, plan } = yield* prepareRunAgents(opened, request).pipe(Effect.onError(() => removeRunDir(opened)))
+    const { folders, agent, plan } = yield* prepareRunAgents(opened, request)
     const exec = yield* openAgentExec(plan, folders, folders.runDir, toolchain, { ...Bun.env, PATH: runStepPath(opened.home, Bun.env.PATH ?? ""), BASH_ENV: ciOnlyBashFile(opened.home) })
     const run: ReportRun = {
       kind, runId: opened.runId, runDir: folders.runDir, projectDir: opened.checkout.projectDir, branch: opened.checkout.branch, machine: opened.machine, account: request.account, sandbox: opened.sandboxKind,
@@ -226,12 +220,20 @@ const runClaimedReportStep = (db: Database, location: RunLocation, request: OrcR
     return yield* runReport(db, run)
   })
 
+const removeUnpublishedRunDir = (db: Database, location: RunLocation) =>
+  Effect.gen(function*() {
+    const published = yield* runById(db, location.runId).pipe(Effect.mapError((cause) => historyFailure("read the attempt in", cause)))
+    if (published !== null) return
+    yield* location.fs.remove(runDirFor(location.home, location.runId), { recursive: true, force: true }).pipe(
+      Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot remove the unpublished attempt folder: " + cause.message }))
+    )
+  }).pipe(Effect.catch((error) => Console.error(error.message)))
+
 const lockAttempt = <A, R>(location: RunLocation, use: (db: Database) => Effect.Effect<A, OrcRunError, R>) =>
-  location.fs.makeDirectory(runDirFor(location.home, location.runId), { recursive: true }).pipe(
-    Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot create the attempt folder: " + cause.message })),
-    Effect.andThen(withRunClaim(location.path.join(runDirFor(location.home, location.runId), ".attempt.lock"), "attempt " + location.runId,
-      withHistoryDb(location.home, (db) => unusedRunId(db, location.runId).pipe(Effect.andThen(() => use(db))))))
-  )
+  withRunClaim(location.path.join(location.home, ".attempt-" + location.runId + ".lock"), "attempt " + location.runId,
+    withHistoryDb(location.home, (db) => unusedRunId(db, location.runId).pipe(
+      Effect.andThen(() => use(db).pipe(Effect.ensuring(removeUnpublishedRunDir(db, location))))
+    )))
 
 const runReportStepUnlocked = (request: OrcRunRequest, kind: ReportKind) =>
   Effect.scoped(Effect.gen(function*() {
@@ -251,9 +253,7 @@ const runClaimedAgentStep = (db: Database, location: RunLocation, request: Agent
     const inputs = yield* runInputs(fs, opened.taskInput, opened.instructionsFile)
     const priorBoundary = yield* verifyRunBoundary(db, { ...checkout, spawner, fs, path }, prior, inputs)
     yield* Console.log(formatRefresh(checkout.projectDir, yield* refreshCheckout(checkout.projectDir)))
-    const { folders, agent, fixer, reviewer, plan, planReviewer, maxFixRounds } = yield* prepareRunAgents(opened, request, request.delivery ?? defaultDelivery).pipe(
-      Effect.onError(() => removeRunDir(opened))
-    )
+    const { folders, agent, fixer, reviewer, plan, planReviewer, maxFixRounds } = yield* prepareRunAgents(opened, request, request.delivery ?? defaultDelivery)
     if (reviewer === null) return yield* refuse("orc: a ship run needs a reviewer")
     const started = new Date().toISOString()
     const copy = yield* Effect.acquireRelease(

@@ -139,5 +139,4 @@ With the nono sandbox, orc pins each agent model window in `models.json` as that
 
 Orc puts its worktrees under `$ORC_HOME/worktrees/<project>-<hash>/<branch>`, where `<hash>` is the first 8 hex digits of the SHA-256 of the checkout path.
 A resumed run can reuse the worktree recorded by its previous attempt.
-A fresh run can use an existing branch that no other Orc home owns.
 Orc records the owning home beside the branch lock in Git's common directory.
