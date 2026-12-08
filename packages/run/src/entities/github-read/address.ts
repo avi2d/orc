@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-const repository = /^https:\/\/([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)\/([a-z0-9-]+)\/((?![.]{1,2}$)[a-z0-9._-]+)$/i
+const repository = /^https:\/\/([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)\/([a-z0-9-]+)\/((?!(?:[.]{1,2}|[.]git)(?:[.]git)?$)[a-z0-9._-]+?)(?:[.]git)?$/i
 const itemPath = /^(https:\/\/.+)\/(pull|issues)\/([1-9]\d*)$/
 
 export const RepositoryUrl = Schema.String.check(Schema.isPattern(repository))

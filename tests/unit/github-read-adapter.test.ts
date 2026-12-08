@@ -113,6 +113,18 @@ test("default branch CI does not read history or reuse a reading after the confi
   expect(values(second)).toEqual([{ branch: "trunk", sha: mergeSha, checkState: null }])
 })
 
+test("a configured clone URL does not query a repository name ending in .git", async () => {
+  const documents: string[] = []
+  const reply = await runRead({ repositories: { orc: "https://github.com/avi2d/orc.git" } }, (_, document) => Effect.sync(() => {
+    documents.push(document)
+    return jsonReply({ r0: { defaultBranchRef: { name: "main", target: { oid: sha, statusCheckRollup: null } } } })
+  }), message([{ kind: "base-ci", objectId: "orc" }]))
+
+  expect(documents).toHaveLength(1)
+  expect(documents[0]).toContain('repository(owner: "avi2d", name: "orc")')
+  expect(values(reply)).toEqual([{ branch: "main", sha, checkState: null }])
+})
+
 test("subscriptions do not lose issue and pull counts or leak one host's failure into another reading", async () => {
   const queries: Query[] = [
     { kind: "upstream", objectId: "https://other.example/acme/demo/pull/12" },
