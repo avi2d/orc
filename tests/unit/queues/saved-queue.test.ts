@@ -18,10 +18,12 @@ import {
   type Reading,
   ReadModeReference,
   savedReadingsLayer,
+  SavedReadings,
+  QueuesCodec,
 } from "@avi2dg/orc-schema";
 import { queueFeedLayer } from "@avi2dg/orc-queues";
 import { fixture } from "../../lib/fixtures";
-import { fixtureActionsRepo } from "../../lib/queues-fixture";
+import { fixtureActionsRepo, fixtureQueueReadings } from "../../lib/queues-fixture";
 
 const t0 = DateTime.makeUnsafe("2026-10-25T00:00:00Z");
 
@@ -45,7 +47,16 @@ const withStateDirectory = async (body: (directory: string) => Promise<void>): P
   }
 };
 
-const feedAt = (directory: string, pueue: Effect.Effect<Reading<PueueStatus>>) =>
+const savedAt = (directory: string) => savedReadingsLayer.pipe(
+  Layer.provide(BunFileSystem.layer),
+  Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ HOME: "/home/tester", XDG_STATE_HOME: directory }))),
+);
+
+const feedAt = (
+  directory: string,
+  pueue: Effect.Effect<Reading<PueueStatus>>,
+  actions = ActionsSource.of({ repo: fixtureActionsRepo, read: Effect.succeed({ ...ok([]), capturedAt: t0 }) }),
+) =>
   Layer.provide(
     queueFeedLayer,
     Layer.mergeAll(
@@ -53,11 +64,8 @@ const feedAt = (directory: string, pueue: Effect.Effect<Reading<PueueStatus>>) =
         { name: "north", read: pueue, projects: { resolve: () => Effect.void, known: Effect.succeed(new Map()) } },
       ]),
       Layer.succeed(HeavyMachines, []),
-      Layer.succeed(ActionsSource, { repo: fixtureActionsRepo, read: Effect.succeed({ ...ok([]), capturedAt: t0 }) }),
-      savedReadingsLayer.pipe(
-        Layer.provide(BunFileSystem.layer),
-        Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ HOME: "/home/tester", XDG_STATE_HOME: directory }))),
-      ),
+      Layer.succeed(ActionsSource, actions),
+      savedAt(directory),
     ),
   );
 
@@ -95,9 +103,55 @@ describe("a queue snapshot newer than its source timestamp", () => {
             if (shown.kind !== "saved") return;
             expect(jobsOf(shown.value)).toContain("99");
             expect(shown.at).toBe(DateTime.toEpochMillis(t0));
+            expect(Option.isSome(shown.value.actions.runs)).toBe(true);
           }).pipe(Effect.scoped, Effect.provide(restored), Effect.provideService(ReadModeReference, "live"), Effect.provide(TestClock.layer())),
         );
       }),
     30_000,
   );
 });
+
+test("CI snapshot mode neither drops saved pueue during loading nor restores or persists CI runs through the queue slot", () =>
+  withStateDirectory(async (directory) => {
+    const runs = Option.getOrThrow(fixtureQueueReadings().actions.runs);
+    const commands = feedAt(directory, Effect.succeed({ ...ok(jobsA), capturedAt: t0 }), {
+      repo: fixtureActionsRepo,
+      read: Effect.succeed({ ...runs, capturedAt: t0 }),
+    });
+    await Effect.runPromise(Effect.gen(function* () {
+      yield* (yield* QueueFeed).read;
+    }).pipe(Effect.provide(commands), Effect.provideService(ReadModeReference, "print")));
+
+    const loading = feedAt(directory, Effect.never, {
+      repo: fixtureActionsRepo,
+      fromSnapshot: true,
+      read: Effect.never,
+    });
+    await Effect.runPromise(Effect.gen(function* () {
+      const { shown } = yield* (yield* QueueFeed).read;
+      expect(shown.kind).toBe("saved");
+      if (shown.kind !== "saved") return;
+      expect(jobsOf(shown.value)).toEqual(Object.keys(jobsA.tasks));
+      expect(shown.at).toBe(DateTime.toEpochMillis(t0));
+      expect(Option.isNone(shown.value.actions.runs)).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(loading), Effect.provideService(ReadModeReference, "live"), Effect.provide(TestClock.layer())));
+
+    const ready = feedAt(directory, Effect.succeed({ ...ok(jobsB), capturedAt: t0 }), {
+      repo: fixtureActionsRepo,
+      fromSnapshot: true,
+      read: Effect.succeed({ ...runs, capturedAt: t0, snapshotStatus: "fresh" }),
+    });
+    await Effect.runPromise(Effect.gen(function* () {
+      const { fresh } = yield* (yield* QueueFeed).read;
+      expect(jobsOf(fresh)).toContain("99");
+      expect(Option.getOrThrow(fresh.actions.runs)).toEqual(runs);
+      expect(fresh.actions.observation?.status).toBe("fresh");
+    }).pipe(Effect.provide(ready), Effect.provideService(ReadModeReference, "print")));
+
+    await Effect.runPromise(Effect.gen(function* () {
+      const stored = Option.getOrThrow(yield* (yield* SavedReadings).slot("queues", QueuesCodec).last);
+      expect(stored.value.machines[0]?.status).toEqual(Option.some(ok(jobsB)));
+      expect(stored.at).toBe(DateTime.toEpochMillis(t0));
+      expect(Option.isNone(stored.value.actions.runs)).toBe(true);
+    }).pipe(Effect.provide(savedAt(directory))));
+  }), 30_000);

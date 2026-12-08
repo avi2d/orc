@@ -32,7 +32,7 @@ const cronsFor = (entry: typeof Repo.Type, kept: Map<string, ReadonlyArray<CronS
         const cached = kept.get(key);
         if (cached !== undefined) return ok(cached);
         const read = yield* runDecoded({
-          argv: ["git", "--no-lazy-fetch", "--no-replace-objects", "-C", source.checkout, "cat-file", "blob", `${source.sha}:${path}`],
+          argv: ["git", "--no-replace-objects", "-C", source.checkout, "cat-file", "blob", `${source.sha}:${path}`],
           timeout: gitTimeout,
         }, (yaml) => workflowCrons(repo, path, yaml));
         if (read.kind === "ok") kept.set(key, read.value);
@@ -47,6 +47,10 @@ const readWorkflowSchedules = Effect.fnUntraced(function*(fs: FileSystem.FileSys
   if (snapshot.kind !== "ok") return { source: "CI", outcome: snapshot, unread: [] };
   const { reading } = snapshot.value;
   if (!("value" in reading)) return { source: "CI", outcome: unreachable(reading.reason), unread: [] };
+  const referenced = new Set(reading.value.flatMap(({ workflows }) => workflows.source === "checkout"
+    ? workflows.workflows.map(({ path }) => JSON.stringify([workflows.checkout, workflows.sha, path]))
+    : []));
+  for (const key of kept.keys()) if (!referenced.has(key)) kept.delete(key);
   const repos = yield* Effect.forEach(reading.value, (entry) =>
     Effect.map(cronsFor(entry, kept), (crons) => ({ repo: entry.repo, crons })), { concurrency: 4 });
   return { ...cronRead(repos), observation: { status: reading.status, capturedAt: DateTime.makeUnsafe(reading.observedAt) } };

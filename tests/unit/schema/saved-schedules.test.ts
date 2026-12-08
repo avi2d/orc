@@ -14,7 +14,7 @@ const observation = (value: ReadonlyArray<ReturnType<typeof entry>>) => JSON.str
   reading: { status: "fresh", observedAt: 0, value },
 });
 
-test("saved schedules reuse pinned blobs instead of spawning git on every poll, without reusing another version or label", async () => {
+test("saved schedules reuse listed pinned blobs without retaining evicted versions or returning another label", async () => {
   let snapshot = observation([entry("example/first")]);
   let calls = 0;
   const layer = savedSchedulesPanelLayer("linux", "/snapshot.json").pipe(
@@ -58,6 +58,12 @@ test("saved schedules reuse pinned blobs instead of spawning git on every poll, 
     yield* readAfter(observation([entry("example/renamed", other, second)]), [["example/renamed", "workflow-3"]]);
     yield* readAfter(observation([entry("example/renamed", other, second, ".github/workflows/other.yml")]), [["example/renamed", "workflow-4"]]);
     expect(calls).toBe(4);
+
+    yield* readAfter(observation([entry("example/first")]), [["example/first", "workflow-5"]]);
+    expect(calls).toBe(5);
+    yield* readAfter(observation([]), []);
+    yield* readAfter(observation([entry("example/first")]), [["example/first", "workflow-6"]]);
+    expect(calls).toBe(6);
   }).pipe(Effect.provide(layer)));
 });
 
