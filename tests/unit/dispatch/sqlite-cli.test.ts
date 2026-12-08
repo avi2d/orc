@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
 import * as BunServices from "@effect/platform-bun/BunServices"
 import { Console, Effect } from "effect"
-import { existsSync } from "node:fs"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
 import { type DispatchPlace, runDispatch } from "../../../packages/run/src/app/dispatch-cli"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
@@ -103,4 +103,17 @@ test("a CLI edit cannot overwrite a revision committed while it reads input", ()
   })
   expect(await refusal(command(home, "backlog", ["edit", "sample-1", "-"], stdin))).toContain("Task revision changed: sample-1")
   expect(ok(store.getTask(task))?.title).toBe("Concurrent update")
+}))
+
+// The legacy reserveId contract is the oracle: a number handed out under ids/ is never handed out again.
+test("SQLite add skips an imported reservation instead of reusing web-7", () => onHome(async (home, store) => {
+  const task = { ...taskFor(store.homeId), taskId: "web-6", project: "web" }
+  ok(store.importLegacySnapshot({ sourceHash: "reserved", tasks: [task], questions: [], details: [], numbers: [{ project: "web", next: 8 }] }))
+  const quota = { provider: "keyed", command: ["orc-quota"], accounts: [{ name: "main", kind: "token-file", tokenFile: "/secrets/main-token" }], floorPercent: 15 }
+  mkdirSync(home + "/backlog")
+  writeFileSync(home + "/backlog/dispatch.json", JSON.stringify({ machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start"] }], quota }))
+  writeFileSync(home + "/backlog/projects.json", JSON.stringify({ projects: [{ name: "web", checkouts: { mac: "/checkout" } }] }))
+  const add = () => command(home, "backlog", ["add", "web", "-"], Effect.succeed("# Fix the form"))
+  expect(await add()).toBe("added web-8 for web")
+  expect(await add()).toBe("added web-9 for web")
 }))

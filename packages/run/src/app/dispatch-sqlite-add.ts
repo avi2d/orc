@@ -30,7 +30,7 @@ const addPlan = (tx: DispatchTransaction, task: NewTask, nextId: () => string, p
     return [parent, ...children]
   })
 
-const allocate = (tx: DispatchTransaction, args: AddTask): StoreResult<() => string> =>
+const allocate = (tx: DispatchTransaction, args: AddTask): StoreResult<number> =>
   Result.gen(function*() {
     const all = yield* tasksInOrder(tx)
     const board = []
@@ -43,7 +43,7 @@ const allocate = (tx: DispatchTransaction, args: AddTask): StoreResult<() => str
     }
     const blocked = refusedLinks(args.parent, args.dependsOn, board)
     if (blocked !== null) return yield* refuse(blocked)
-    return () => args.project + "-" + ++highest
+    return Math.max(highest + 1, (yield* tx.nextTaskNumber(args.project)) ?? 1)
   })
 
 export const addSqlite = (store: DispatchStore, args: AddTask, place: AddPlace, at: string): Effect.Effect<string, BacklogError | ConfigError | DispatchStoreError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
@@ -57,13 +57,15 @@ export const addSqlite = (store: DispatchStore, args: AddTask, place: AddPlace, 
     const split = plan.kind === "planned" && plan.plan.plan === "split" ? plan.plan : undefined
     const { homeId } = store
     const records = yield* Effect.fromResult(store.transaction((tx) => Result.gen(function*() {
-      const nextId = yield* allocate(tx, args)
+      let next = yield* allocate(tx, args)
+      const nextId = () => args.project + "-" + next++
       const created = yield* addPlan(tx, {
         schema: "orc.task.v1", homeId, taskId: nextId(), revision: 1, project: project.name, kind: args.taskKind, title,
         body, created: Date.parse(at), priority: args.priority, internal: args.internal, machine: args.machine,
         parent: args.parent === null ? null : taskRef(homeId, args.parent), dependsOn: args.dependsOn.map((id) => taskRef(homeId, id)),
         split: null, state: { kind: "waiting" }, hold: null
       }, nextId, split)
+      yield* tx.putNextTaskNumber(args.project, next)
       return yield* Result.all(created.map((record) => boardTask(record, {}, [])))
     })))
     const [parent, ...children] = records
