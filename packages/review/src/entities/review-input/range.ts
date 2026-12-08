@@ -13,7 +13,7 @@ const commitSha = (git: GitReader, ref: string) =>
 export const resolveRange = Effect.fnUntraced(function*(git: GitReader, base: string, head: string) {
   const baseSha = yield* commitSha(git, base)
   const headSha = yield* commitSha(git, head)
-  const output = yield* git(["merge-base", "--all", baseSha, headSha])
+  const output = yield* git(["merge-base", "--all", baseSha, headSha], [0, 1])
   const [mergeBaseSha, ...others] = output.trim().split("\n")
   if (!mergeBaseSha || others.length > 0) {
     return yield* new ReviewInputError({ reason: "range", message: "The base and head must have one merge base." })
@@ -39,9 +39,9 @@ export const requireReviewCheckout = Effect.fnUntraced(function*(git: GitReader,
   }
 })
 
-export const readReviewDiff = Effect.fnUntraced(function*(git: GitReader, range: Pick<ReviewRange, "mergeBaseSha" | "headSha">) {
+export const readReviewDiff = Effect.fnUntraced(function*(git: GitReader, range: ReviewRange) {
   const ends = [range.mergeBaseSha, range.headSha, "--"]
-  const diffArgs = ["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=none"]
+  const diffArgs = ["--attr-source=" + range.baseSha, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=none"]
   const paths = yield* git([...diffArgs, "--name-only", "-z", ...ends])
   const diff = yield* git([...diffArgs, "--patch", ...ends])
   return { changedPaths: paths.split("\0").filter(Boolean), diff }

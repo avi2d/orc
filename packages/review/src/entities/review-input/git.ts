@@ -6,10 +6,10 @@ export class ReviewInputError extends Schema.TaggedError<ReviewInputError>()("Re
   message: Schema.String
 }) {}
 
-export type GitReader = (args: ReadonlyArray<string>) => Effect.Effect<string, ReviewInputError, ChildProcessSpawner.ChildProcessSpawner>
+export type GitReader = (args: ReadonlyArray<string>, exitCodes?: ReadonlyArray<number>) => Effect.Effect<string, ReviewInputError, ChildProcessSpawner.ChildProcessSpawner>
 
 export const reviewGit = (repo: string): GitReader =>
-  Effect.fnUntraced(function*(args: ReadonlyArray<string>) {
+  Effect.fnUntraced(function*(args: ReadonlyArray<string>, exitCodes: ReadonlyArray<number> = [0]) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const command = ChildProcess.make("git", [
       "--no-pager", "--no-replace-objects", "--no-optional-locks", "-c", "core.fsmonitor=false", ...args
@@ -26,8 +26,8 @@ export const reviewGit = (repo: string): GitReader =>
         exitCode: child.exitCode
       }, { concurrency: "unbounded" })
     })).pipe(Effect.mapError((cause) => new ReviewInputError({ reason: "git", message: cause.message })))
-    if (result.exitCode !== 0) {
-      return yield* new ReviewInputError({ reason: "git", message: `git ${args[0]}: ${result.stderr.trim()}` })
+    if (!exitCodes.includes(result.exitCode)) {
+      return yield* new ReviewInputError({ reason: "git", message: `git ${args.find((arg) => !arg.startsWith("-"))}: ${result.stderr.trim()}` })
     }
     return result.stdout
   })

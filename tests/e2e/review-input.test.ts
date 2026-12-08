@@ -6,8 +6,7 @@ import { loadReviewInput } from "@avi2dg/orc-review/review-input"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 
-const settings = ".orc-review.json"
-const ruleFile = "review[team].md"
+const settings = ".no-mistakes.yaml"
 const changedFile = "new\nname.txt"
 
 const fixtureGit = (repo: string, args: ReadonlyArray<string>): string => {
@@ -27,10 +26,10 @@ const fixtureGit = (repo: string, args: ReadonlyArray<string>): string => {
   return result.stdout.toString()
 }
 
-const writeSettings = (repo: string, instructions: string) => Bun.write(join(repo, settings), JSON.stringify({
-  version: 1,
-  rules: { files: [ruleFile], paths: [{ path: "*.txt", instructions }] }
-}) + "\n")
+const writeSettings = (repo: string, instructions: string) => Bun.write(
+  join(repo, settings),
+  ["review:", "  path_instructions:", "    - path: \"*.txt\"", "      instructions: " + instructions, ""].join("\n")
+)
 
 const withRepo = async <A>(use: (repo: string) => Promise<A>): Promise<A> => {
   const repo = await mkdtemp(join(tmpdir(), "orc-review-input-"))
@@ -50,16 +49,13 @@ const commit = (repo: string, message: string): string => {
 
 const diverge = async (repo: string) => {
   await writeSettings(repo, "Ancestor rules")
-  await Bun.write(join(repo, ruleFile), "Ancestor file\n")
   const mergeBaseSha = commit(repo, "ancestor")
   fixtureGit(repo, ["branch", "change"])
   await writeSettings(repo, "Target rules")
-  await Bun.write(join(repo, ruleFile), "Target file\n")
   await Bun.write(join(repo, "target-only.txt"), "Not proposed\n")
   const baseSha = commit(repo, "target")
   fixtureGit(repo, ["switch", "-q", "change"])
   await writeSettings(repo, "Proposed rules")
-  await Bun.write(join(repo, ruleFile), "Proposed file\n")
   await Bun.write(join(repo, changedFile), "Proposed content\n")
   const headSha = commit(repo, "change")
   return { baseSha, mergeBaseSha, headSha }
@@ -73,17 +69,33 @@ test("the patch excludes target-only changes and its path list preserves a newli
   const shas = await diverge(repo)
   const input = await load(repo)
   expect(input).toMatchObject(shas)
-  expect(input.changedPaths).toEqual([settings, changedFile, ruleFile])
+  expect(input.changedPaths).toEqual([settings, changedFile])
   expect(input.diff).toBe(fixtureGit(repo, ["diff", shas.mergeBaseSha, shas.headSha, "--"]))
   expect(fixtureGit(repo, ["status", "--porcelain"])).toBe("")
 }))
 
-test("neither the common ancestor nor the proposed tree can supply review rules", () => withRepo(async (repo) => {
+test("neither the common ancestor nor the proposed tree can supply review path rules", () => withRepo(async (repo) => {
   await diverge(repo)
-  expect((await load(repo)).rules).toEqual({
-    files: [{ path: ruleFile, instructions: "Target file\n" }],
-    paths: [{ path: "*.txt", instructions: "Target rules" }]
-  })
+  expect((await load(repo)).rules).toEqual([{ path: "*.txt", instructions: "Target rules" }])
+}))
+
+test("a head .gitattributes cannot turn its own patch into a binary stub", () => withRepo(async (repo) => {
+  await diverge(repo)
+  await Bun.write(join(repo, ".gitattributes"), "* -diff\n")
+  await Bun.write(join(repo, changedFile), "Hidden payload\n")
+  commit(repo, "hide the patch")
+  const { diff } = await load(repo)
+  expect(diff).toContain("+Hidden payload\n")
+  expect(diff).not.toContain("Binary files")
+}))
+
+test("unrelated histories fail as a range error rather than an empty git error", () => withRepo(async (repo) => {
+  await writeSettings(repo, "Target rules")
+  commit(repo, "target")
+  fixtureGit(repo, ["switch", "-q", "--orphan", "change"])
+  await Bun.write(join(repo, changedFile), "Unrelated content\n")
+  commit(repo, "unrelated")
+  await expect(load(repo)).rejects.toMatchObject({ reason: "range", message: "The base and head must have one merge base." })
 }))
 
 test("a clean checkout of the target cannot stand in for the requested head", () => withRepo(async (repo) => {
@@ -103,7 +115,7 @@ test.each(["unstaged", "staged", "untracked"])("a checkout with %s edits cannot 
 test("valid rules in head cannot hide invalid rules in the target", () => withRepo(async (repo) => {
   await diverge(repo)
   fixtureGit(repo, ["switch", "-q", "main"])
-  await Bun.write(join(repo, settings), '{"version":1,"rules":{"paths":[{"path":"*.txt","instructions":42}]}}\n')
+  await writeSettings(repo, "[not, a, string]")
   const invalidBase = commit(repo, "bad target rules")
   fixtureGit(repo, ["switch", "-q", "change"])
   await expect(load(repo)).rejects.toMatchObject({
@@ -112,12 +124,12 @@ test("valid rules in head cannot hide invalid rules in the target", () => withRe
   })
 }))
 
-test("a symlink in the target cannot stand in for a committed rule file", () => withRepo(async (repo) => {
+test("a symlink in the target cannot stand in for the committed review config", () => withRepo(async (repo) => {
   await diverge(repo)
   fixtureGit(repo, ["switch", "-q", "main"])
-  await rm(join(repo, ruleFile))
-  await symlink("target-only.txt", join(repo, ruleFile))
-  const symlinkBase = commit(repo, "symlink rule")
+  await rm(join(repo, settings))
+  await symlink("target-only.txt", join(repo, settings))
+  const symlinkBase = commit(repo, "symlink config")
   fixtureGit(repo, ["switch", "-q", "change"])
-  await expect(load(repo)).rejects.toMatchObject({ reason: "rules", message: `${ruleFile} is not a regular file at base ${symlinkBase}.` })
+  await expect(load(repo)).rejects.toMatchObject({ reason: "rules", message: `${settings} is not a regular file at base ${symlinkBase}.` })
 }))
