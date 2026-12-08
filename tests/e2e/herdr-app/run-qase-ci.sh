@@ -22,7 +22,11 @@ execution=
 for ((attempt=GITHUB_RUN_ATTEMPT; attempt>=1; attempt--)); do
   job=$(gh api "$jobs/$attempt/jobs?per_page=100" --paginate \
     --jq '.jobs[] | select(.name == "herdr-app") | [(.check_run_url | split("/") | last), .started_at, .conclusion] | join("|")')
-  if [[ ! $job =~ ^([1-9][0-9]*)\|([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)\|(success|failure|cancelled|timed_out|skipped)$ ]]; then
+  if [[ $job =~ ^[1-9][0-9]*\|[^\|]*\|skipped$ ]]; then
+    printf 'Herdr App was skipped. Nothing to publish to Qase.\n'
+    exit 0
+  fi
+  if [[ ! $job =~ ^([1-9][0-9]*)\|([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)\|(success|failure|cancelled|timed_out)$ ]]; then
     printf 'No unique Herdr App job in attempt %s. Nothing was published to Qase.\n' "$attempt" >&2
     exit 1
   fi
@@ -51,5 +55,9 @@ if [[ ! -f $scratch/herdr-evidence/complete ]]; then
     'Check herdr-diagnostics in the Herdr App artifact for any diagnostics.' >&2
   exit 1
 fi
-commit=$(git -C "$repo" rev-parse HEAD)
+commit=${QASE_SOURCE_COMMIT:-$(git -C "$repo" rev-parse HEAD)}
+if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+  printf 'Qase CI reporting needs the source commit.\n' >&2
+  exit 1
+fi
 QASE_TESTOPS_API_TOKEN="$QASE_TESTOPS_API_TOKEN" bun --no-env-file "$publisher" "$scratch/herdr-evidence" "$commit" --all
