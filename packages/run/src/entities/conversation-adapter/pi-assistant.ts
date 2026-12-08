@@ -8,6 +8,16 @@ export class DeciderUnheard extends Data.TaggedError("DeciderUnheard")<{
   readonly reason: string
 }> {}
 
+type PiFailure =
+  | { readonly kind: "config" | "missing-model" | "timeout" | "platform" }
+  | { readonly kind: "exit"; readonly exitCode: number }
+
+class PiUnheard extends DeciderUnheard {
+  constructor(readonly failure: PiFailure, reason: string) {
+    super({ reason })
+  }
+}
+
 export interface DeciderRequest {
   readonly policy: string
   readonly prompt: string
@@ -15,28 +25,29 @@ export interface DeciderRequest {
 
 export type AskModel = (request: DeciderRequest) => Effect.Effect<string, DeciderUnheard, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner>
 
+// The policy replaces Pi's coding prompt and the call gets no tools, so the decider only reads the question and replies.
 const deciderArgv = (model: string, policy: string): Argv => [
   "pi", "-p", "--mode", "text", "--no-session", "--no-tools", "--no-skills", "--no-context-files",
   "--model", model, "--thinking", "low", "--system-prompt", policy
 ]
 
-export const askPiAssistant = (home: string, timeoutMillis: number): AskModel =>
+export const askPiAssistant = (home: string, timeoutMillis: number) =>
   Effect.fnUntraced(function*(request: DeciderRequest) {
-    const config = yield* readOrcConfig(home).pipe(Effect.mapError(() => new DeciderUnheard({ reason: "Could not read the Orc config." })))
+    const config = yield* readOrcConfig(home).pipe(Effect.mapError((error) => new PiUnheard({ kind: "config" }, error.file + ": " + error.detail)))
     const model = config.models?.decider
     if (model === undefined) {
-      return yield* new DeciderUnheard({ reason: "The Orc config has no models.decider." })
+      return yield* new PiUnheard({ kind: "missing-model" }, config.file + " names no models.decider")
     }
     const [program, ...args] = deciderArgv(model, request.policy)
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    // Pi still needs the shell's environment when a provider overrides a variable.
+    // extendEnv lays this over the shell's environment, so the provider's env wins over an exported variable.
     const handle = yield* spawner.spawn(ChildProcess.make(program, args, { cwd: home, env: providerEnvOf(config, model), extendEnv: true, stdin: textInput(request.prompt) }))
-    const { stdout, exitCode } = yield* collectOutput(handle)
+    const { stdout, stderr, exitCode } = yield* collectOutput(handle)
     if (exitCode !== 0) {
-      return yield* new DeciderUnheard({ reason: `Pi exited with code ${exitCode} without a usable reply.` })
+      return yield* new PiUnheard({ kind: "exit", exitCode }, "pi exited " + exitCode + ": " + stderr.trim().slice(-200))
     }
     return stdout
   },
   Effect.scoped,
-  Effect.timeoutOrElse({ duration: Duration.millis(timeoutMillis), orElse: () => Effect.fail(new DeciderUnheard({ reason: "Pi timed out before returning a usable reply." })) }),
-  Effect.catchTag("PlatformError", () => Effect.fail(new DeciderUnheard({ reason: "Could not start Pi or read its output." }))))
+  Effect.timeoutOrElse({ duration: Duration.millis(timeoutMillis), orElse: () => Effect.fail(new PiUnheard({ kind: "timeout" }, "pi gave no reply in " + timeoutMillis / 1000 + " seconds")) }),
+  Effect.catchTag("PlatformError", (error) => Effect.fail(new PiUnheard({ kind: "platform" }, "pi did not run: " + error.message))))

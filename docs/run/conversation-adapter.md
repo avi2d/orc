@@ -15,6 +15,9 @@ The existing decider shares its [Pi](https://pi.dev) process launcher.
 | Execute `send-chat-message` | `sessionId` and `text`. | The `sessionId` and `messageId` recorded in Pi. |
 | Execute `ask-assistant` | An open v1 `question` record, `policy`, and `prompt`. | The original `questionId`, `questionRevision`, and the assistant's `reply`. |
 
+Chat sends require an active, persistent session with at least one user or assistant turn.
+Pi receives the message without starting a model turn.
+
 A chat reading includes user and assistant text and messages sent by this adapter.
 It omits other custom entries and non-text content.
 Identical reads share one observation per session in a batch.
@@ -45,8 +48,6 @@ When the adapter cannot tell whether the message or reply was stored, it keeps t
 | `ask-assistant` | An unreadable orc config, no `models.decider`, Pi failing to start, Pi exiting or timing out without a reply, or an empty reply. | A reply whose confirmation was lost. |
 | `send-chat-message` | Pi rejecting the append, or the session changing after the claim. | Pi accepting the message without recording it yet, which it does during a model turn. |
 
-Chat sends require an active, persistent session with at least one user or assistant turn.
-Pi receives the message without starting a model turn.
 If the send confirmation is lost, the adapter looks for the original key in the Pi session and does not send again.
 If the entry is not found and the receipt is still pending, the result remains `unknown`.
 Once a receipt is confirmed, a retry returns the original session and message IDs even when a different session is active.

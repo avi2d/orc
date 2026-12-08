@@ -53,5 +53,18 @@ export const makeConversationAdapter = <R = never>(ports: ConversationPorts<R>) 
 
 export const makePiAssistant = (home: string, timeoutMillis: number) => {
   const ask = askPiAssistant(home, timeoutMillis)
-  return (request: Parameters<typeof ask>[0]) => ask(request).pipe(Effect.mapError(({ reason }) => new NoEffect({ reason })))
+  return (request: Parameters<typeof ask>[0]) => ask(request).pipe(Effect.mapError(({ failure }) => {
+    switch (failure.kind) {
+      case "config":
+        return new NoEffect({ reason: "Could not read the Orc config." })
+      case "missing-model":
+        return new NoEffect({ reason: "The Orc config has no models.decider." })
+      case "exit":
+        return new NoEffect({ reason: `Pi exited with code ${failure.exitCode} without a usable reply.` })
+      case "timeout":
+        return new NoEffect({ reason: "Pi timed out before returning a usable reply." })
+      case "platform":
+        return new NoEffect({ reason: "Could not start Pi or read its output." })
+    }
+  }))
 }
