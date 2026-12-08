@@ -2,7 +2,7 @@ import { bundlePath, ensureBundle } from "./bundle"
 import { describe, expect, test } from "bun:test"
 import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import type { Database } from "bun:sqlite"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Schema } from "effect"
@@ -185,20 +185,24 @@ describe("orc bin", () => {
         "exit 2"
       ].join("\n") + "\n")
 
-      await writeFile(join(fakeBin, "nono"), "#!/bin/sh\necho 'stopped before any sandbox' >&2\nexit 1\n")
+      await writeFile(join(fakeBin, "nono"), [
+        "#!/bin/sh",
+        "echo 'stopped before any sandbox' >&2",
+        "cp -R \"$(cat \"$(dirname \"$0\")/rpc-cwd\")/session/agent\" \"$(dirname \"$0\")/agent-copy\"",
+        "exit 1"
+      ].join("\n") + "\n")
 
       await chmod(join(fakeBin, "nono"), 0o755)
       const orcHome = join(home, "orc")
       const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "nono"], dir, loginEnv(home, fakeBin))
       expect(result.stderr).toContain("the sandbox failed to start")
       expect(JSON.parse(await readFile(join(fakeBin, "rpc-request"), "utf8"))).toEqual({ id: "orc-models", type: "get_available_models" })
-      const [runId] = await readdir(join(orcHome, "runs"))
       const probeCwd = (await readFile(join(fakeBin, "rpc-cwd"), "utf8")).trim()
       expect(await realpath(probeCwd)).not.toBe(await realpath(dir))
-      expect(await realpath(probeCwd)).toBe(await realpath(join(orcHome, "runs", runId)))
-      const settings: unknown = JSON.parse(await readFile(join(orcHome, "runs", runId, "session", "agent", "settings.json"), "utf8"))
+      expect(await realpath(dirname(probeCwd))).toBe(await realpath(join(orcHome, "runs")))
+      const settings: unknown = JSON.parse(await readFile(join(fakeBin, "agent-copy", "settings.json"), "utf8"))
       expect(settings).toEqual({ compaction: { modelOverrides: { "acme-go/coder-1": { reserveTokens: 112_144 } } } })
-      const models: unknown = JSON.parse(await readFile(join(orcHome, "runs", runId, "session", "agent", "models.json"), "utf8"))
+      const models: unknown = JSON.parse(await readFile(join(fakeBin, "agent-copy", "models.json"), "utf8"))
       expect(models).toEqual({ providers: { "acme-go": { apiKey: "$ACME_GO_KEY", modelOverrides: { "coder-1": { contextWindow: 262_144 } } } } })
     })
   }, 60_000)

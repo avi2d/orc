@@ -148,6 +148,8 @@ const runLocation = (request: OrcRunRequest) =>
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const home = orcHomeDir(request.homeDir ?? Bun.env.ORC_HOME)
     const launch = yield* claimExecutorRun(Bun.env[executorLaunchEnv], home, request)
+    const heavySettings = yield* readHeavySettings(home).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read " + cause.detail })))
+    yield* ensureHeavyQueue(home, heavySettings).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: the heavy queue failed to start: " + cause.detail })))
     const runId = launch?.id ?? request.runId ?? newRunId()
     if (!isRunId(runId) || runId === "." || runId === "..") return yield* refuse("orc: invalid run ID")
     const git = yield* openHostGit(fs, path)
@@ -160,8 +162,6 @@ type RunLocation = Effect.Success<ReturnType<typeof runLocation>>
 const openRun = (location: RunLocation, request: OrcRunRequest): Effect.Effect<OpenedRun, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function*() {
     const { fs, path, home, runId, checkout } = location
-    const heavySettings = yield* readHeavySettings(home).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read " + cause.detail })))
-    yield* ensureHeavyQueue(home, heavySettings).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: the heavy queue failed to start: " + cause.detail })))
     const instructionsFile = yield* runInstructions(fs, path, request.cwd, request.instructions)
     const runDir = runDirFor(home, runId)
     const { taskInput, sandbox: sandboxKind } = yield* readRunStart(fs, home, checkout, request, location.launch === null ? null : { text: location.launch.body })

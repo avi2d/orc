@@ -4,6 +4,7 @@ import { AttemptV1 } from "../../shared/dispatch-contract/index"
 import { historyFailure, recordSignal, runBoundarySignalName, runsForBranch, sqlite, stepIdFor, stepsForRun, type RunRecord } from "../../entities/run-history/index"
 import { orcCompletionLine, sessionPrintedSignal } from "../../entities/agent/index"
 import { OrcRunError, withFileClaim } from "../../shared/lib/index"
+import { readFailure } from "../../shared/config/index"
 import { runGit } from "../../shared/process/index"
 import type { RunTaskInput } from "./run-folders"
 import type { HistoryRun } from "./run-record"
@@ -108,12 +109,12 @@ const readInput = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, file: s
   return yield* fs.readFile(file).pipe(Effect.map(digest), Effect.mapError((cause) => refuse("cannot read " + file + ": " + cause.message)))
 })
 
-const readTextInput = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, file: string) {
-  return yield* fs.readFileString(file).pipe(Effect.map(digest), Effect.mapError((cause) => refuse("cannot read " + file + ": " + cause.message)))
+const readTextInput = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, file: string, what = "") {
+  return yield* fs.readFileString(file).pipe(Effect.map(digest), Effect.mapError((cause) => refuse("cannot read " + what + file + ": " + readFailure(cause))))
 })
 
 export const runInputs = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, task: RunTaskInput, instructions: string | null): Effect.fn.Return<Inputs, OrcRunError> {
-  return { task: typeof task === "string" ? yield* readTextInput(fs, task) : digest(task.text), instructions: instructions === null ? null : yield* readTextInput(fs, instructions) }
+  return { task: typeof task === "string" ? yield* readTextInput(fs, task, "the task file ") : digest(task.text), instructions: instructions === null ? null : yield* readTextInput(fs, instructions) }
 })
 
 const sameInputs = (left: Inputs, right: Inputs) => left.task === right.task && left.instructions === right.instructions
