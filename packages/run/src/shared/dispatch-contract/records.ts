@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 export const Id = Schema.String.check(Schema.isPattern(/\S/))
-export const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
 export const EpochMilliseconds = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 const TaskRef = Schema.Struct({ homeId: Id, taskId: Id })

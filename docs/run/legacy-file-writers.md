@@ -7,7 +7,9 @@ Before switching a home to another task store, stop every writer that can change
 
 ## Stop repository writers
 
-Stop the writers for that home in the table below, not just scheduled beat.
+To stop every writer for that home, not just scheduled beat:
+
+1. Stop each writer in the table below.
 
 | Files under the home | Writers |
 | --- | --- |
@@ -16,16 +18,19 @@ Stop the writers for that home in the table below, not just scheduled beat.
 | Backlog notes, events, and PR state | The task thread appends notes. Beat and delivery code record events and PR state separately from task Markdown. |
 | `runner/*.md` and per-run `task.md` | `orc runner start` writes an execution input. `orc run` copies the task input into the run directory. Neither copy is a dispatcher task record. |
 
-The dispatcher writes task Markdown through [backlog.ts](../../packages/run/src/entities/backlog/backlog.ts), [backlog-write.ts](../../packages/run/src/entities/backlog/backlog-write.ts), and [parked-runs](../../packages/run/src/entities/parked-runs/index.ts).
-The [attention store](../../packages/run/src/entities/attention/attention-store.ts) writes Inbox records.
+2. Stop every caller of the code that writes task Markdown: [backlog.ts](../../packages/run/src/entities/backlog/backlog.ts), [backlog-write.ts](../../packages/run/src/entities/backlog/backlog-write.ts), and [parked-runs](../../packages/run/src/entities/parked-runs/index.ts).
+3. Stop every caller of the [attention store](../../packages/run/src/entities/attention/attention-store.ts), which writes Inbox records.
 
 ## Check external writers
 
 A [custom start command](beat-runs.md#custom-start-command-inputs) receives `ORC_TASK_FILE`.
 The repository does not show which external commands or editors write to that path.
-Check each home's custom commands and any direct editors before switching it.
-Use `orc backlog edit` for title and body changes, `orc backlog answer` for an answer, and `orc backlog close` to record a custom run's outcome.
-If a writer needs a change the CLI cannot make, provide a replacement before switching.
+
+To find and replace those writers:
+
+1. Check each home's custom commands and any direct editors before switching it.
+2. Use `orc backlog edit` for title and body changes, `orc backlog answer` for an answer, and `orc backlog close` to record a custom run's outcome.
+3. If a writer needs a change the CLI cannot make, provide a replacement before switching.
 
 ## Related topics
 

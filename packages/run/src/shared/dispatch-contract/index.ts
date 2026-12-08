@@ -1,13 +1,11 @@
-import { Schema } from "effect"
+import { type Effect, Schema } from "effect"
 import { AttemptV1, CommandKeyV1, EpochMilliseconds, Id, QuestionRevision, QuestionV1, TaskV1 } from "./records"
-
-export { AttemptV1, CommandKeyV1, QuestionV1, TaskV1 } from "./records"
 
 const Query = Schema.Struct({ kind: Id, objectId: Id })
 const Observed = Schema.Struct({ observedAt: EpochMilliseconds, value: Schema.Json })
 const NoObservation = Schema.Struct({ reason: Id })
 
-export const ObservationV1 = Schema.Struct({
+const ObservationV1 = Schema.Struct({
   schema: Schema.Literal("orc.observation.v1"),
   ...Query.fields,
   reading: Schema.Union([
@@ -45,12 +43,12 @@ const decodeTaskRecord = Schema.decodeUnknownEffect(TaskV1)
 const decodeAttemptRecord = Schema.decodeUnknownEffect(AttemptV1)
 const decodeQuestionRecord = Schema.decodeUnknownEffect(QuestionV1)
 
-export const decodeTask = (input: unknown) => decodeTaskRecord(input, { onExcessProperty: "error" })
-export const decodeAttempt = (input: unknown) => decodeAttemptRecord(input, { onExcessProperty: "error" })
-export const decodeQuestion = (input: unknown) => decodeQuestionRecord(input, { onExcessProperty: "error" })
+export const decodeTask = (input: unknown): Effect.Effect<typeof TaskV1.Type, Schema.SchemaError> => decodeTaskRecord(input, { onExcessProperty: "error" })
+export const decodeAttempt = (input: unknown): Effect.Effect<typeof AttemptV1.Type, Schema.SchemaError> => decodeAttemptRecord(input, { onExcessProperty: "error" })
+export const decodeQuestion = (input: unknown): Effect.Effect<typeof QuestionV1.Type, Schema.SchemaError> => decodeQuestionRecord(input, { onExcessProperty: "error" })
 
 const decodeRequest = Schema.decodeUnknownEffect(Schema.fromJsonString(AdapterRequestV1))
 const decodeResponse = Schema.decodeUnknownEffect(Schema.fromJsonString(AdapterResponseV1))
 
-export const decodeAdapterRequest = (input: unknown) => decodeRequest(input, { onExcessProperty: "error" })
-export const decodeAdapterResponse = (input: unknown) => decodeResponse(input, { onExcessProperty: "error" })
+export const decodeAdapterRequest = (input: unknown): Effect.Effect<typeof AdapterRequestV1.Type, Schema.SchemaError> => decodeRequest(input, { onExcessProperty: "error" })
+export const decodeAdapterResponse = (input: unknown): Effect.Effect<typeof AdapterResponseV1.Type, Schema.SchemaError> => decodeResponse(input, { onExcessProperty: "error" })
