@@ -30,6 +30,9 @@ const bundleTests = [
   "tests/e2e/dispatch/rehold.test.ts",
   "tests/e2e/dispatch/send-back.test.ts",
   "tests/e2e/dispatch/thread.test.ts",
+  "tests/e2e/interrupted-run-branches.test.ts",
+  "tests/e2e/interrupted-run.test.ts",
+  "tests/e2e/legacy-run-resume.test.ts",
   "tests/e2e/login.test.ts",
   "tests/e2e/loop-pause.test.ts",
   "tests/e2e/merge-chat.test.ts",
@@ -64,6 +67,7 @@ const bundleTests = [
 
 export default defineConfig({
   workflows: {
+    handWrittenFiles: ["qase.yml"],
     releaseAssets: true,
     testShards: { e2e: 2 },
     extraTestJobs: [
@@ -71,18 +75,6 @@ export default defineConfig({
         name: "herdr-app",
         setup: ["bash tests/e2e/herdr-app/install-tools.sh", "bash tests/e2e/herdr-app/start-fleet.sh"],
         run: "bash tests/e2e/herdr-app/run-ci.sh",
-      },
-      {
-        name: "qase",
-        needs: ["herdr-app"],
-        runAfterFailure: true,
-        testEnv: {
-          GH_TOKEN: "${{ github.token }}",
-          QASE_TESTOPS_API_TOKEN:
-            "${{ github.repository == 'avi2d/orc' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.QASE_TESTOPS_API_TOKEN || '' }}",
-          QASE_TESTOPS_PROJECT: "${{ vars.QASE_TESTOPS_PROJECT }}",
-        },
-        run: "bash tests/e2e/herdr-app/run-qase-ci.sh",
       },
     ],
     platformPackages: { binary: "orc", platforms: ["darwin-arm64", "linux-x64"] },
@@ -154,6 +146,9 @@ export default defineConfig({
       "tests/e2e/herdr-app/app-install.test.ts": 0.233,
       "tests/e2e/herdr-app/scratch-app.test.ts": 37.286,
       "tests/e2e/host.test.ts": 0.06,
+      "tests/e2e/interrupted-run-branches.test.ts": 49.0,
+      "tests/e2e/interrupted-run.test.ts": 37.3,
+      "tests/e2e/legacy-run-resume.test.ts": 39.7,
       "tests/e2e/login.test.ts": 6.735,
       "tests/e2e/loop-pause.test.ts": 2.738,
       "tests/e2e/merge-chat.test.ts": 10.54,

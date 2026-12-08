@@ -182,6 +182,13 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/review-path-rules.ts` | The `review.path_instructions` entries of `.no-mistakes.yaml` that match a changed file, and the review prompt section they make |
 | `packages/run/src/features/running-a-task/review-wait-checkpoint.ts` | The shape of the checkpoint `reviewer-wait.json` holds |
 
+## features/running-a-task recovery
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/features/running-a-task/run-boundary.ts` | The attempt checkpoints a run records as each step starts and ends, the branch claim, and the check of a checkpoint before a resume |
+| `packages/run/src/features/running-a-task/run-checkpoints.ts` | The checkpoint callbacks a run records into its history, and the failed-run report |
+
 ## features/seeing-runs
 
 | Path | What it holds |
@@ -306,7 +313,16 @@ Each path below sits in the run package or the workspace tests that cover it.
 | --- | --- |
 | `packages/run/src/entities/github-read/index.ts` | The read-only adapter that answers v1 requests with batched [GitHub](https://github.com) readings, described in [GitHub read adapter](./github-read-adapter.md) |
 | `packages/run/src/entities/github-read/address.ts` | The checks and parsing of a repository URL and of an issue or pull request URL |
-| `packages/run/src/entities/github-read/facts.ts` | The query field and the decoded value of each query kind: pull request, base CI and upstream |
+| `packages/run/src/entities/github-read/facts.ts` | The query fields and decoded values for proposals, pull requests, base CI, and upstream items |
+
+## entities/gitlab
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/gitlab/index.ts` | The publication and proposal-read adapter, described in [GitLab delivery adapter](./gitlab-adapter.md) |
+| `packages/run/src/entities/gitlab/api.ts` | The authenticated merge request API calls and response schemas |
+| `packages/run/src/entities/gitlab/facts.ts` | The mapping from GitLab states to the shared proposal value |
+| `packages/run/src/entities/gitlab/git.ts` | The remote branch read and creation-only push |
 
 ## entities/heavy-queue
 
@@ -408,7 +424,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response, observation, command and result schemas and the strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
+| `packages/run/src/shared/dispatch-contract/index.ts` | The v1 adapter request, response, observation, command, result and proposal schemas, shared merge restrictions, and strict decoders for messages and records, described in [Local adapter contract](./dispatch-contract.md) |
 | `packages/run/src/shared/dispatch-contract/records.ts` | The v1 task, attempt, question and command key record schemas |
 
 ## shared/dispatch-rules

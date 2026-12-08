@@ -11,15 +11,14 @@ import { defaultToolchainResolver, type ToolchainResolver, withInstallFolders, w
 import { type Checkout, openCheckout, parseRefuseMarkers } from "../../entities/task-copy/index"
 import { formatRefresh, refreshCheckout } from "../../entities/task-copy/index"
 import { OrcRunError, withRunActivity } from "../../shared/lib/index"
-import { firstImplementerForBranch, historyFailure, markRunStopped, openDatabase, openQuestionsForRun, orcHomeDir, stoppedEndReason, updateStep } from "../../entities/run-history/index"
-import { stepsForRun } from "../../entities/run-history/index"
+import { firstImplementerForBranch, historyFailure, markRunStopped, openDatabase, openQuestionsForRun, orcHomeDir, resumePriorRun, runById, stoppedEndReason } from "../../entities/run-history/index"
 import { buildResumePlan, resolveSandboxKind, resolveTaskFile } from "./run-resume"
-import { deliveryCheckpoints, finishRun, recordChecksDone, recordChecksStart, recordFixDone, recordFixStart, recordHandoverEvidence, recordImplementDone, recordOpenAsks, recordOpenQuestion, recordImplementStart, recordResumePublish, recordStepSession } from "./history-write"
-import { failedReport, writeEvidence, writeHandover, writeReport, type HistoryRun, type OrcRunCommit, type OrcRunReport } from "./run-record"
-import { longSessionWarning, type LongSessionCounts } from "../../entities/agent/index"
+import { finishRun, recordHandoverEvidence, recordOpenAsks, recordResumePublish } from "./history-write"
+import { failRun, runCheckpoints, type DurableRun, type RunProgress } from "./run-checkpoints"
+import { writeEvidence, writeHandover, writeReport, type HistoryRun, type OrcRunReport } from "./run-record"
 import { runFull } from "./run-loop"
 import { claimedMachineName } from "./run-place"
-import type { AgentStep, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
+import type { ReviewTurns, SandboxOps } from "./run-ops"
 import { type ReportOutcome, type ReportRun, runReport } from "./report-run"
 import { runDirFor, type ReportKind } from "../../entities/backlog/index"
 import type { QuestionAnswer } from "../../entities/review-gate/index"
@@ -33,6 +32,7 @@ import { ensureHeavyQueue, readHeavySettings } from "../../entities/heavy-queue/
 import { ciOnlyBashFile, runStepPath } from "../../entities/heavy-queue/index"
 import { agentGitConfig, agentOps, installCopy, openAgentExec } from "./run-exec"
 import { askSetupFor, type PiPacing } from "../../entities/agent/index"
+import { branchRunLock, claimBranchHome, runBoundaries, runInputs, verifyRunBoundary, withRunClaim } from "./run-boundary"
 
 export type { SandboxOps }
 
@@ -141,10 +141,7 @@ interface OpenedRun {
   readonly machine: string | null
 }
 
-
-const openRun = (
-  request: OrcRunRequest
-): Effect.Effect<OpenedRun, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope> =>
+const runLocation = (request: OrcRunRequest) =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -153,16 +150,37 @@ const openRun = (
     const launch = yield* claimExecutorRun(Bun.env[executorLaunchEnv], home, request)
     const heavySettings = yield* readHeavySettings(home).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read " + cause.detail })))
     yield* ensureHeavyQueue(home, heavySettings).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: the heavy queue failed to start: " + cause.detail })))
-    const runId = launch?.id ?? (request.runId !== undefined && isRunId(request.runId) ? request.runId : newRunId())
-    const instructionsFile = yield* runInstructions(fs, path, request.cwd, request.instructions)
+    const runId = launch?.id ?? request.runId ?? newRunId()
+    if (!isRunId(runId) || runId === "." || runId === "..") return yield* refuse("orc: invalid run ID")
     const git = yield* openHostGit(fs, path)
     const checkout = yield* openCheckout(fs, path, spawner, git, request.cwd, request.branch, runId, parseRefuseMarkers(Bun.env.ORC_REFUSE_MARKERS))
-    yield* Console.log(formatRefresh(checkout.projectDir, yield* refreshCheckout(checkout.projectDir)))
-    const runDir = runDirFor(home, runId)
-    const { taskInput, sandbox: sandboxKind } = yield* readRunStart(fs, home, checkout, request, launch === null ? null : { text: launch.body })
-    const machine = claimedMachineName(Bun.env)
-    return { fs, path, spawner, home, runId, git, checkout, runDir, taskInput, instructionsFile, sandboxKind, machine }
+    return { fs, path, spawner, home, runId, git, checkout, launch }
   })
+
+type RunLocation = Effect.Success<ReturnType<typeof runLocation>>
+
+const openRun = (location: RunLocation, request: OrcRunRequest): Effect.Effect<OpenedRun, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function*() {
+    const { fs, path, home, runId, checkout } = location
+    const instructionsFile = yield* runInstructions(fs, path, request.cwd, request.instructions)
+    const runDir = runDirFor(home, runId)
+    const { taskInput, sandbox: sandboxKind } = yield* readRunStart(fs, home, checkout, request, location.launch === null ? null : { text: location.launch.body })
+    const machine = claimedMachineName(Bun.env)
+    return { ...location, runDir, taskInput, instructionsFile, sandboxKind, machine }
+  })
+
+const withHistoryDb = <A, R>(home: string, use: (db: Database) => Effect.Effect<A, OrcRunError, R>) =>
+  Effect.acquireUseRelease(
+    openDatabase(home).pipe(Effect.mapError((cause) => historyFailure("open", cause))),
+    use,
+    (db) => Effect.sync(() => db.close())
+  )
+
+const unusedRunId = (db: Database, runId: string) =>
+  runById(db, runId).pipe(
+    Effect.mapError((cause) => historyFailure("read the attempt in", cause)),
+    Effect.flatMap((used) => used === null ? Effect.void : refuse("orc: attempt " + runId + " already has a run record; resume with a new run ID"))
+  )
 
 const branchImplementerOf = (opened: OpenedRun) =>
   Effect.acquireUseRelease(
@@ -180,61 +198,75 @@ const prepareRunAgents = (opened: OpenedRun, request: OrcRunRequest, delivery?: 
 
 const piPacing = (idleTimeoutSeconds: number): PiPacing => ({ tickMillis: 60_000, idleMillis: idleTimeoutSeconds * 1000 })
 
-const removeRunDir = (opened: OpenedRun) => opened.fs.remove(opened.runDir, { recursive: true }).pipe(Effect.result)
-
 // A report run starts Pi on the host in its run folder, outside any task copy, so a nono run would go unsandboxed without saying so.
-const runReportStepUnlocked = (
-  request: OrcRunRequest,
-  kind: ReportKind
-): Effect.Effect<ReportOutcome, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
-  Effect.scoped(Effect.gen(function*() {
+const runClaimedReportStep = (db: Database, location: RunLocation, request: OrcRunRequest, kind: ReportKind) =>
+  Effect.gen(function*() {
     const toolchain = yield* toolchainFromEnv(Bun.env.ORC_TOOLCHAIN_DIRS, homedir())
     const idleTimeoutSeconds = yield* idleTimeoutFromEnv(Bun.env.ORC_IDLE_TIMEOUT_SECONDS)
     const answerWaitSeconds = yield* answerWaitFromEnv(Bun.env.ORC_ANSWER_WAIT_SECONDS)
-    const opened = yield* openRun(request)
+    const opened = yield* openRun(location, request)
+    yield* Console.log(formatRefresh(opened.checkout.projectDir, yield* refreshCheckout(opened.checkout.projectDir)))
     if (opened.sandboxKind !== "none") {
       return yield* refuse("orc: a " + kind + " run starts Pi on the host in its run folder, so it takes --sandbox none and refuses --sandbox " + opened.sandboxKind)
     }
-    const { folders, agent, plan } = yield* prepareRunAgents(opened, request).pipe(Effect.onError(() => removeRunDir(opened)))
+    const { folders, agent, plan } = yield* prepareRunAgents(opened, request)
     const exec = yield* openAgentExec(plan, folders, folders.runDir, toolchain, { ...Bun.env, PATH: runStepPath(opened.home, Bun.env.PATH ?? ""), BASH_ENV: ciOnlyBashFile(opened.home) })
     const run: ReportRun = {
       kind, runId: opened.runId, runDir: folders.runDir, projectDir: opened.checkout.projectDir, branch: opened.checkout.branch, machine: opened.machine, account: request.account, sandbox: opened.sandboxKind,
       taskPath: folders.taskPath, instructions: folders.instructionsPath, hostSessionsDir: folders.hostSessionsDir, agent, started: new Date().toISOString(),
       exec, pacing: piPacing(idleTimeoutSeconds), answerWaitSeconds, asks: askSetupFor(folders.runDir, folders.piSessionDir, answerWaitSeconds, [])
     }
-    return yield* Effect.acquireUseRelease(
-      openDatabase(opened.home).pipe(Effect.mapError((cause) => historyFailure("open", cause))),
-      (db) => runReport(db, run),
-      (db) => Effect.sync(() => db.close())
+    return yield* runReport(db, run)
+  })
+
+const removeUnpublishedRunDir = (db: Database, location: RunLocation) =>
+  Effect.gen(function*() {
+    const published = yield* runById(db, location.runId).pipe(Effect.mapError((cause) => historyFailure("read the attempt in", cause)))
+    if (published !== null) return
+    yield* location.fs.remove(runDirFor(location.home, location.runId), { recursive: true, force: true }).pipe(
+      Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot remove the unpublished attempt folder: " + cause.message }))
     )
+  }).pipe(Effect.catch((error) => Console.error(error.message)))
+
+const lockAttempt = <A, R>(location: RunLocation, use: (db: Database) => Effect.Effect<A, OrcRunError, R>) =>
+  withRunClaim(location.path.join(location.home, ".attempt-" + location.runId + ".lock"), "attempt " + location.runId,
+    withHistoryDb(location.home, (db) => unusedRunId(db, location.runId).pipe(
+      Effect.andThen(() => use(db).pipe(Effect.ensuring(removeUnpublishedRunDir(db, location))))
+    )))
+
+const runReportStepUnlocked = (request: OrcRunRequest, kind: ReportKind) =>
+  Effect.scoped(Effect.gen(function*() {
+    const location = yield* runLocation(request)
+    return yield* lockAttempt(location, (db) => runClaimedReportStep(db, location, request, kind))
   }))
 
-const runAgentStepUnlocked = (
-  request: AgentStepRequest
-): Effect.Effect<OrcRunReport, OrcRunError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
+const runClaimedAgentStep = (db: Database, location: RunLocation, request: AgentStepRequest) =>
   Effect.scoped(Effect.gen(function*() {
     const hostPath = Bun.env.PATH
     const toolchain = yield* toolchainFromEnv(Bun.env.ORC_TOOLCHAIN_DIRS, homedir())
     const idleTimeoutSeconds = yield* idleTimeoutFromEnv(Bun.env.ORC_IDLE_TIMEOUT_SECONDS)
     const answerWaitSeconds = yield* answerWaitFromEnv(Bun.env.ORC_ANSWER_WAIT_SECONDS)
-    const opened = yield* openRun(request)
+    const opened = yield* openRun(location, request)
     const { fs, path, spawner, home, runId, git, checkout, sandboxKind } = opened
-    const { folders, agent, fixer, reviewer, plan, planReviewer, maxFixRounds } = yield* prepareRunAgents(opened, request, request.delivery ?? defaultDelivery).pipe(
-      Effect.onError(() => removeRunDir(opened))
-    )
+    const prior = yield* resumePriorRun(db, checkout.projectDir, checkout.branch).pipe(Effect.mapError((cause) => historyFailure("read the previous run in", cause)))
+    const inputs = yield* runInputs(fs, opened.taskInput, opened.instructionsFile)
+    const priorBoundary = yield* verifyRunBoundary(db, { ...checkout, spawner, fs, path }, prior, inputs)
+    yield* Console.log(formatRefresh(checkout.projectDir, yield* refreshCheckout(checkout.projectDir)))
+    const { folders, agent, fixer, reviewer, plan, planReviewer, maxFixRounds } = yield* prepareRunAgents(opened, request, request.delivery ?? defaultDelivery)
     if (reviewer === null) return yield* refuse("orc: a ship run needs a reviewer")
     const started = new Date().toISOString()
-    const copy = yield* openTaskCopy(fs, path, spawner, git, checkout, home)
-    yield* Effect.addFinalizer(() => closeTaskCopy(spawner, git, checkout.projectDir, copy).pipe(Effect.catch((error) => Console.log(error.message))))
+    const copy = yield* Effect.acquireRelease(
+      openTaskCopy(fs, path, spawner, git, checkout, home),
+      (openedCopy) => Effect.gen(function*() {
+        if (prior !== null) return
+        const published = yield* runById(db, runId).pipe(Effect.mapError((cause) => historyFailure("read the attempt in", cause)))
+        if (published === null) yield* closeTaskCopy(spawner, git, checkout.projectDir, openedCopy)
+      }).pipe(Effect.catch((error) => Console.log(error.message)))
+    )
     yield* writeAgentGitConfig(spawner, git, Bun.which("git") ?? "git", checkout.projectDir, copy.dir, agentGitConfig(folders))
     const agentEnv = { ...Bun.env, PATH: runStepPath(home, Bun.env.PATH ?? ""), BASH_ENV: ciOnlyBashFile(home) }
     const exec = yield* openAgentExec(plan, folders, copy.dir, toolchain, agentEnv)
-    yield* installCopy(spawner, fs, path, exec, path.join(folders.runDir, "prepare.log"))
-    const priorOpen = request.resumeRun === undefined ? [] : yield* Effect.acquireUseRelease(
-      openDatabase(home).pipe(Effect.mapError((cause) => historyFailure("open", cause))),
-      (db) => openQuestionsForRun(db, request.resumeRun ?? "").pipe(Effect.mapError((cause) => historyFailure("read the prior run in", cause))),
-      (db) => Effect.sync(() => db.close())
-    )
+    const priorOpen = request.resumeRun === undefined ? [] : yield* openQuestionsForRun(db, request.resumeRun).pipe(Effect.mapError((cause) => historyFailure("read the prior run in", cause)))
     const asks = askSetupFor(folders.runDir, folders.piSessionDir, answerWaitSeconds, request.answers ?? [], priorOpen)
     const ops = agentOps({ spawner, fs, path, git }, exec, folders, piPacing(idleTimeoutSeconds), asks)
     const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope>()
@@ -264,11 +296,22 @@ const runAgentStepUnlocked = (
       rebase: request.rebase,
       answerWaitSeconds
     }
-    return yield* Effect.acquireUseRelease(
-      openDatabase(home).pipe(Effect.mapError((cause) => historyFailure("open", cause))),
-      (db) => runWithHistory(db, history, ops),
-      (db) => Effect.sync(() => db.close())
-    )
+    const boundaries = runBoundaries(db, history, inputs)
+    const prepare = installCopy(spawner, fs, path, exec, path.join(folders.runDir, "prepare.log"))
+    const report = yield* runWithHistory(db, history, ops, { boundaries, prepare: boundaries.prepare(prepare, priorBoundary), priorBoundary })
+    if (yield* boundaries.canClose) {
+      yield* closeTaskCopy(spawner, git, checkout.projectDir, copy).pipe(Effect.catch((error) => Console.log(error.message)))
+    }
+    return report
+  }))
+
+const runAgentStepUnlocked = (request: AgentStepRequest) =>
+  Effect.scoped(Effect.gen(function*() {
+    const location = yield* runLocation(request)
+    const { checkout, spawner, path } = location
+    const branchLock = yield* branchRunLock({ ...checkout, spawner }, path)
+    return yield* lockAttempt(location, (db) => withRunClaim(branchLock, "branch " + checkout.branch,
+      claimBranchHome({ ...checkout, spawner }, location.fs, branchLock, location.home).pipe(Effect.andThen(runClaimedAgentStep(db, location, request)))))
   }))
 
 const duringRun = <A, R>(request: OrcRunRequest, run: Effect.Effect<A, OrcRunError, R>) =>
@@ -291,85 +334,23 @@ interface RunEnd {
   readonly stopped: string | null
 }
 
-export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps): Effect.Effect<OrcRunReport, OrcRunError> =>
+export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps, durable?: DurableRun): Effect.Effect<OrcRunReport, OrcRunError> =>
   Effect.gen(function*() {
-    const resume = yield* buildResumePlan(db, run)
-    yield* recordResumePublish(db, run, resume)
-    let implementLong: { readonly counts: LongSessionCounts; readonly commits: Array<OrcRunCommit>; readonly sessionFile: string | null } | null = null
-    let lastStep: AgentStep = { name: "implement", attempt: 1 }
-    const checkpoints: RunCheckpoints = {
-      implementStart: (started) => {
-        lastStep = { name: "implement", attempt: 1 }
-        return recordImplementStart(db, run, started, resume.implementSessionFile ?? undefined)
-      },
-      implementSession: (file) => recordStepSession(db, run.runId, "implement", 1, file),
-      implementDone: (outcome, started, ended) => Effect.gen(function*() {
-        yield* recordImplementDone(db, run, { agentPath: run.agent.path, sessionFile: outcome.sessionFile, tokens: outcome.tokens, commits: outcome.commits, sessionSize: outcome.sessionSize, implementPassed: outcome.completed }, started, ended)
-        if (outcome.sessionSize !== null && longSessionWarning(outcome.sessionSize) !== null) {
-          implementLong = { counts: outcome.sessionSize, commits: [...outcome.commits], sessionFile: outcome.sessionFile }
-          const provisional: OrcRunReport = {
-            runId: run.runId,
-            runDir: run.runDir,
-            branch: run.branch,
-            agentPath: run.agent.path,
-            agentSource: run.agent.source,
-            model: run.agent.model,
-            sessionId: outcome.sessionId,
-            sessionFile: outcome.sessionFile,
-            commits: [...outcome.commits],
-            tokens: outcome.tokens,
-            sessionSize: outcome.sessionSize,
-            completed: false,
-            markerVerified: outcome.markerVerified,
-            implementPassed: outcome.completed,
-            checksRounds: null,
-            fixes: [],
-            fixAttempts: 0,
-            prLink: null,
-            endReason: outcome.endReason
-          }
-          yield* writeHandover(run, provisional).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(null)))
-        }
-      }),
-      checksRoundStart: (round, started) => recordChecksStart(db, run.runId, round, started),
-      checksRoundDone: (round) => recordChecksDone(db, run.runId, round),
-      fixStart: (attempt, started) => {
-        lastStep = { name: "fix", attempt }
-        return recordFixStart(db, run.runId, attempt, run.fixer, started, attempt === 1 || attempt <= resume.inheritedFixes.length ? resume.fixSessionFile ?? undefined : undefined)
-      },
-      fixSession: (attempt, file) => recordStepSession(db, run.runId, "fix", attempt, file),
-      fixDone: (fix) => recordFixDone(db, run.runId, fix),
-      ...deliveryCheckpoints(db, run),
-      questionAsked: (step, question) => recordOpenQuestion(db, run.runId, step, question)
-    }
-    const endFailed = (reason: string) =>
-      Effect.gen(function*() {
-        const existing = yield* stepsForRun(db, run.runId).pipe(Effect.catchTag(["SchemaError", "SqliteFailure"], () => Effect.succeed([] as ReadonlyArray<{ readonly name: string; readonly status: string; readonly attempt: number }>)))
-        const now = new Date().toISOString()
-        for (const step of existing) {
-          if (step.status === "running") {
-            yield* updateStep(db, run.runId, step.name, step.attempt, { status: "failed", ended: now }).pipe(Effect.catchTag(["SchemaError", "SqliteFailure"], () => Effect.succeed(false)))
-          }
-        }
-        if (!existing.some((step) => step.name === "implement")) {
-          yield* recordImplementDone(db, run, { agentPath: run.agent.path, sessionFile: null, tokens: null, commits: null, sessionSize: null, implementPassed: false }, run.started, now).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        }
-        const baseFailed = failedReport(run, reason)
-        const failed = implementLong === null ? baseFailed : { ...baseFailed, sessionSize: implementLong.counts, commits: implementLong.commits, sessionFile: implementLong.sessionFile }
-        yield* writeEvidence(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        yield* writeReport(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        yield* finishRun(db, run, failed, new Date().toISOString()).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        return failed
-      })
-    const ended = yield* runFull(run, ops, resume, checkpoints).pipe(
+    const resume = yield* buildResumePlan(db, run, durable?.priorBoundary)
+    const initialBoundary = durable === undefined ? undefined : yield* durable.boundaries.initial(durable.priorBoundary)
+    yield* recordResumePublish(db, run, resume, initialBoundary)
+    const progress: RunProgress = { implementLong: null, lastStep: { name: "implement", attempt: 1 } }
+    const checkpoints = runCheckpoints(db, run, resume, durable, progress)
+    const ended = yield* (durable?.prepare ?? Effect.void).pipe(
+      Effect.andThen(runFull(run, ops, resume, checkpoints)),
       Effect.map((report): RunEnd => ({ report, stopped: null })),
       Effect.catchTags({
-        OrcRunError: (error) => endFailed(error.message).pipe(Effect.map((report): RunEnd => ({ report, stopped: null }))),
-        RunStopped: (stopped) => endFailed(stopped.reason).pipe(Effect.map((report): RunEnd => ({ report, stopped: stopped.reason })))
+        OrcRunError: (error) => failRun(db, run, durable, progress, error.message).pipe(Effect.map((report): RunEnd => ({ report, stopped: null }))),
+        RunStopped: (stopped) => failRun(db, run, durable, progress, stopped.reason).pipe(Effect.map((report): RunEnd => ({ report, stopped: stopped.reason })))
       }),
       Effect.onInterrupt(() => markRunStopped(db, run.runId, new Date().toISOString(), stoppedEndReason))
     )
-    yield* recordOpenAsks(checkpoints.questionAsked, run.asks, lastStep, []).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
+    yield* recordOpenAsks(checkpoints.questionAsked, run.asks, progress.lastStep, []).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
     const report = ended.report
     yield* writeEvidence(run, report)
     yield* writeReport(run, report)
@@ -380,7 +361,7 @@ export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps): 
     yield* finishRun(db, run, report, new Date().toISOString())
     if (ended.stopped !== null) {
       yield* markRunStopped(db, run.runId, new Date().toISOString(), ended.stopped)
-    } else {
+    } else if (durable === undefined || (yield* durable.boundaries.canClose)) {
       yield* dropEndedPiAgentDir(db, run, report)
       yield* dropResumedPiAgentDir(db, run, resume.cleanupPriorDir)
     }

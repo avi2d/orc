@@ -193,6 +193,7 @@ const openPullRequest = Effect.fnUntraced(function*(
     return bodyFile
   })
   const validation = validationRecord(prRunResults(head, rounds.at(-1)?.checks ?? [], review))
+  yield* checkpoints.publicationStart ?? Effect.void
   const pr = yield* openDirectPr(opener, run.branch, subject?.trim() || run.branch, { authorBody, validation, writeBody })
   yield* checkpoints.pullRequestDone(pr)
   return pr

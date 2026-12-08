@@ -1,0 +1,41 @@
+name: qase
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  statuses: write
+
+jobs:
+  publish:
+    if: ${{ github.event.workflow_run.conclusion != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: publish saved evidence
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QASE_TESTOPS_API_TOKEN: ${{ github.repository == 'avi2d/orc' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') && secrets.QASE_TESTOPS_API_TOKEN || '' }}
+          QASE_TESTOPS_PROJECT: ${{ vars.QASE_TESTOPS_PROJECT }}
+          QASE_SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SOURCE_EVENT: ${{ github.event.workflow_run.event }}
+          SOURCE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: bash tests/e2e/herdr-app/run-qase-ci.sh
+      - name: report publication on the source commit
+        if: ${{ success() && steps.publish.outputs.run_url != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+          TARGET_URL: ${{ steps.publish.outputs.run_url }}
+        run: bash tests/e2e/herdr-app/post-qase-status.sh

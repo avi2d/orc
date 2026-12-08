@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite"
 import type { OpenQuestion } from "../../entities/review-gate/index"
 import { ciWaitingQuestionId, type DirectPrRecord } from "../../entities/pull-request/index"
 import { prBodyFileName, type HistoryRun } from "./run-record"
-import { refusalSignalName, refusalValue } from "../../entities/run-history/index"
+import { refusalSignalName, refusalValue, runBoundarySignalName } from "../../entities/run-history/index"
 import type { ChecksRoundSummary, OrcRunReport, RecordedFixAttempt } from "../../entities/run-history/index"
 import { OrcRunError } from "../../shared/lib/index"
 import { historyFailure, insertEvidence, insertRun, insertSignal, insertStep, recordEvidence, recordSignal, recordStep, sqlite, stepIdFor, updateRun, updateStep } from "../../entities/run-history/index"
@@ -99,7 +99,7 @@ const insertPlannedStep = (
   step: StepInput,
   evidence: ReadonlyArray<EvidenceRow>,
   signals: ReadonlyArray<SignalRow>
-): void => {
+): number => {
   const stepId = insertStep(db, step)
   for (const item of evidence) {
     insertEvidence(db, { stepId, ...item })
@@ -107,6 +107,7 @@ const insertPlannedStep = (
   for (const signal of signals) {
     insertSignal(db, { stepId, ...signal })
   }
+  return stepId
 }
 
 const inheritedLog = (db: Database, run: HistoryRun, priorDir: string, name: "implement" | "fix", attempt: number): string => {
@@ -118,7 +119,7 @@ const inheritedLog = (db: Database, run: HistoryRun, priorDir: string, name: "im
   return run.path.join(priorDir, name === "implement" ? "agent.log" : "fix-" + attempt.toString() + ".log")
 }
 
-export const recordResumePublish = (db: Database, run: HistoryRun, resume: ResumePlan): Effect.Effect<void, OrcRunError> =>
+export const recordResumePublish = (db: Database, run: HistoryRun, resume: ResumePlan, initialBoundary?: string): Effect.Effect<void, OrcRunError> =>
   Effect.try({
     try: () => {
       const publish = db.transaction(() => {
@@ -128,20 +129,24 @@ export const recordResumePublish = (db: Database, run: HistoryRun, resume: Resum
           kind: "ship", delivery: run.delivery.kind,
           task: taskOfBranch(run.branch), machine: run.machine, worktree: run.worktreeDir
         })
+        let implementId: number
         if (resume.skipImplement) {
           const planned = planImplementDone(run, {
             agentPath: run.agent.path,
             sessionFile: resume.implementSessionFile,
             tokens: null, commits: null, sessionSize: null, implementPassed: true
           }, run.started, run.started, resume.inheritedImplement)
-          insertPlannedStep(db, planned.step, [
+          implementId = insertPlannedStep(db, planned.step, [
             planned.taskEvidence,
             planned.evidenceFile,
             ...(planned.sessionEvidence === null ? [] : [planned.sessionEvidence]),
             ...(resume.priorDir === null ? [] : [{ direction: "out" as const, path: inheritedLog(db, run, resume.priorDir, "implement", 1), kind: "log" }])
           ], planned.signals)
         } else {
-          insertStep(db, { runId: run.runId, name: "implement", attempt: 1, status: "running", started: run.started, agentFile: run.agent.path, piSessionFile: resume.implementSessionFile, ...stepAgent(run.agent) })
+          implementId = insertStep(db, { runId: run.runId, name: "implement", attempt: 1, status: "running", started: run.started, agentFile: run.agent.path, piSessionFile: resume.implementSessionFile, ...stepAgent(run.agent) })
+        }
+        if (initialBoundary !== undefined) {
+          insertSignal(db, { stepId: implementId, name: runBoundarySignalName, value: initialBoundary })
         }
         if (resume.fixRunning && resume.fixSessionFile !== null) {
           insertStep(db, { runId: run.runId, name: "fix", attempt: resume.inheritedFixes.length + 1, status: "running", started: run.started, agentFile: run.fixer.path, piSessionFile: resume.fixSessionFile, ...stepAgent(run.fixer) })
