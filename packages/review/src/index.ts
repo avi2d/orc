@@ -1,7 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
 import { Effect, FileSystem, Path, Redacted, Schema } from "effect"
 import { homedir, tmpdir } from "node:os"
-import { isAbsolute, relative, sep } from "node:path"
 import { parseArgs } from "node:util"
 import { type ReviewAgentInstall, runReviewAgent } from "./entities/review-agent/index"
 import { loadReviewInput } from "./entities/review-input/index"
@@ -124,9 +123,9 @@ const userConfig = Effect.fnUntraced(function*() {
   return yield* decodeUser(text, strictConfig).pipe(asCliError)
 })
 
-const inside = (copy: string, path: string): boolean => {
-  const fromCopy = relative(copy, path)
-  return fromCopy === "" || (fromCopy !== ".." && !fromCopy.startsWith(".." + sep) && !isAbsolute(fromCopy))
+const inside = (path: Path.Path, copy: string, target: string): boolean => {
+  const fromCopy = path.relative(copy, target)
+  return fromCopy === "" || (fromCopy !== ".." && !fromCopy.startsWith(".." + path.sep) && !path.isAbsolute(fromCopy))
 }
 
 const outputPath = Effect.fnUntraced(function*(copy: string, target: string) {
@@ -135,7 +134,7 @@ const outputPath = Effect.fnUntraced(function*(copy: string, target: string) {
   const root = yield* fs.realPath((yield* git(copy, ["rev-parse", "--show-toplevel"])).trim()).pipe(asCliError)
   const file = path.resolve(target)
   const destination = path.join(yield* fs.realPath(path.dirname(file)).pipe(asCliError), path.basename(file))
-  if ([copy, root].some((tree) => inside(tree, file) || inside(tree, destination))) {
+  if ([copy, root].some((tree) => inside(path, tree, file) || inside(path, tree, destination))) {
     return yield* new ReviewCliError({ message: "--out must not write into the review copy." })
   }
   const exists = yield* fs.lstat(destination).pipe(
@@ -165,8 +164,9 @@ const agent = (copy: string, options: Flags, user: typeof UserConfig.Type): Agen
     }
     return Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
       const models = modelPath === undefined ? undefined : yield* fs.realPath(modelPath)
-      if (models !== undefined && inside(copy, models)) {
+      if (models !== undefined && inside(path, copy, models)) {
         return { kind: "no-room", message: "Pi models.json must be outside the review copy." } as const
       }
       const reply = yield* runReviewAgent(install, {
