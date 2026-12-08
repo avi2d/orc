@@ -81,10 +81,14 @@ To preview the docs site:
 The base path is `/orc/`, set once in `docs/.vitepress/config.ts`.
 For a preview served at the site root, run `DOCS_BASE=/ bun run docs:build`, then `DOCS_BASE=/ bun run docs:preview`.
 
-The secrets gate in `bun run lint` fails a change that adds a term from a private list of host and person names.
-The list is a JSON file in the format [checks-secrets](https://github.com/avi2d/checks/blob/main/docs/gates/checks-secrets.md#the-private-pack) reads, with keys such as `hosts` and `names`.
-It lives outside orc, at `~/.config/checks/secrets-pack.json`, or wherever `CHECKS_SECRETS_PACK` points.
-Lint fails on a machine with no list, so no change skips the gate.
-In CI the `CHECKS_SECRETS_PACK` repository secret holds the list.
+`bun run lint` runs Mantis Core against committed changes and checks the working tree with [Oxlint](https://oxc.rs), Knip, and dependency-cruiser.
+Orc keeps its Vue, shell, and private scan rules in this repository.
+
+The private scan rejects a term from the private pack in a commit patch or message.
+The pack is a JSON file that holds at least one entry in one of five arrays: `names`, `domains`, `hosts`, `runners`, or `ipRanges`.
+Set `CHECKS_SECRETS_PACK` to the file path, or put the file at `~/.config/checks/secrets-pack.json`.
+Lint fails without the pack.
+In CI, the `CHECKS_SECRETS_PACK` repository secret holds the file contents.
+The PR text workflow reads the same pack to scan titles, descriptions, comments, and reviews.
 
 A panel package reaches another package only through the schema and ui packages, and `bun run lint` refuses any other import.

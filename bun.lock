@@ -6,6 +6,7 @@
       "name": "orc",
       "devDependencies": {
         "@avi2dg/checks": "0.123.0",
+        "@avi2dg/mantis": "https://github.com/avi2d/mantis/releases/download/core-0.0.0-g181d1c7d33216ee238589cab112173881d313449/avi2dg-mantis-0.0.0-g181d1c7d33216ee238589cab112173881d313449.tgz",
         "@avi2dg/orc-alerts": "workspace:*",
         "@avi2dg/orc-attention": "workspace:*",
         "@avi2dg/orc-cli": "workspace:*",
@@ -27,6 +28,7 @@
         "@opentui/core": "0.6.5",
         "@stryker-mutator/core": "10.0.0",
         "@swc/core": "1.16.22",
+        "@total-typescript/ts-reset": "0.6.1",
         "@types/bun": "^1.3.0",
         "@typescript/typescript6": "6.0.2",
         "@vue-flow/core": "1.48.2",
@@ -34,6 +36,7 @@
         "effect": "4.1.6",
         "fast-check": "4.11.0",
         "jscpd": "5.4.3",
+        "knip": "6.48.0",
         "oxlint": "1.95.0",
         "oxlint-tsgolint": "7.0.2009",
         "typescript": "7.0.2",
@@ -281,6 +284,8 @@
     "@avi2dg/checks-darwin-arm64": ["@avi2dg/checks-darwin-arm64@0.123.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-vIckAg5vrmSpGo+JBeIjtMw1uF8REH1n9Wmw8pp8Yl/d5TaHX5Ulm8W6WHrigT8S+65hJiS+2ZpQsOwj1uOR8w=="],
 
     "@avi2dg/checks-linux-x64": ["@avi2dg/checks-linux-x64@0.123.0", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-H9WpToWVxpsg4wLmaLWcO+o5xLovf5h8FPz/VeW1jmyanZs1M9kY8PN9Vp2odtOXoUsrQPkT+fA76U9YPOglyg=="],
+
+    "@avi2dg/mantis": ["@avi2dg/mantis@https://github.com/avi2d/mantis/releases/download/core-0.0.0-g181d1c7d33216ee238589cab112173881d313449/avi2dg-mantis-0.0.0-g181d1c7d33216ee238589cab112173881d313449.tgz", { "peerDependencies": { "dependency-cruiser": "~18.9.0", "jscpd": "~5.4.3", "knip": "~6.48.0", "oxlint": "~1.95.0", "stylelint": "~17.16.0" }, "optionalPeers": ["dependency-cruiser", "jscpd", "knip", "oxlint", "stylelint"], "bin": { "mantis": "./dist/command.js" } }, "sha512-O5tTrmLfMq3ptTb+dR2P40TWRYX/3KuPWIGIfsk9kz33N/mGat0c5M6DIZjDAJyO4S3dSpX76tm7e5DeH4xgBg=="],
 
     "@avi2dg/orc": ["@avi2dg/orc@workspace:packages/run"],
 

@@ -1,4 +1,9 @@
-import { defineConfig, DEV_ONLY } from "@avi2dg/checks/dependency-cruiser";
+import core from "@avi2dg/mantis/dependency-cruiser" with { type: "json" };
+import type { IConfiguration } from "dependency-cruiser";
+
+type Options = Omit<NonNullable<IConfiguration["options"]>, "builtInModules"> & {
+  builtInModules: { add: string[] };
+};
 
 const pkg = "^packages/([^/]+)/src/";
 const own = "^packages/$1/src/";
@@ -18,12 +23,24 @@ const below = (layer: string, above: string) => ({
   to: { path: own + "(" + above + ")(/|\\.ts$)" },
 });
 
-export default defineConfig({
-  devOnly: [...DEV_ONLY, "^scripts/", "^packages/herdr-app/scripts/", "^docs/\\.vitepress/", "^docs/map/"],
-  orphans: ["^packages/herdr-app/scripts/", "^packages/run/scripts/", "^docs/map/"],
-  // The swc parser reads no Vue file, so the modules only a Vue file imports are named as orphans above.
-  options: { exclude: "[.]vue$", builtInModules: { add: ["bun", "gpui-kit", "gpui-base", "gpui-shell", "herdr"] } },
+export default {
+  options: {
+    ...core.options,
+    parser: "swc",
+    exclude: { path: ["^repos/", "[.]vue$"] },
+    builtInModules: { add: ["bun", "gpui-kit", "gpui-base", "gpui-shell", "herdr"] },
+    enhancedResolveOptions: { exportsFields: ["exports"], conditionNames: ["types", "import", "require", "node", "default"] },
+  },
   forbidden: [
+    ...core.forbidden.map((rule) => ({ ...rule, severity: "error" as const })),
+    {name: "no-folder-cycle", severity: "error", scope: "folder", from: {}, to: {circular: true}},
+    {name: "no-orphans", severity: "error", from: {orphan: true, pathNot: ["(^|/)[.][^/]+[.](?:js|cjs|mjs|ts|cts|mts|json)$", "[.]d[.]ts$", "(^|/)tsconfig[.]json$", "(^|/)(?:babel|webpack)[.]config[.](?:js|cjs|mjs|ts|cts|mts|json)$", "(^|/)[^/]*[.]config[.](?:js|cjs|mjs|ts|cts|mts)$", "[.](?:spec|test)[.](?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$", "^packages/herdr-app/scripts/", "^packages/run/scripts/", "^docs/map/"]}, to: {}},
+    {name: "not-to-dev-dep", severity: "error", from: {pathNot: ["[.](?:spec|test)[.](?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$", "(^|/)[^/]*[.]config[.](?:js|cjs|mjs|ts|cts|mts)$", "^tests/", "^scripts/", "^packages/herdr-app/scripts/", "^docs/\\.vitepress/", "^docs/map/"]}, to: {dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only", "npm-peer"]}},
+    {name: "no-non-package-json", severity: "error", from: {}, to: {dependencyTypes: ["npm-no-pkg", "npm-unknown"], dependencyTypesNot: ["npm", "npm-dev", "npm-optional", "npm-peer"]}},
+    {name: "not-to-unresolvable", severity: "error", from: {}, to: {couldNotResolve: true}},
+    {name: "no-deep-imports", severity: "error", from: {}, to: {couldNotResolve: true, path: "^(@[^/]+/[^/]+|[^@./#][^/]*)/"}},
+    {name: "no-relative-into-other-package", severity: "error", from: {path: "^packages/([^/]+)/"}, to: {path: "^packages/", pathNot: "^packages/$1/", dependencyTypes: ["local"], dependencyTypesNot: ["aliased-workspace"]}},
+    {name: "no-relative-into-node-modules", severity: "error", from: {}, to: {path: "(^|/)node_modules/", dependencyTypes: ["local"], dependencyTypesNot: ["aliased-workspace"]}},
     {
       name: "panel-imports-package",
       severity: "error",
@@ -106,4 +123,4 @@ export default defineConfig({
       to: { path: own, pathNot: own + "(app|widgets|features|entities|shared)/" },
     },
   ],
-});
+} satisfies Omit<IConfiguration, "options"> & { options: Options };

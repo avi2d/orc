@@ -1,0 +1,18 @@
+name: private pack
+description: Writes Orc's private scan policy without printing its contents.
+inputs:
+  pack:
+    description: Contents of the private scan pack.
+    required: false
+outputs:
+  configured:
+    description: Whether a pack was available.
+    value: ${{ steps.write.outputs.configured }}
+runs:
+  using: composite
+  steps:
+    - id: write
+      shell: bash
+      env:
+        PACK: ${{ inputs.pack }}
+      run: bash .github/actions/private-pack/write.sh

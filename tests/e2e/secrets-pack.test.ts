@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { existsSync } from "node:fs"
-import { cp, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import packageJson from "../../package.json" with { type: "json" }
@@ -52,7 +51,7 @@ const cleanEnv = (): Record<string, string | undefined> =>
   )
 
 const secrets = (home: string, head: string): { readonly exitCode: number; readonly output: string } => {
-  const result = Bun.spawnSync([process.execPath, join(clone, "node_modules", ".bin", "checks-secrets"), base, head], {
+  const result = Bun.spawnSync([process.execPath, join(clone, "scripts", "check-private-commits.ts"), base, head], {
     cwd: clone,
     env: { ...cleanEnv(), HOME: join(clone, ".orc-home"), CHECKS_SECRETS_PACK: join(home, ".config", "checks", "secrets-pack.json") }
   })
@@ -71,19 +70,6 @@ beforeAll(async () => {
     throw new Error("bun install failed in the clone: " + installed.stderr.toString())
   }
   base = git(["rev-parse", "HEAD"])
-  const bin = join(clone, "node_modules", ".bin")
-  const gitleaksCache = join(".orc-home", ".cache", "avi2dg-checks", "gitleaks")
-  await mkdir(join(clone, ".orc-home"), { recursive: true })
-  if (existsSync(join(repoRoot, gitleaksCache))) {
-    await cp(join(repoRoot, gitleaksCache), join(clone, gitleaksCache), { recursive: true })
-  }
-  const fetched = Bun.spawnSync([process.execPath, join(bin, "checks-secrets"), base], {
-    cwd: clone,
-    env: { ...cleanEnv(), HOME: join(clone, ".orc-home") }
-  })
-  if (fetched.exitCode !== 0) {
-    throw new Error("the gitleaks fetch failed in the clone: " + fetched.stdout.toString() + fetched.stderr.toString())
-  }
 }, 120_000)
 
 afterAll(async () => {
@@ -92,16 +78,6 @@ afterAll(async () => {
 
 describe("the private pack on the public line", () => {
   test("lint sends the default private pack to the secrets gate instead of omitting it", async () => {
-    const gatesPath = join(clone, "node_modules", "@avi2dg", "checks", "src", "core", "gates.ts")
-    const { KIT_GATES, EVERY_REPOSITORY } = await import(gatesPath)
-    expect(KIT_GATES).toContainEqual(expect.objectContaining({
-      bin: "checks-secrets", vector: "delivery", file: "secrets.ts", reads: "range", appliesTo: EVERY_REPOSITORY
-    }))
-
-    const bin = join(clone, "node_modules", ".bin")
-    await rm(join(bin, "checks-lint"))
-    await symlink(await readlink(join(bin, "checks-secrets")), join(bin, "checks-lint"))
-    await writeFile(join(clone, "packages", "run", "scripts", "oxlint"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
     const home = await homeWithPack("home-wiring", { hosts: [host] })
     const head = await commitNote("DEPLOY.txt", `deploy goes to ${host}`)
     const result = Bun.spawnSync([process.execPath, "run", "lint", base, head], {
@@ -122,7 +98,7 @@ describe("the private pack on the public line", () => {
   test("the secrets gate passes a change that adds no listed host instead of failing whenever a pack is set", async () => {
     const head = await commitNote("DEPLOY.txt", "deploy goes to the build machine")
     const result = secrets(await homeWithPack("home-clean", { hosts: [host] }), head)
-    expect(result.output).toContain("the kit's rules and the private pack CHECKS_SECRETS_PACK names ran")
+    expect(result.output).toContain("Private scan passed for commit patches and messages")
     expect(result.exitCode).toBe(0)
   }, 120_000)
 

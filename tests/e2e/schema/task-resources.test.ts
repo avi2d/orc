@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { skipReason } from "@avi2dg/checks/scripts/test-skips.ts";
+import { skipReason } from "../../lib/test-skips.ts";
 import { macRusageReader } from "@avi2dg/orc-schema";
 
 describe("macRusageReader on this Mac", () => {
