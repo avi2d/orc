@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
-import { cp, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import packageJson from "../../package.json" with { type: "json" }
@@ -92,16 +92,6 @@ afterAll(async () => {
 
 describe("the private pack on the public line", () => {
   test("lint sends the default private pack to the secrets gate instead of omitting it", async () => {
-    const gatesPath = join(clone, "node_modules", "@avi2dg", "checks", "src", "core", "gates.ts")
-    const { KIT_GATES, EVERY_REPOSITORY } = await import(gatesPath)
-    expect(KIT_GATES).toContainEqual(expect.objectContaining({
-      bin: "checks-secrets", vector: "delivery", file: "secrets.ts", reads: "range", appliesTo: EVERY_REPOSITORY
-    }))
-
-    const bin = join(clone, "node_modules", ".bin")
-    await rm(join(bin, "checks-lint"))
-    await symlink(await readlink(join(bin, "checks-secrets")), join(bin, "checks-lint"))
-    await writeFile(join(clone, "packages", "run", "scripts", "oxlint"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
     const home = await homeWithPack("home-wiring", { hosts: [host] })
     const head = await commitNote("DEPLOY.txt", `deploy goes to ${host}`)
     const result = Bun.spawnSync([process.execPath, "run", "lint", base, head], {

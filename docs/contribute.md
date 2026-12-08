@@ -81,10 +81,20 @@ To preview the docs site:
 The base path is `/orc/`, set once in `docs/.vitepress/config.ts`.
 For a preview served at the site root, run `DOCS_BASE=/ bun run docs:build`, then `DOCS_BASE=/ bun run docs:preview`.
 
-The secrets gate in `bun run lint` fails a change that adds a term from a private list of host and person names.
-The list is a JSON file in the format [checks-secrets](https://github.com/avi2d/checks/blob/main/docs/gates/checks-secrets.md#the-private-pack) reads, with keys such as `hosts` and `names`.
-It lives outside orc, at `~/.config/checks/secrets-pack.json`, or wherever `CHECKS_SECRETS_PACK` points.
-Lint fails on a machine with no list, so no change skips the gate.
-In CI the `CHECKS_SECRETS_PACK` repository secret holds the list.
+## Know what lint runs
+
+`bun run lint` runs Mantis Core against committed changes and [Oxlint](https://oxc.rs).
+`mantis.core.json` selects the Mantis gates: comments, css-size, repetition, and suppressions.
+Lint also runs these Checks gates: test-layout, secrets, lint-coverage, plain-steps, effect-scope, no-plain-js, no-mistakes-test, graphwalk, advisories, commit-identity, quarantine-clock, and docs.
+Graphwalk runs [Knip](https://knip.dev) for unused files, exports, and types.
+It also runs dependency-cruiser with `dependency-cruiser.config.ts`.
+Orc keeps its Vue style budget in `scripts/check-vue-styles.ts` and its shell rules in `scripts/check-shell.ts`.
+Orc maintains its workflows in `.github/workflows/` directly, so no generator rewrites them.
+
+The [Checks private scan](https://github.com/avi2d/checks/blob/main/docs/gates/checks-secrets.md#the-private-pack) rejects a term from the private pack in a commit patch or message.
+Set `CHECKS_SECRETS_PACK` to the file path, or put the file at `~/.config/checks/secrets-pack.json`.
+Lint fails without the pack.
+In CI, the `CHECKS_SECRETS_PACK` repository secret holds the file contents.
+The PR text workflow reads the same pack to scan titles, descriptions, comments, and reviews.
 
 A panel package reaches another package only through the schema and ui packages, and `bun run lint` refuses any other import.
