@@ -67,8 +67,5 @@ Compare the historical cases against the Orc checkout instead of the receipt rep
 Run `bun tests/e2e/review-extraction/compare.ts rules` for both vocabularies and the `ask-user` example.
 The legacy capture uses the vocabulary for its delivery mode.
 The extracted capture uses `blocker`, `major`, and `minor`.
-The translation follows the review extraction plan.
-The [delivery mode contract](../../../docs/run/delivery-modes.md) gives the first and later Orc fix rules.
-An `info` finding can go to a fixer in the first round, but cannot start that round on its own.
-An `ask-user` action changes fix eligibility, not severity.
-`direct-PR` does not run the fixer.
+The vocabulary pairs and action example are defined in [severity.ts](severity.ts).
+See [Delivery modes](../../../docs/run/delivery-modes.md) for fix eligibility and PR finding sections.
