@@ -7,7 +7,7 @@ const Results = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Struct
 
 const program = Effect.gen(function*() {
   const results = yield* Config.schema(Results, "RESULTS")
-  const skips = yield* Config.String("SKIPS")
+  const skips = yield* Config.String("SKIPS").pipe(Config.withDefault(""))
   const expectedSkips = new Set(skips.split(/\s+/).filter(Boolean))
   const jobs = Object.entries(results)
   if (jobs.length === 0) {
