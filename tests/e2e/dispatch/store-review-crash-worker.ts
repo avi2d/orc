@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Result, type Schema } from "effect"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
 import type { AdapterResponseV1, CommandV1 } from "../../../packages/run/src/shared/dispatch-contract/index"
 import { ok, openStore, taskFor } from "../../unit/dispatch/store-fixture"
@@ -32,7 +32,7 @@ export const reviewCommand = (homeId: string, id: string) => ({
   input: { reviewRequestId: id, review }
 }) satisfies typeof CommandV1.Type
 
-export const reviewResponse = (key: ReturnType<typeof reviewCommand>["key"], value = receipt) => ({
+export const reviewResponse = (key: ReturnType<typeof reviewCommand>["key"], value: Schema.Json = receipt) => ({
   schema: "orc.adapter.response.v1", observations: [],
   results: [{ key, outcome: { status: "confirmed", value } }]
 }) satisfies typeof AdapterResponseV1.Type

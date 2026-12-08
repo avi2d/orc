@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite"
+import { ReviewResultV1 } from "@avi2dg/orc-schema"
 import { Equal, Result, Schema } from "effect"
 import { CommandKeyV1 } from "../../shared/dispatch-contract/index"
 import { decoderOf, requireHome, sqlite, type StoreResult } from "./result"
@@ -13,6 +14,7 @@ type ReviewRow = { readonly review: string; readonly value: string }
 
 const lookupOf = decoderOf(ReviewLookup)
 const readPayload = decoderOf(Schema.fromJsonString(Schema.JsonObject))
+const readReviewResult = decoderOf(Schema.fromJsonString(ReviewResultV1))
 
 export interface ReviewReads {
   readonly findReviewResult: (input: typeof ReviewLookup.Type) => StoreResult<Schema.JsonObject | null>
@@ -38,7 +40,9 @@ export const reviewRecords = (db: Database, homeId: string): ReviewReads => ({
       )
       for (const candidate of candidates) {
         const saved = yield* readPayload(candidate.review)
-        if (Equal.equals(saved, review)) return yield* readPayload(candidate.value)
+        if (!Equal.equals(saved, review)) continue
+        const result = readReviewResult(candidate.value)
+        if (Result.isSuccess(result)) return result.success
       }
       return null
     })

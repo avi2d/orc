@@ -68,6 +68,40 @@ test("the same head cannot reuse a pending review, a different base or rules, or
   }
 })
 
+const { completed, findings, ...rangeReceipt } = receipt
+
+for (const [defect, value] of [
+  ["an empty completed array", { ...receipt, completed: [] }],
+  ["a missing completed array", { ...rangeReceipt, findings }],
+  ["missing findings", { ...rangeReceipt, completed }],
+  ["an invalid finding", { ...receipt, findings: [{ topic: "data loss" }] }],
+  ["an invalid completed reviewer", { ...receipt, completed: completed.map((reviewer) => ({ ...reviewer, position: 0 })) }]
+] as const) {
+  test(defect + " cannot be reused or hide a valid later receipt", async () => {
+    const store = await openStore(makeHome())
+    try {
+      seedReviewTask(store)
+      const lookup = { homeId: store.homeId, review }
+      const malformed = reviewCommand(store.homeId, "a-malformed")
+      ok(store.transaction((tx) => Result.gen(function*() {
+        yield* tx.enqueueCommand(malformed)
+        yield* tx.recordAdapterResponse(reviewResponse(malformed.key, value), 11)
+      })))
+      expect(ok(store.findReviewResult(lookup))).toBeNull()
+
+      const valid = reviewCommand(store.homeId, "z-valid")
+      ok(store.transaction((tx) => Result.gen(function*() {
+        yield* tx.enqueueCommand(valid)
+        yield* tx.recordAdapterResponse(reviewResponse(valid.key), 12)
+        expect(yield* tx.findReviewResult(lookup)).toEqual(receipt)
+      })))
+      expect(ok(store.findReviewResult(lookup))).toEqual(receipt)
+    } finally {
+      store.close()
+    }
+  })
+}
+
 test("a confirmed adapter reply cannot make an incomplete or wrong-range review reusable", async () => {
   const store = await openStore(makeHome())
   try {
