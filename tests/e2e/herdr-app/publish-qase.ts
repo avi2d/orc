@@ -1,4 +1,4 @@
-import { lstat, readFile } from "node:fs/promises"
+import { appendFile, lstat, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { decodeCaseResult, duration, ordinal, type ThemeResult } from "../../fixtures/situations/herdr/case-result"
@@ -218,6 +218,8 @@ const main = async (): Promise<void> => {
     await summary("Qase [run " + runId + "](" + runLink + "): " +
       cases.map(({ caseId, durationMs, status }) => `${caseId} ${status} (${durationMs} ms)`).join(", "))
     await summary(`Qase publishing: ${Math.round(performance.now() - started)} ms`)
+    const output = process.env["GITHUB_OUTPUT"]
+    if (output !== undefined) await appendFile(output, "run_url=" + runLink + "\n")
   } finally {
     clearTimeout(deadline)
   }

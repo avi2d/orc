@@ -98,7 +98,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | --- | --- |
 | `packages/run/src/features/decider/decider.ts` | The decider: one call per open question it owns with the rules it reads, its reply checked as an answer on a quoted rule, an ask back, a duplicate link or an escalation, and that decision recorded on the item |
 | `packages/run/src/features/decider/decider-guard.ts` | The asked actions and the fixed list of topics orc never hands the decider, and the words an ask back hands the worker |
-| `packages/run/src/features/decider/decider-ask.ts` | The decider's call and the support check's call, Pi on `models.decider` with the policy as its system prompt and no tools |
+| `packages/run/src/features/decider/decider-ask.ts` | The decider's call and the support check's call, which hand the decider's timeout to `askPiAssistant` in `entities/conversation-adapter` |
 | `packages/run/src/features/decider/recommended.ts` | The recommended-option override for questions with a `Recommended:` line |
 | `packages/run/src/features/decider/quoted-source.ts` | The check that a quoted rule is a whole clause of a rule the decider read |
 | `packages/run/src/features/decider/support-check.ts` | The prompt and the verdict of the check that a quoted rule supports the decider's answer |
@@ -271,6 +271,16 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/backlog/task-record-answer.ts` | The answer to a parked question: yours or the decider's, and the decider's answer yours replaced |
 | `packages/run/src/entities/backlog/notes.ts` | The task notes under `notes/`: one `<task-id>.jsonl` file per task, each note one appended line with its time, writer and text |
 
+## entities/conversation-adapter
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/conversation-adapter/index.ts` | The v1 conversation adapter, described in [Conversation adapter](./conversation-adapter.md) |
+| `packages/run/src/entities/conversation-adapter/chat.ts` | The chat reading and the chat send in a Pi session |
+| `packages/run/src/entities/conversation-adapter/assistant.ts` | The assistant reply to an open question revision |
+| `packages/run/src/entities/conversation-adapter/receipts.ts` | The receipt store port and the claim, confirm and release around each command |
+| `packages/run/src/entities/conversation-adapter/pi-assistant.ts` | The Pi call on `models.decider` with the policy as its system prompt and no tools |
+
 ## entities/dispatch-store
 
 | Path | What it holds |
@@ -336,9 +346,19 @@ Each path below sits in the run package or the workspace tests that cover it.
 | --- | --- |
 | `packages/run/src/entities/pull-request/pr-view.ts` | The `gh pr view` reading of a task's PR and its check verdicts |
 | `packages/run/src/entities/pull-request/merge-basis.ts` | The `owner-word` and `yolo-green` bases `orc merge` takes |
-| `packages/run/src/entities/pull-request/changed-files.ts` | The PR's changed files from the [GitHub](https://github.com) files API and the changes that wait for the owner's merge word |
+| `packages/run/src/entities/pull-request/changed-files.ts` | The `ChangedFile` schema, the `changedFile` converter shared by the files API reader and merge-files observation, and the changes that wait for the owner's merge word |
 | `packages/run/src/entities/pull-request/direct-pr.ts` | The direct PR opener: the push, the existing check, the create, the refresh of an open PR's body, and the opened or failed record |
 | `packages/run/src/entities/pull-request/validation.ts` | Orc's delimited Validation record and the rule that replaces only an unedited record Orc owns |
+
+## entities/repository-write
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/repository-write/contract.ts` | The [GitHub](https://github.com) target, publication and checked-proposal inputs, result types, and repository write error |
+| `packages/run/src/entities/repository-write/github.ts` | Git and GitHub CLI calls, repository identity checks, and decoded API replies |
+| `packages/run/src/entities/repository-write/index.ts` | The `runGitHubWriteAdapter` request handler and command and observation routing |
+| `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, the rejected results for a branch update conflict and an unmergeable proposal, and merge-files observations |
+| `packages/run/src/entities/repository-write/publish.ts` | Publication and retry reconciliation by remote commit, repository, source branch, and base |
 
 ## entities/review-gate
 

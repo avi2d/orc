@@ -36,6 +36,7 @@ export interface ScheduleRead {
   readonly source: ScheduleSource;
   readonly outcome: Outcome<ReadonlyArray<MachineSchedule>>;
   readonly unread: ReadonlyArray<RepoFailure>;
+  readonly observation?: { readonly capturedAt: DateTime.Utc; readonly status: "fresh" | "stale" };
 }
 
 const TimerJson = Schema.Struct({ unit: Schema.String, next: Schema.optionalKey(Schema.NullOr(Schema.Finite)) });
@@ -126,18 +127,18 @@ export const decodeInactiveWorkflows = (stdout: string): Decoded<ReadonlySet<str
 
 const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.ya?ml$/u, "");
 
-export const decodeWorkflowCrons =
-  (repo: string, path: string) =>
-  (stdout: string): Decoded<ReadonlyArray<CronSchedule>> =>
-    flatMapDecoded(decodeJson(ContentJson)(stdout), ({ content }) => {
-      const parsed = Result.try((): unknown => Bun.YAML.parse(Buffer.from(content, "base64").toString("utf8")));
-      if (Result.isFailure(parsed)) return rejected(`${path} is not YAML`);
-      return flatMapDecoded(decodeValue(WorkflowYaml)(parsed.success), (workflow) => {
-        const on = workflow.on;
-        const crons = on !== undefined && typeof on === "object" && "schedule" in on ? (on.schedule ?? []) : [];
-        return decoded(crons.map((line): CronSchedule => ({ kind: "CI", name: workflow.name ?? fileName(path), repo, pattern: cronPattern(line.cron) })));
-      });
-    });
+export const workflowCrons = (repo: string, path: string, yaml: string): Decoded<ReadonlyArray<CronSchedule>> => {
+  const parsed = Result.try((): unknown => Bun.YAML.parse(yaml));
+  if (Result.isFailure(parsed)) return rejected(`${path} is not YAML`);
+  return flatMapDecoded(decodeValue(WorkflowYaml)(parsed.success), (workflow) => {
+    const on = workflow.on;
+    const crons = on !== undefined && typeof on === "object" && "schedule" in on ? (on.schedule ?? []) : [];
+    return decoded(crons.map((line): CronSchedule => ({ kind: "CI", name: workflow.name ?? fileName(path), repo, pattern: cronPattern(line.cron) })));
+  });
+};
+
+export const decodeWorkflowCrons = (repo: string, path: string) => (stdout: string): Decoded<ReadonlyArray<CronSchedule>> =>
+  flatMapDecoded(decodeJson(ContentJson)(stdout), ({ content }) => workflowCrons(repo, path, Buffer.from(content, "base64").toString("utf8")));
 
 const commandTimeout = Duration.seconds(20);
 
@@ -214,16 +215,18 @@ const reusedEachRepo = <R>(read: (repo: string) => Effect.Effect<RepoCrons, neve
 
 export type ScheduleHost = "linux" | "mac";
 
+export const readMachineSchedules = (host: ScheduleHost): Effect.Effect<ScheduleRead, never, CommandRunner> =>
+  host === "linux"
+    ? Effect.map(runDecoded(timersCommand, decodeTimers), (outcome) => ({ source: "timer", outcome, unread: [] }))
+    : Effect.map(runDecoded(agentsCommand, decodeAgents), (outcome) => ({ source: "agent", outcome, unread: [] }));
+
 export const machineSchedulesLayer = (host: ScheduleHost): Layer.Layer<MachineSchedules, never, CommandRunner | RunnerRepos> =>
   Layer.effect(
     MachineSchedules,
     Effect.gen(function* () {
       const runner = yield* CommandRunner;
       const repos = yield* RunnerRepos;
-      const machine: Effect.Effect<ScheduleRead, never, CommandRunner> =
-        host === "linux"
-          ? Effect.map(runDecoded(timersCommand, decodeTimers), (outcome) => ({ source: "timer", outcome, unread: [] }))
-          : Effect.map(runDecoded(agentsCommand, decodeAgents), (outcome) => ({ source: "agent", outcome, unread: [] }));
+      const machine = readMachineSchedules(host);
       const eachRepo = yield* reusedEachRepo((repo) => Effect.provideService(repoCrons(repo), CommandRunner, runner));
       const crons = Option.match(repos, {
         onNone: () => Effect.succeed<ReadonlyArray<ScheduleRead>>([]),
