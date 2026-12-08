@@ -13,11 +13,6 @@ const schema = `
     home_id TEXT NOT NULL UNIQUE
   ) STRICT;
 
-  CREATE TABLE task_numbers (
-    project TEXT PRIMARY KEY,
-    next_number INTEGER NOT NULL CHECK (next_number > 0)
-  ) STRICT;
-
   CREATE TABLE tasks (
     task_id TEXT PRIMARY KEY,
     record TEXT NOT NULL,
@@ -74,6 +69,7 @@ const schema = `
     object_id TEXT NOT NULL,
     record TEXT NOT NULL,
     observed_at INTEGER GENERATED ALWAYS AS (record ->> '$.reading.observedAt') VIRTUAL,
+    checked_at INTEGER NOT NULL CHECK (checked_at >= 0),
     PRIMARY KEY (kind, object_id)
   ) STRICT;
 `

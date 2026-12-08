@@ -6,7 +6,6 @@ import { observationRecords, observationWrites } from "./observations"
 import { commandRecords, commandWrites } from "./outbox"
 import { taskRecords, taskWrites } from "./records"
 import { createDispatchSchema, DispatchStoreError } from "./schema"
-import { taskNumberRecords, taskNumberWrites } from "./task-numbers"
 
 export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
 
@@ -20,7 +19,6 @@ type DispatchReads =
   & ReturnType<typeof attemptRecords>
   & ReturnType<typeof commandRecords>
   & ReturnType<typeof observationRecords>
-  & ReturnType<typeof taskNumberRecords>
 
 type DispatchTransaction =
   & DispatchReads
@@ -28,7 +26,6 @@ type DispatchTransaction =
   & ReturnType<typeof attemptWrites>
   & ReturnType<typeof commandWrites>
   & ReturnType<typeof observationWrites>
-  & ReturnType<typeof taskNumberWrites>
 
 export type DispatchStore = DispatchReads & {
   readonly homeId: string
@@ -44,8 +41,7 @@ const openStore = (filename: string): DispatchStore => {
       ...taskRecords(db, homeId),
       ...attemptRecords(db, homeId),
       ...commandRecords(db, homeId),
-      ...observationRecords(db),
-      ...taskNumberRecords(db)
+      ...observationRecords(db)
     }
     return {
       ...reads,
@@ -63,8 +59,7 @@ const openStore = (filename: string): DispatchStore => {
               ...taskWrites(db, homeId, requireTransaction),
               ...attemptWrites(db, homeId, requireTransaction),
               ...commandWrites(db, homeId, requireTransaction),
-              ...observationWrites(db, homeId, requireTransaction),
-              ...taskNumberWrites(db, requireTransaction)
+              ...observationWrites(db, homeId, requireTransaction)
             })
             if (result !== undefined) throw new DispatchStoreError({ message: "Dispatcher transactions must be synchronous" })
           } finally {

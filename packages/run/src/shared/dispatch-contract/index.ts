@@ -39,7 +39,7 @@ export const AdapterResponseV1 = Schema.Struct({
   results: Schema.Array(CommandResultV1)
 })
 
-export { AttemptV1, CommandKeyV1, QuestionV1, TaskV1 }
+export { AttemptV1, CommandKeyV1, EpochMilliseconds, QuestionV1, TaskV1 }
 
 const decodeTaskRecord = Schema.decodeUnknownEffect(TaskV1)
 const decodeAttemptRecord = Schema.decodeUnknownEffect(AttemptV1)

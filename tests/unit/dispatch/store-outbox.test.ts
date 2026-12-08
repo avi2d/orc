@@ -127,12 +127,12 @@ test("an adapter response with an unmatched result does not save only its observ
       results: [{ key: command.key, outcome: { status: "confirmed", value: null } }]
     } satisfies typeof AdapterResponseV1.Type
     store.transaction((tx) => {
-      expect(() => tx.recordAdapterResponse(response)).toThrow("no matching command")
+      expect(() => tx.recordAdapterResponse(response, 30)).toThrow("no matching command")
     })
     expect(store.getObservation(observation)).toBeNull()
     store.transaction((tx) => {
       tx.acceptAnswer(command, "adapter")
-      tx.recordAdapterResponse(response)
+      tx.recordAdapterResponse(response, 30)
     })
     expect(store.getObservation(observation)).toEqual(observation)
     expect(store.getCommand(command.key)?.result).toEqual(response.results[0])
