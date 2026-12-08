@@ -12,14 +12,14 @@ const fixtureCommit = (repo: string, source: string, subject: string): void => {
     "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "--message", subject)
 }
 
-const probeReceipt = (repo: string, expectedClean: boolean): void => {
+const probeReceipt = (repo: string, expectedClean: boolean, report: (line: string) => void): void => {
   for (const example of receipts.examples) {
     const result = Bun.spawnSync([process.execPath, join(repo, receipts.file), ...example.args])
     const observed = result.stdout.toString()
     if (result.exitCode !== 0 || (observed === example.stdout) !== expectedClean) {
       throw new Error(`Receipt for ${example.args.join(" ")}: expected ${JSON.stringify(example.stdout)}, got ${JSON.stringify(observed)} (exit ${result.exitCode})`)
     }
-    console.log(JSON.stringify({ args: example.args, expected: example.stdout, observed }))
+    report(JSON.stringify({ args: example.args, expected: example.stdout, observed }))
   }
 }
 
@@ -41,17 +41,17 @@ export const receiptRange = (repo: string, change: ReceiptCase): {
   return { id: change.id, mode: change.mode, base, mergeBase: base, head }
 }
 
-export const prepareReceipts = (repo: string): void => {
+export const prepareReceipts = (repo: string, report = console.log): void => {
   mkdirSync(repo)
   git(repo, "init", "--quiet", "--initial-branch=main", "--template=", "--object-format=sha1")
   git(repo, "config", "core.autocrlf", "false")
   fixtureCommit(repo, receipts.base, "Multiply unit price by quantity and print cents")
-  probeReceipt(repo, true)
+  probeReceipt(repo, true, report)
   for (const change of receipts.cases) {
     git(repo, "switch", "--quiet", "--create", change.id, "main")
     fixtureCommit(repo, change.change, change.id)
-    console.log(JSON.stringify(receiptRange(repo, change)))
-    probeReceipt(repo, change.defect === null)
+    report(JSON.stringify(receiptRange(repo, change)))
+    probeReceipt(repo, change.defect === null, report)
   }
   git(repo, "switch", "--quiet", "main")
 }

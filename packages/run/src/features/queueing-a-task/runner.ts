@@ -10,6 +10,10 @@ import { RunnerError } from "../../shared/process/index"
 import { resumePriorRun, runsForBranch } from "../../entities/run-history/index"
 import { formatHistoryError, markRunStopped, openDatabase, recordRun, stoppedEndReason } from "../../entities/run-history/index"
 import { QueueRequest, QueueTokenRequest, readRequest, refuse } from "./runner-request"
+import { resolveProjectDir } from "./runner-project"
+import { serveExecutor } from "./executor-adapter"
+
+export { resolveProjectDir }
 
 export { refuse }
 
@@ -87,26 +91,6 @@ export const killHeld = (
     yield* pueue(["remove", String(held.id)])
     yield* markTaskRunsStopped(home, held.path, task, taskFile, started, stoppedBranch)
     return "removed pueue task " + held.id + " for " + task
-  })
-
-export const resolveProjectDir = (checkout: string): Effect.Effect<string, never, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner> =>
-  Effect.gen(function*() {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const fs = yield* FileSystem.FileSystem
-    const top = yield* Effect.scoped(
-      Effect.gen(function*() {
-        const handle = yield* spawner.spawn(ChildProcess.make("git", ["rev-parse", "--show-toplevel"], { cwd: checkout }))
-        const [stdout, exitCode] = yield* Effect.all([
-          handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
-          handle.exitCode
-        ], { concurrency: "unbounded" })
-        return { stdout, exitCode }
-      })
-    ).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
-    if (top === null || top.exitCode !== 0 || top.stdout.trim() === "") {
-      return checkout
-    }
-    return yield* fs.realPath(top.stdout.trim()).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(top.stdout.trim())))
   })
 
 const requireFolder = (checkout: string): Effect.Effect<void, RunnerError, FileSystem.FileSystem> =>
@@ -264,7 +248,12 @@ const queueTask = (
     return yield* enqueueHeld(home, request, key, self, run, add, holdArgs)
   })
 
+const decodeVersioned = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ schema: Schema.Unknown })))
+
+const versionedRequest = (text: string): boolean => Option.isSome(decodeVersioned(text))
+
 export const queueFromText = (text: string, self: Command, home: string): Effect.Effect<string, RunnerError, RunnerRequirements> =>
+  versionedRequest(text) ? Effect.map(serveExecutor(text, self, home), (reply) => JSON.stringify(reply)) :
   decodeSecret(text, QueueRequest, queueRefusal).pipe(
     Effect.flatMap((request) => withRunActivity(home, "shared", queueTask(request, self, home))),
     Effect.catchTag("PlatformError", (error) => refuse("cannot lock the run history: " + error.message)),

@@ -5,7 +5,7 @@ const Query = Schema.Struct({ kind: Id, objectId: Id })
 const Observed = Schema.Struct({ observedAt: EpochMilliseconds, value: Schema.Json })
 const NoObservation = Schema.Struct({ reason: Id })
 
-const ObservationV1 = Schema.Struct({
+export const ObservationV1 = Schema.Struct({
   schema: Schema.Literal("orc.observation.v1"),
   ...Query.fields,
   reading: Schema.Union([
@@ -14,12 +14,12 @@ const ObservationV1 = Schema.Struct({
   ])
 })
 
-const Command = Schema.Union([
+export const CommandV1 = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("execute"), key: CommandKeyV1, operation: Id, input: Schema.JsonObject }),
   Schema.Struct({ kind: Schema.Literal("answer-question"), key: CommandKeyV1, ...QuestionRevision.fields, words: Id })
 ])
 
-const CommandResult = Schema.Struct({
+export const CommandResultV1 = Schema.Struct({
   key: CommandKeyV1,
   outcome: Schema.Union([
     Schema.Struct({ status: Schema.Literal("confirmed"), value: Schema.Json }),
@@ -30,14 +30,16 @@ const CommandResult = Schema.Struct({
 export const AdapterRequestV1 = Schema.Struct({
   schema: Schema.Literal("orc.adapter.request.v1"),
   queries: Schema.Array(Query),
-  commands: Schema.Array(Command)
+  commands: Schema.Array(CommandV1)
 })
 
 export const AdapterResponseV1 = Schema.Struct({
   schema: Schema.Literal("orc.adapter.response.v1"),
   observations: Schema.Array(ObservationV1),
-  results: Schema.Array(CommandResult)
+  results: Schema.Array(CommandResultV1)
 })
+
+export { AttemptV1, CommandKeyV1, EpochMilliseconds, QuestionV1, TaskV1 }
 
 const decodeTaskRecord = Schema.decodeUnknownEffect(TaskV1)
 const decodeAttemptRecord = Schema.decodeUnknownEffect(AttemptV1)

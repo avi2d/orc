@@ -4,6 +4,7 @@ import type { Database } from "bun:sqlite"
 import { homedir } from "node:os"
 import type { PiThinkingLevel } from "../../entities/agent/index"
 import { answerWaitFromEnv } from "../../entities/review-gate/index"
+import { claimExecutorRun, executorLaunchEnv } from "../../entities/executor/index"
 import { hostGitShim } from "../../shared/sandbox/index"
 import type { SandboxKind } from "../../shared/sandbox/index"
 import { defaultToolchainResolver, type ToolchainResolver, withInstallFolders, within } from "../../shared/sandbox/index"
@@ -23,7 +24,7 @@ import { type ReportOutcome, type ReportRun, runReport } from "./report-run"
 import { runDirFor, type ReportKind } from "../../entities/backlog/index"
 import type { QuestionAnswer } from "../../entities/review-gate/index"
 import { isRunId, newRunId } from "../../shared/lib/index"
-import { dropEndedPiAgentDir, dropResumedPiAgentDir, reviewerAgentDirOf, runInstructions } from "./run-folders"
+import { dropEndedPiAgentDir, dropResumedPiAgentDir, reviewerAgentDirOf, runInstructions, type RunTaskInput } from "./run-folders"
 import { prepareAgents } from "./run-prepare"
 import { fixedReviewers, mapReviewers, subprocessDeliverer } from "./run-deliverer"
 import { defaultDelivery, type RoomReading, type RunDelivery } from "../../shared/config/index"
@@ -104,7 +105,7 @@ const openHostGit = (fs: FileSystem.FileSystem, path: Path.Path): Effect.Effect<
 }
 
 interface RunStart {
-  readonly taskFile: string
+  readonly taskInput: RunTaskInput
   readonly sandbox: SandboxKind
 }
 
@@ -112,13 +113,14 @@ const readRunStart = (
   fs: FileSystem.FileSystem,
   home: string,
   checkout: Checkout,
-  request: OrcRunRequest
+  request: OrcRunRequest,
+  input: { readonly text: string } | null
 ): Effect.Effect<RunStart, OrcRunError, FileSystem.FileSystem | Path.Path> =>
   Effect.acquireUseRelease(
     openDatabase(home).pipe(Effect.mapError((cause) => historyFailure("open", cause))),
     (db) =>
       Effect.all({
-        taskFile: resolveTaskFile(db, fs, checkout.branch, checkout.projectDir, request.taskFile, request.resumeRun),
+        taskInput: input === null ? resolveTaskFile(db, fs, checkout.branch, checkout.projectDir, request.taskFile, request.resumeRun) : Effect.succeed(input),
         sandbox: resolveSandboxKind(db, checkout.branch, checkout.projectDir, request.sandbox)
       }),
     (db) => Effect.sync(() => db.close())
@@ -133,7 +135,7 @@ interface OpenedRun {
   readonly git: string
   readonly checkout: Checkout
   readonly runDir: string
-  readonly effectiveTaskFile: string
+  readonly taskInput: RunTaskInput
   readonly instructionsFile: string | null
   readonly sandboxKind: SandboxKind
   readonly machine: string | null
@@ -148,17 +150,18 @@ const openRun = (
     const path = yield* Path.Path
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const home = orcHomeDir(request.homeDir ?? Bun.env.ORC_HOME)
+    const launch = yield* claimExecutorRun(Bun.env[executorLaunchEnv], home, request)
     const heavySettings = yield* readHeavySettings(home).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: cannot read " + cause.detail })))
     yield* ensureHeavyQueue(home, heavySettings).pipe(Effect.mapError((cause) => new OrcRunError({ message: "orc: the heavy queue failed to start: " + cause.detail })))
-    const runId = request.runId !== undefined && isRunId(request.runId) ? request.runId : newRunId()
+    const runId = launch?.id ?? (request.runId !== undefined && isRunId(request.runId) ? request.runId : newRunId())
     const instructionsFile = yield* runInstructions(fs, path, request.cwd, request.instructions)
     const git = yield* openHostGit(fs, path)
     const checkout = yield* openCheckout(fs, path, spawner, git, request.cwd, request.branch, runId, parseRefuseMarkers(Bun.env.ORC_REFUSE_MARKERS))
     yield* Console.log(formatRefresh(checkout.projectDir, yield* refreshCheckout(checkout.projectDir)))
     const runDir = runDirFor(home, runId)
-    const { taskFile: effectiveTaskFile, sandbox: sandboxKind } = yield* readRunStart(fs, home, checkout, request)
+    const { taskInput, sandbox: sandboxKind } = yield* readRunStart(fs, home, checkout, request, launch === null ? null : { text: launch.body })
     const machine = claimedMachineName(Bun.env)
-    return { fs, path, spawner, home, runId, git, checkout, runDir, effectiveTaskFile, instructionsFile, sandboxKind, machine }
+    return { fs, path, spawner, home, runId, git, checkout, runDir, taskInput, instructionsFile, sandboxKind, machine }
   })
 
 const branchImplementerOf = (opened: OpenedRun) =>
@@ -170,7 +173,7 @@ const branchImplementerOf = (opened: OpenedRun) =>
 
 const prepareRunAgents = (opened: OpenedRun, request: OrcRunRequest, delivery?: RunDelivery) =>
   Effect.flatMap(delivery === undefined ? Effect.succeed(null) : branchImplementerOf(opened), (branchImplementer) => prepareAgents(
-    opened.fs, opened.path, opened.spawner, opened.checkout, opened.home, opened.runDir, opened.effectiveTaskFile, opened.instructionsFile, request.agentsDir, opened.sandboxKind, delivery,
+    opened.fs, opened.path, opened.spawner, opened.checkout, opened.home, opened.runDir, opened.taskInput, opened.instructionsFile, request.agentsDir, opened.sandboxKind, delivery,
     { tokenFile: request.tokenFile, provider: request.provider, implementerModel: request.implementerModel, fixerModel: request.fixerModel, implementerThinking: request.implementerThinking, fixerThinking: request.fixerThinking },
     branchImplementer
   ))
