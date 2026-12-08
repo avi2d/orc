@@ -74,6 +74,7 @@ export interface AgentOutcome {
 }
 
 export interface RunCheckpoints {
+  readonly rebase?: <A>(work: Effect.Effect<A, OrcRunError>) => Effect.Effect<A, OrcRunError>
   readonly branchImplementer: Effect.Effect<string | null, OrcRunError>
   readonly implementStart: (started: string) => Effect.Effect<void, OrcRunError>
   readonly implementSession: (file: string) => Effect.Effect<void, OrcRunError>

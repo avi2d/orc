@@ -88,13 +88,13 @@ A running tool is not interrupted by the idle limit.
 ## Resume a run
 
 In the same checkout, run `orc run --branch <name>`.
-Orc reuses the branch worktree and Pi session and skips steps that already passed.
+Orc checks the task, instructions, and branch worktree against the previous attempt's checkpoint before reusing its progress.
 Include `--delivery direct-PR` again to resume that delivery mode.
 A resume uses the recorded sandbox and refuses a different `--sandbox` value.
 
-Orc removes its worktree at the end unless it contains uncommitted changes.
-It keeps and names a worktree with uncommitted changes.
-It also leaves a reused worktree outside `$ORC_HOME` in place.
+If a step did not record its result, Orc names the step and stops instead of running it again.
+Inspect the run and its worktree before starting another attempt on a new branch.
+Orc keeps the worktree if it holds uncommitted changes or the last step did not record its result.
 
 ## Results
 

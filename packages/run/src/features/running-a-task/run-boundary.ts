@@ -1,0 +1,235 @@
+import type { Database } from "bun:sqlite"
+import { Effect, Option, Schema, type FileSystem, type Path } from "effect"
+import { AttemptV1 } from "../../shared/dispatch-contract/records"
+import { historyFailure, recordSignal, sqlite, stepIdFor, stepsForRun, type RunRecord } from "../../entities/run-history/index"
+import { orcCompletionLine, sessionPrintedSignal } from "../../entities/agent/index"
+import { OrcRunError, withFileClaim } from "../../shared/lib/index"
+import { runGit } from "../../shared/process/index"
+import type { HistoryRun } from "./run-record"
+
+type RunGit = Pick<HistoryRun, "spawner" | "git" | "projectDir" | "branch">
+type RunFiles = { readonly fs: FileSystem.FileSystem; readonly path: Path.Path }
+
+const Step = Schema.Struct({
+  name: Schema.Literals(["prepare", "implement", "fix", "checks", "review", "rebase", "pr"]),
+  attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+})
+type Step = typeof Step.Type
+
+const label = ({ name, attempt }: Step) => name + " step " + attempt.toString()
+
+const Snapshot = Schema.Struct({
+  head: Schema.NonEmptyString,
+  changes: Schema.NullOr(Schema.NonEmptyString)
+})
+type Snapshot = typeof Snapshot.Type
+
+const Inputs = Schema.Struct({ task: Schema.NonEmptyString, instructions: Schema.NullOr(Schema.NonEmptyString) })
+type Inputs = typeof Inputs.Type
+
+const BoundaryFields = {
+  attemptId: AttemptV1.fields.attemptId,
+  copy: Schema.NonEmptyString,
+  inputs: Inputs,
+  step: Step
+}
+const Boundary = Schema.Union([
+  Schema.Struct({ ...BoundaryFields, state: Schema.Literal("started"), input: Snapshot }),
+  Schema.Struct({ ...BoundaryFields, state: Schema.Literal("recorded"), output: Snapshot })
+])
+type Boundary = typeof Boundary.Type
+
+const signalName = "run-boundary-v1"
+const decodeBoundary = Schema.decodeUnknownEffect(Schema.Struct({ value: Schema.fromJsonString(Boundary) }))
+const refuse = (message: string) => new OrcRunError({ message: "orc: " + message })
+
+const digest = (text: string | Uint8Array) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
+
+const gitRead = Effect.fnUntraced(function*(run: RunGit, cwd: string, args: ReadonlyArray<string>) {
+  const result = yield* runGit(run.spawner, run.git, ["--no-optional-locks", ...args], cwd)
+  if (result.exitCode !== 0) return yield* refuse("cannot read git " + args[0] + " in " + cwd + ": " + result.stderr.trim())
+  return result.stdout
+})
+
+export const withRunClaim = <A, R>(lock: string, subject: string, use: Effect.Effect<A, OrcRunError, R>) =>
+  withFileClaim(lock, use).pipe(
+    Effect.catchTag("PlatformError", (cause) => Effect.fail(refuse("cannot lock " + subject + ": " + cause.message))),
+    Effect.flatMap(Option.match({
+      onNone: () => Effect.fail(refuse(subject + " is already in use by another orc run")),
+      onSome: Effect.succeed
+    }))
+  )
+
+export const branchRunLock = Effect.fnUntraced(function*(run: RunGit, path: Path.Path) {
+  const common = yield* gitRead(run, run.projectDir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+  return path.join(common.trimEnd(), "orc-run-" + digest(run.branch) + ".lock")
+})
+
+const copyOf = Effect.fnUntraced(function*(run: RunGit & RunFiles) {
+  const listed = yield* gitRead(run, run.projectDir, ["worktree", "list", "--porcelain", "-z"])
+  const paths = listed.split("\0\0").flatMap((block) => {
+    const [dir, ...fields] = block.split("\0")
+    return dir?.startsWith("worktree ") === true && fields.includes("branch refs/heads/" + run.branch) ? [dir.slice(9)] : []
+  })
+  if (paths.length > 1) return yield* refuse("more than one copy holds branch " + run.branch)
+  return paths[0] ?? null
+})
+
+const readInput = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, file: string) {
+  return yield* fs.readFile(file).pipe(Effect.map(digest), Effect.mapError((cause) => refuse("cannot read " + file + ": " + cause.message)))
+})
+
+export const runInputs = Effect.fnUntraced(function*(fs: FileSystem.FileSystem, task: string, instructions: string | null): Effect.fn.Return<Inputs, OrcRunError> {
+  return { task: yield* readInput(fs, task), instructions: instructions === null ? null : yield* readInput(fs, instructions) }
+})
+
+const sameInputs = (left: Inputs, right: Inputs) => left.task === right.task && left.instructions === right.instructions
+const sameSnapshot = (left: Snapshot, right: Snapshot) => left.head === right.head && left.changes === right.changes
+
+const snapshot = Effect.fnUntraced(function*(run: RunGit & RunFiles, copy: string): Effect.fn.Return<Snapshot, OrcRunError> {
+  const git = (args: ReadonlyArray<string>) => gitRead(run, copy, args)
+  const ref = yield* git(["symbolic-ref", "HEAD"])
+  if (ref.trimEnd() !== "refs/heads/" + run.branch) return yield* refuse("the copy at " + copy + " is no longer on " + run.branch)
+  const head = (yield* git(["rev-parse", "--verify", "HEAD"])).trimEnd()
+  const status = yield* git(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none"])
+  if (status === "") return { head, changes: null }
+  if (status.split("\0").some((entry) => /^[12u] \S+ S.(?:M.|.U)/.test(entry))) {
+    return yield* refuse("cannot verify uncommitted changes in a submodule of " + copy)
+  }
+
+  const diff = ["diff", "--binary", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none"]
+  const staged = yield* git([...diff, "--cached", "HEAD", "--"])
+  const unstaged = yield* git([...diff, "--"])
+  const untracked = yield* git(["ls-files", "-z", "--others", "--exclude-standard"])
+  const files = yield* Effect.forEach(untracked.split("\0").filter(Boolean), (file) =>
+    Effect.gen(function*() {
+      const full = run.path.join(copy, file)
+      const info = yield* run.fs.lstat(full).pipe(Effect.mapError((cause) => refuse("cannot inspect " + full + ": " + cause.message)))
+      if (info.type === "SymbolicLink") {
+        const target = yield* run.fs.readLink(full).pipe(Effect.mapError((cause) => refuse("cannot read the link " + full + ": " + cause.message)))
+        return { file, target }
+      }
+      if (info.type !== "File") return yield* refuse("cannot verify the untracked path " + full)
+      return { file, mode: info.mode, digest: yield* readInput(run.fs, full) }
+    }))
+  return { head, changes: digest(JSON.stringify({ status, staged, unstaged, files })) }
+})
+
+const readBoundary = Effect.fnUntraced(function*(db: Database, attemptId: string) {
+  const row = yield* sqlite(() => db.query(
+    "SELECT signals.value FROM steps JOIN signals ON signals.step_id = steps.id WHERE steps.run_id = ? AND signals.name = ? ORDER BY signals.id DESC LIMIT 1"
+  ).get(attemptId, signalName)).pipe(Effect.mapError((cause) => historyFailure("read the run boundary in", cause)))
+  if (row === null) return null
+  const { value } = yield* decodeBoundary(row).pipe(Effect.mapError((cause) => historyFailure("decode the run boundary in", cause)))
+  if (value.attemptId !== attemptId) return yield* refuse("the saved boundary belongs to another attempt, not " + attemptId)
+  return value
+})
+
+const interrupted = Effect.fnUntraced(function*(db: Database, run: RunGit & RunFiles, prior: RunRecord, step: Step, copy: string | null, input: Snapshot | null) {
+  const steps = yield* stepsForRun(db, prior.id).pipe(Effect.mapError((cause) => historyFailure("read the stopped step in", cause)))
+  const file = steps.findLast((saved) => saved.name === step.name && saved.attempt === step.attempt)?.piSessionFile ?? null
+  const session = file === null ? null : yield* run.fs.readFileString(file).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(null)))
+  const sessionState = session === null ? "no recorded session is readable"
+    : sessionPrintedSignal(session, orcCompletionLine) ? "the session contains ORC_COMPLETE but no result was recorded"
+    : "the recorded session has no final ORC_COMPLETE"
+  const seen = copy === null ? null : yield* snapshot(run, copy).pipe(Effect.option)
+  const current = seen === null ? null : Option.getOrNull(seen)
+  const copyState = current === null ? "the copy cannot be verified"
+    : current.changes !== null ? "the copy has uncommitted changes"
+    : input !== null && input.head !== current.head ? "the copy has a different commit"
+    : "the copy is clean"
+  return yield* refuse("cannot resume " + prior.id + ": " + label(step) + " has no recorded result (" + copyState + "; " + sessionState + "). Inspect the run and its copy before continuing.")
+})
+
+const branchHead = Effect.fnUntraced(function*(run: RunGit) {
+  const branch = yield* runGit(run.spawner, run.git, ["rev-parse", "--verify", "--quiet", "refs/heads/" + run.branch], run.projectDir)
+  if (branch.exitCode === 0) return branch.stdout.trimEnd()
+  if (branch.exitCode === 1) return null
+  return yield* refuse("cannot read branch " + run.branch + ": " + branch.stderr.trim())
+})
+
+export const verifyRunBoundary = Effect.fnUntraced(function*(db: Database, run: RunGit & RunFiles, prior: RunRecord | null, inputs: Inputs) {
+  if (prior === null || prior.kind !== "ship") {
+    if ((yield* branchHead(run)) !== null) {
+      return yield* refuse("branch " + run.branch + " already exists without a ship attempt in this home. Choose an unused branch.")
+    }
+    return null
+  }
+  const boundary = yield* readBoundary(db, prior.id)
+  if (boundary === null) {
+    const steps = yield* stepsForRun(db, prior.id).pipe(Effect.mapError((cause) => historyFailure("read prior steps in", cause)))
+    const running = steps.findLast((step) => step.status === "running")
+    if (running !== undefined) {
+      const step = yield* Schema.decodeUnknownEffect(Step)({ name: running.name, attempt: running.attempt }).pipe(
+        Effect.mapError(() => refuse("cannot resume " + prior.id + ": " + running.name + " step " + running.attempt.toString() + " has no recorded result"))
+      )
+      return yield* interrupted(db, run, prior, step, prior.worktree, null)
+    }
+    const last = steps.at(-1)
+    if (last !== undefined) {
+      return yield* refuse("cannot resume " + prior.id + ": " + last.name + " step " + last.attempt.toString() + " has no verified checkpoint")
+    }
+    const existing = yield* copyOf(run)
+    if (existing !== null && existing !== prior.worktree) {
+      return yield* refuse("the copy at " + existing + " does not belong to attempt " + prior.id)
+    }
+    return null
+  }
+  if (boundary.copy !== prior.worktree) return yield* refuse("the saved copy does not belong to attempt " + prior.id)
+  if (boundary.state === "started") {
+    return yield* interrupted(db, run, prior, boundary.step, boundary.copy, boundary.input)
+  }
+  if (!sameInputs(boundary.inputs, inputs)) {
+    return yield* refuse("cannot resume " + prior.id + ": the task or instructions changed since " + label(boundary.step))
+  }
+  const copy = yield* copyOf(run)
+  if (copy === null) {
+    if (boundary.output.changes === null && (yield* branchHead(run)) === boundary.output.head) return { ...boundary.output, step: boundary.step }
+  } else if (copy === boundary.copy) {
+    const checked = yield* snapshot(run, copy).pipe(Effect.option)
+    if (Option.isSome(checked) && sameSnapshot(checked.value, boundary.output)) return { ...boundary.output, step: boundary.step }
+  }
+  return yield* refuse("cannot resume " + prior.id + ": the copy or commit no longer matches the result of " + label(boundary.step))
+})
+
+const saveBoundary = Effect.fnUntraced(function*(db: Database, boundary: Boundary) {
+  const stepId = yield* stepIdFor(db, boundary.attemptId, "implement", 1).pipe(Effect.mapError((cause) => historyFailure("read the run boundary owner in", cause)))
+  if (stepId === null) return yield* refuse("no implement step owns the run boundary for " + boundary.attemptId)
+  yield* recordSignal(db, { stepId, name: signalName, value: JSON.stringify(boundary) }).pipe(Effect.mapError((cause) => historyFailure("save the run boundary in", cause)))
+})
+
+export const runBoundaries = (db: Database, run: HistoryRun, inputs: Inputs) => {
+  const owner = { attemptId: run.runId, copy: run.worktreeDir, inputs }
+  const current = snapshot(run, run.worktreeDir)
+  let expected: Snapshot | null = null
+  const record = (step: Step, output: Snapshot) =>
+    saveBoundary(db, { ...owner, step, state: "recorded", output }).pipe(Effect.tap(() => Effect.sync(() => { expected = output })))
+  return {
+    start: (step: Step) => Effect.gen(function*() {
+      const input = yield* current
+      if (expected !== null && !sameSnapshot(expected, input)) return yield* refuse("the copy changed before " + label(step))
+      yield* saveBoundary(db, { ...owner, step, state: "started", input })
+    }),
+    done: (step: Step) => Effect.gen(function*() {
+      const output = yield* current
+      if ((step.name === "checks" || step.name === "review") && expected !== null && !sameSnapshot(expected, output)) {
+        return yield* refuse(label(step) + " changed the copy it checked")
+      }
+      yield* record(step, output)
+    }),
+    canClose: readBoundary(db, run.runId).pipe(Effect.map((boundary) => boundary?.state === "recorded")),
+    prepare: (work: Effect.Effect<void, OrcRunError>, prior: Snapshot | null) => Effect.gen(function*() {
+      const step: Step = { name: "prepare", attempt: 1 }
+      const saved = yield* runInputs(run.fs, run.taskPath, run.instructions)
+      const agentTask = yield* readInput(run.fs, run.path.join(run.piSessionDir, "task.md"))
+      if (!sameInputs(saved, inputs) || agentTask !== inputs.task) return yield* refuse("the task or instructions changed before " + label(step))
+      const input = yield* current
+      if (prior !== null && !sameSnapshot(prior, input)) return yield* refuse("the copy changed before " + label(step))
+      yield* saveBoundary(db, { ...owner, step, state: "started", input })
+      yield* work
+      const output = yield* current
+      if (prior !== null && !sameSnapshot(input, output)) return yield* refuse(label(step) + " changed the saved checkout")
+      yield* record(step, output)
+    })
+  }
+}
