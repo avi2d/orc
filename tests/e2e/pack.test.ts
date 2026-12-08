@@ -304,6 +304,8 @@ const expectedFiles = [
   "src/shared/sandbox/nono.ts",
   "src/shared/config/orc-config.ts",
   "src/shared/config/provider-room.ts",
+  "src/shared/dispatch-contract/index.ts",
+  "src/shared/dispatch-contract/records.ts",
   "src/entities/agent/pi-run.ts",
   "src/entities/agent/pi.ts",
   "src/features/running-a-task/report-run.ts",

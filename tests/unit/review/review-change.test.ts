@@ -81,11 +81,10 @@ test("does not start any review when a later required slot has no model with roo
 
   const result = await Effect.runPromise(reviewChange(input, { roomOf, runAgent }))
 
-  expect(result).toMatchObject({
-    status: "Blocked",
-    reason: { kind: "no-reviewer-room", slot: "second", message: expect.stringContaining("quota exhausted") }
-  })
-  expect(result).not.toHaveProperty("reason.model")
+  if (result.status !== "Blocked") throw new Error("Expected a Blocked result, got " + result.status)
+  const { message, ...reason } = result.reason
+  expect(reason).toEqual({ kind: "no-reviewer-room", slot: "second" })
+  expect(message).toContain("quota exhausted")
   expect(Schema.encodeUnknownSync(ReviewResultV1)(result)).toEqual(result)
   expect(decodeResult(JSON.stringify(result))).toEqual(result)
   expect(calls).toEqual([])
