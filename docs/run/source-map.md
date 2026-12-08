@@ -263,6 +263,14 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/events/chat-event.ts` | The chat event shape: its key, time and text |
 | `packages/run/src/entities/events/pr-state.ts` | The PR state the beat records under `pr-state/`: its read and write, and a task's PR state from its merged and closed events before that file |
 
+## entities/github-read
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/entities/github-read/index.ts` | The read-only adapter that answers v1 requests with batched [GitHub](https://github.com) readings, described in [GitHub read adapter](./github-read-adapter.md) |
+| `packages/run/src/entities/github-read/address.ts` | The checks and parsing of a repository URL and of an issue or pull request URL |
+| `packages/run/src/entities/github-read/facts.ts` | The query field and the decoded value of each query kind: pull request, base CI and upstream |
+
 ## entities/heavy-queue
 
 | Path | What it holds |
