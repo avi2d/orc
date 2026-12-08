@@ -32,7 +32,7 @@ Run `orc-dash panel tasks --print` to print one frame.
 Add `--width 120 --height 30` to set its size.
 
 Configure task report commands as [Read the tasks report](#read-the-tasks-report) describes.
-With `ORC_DASH_TASKS` unset, the screen shows only saved task samples.
+Without task snapshot paths or `ORC_DASH_TASKS`, the local board shows only saved task samples.
 
 ### Follow the stages of a task
 
@@ -87,6 +87,27 @@ To read the report, set these variables where the reader runs.
 | `ORC_DASH_REMOTE_MACHINE` | The other machine's name on its readings, `remote` when unset |
 
 Each command runs through `sh -c`.
+
+## Saved task reports
+
+By default, the dashboard uses the report commands above.
+Setting either snapshot path selects saved reports for the whole tasks panel, including its task listings in other panels.
+
+| Variable | What it holds |
+| --- | --- |
+| `ORC_DASH_TASKS_SNAPSHOT` | The path to this machine's saved version 1 tasks report |
+| `ORC_DASH_REMOTE_TASKS_SNAPSHOT` | The path to the other machine's saved version 1 tasks report |
+
+Only machines with a configured snapshot path have a report source in this mode.
+There is no default file path.
+The panel does not run `ORC_DASH_TASKS`, `ORC_DASH_REMOTE_TASKS`, `ORC_DASH_REMOTE_TASK_HISTORY`, or `ORC_DASH_REMOTE_TASK_LIVE` in this mode.
+Local process readings and saved task samples still supplement the report.
+A missing or invalid file shows its error rather than falling back to a command.
+A report whose `generatedAt` is at least 10 minutes old remains visible with a stale notice.
+
+The saved file contains the same `schemaVersion: 1` tasks report described above, not an observation envelope.
+The standalone `orc-tasks` tool and `orc-dash snapshot` still use commands.
+Work 17 of the approved architecture rollout makes snapshots the default and removes the old commands.
 
 ## Rerun the tasks report
 

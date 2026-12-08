@@ -1,5 +1,5 @@
 import { type Config, DateTime, Effect, FileSystem, Layer, Option } from "effect";
-import { dashboardCacheDirectory, selector } from "../../../shared/config";
+import { selector } from "../../../shared/config";
 import { decodeJson, observationOf, readSnapshotFile, unreachable } from "../../../shared/lib";
 import { type ActionRun, ActionsSource } from "./actions";
 import { CiReport, CiRuns, type SnapshotReading } from "./ci-runs";
@@ -39,10 +39,8 @@ const actionsFor = (read: SnapshotReading<CiReport>, repo: string | undefined): 
   return { kind: "ok", value: runs, capturedAt, ...(snapshotStatus === undefined ? {} : { snapshotStatus }) };
 };
 
-const sources = Effect.gen(function* () {
+const sources = (path: string) => Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const directory = yield* dashboardCacheDirectory;
-  const path = (yield* selector("ORC_DASH_CI_SNAPSHOT")) ?? `${directory}/ci-runs.json`;
   const repo = yield* selector("ORC_DASH_ACTIONS_REPO");
   const read = ciReading(fs, path);
   return Layer.merge(
@@ -55,4 +53,4 @@ const sources = Effect.gen(function* () {
   );
 });
 
-export const savedCiPanelLayer: Layer.Layer<CiRuns | ActionsSource, Config.ConfigError, FileSystem.FileSystem> = Layer.unwrap(sources);
+export const savedCiPanelLayer = (path: string): Layer.Layer<CiRuns | ActionsSource, Config.ConfigError, FileSystem.FileSystem> => Layer.unwrap(sources(path));

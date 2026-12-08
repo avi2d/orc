@@ -36,7 +36,7 @@ const withHome = async <A>(panel: Panel, body: (fixture: {
     const gh = join(bin, "gh");
     await writeFile(gh, `#!/bin/sh\nexec '${forbidden}' gh\n`);
     await chmod(gh, 0o700);
-    const env = {
+    const env: Record<string, string> = {
       HOME: home,
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
       ORC_DASH_CONFIG: join(home, "absent.json"),
@@ -62,7 +62,11 @@ const observed = async (path: string, kind: string, reading: { status: ObservedS
   await Bun.write(path, JSON.stringify(observation));
 };
 
-test("tasks does not treat a missing report as empty or execute the old report command", () => withHome("tasks", async ({ snapshot, print }) => {
+test("local task snapshots neither fall back to report commands nor treat a missing file as empty", () => withHome("tasks", async ({ snapshot, home, env, print }) => {
+  const forbidden = join(home, "bin", "forbidden");
+  env["ORC_DASH_REMOTE_TASKS"] = forbidden;
+  env["ORC_DASH_REMOTE_TASK_HISTORY"] = forbidden;
+  env["ORC_DASH_REMOTE_TASK_LIVE"] = forbidden;
   const unknown = await print();
   expect(unknown).toContain("tasks: snapshot is not");
   expect(unknown).not.toContain("no task today");
@@ -148,15 +152,81 @@ test("schedules does not show a dirty workflow, a disabled workflow, or an absen
   expect(unknown).not.toContain("committed-workflow");
   expect(unknown).not.toContain("nothing scheduled");
 
-  await observed(snapshot, "workflow-schedules", {
-    status: "fresh", observedAt: Date.now(),
-    value: [{ repo: "example/panel-fixture", workflows: {
-      source: "snapshot", sha,
-      workflows: [{ path: ".github/workflows/enabled.yml", state: "active", yaml: yaml("saved-workflow") }],
-    } }],
-  });
+  await writeSchedules("fresh", sha);
   const fresh = await print();
-  expect(fresh).toContain("saved-workflow");
-  expect(fresh).not.toContain("committed-workflow");
+  expect(fresh).toContain("committed-workflow");
+  expect(fresh).not.toContain("dirty-workflow");
+  expect(fresh).not.toContain("disabled-workflow");
   expect(fresh).not.toContain("snapshot is stale");
+}), 60_000);
+
+const executable = async (path: string, script: string) => {
+  await writeFile(path, `#!/bin/sh\n${script}\n`);
+  await chmod(path, 0o700);
+};
+
+const reportFor = (project: string) => ({
+  schemaVersion: 1, generatedAt: new Date().toISOString(), orchestrator: { name: "fixture", version: "1" },
+  tasks: [], overhead: [], schedules: [], projects: [project],
+});
+
+const withoutSnapshots = (env: Record<string, string>) => {
+  for (const key of ["ORC_DASH_TASKS_SNAPSHOT", "ORC_DASH_REMOTE_TASKS_SNAPSHOT", "ORC_DASH_CI_SNAPSHOT", "ORC_DASH_SCHEDULES_SNAPSHOT"]) delete env[key];
+};
+
+test("tasks keeps both report commands when no snapshot path is configured", () => withHome("tasks", async ({ home, env, print }) => {
+  withoutSnapshots(env);
+  const local = join(home, "bin", "local-tasks");
+  const remote = join(home, "bin", "remote-tasks");
+  await executable(local, `printf '%s\\n' '${JSON.stringify(reportFor("local-command-project"))}'`);
+  await executable(remote, `printf '%s\\n' '${JSON.stringify(reportFor("remote-command-project"))}'`);
+  env["ORC_DASH_TASKS"] = local;
+  env["ORC_DASH_REMOTE_TASKS"] = remote;
+  const frame = await print();
+  expect(frame).toContain("local-command-project");
+  expect(frame).toContain("remote-command-project");
+  expect(frame).not.toContain("snapshot is not");
+}), 60_000);
+
+test("remote-only task snapshots neither invent a local file nor mix in report commands", () => withHome("tasks", async ({ snapshot, home, env, print }) => {
+  delete env["ORC_DASH_TASKS_SNAPSHOT"];
+  env["ORC_DASH_REMOTE_TASKS_SNAPSHOT"] = snapshot;
+  const forbidden = join(home, "bin", "forbidden");
+  env["ORC_DASH_REMOTE_TASKS"] = forbidden;
+  env["ORC_DASH_REMOTE_TASK_HISTORY"] = forbidden;
+  env["ORC_DASH_REMOTE_TASK_LIVE"] = forbidden;
+  await Bun.write(snapshot, JSON.stringify(reportFor("remote-snapshot-project")));
+  const frame = await print();
+  expect(frame).toContain("remote-snapshot-project");
+  expect(frame).not.toContain("snapshot is not");
+}), 60_000);
+
+test("queues keeps GitHub commands when no CI snapshot path is configured", () => withHome("queues", async ({ home, env, print }) => {
+  withoutSnapshots(env);
+  const active = [{
+    databaseId: 41, displayTitle: "command-active-run", status: "in_progress", workflowName: "Command checks",
+    createdAt: "2020-01-01T00:00:00Z",
+  }];
+  await executable(join(home, "bin", "gh"), `printf '%s\\n' '${JSON.stringify(active)}'`);
+  const frame = await print();
+  expect(frame).toContain("command-active-run");
+  expect(frame).not.toContain("snapshot is not");
+}), 60_000);
+
+test("schedules keeps GitHub commands when no schedule snapshot path is configured", () => withHome("schedules", async ({ home, env, print }) => {
+  withoutSnapshots(env);
+  delete env["ORC_DASH_TASKS"];
+  const runners = join(home, "bin", "runners");
+  await executable(runners, `printf '%s\\n' '${JSON.stringify({ agentName: "fixture", gitHubUrl: "https://github.com/example/panel-fixture" })}'`);
+  env["ORC_DASH_RUNNERS"] = runners;
+  const content = Buffer.from("name: command-workflow\non:\n  schedule:\n    - cron: '0 4 * * *'\n").toString("base64");
+  await executable(join(home, "bin", "gh"), `case "$2" in
+  */actions/workflows*) printf '%s\\n' '{"workflows":[{"path":".github/workflows/enabled.yml","state":"active"}]}' ;;
+  */contents/.github/workflows/enabled.yml) printf '%s\\n' '${JSON.stringify({ content, encoding: "base64" })}' ;;
+  */contents/.github/workflows) printf '%s\\n' '[{"path":".github/workflows/enabled.yml","type":"file"}]' ;;
+  *) exit 1 ;;
+esac`);
+  const frame = await print();
+  expect(frame).toContain("command-workflow");
+  expect(frame).not.toContain("snapshot is not");
 }), 60_000);

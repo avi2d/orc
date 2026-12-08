@@ -1,5 +1,5 @@
 import { BunFileSystem } from "@effect/platform-bun";
-import { type Config, Effect, Layer } from "effect";
+import { type Config, Duration, Effect, Layer, Option } from "effect";
 import { alertSourcesLive } from "@avi2dg/orc-alerts";
 import { dispatchSourcesLive } from "@avi2dg/orc-dispatch";
 import { conversationSourceLive } from "@avi2dg/orc-ledger";
@@ -10,6 +10,7 @@ import {
   hostSourcesLayer,
   linuxTaskProcessesSourceLayer,
   macTaskProcessesSourceLayer,
+  machineSchedulesLayer,
   savedSchedulesPanelLayer,
   orcMachinesLayer,
   orcQuotaSourceLayer,
@@ -17,6 +18,10 @@ import {
   remoteTaskHistoryLayer,
   remoteTaskLiveLayer,
   resourceMachinesLayer,
+  RemoteTaskHistory,
+  RemoteTaskLive,
+  runnerReposLayer,
+  selector,
   type ConfigRefused,
   noSavedReadings,
   type ReadMode,
@@ -25,6 +30,8 @@ import {
   sessionsFeedLayer,
   taskSamplesSourceLayer,
   savedTasksPanelLayer,
+  tasksMachinesLayer,
+  watchedLocalTasksLayerWithin,
 } from "@avi2dg/orc-schema";
 import { harvestLogSourceLive, sessionSourcesLive } from "@avi2dg/orc-session-quota";
 import { taskBoardFeedLayer } from "@avi2dg/orc-tasks";
@@ -32,6 +39,30 @@ import { liveCommandRunner } from "@avi2dg/orc-ui";
 import type { ModuleSources } from "../modules";
 
 const onMac = process.platform === "darwin";
+
+const taskSources = Layer.unwrap(Effect.gen(function* () {
+  const local = yield* selector("ORC_DASH_TASKS_SNAPSHOT");
+  const remote = yield* selector("ORC_DASH_REMOTE_TASKS_SNAPSHOT");
+  if (local !== undefined || remote !== undefined) return Layer.mergeAll(
+    savedTasksPanelLayer(local, remote),
+    Layer.succeed(RemoteTaskHistory, Option.none()),
+    Layer.succeed(RemoteTaskLive, Option.none()),
+  );
+  return Layer.mergeAll(
+    watchedLocalTasksLayerWithin(Duration.minutes(2)),
+    tasksMachinesLayer,
+    remoteTaskHistoryLayer,
+    remoteTaskLiveLayer,
+  );
+})).pipe(Layer.provide(BunFileSystem.layer));
+
+const schedulesSources = Layer.unwrap(Effect.gen(function* () {
+  const path = yield* selector("ORC_DASH_SCHEDULES_SNAPSHOT");
+  const host = onMac ? "mac" : "linux";
+  return path === undefined
+    ? machineSchedulesLayer(host).pipe(Layer.provide(runnerReposLayer))
+    : savedSchedulesPanelLayer(host, path).pipe(Layer.provide(BunFileSystem.layer));
+}));
 
 const commandSources = Layer.mergeAll(
   configuredQuotaSourceLayer.pipe(Layer.provide(BunFileSystem.layer)),
@@ -41,14 +72,12 @@ const commandSources = Layer.mergeAll(
   resourceMachinesLayer,
   onMac ? macTaskProcessesSourceLayer : linuxTaskProcessesSourceLayer,
   orcMachinesLayer,
-  remoteTaskHistoryLayer,
-  remoteTaskLiveLayer,
-  savedSchedulesPanelLayer(onMac ? "mac" : "linux").pipe(Layer.provide(BunFileSystem.layer)),
+  taskSources,
+  schedulesSources,
 ).pipe(Layer.provide(liveCommandRunner));
 
 const sources = Layer.mergeAll(
   commandSources,
-  savedTasksPanelLayer.pipe(Layer.provide(BunFileSystem.layer)),
   taskSamplesSourceLayer.pipe(Layer.provide(BunFileSystem.layer)),
   harvestLogSourceLive,
   sessionSourcesLive,

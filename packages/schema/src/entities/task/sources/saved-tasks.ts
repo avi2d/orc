@@ -1,5 +1,5 @@
 import { type Config, DateTime, Effect, FileSystem, Layer, Option } from "effect";
-import { dashboardCacheDirectory, machineNames, selector } from "../../../shared/config";
+import { machineNames } from "../../../shared/config";
 import { readSnapshotFile, type Reading } from "../../../shared/lib";
 import { decodeTasksReport, type ReportedTasks } from "../contract/tasks";
 import { LocalTasks, type TasksMachine, TasksMachines } from "./tasks";
@@ -13,21 +13,18 @@ const machineOf = (fs: FileSystem.FileSystem, name: string, file: string): Tasks
   }),
 });
 
-const sources = Effect.gen(function* () {
-  const names = yield* machineNames;
-  const directory = yield* dashboardCacheDirectory;
-  const local = yield* selector("ORC_DASH_TASKS_SNAPSHOT");
-  const remote = yield* selector("ORC_DASH_REMOTE_TASKS_SNAPSHOT");
-  const fs = yield* FileSystem.FileSystem;
-  return {
-    local: machineOf(fs, names.local, local ?? `${directory}/tasks-report.json`),
-    remote: remote === undefined ? [] : [machineOf(fs, names.remote, remote)],
-  };
-});
-
-export const savedTasksPanelLayer: Layer.Layer<LocalTasks | TasksMachines, Config.ConfigError, FileSystem.FileSystem> = Layer.unwrap(
-  Effect.map(sources, ({ local, remote }) => Layer.merge(
-    Layer.succeed(LocalTasks, Option.some(local)),
-    Layer.succeed(TasksMachines, [local, ...remote]),
-  )),
+export const savedTasksPanelLayer = (
+  local: string | undefined,
+  remote: string | undefined,
+): Layer.Layer<LocalTasks | TasksMachines, Config.ConfigError, FileSystem.FileSystem> => Layer.unwrap(
+  Effect.gen(function* () {
+    const names = yield* machineNames;
+    const fs = yield* FileSystem.FileSystem;
+    const here = local === undefined ? Option.none() : Option.some(machineOf(fs, names.local, local));
+    const there = remote === undefined ? [] : [machineOf(fs, names.remote, remote)];
+    return Layer.merge(
+      Layer.succeed(LocalTasks, here),
+      Layer.succeed(TasksMachines, [...Option.toArray(here), ...there]),
+    );
+  }),
 );

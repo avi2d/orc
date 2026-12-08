@@ -34,8 +34,75 @@ The scheduled panel includes delayed [pueue](https://github.com/Nukesor/pueue) t
 
 To show a remote heavy queue, set `ORC_DASH_REMOTE_HEAVY` to a command that prints its `orc heavy check --json`.
 Set `ORC_DASH_RUNNERS` to a command that prints this machine's GitHub runner `.runner` files.
-Without it, the queue lists pueue runs alone and the scheduled box has no GitHub workflows.
+Without runner configuration or a schedule snapshot, the scheduled box has no GitHub workflows.
+The queue reads active runs through `gh`, and runner configuration adds CI history to the dashboard.
 Configure task report commands as [Read the tasks report](dash-tasks.md#read-the-tasks-report) describes.
+
+### Saved CI and workflow schedules
+
+By default, the dashboard reads CI and workflows through GitHub commands.
+Each variable below selects a saved file for that source, with no command fallback.
+
+| Variable | What it holds |
+| --- | --- |
+| `ORC_DASH_CI_SNAPSHOT` | The path to the saved CI observation, for both active runs and CI history |
+| `ORC_DASH_SCHEDULES_SNAPSHOT` | The path to the saved workflow-schedules observation |
+
+There are no default file paths.
+A missing, invalid, unknown, or unsupported observation shows its reason rather than an empty list.
+Values remain visible with a stale notice when the observation says `stale` or its `observedAt` is at least 10 minutes old.
+Machine timers, delayed pueue tasks, and task-report schedules keep their own sources.
+
+The standalone `orc-dash snapshot` command still uses command sources.
+Work 17 of the approved architecture rollout makes saved snapshots the default and removes the old commands.
+Task report paths and their format are described in [Saved task reports](dash-tasks.md#saved-task-reports).
+
+### Observation envelope
+
+Both saved observations contain one JSON object with these fields.
+
+| Field | Value |
+| --- | --- |
+| `schema` | `"orc.observation.v1"` |
+| `kind` | `"ci-runs"` or `"workflow-schedules"` |
+| `objectId` | A nonblank identifier |
+| `reading` | A known value or a reason the source cannot be read |
+
+A known reading has `status` set to `fresh` or `stale`, `observedAt` as a nonnegative integer Unix timestamp in milliseconds, and `value`.
+An unavailable reading has `status` set to `unknown` or `unsupported` and a nonblank `reason`, without `value`.
+
+### CI observation value
+
+The `ci-runs` value has `repos`, `runs`, and `failures` arrays.
+Each run names its `repo`, integer `id`, `workflow`, `createdAt`, `updatedAt`, and `status` of `waiting`, `running`, or `done`.
+Times in runs are ISO strings.
+Optional fields include `displayTitle`, `branch`, `conclusion`, and `jobs` with `startedAt` and optional `endedAt`.
+Each failure names its `repo` and a `failure` with either `kind: "unreachable"` and `reason`, or `kind: "invalid"` and `issue`.
+
+`ORC_DASH_ACTIONS_REPO` selects the repository for active runs.
+Without it, the active list covers every repository in the snapshot.
+A missing repository or a failed repository shows a read error, not an empty queue.
+
+### Workflow-schedules observation value
+
+The `workflow-schedules` value is an array of repository entries.
+Each entry names its `repo` and `workflows`.
+A known `workflows` object has these fields.
+
+| Field | Value |
+| --- | --- |
+| `source` | `"checkout"` |
+| `checkout` | An absolute local checkout path |
+| `sha` | The full lowercase 40-character or 64-character commit hash |
+| `workflows` | An array of paths and their active or disabled state |
+
+Each workflow names a unique `path` under `.github/workflows/`, ending in `.yml` or `.yaml`, and `state` of `active` or `disabled`.
+File names contain only ASCII letters, digits, underscores, periods, and hyphens.
+The reader gets active workflow YAML from the pinned Git blob, not from the working tree or inline snapshot text.
+It reuses decoded schedules for the same checkout, SHA, and path.
+Disabled workflows do not contribute schedules.
+An unavailable repository instead has `workflows: { "source": "unknown", "reason": "..." }`.
+A repository whose revision or workflow cannot be read shows its error while other repositories keep their schedules.
 
 ### Follow the ledger
 
