@@ -1,5 +1,5 @@
 import { Duration, Effect, Layer, Option } from "effect";
-import { type Freshness, freshOf, QueueFeed, QueuesCodec, type QueueReadings, ReadModeReference, readsCadence, SavedReadings, shownOf } from "@avi2dg/orc-schema";
+import { ActionsSource, type Freshness, freshOf, QueueFeed, QueuesCodec, type QueueReadings, ReadModeReference, readsCadence, SavedReadings, shownOf } from "@avi2dg/orc-schema";
 import { backgroundQueueReadings, type QueueSources, readQueueReadings } from "./app";
 
 type SavedQueues = typeof QueuesCodec.Type;
@@ -23,11 +23,12 @@ export const queueFeedLayer: Layer.Layer<QueueFeed, never, QueueSources | SavedR
       ? yield* backgroundQueueReadings({ patience: Duration.zero, revalidate: readsCadence })
       : { read: yield* Effect.cached(Effect.provideContext(readQueueReadings, services)), refreshing: Effect.succeed(false) };
     const slot = (yield* SavedReadings).slot("queues", QueuesCodec);
-    const last = yield* Effect.cached(slot.last);
+    const actions = yield* ActionsSource;
+    const last = actions.fromSnapshot === true ? Effect.succeedNone : yield* Effect.cached(slot.last);
     return {
       read: Effect.gen(function* () {
         const { fresh, answered, freshness } = yield* readings.read;
-        if (Option.isSome(answered)) yield* slot.keep(toSaved(answered.value.value), answered.value.at);
+        if (actions.fromSnapshot !== true && Option.isSome(answered)) yield* slot.keep(toSaved(answered.value.value), answered.value.at);
         const saved = Option.map(yield* last, (stamped) => ({ value: fromSaved(stamped.value), at: stamped.at }));
         const shown = shownOf(answered, saved);
         const held: ReadonlyArray<Freshness> = shown.kind !== "saved" && freshness.length > 0 ? freshness : freshOf(shown);

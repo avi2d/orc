@@ -1,3 +1,4 @@
+import { snapshotIsStale } from "../../../shared/lib";
 import { DateTime, Option } from "effect";
 import type { TaskSampleRecord } from "../contract/task-samples";
 import type { ReportedTasks, TaskEntry } from "../../task";
@@ -81,6 +82,7 @@ export interface TaskLevels {
   readonly listed: boolean;
   readonly usageRead: boolean;
   readonly liveConfigured: boolean;
+  readonly staleSnapshots?: ReadonlyArray<{ readonly machine: string; readonly at: DateTime.Utc }>;
   readonly failures: ReadonlyArray<SourceFailure>;
   readonly projects: ReadonlyArray<ProjectRow>;
   readonly runOwners: RunOwners;
@@ -301,7 +303,9 @@ export const taskLevels = (readings: TaskLevelReadings): TaskLevels => {
     ...[...histories.values()].filter((history) => !reportedIds.has(history.task.id)).map((history) => rowOf(sampledOf(history, listed), history, joined, origin, now)),
   ];
   const rows = interval === "today" ? every.filter((row) => endedToday(row, startOfToday)) : every;
-  const view = okValue(readings.tasks)?.view;
+  const report = okValue(readings.tasks);
+  const view = report?.view;
+  const staleSnapshots = report?.fromSnapshot === true && snapshotIsStale(report.generatedAt, now) ? [{ machine: readings.machine, at: report.generatedAt }] : [];
   const projects = projectsOf(rows, plannedRowsOf(view?.planned ?? [], readings.machine), view?.registered ?? []);
   return {
     machine: readings.machine,
@@ -316,6 +320,7 @@ export const taskLevels = (readings: TaskLevelReadings): TaskLevels => {
     listed,
     usageRead: readings.live?.kind === "ok",
     liveConfigured: readings.liveConfigured,
+    staleSnapshots,
     failures: failuresOf(readings),
     projects,
     runOwners: new Map(every.flatMap((row) => row.tests.map((run) => [run.id, row.id] as const))),

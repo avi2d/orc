@@ -22,6 +22,7 @@ import {
   queuesView,
   type QueuesView,
   type Reading,
+  type SnapshotReading,
   refreshingOf,
   type BackgroundTuning,
   type Stamped,
@@ -50,7 +51,9 @@ export interface QueueRead {
 const valueOf = <A>(stamped: Option.Option<Stamped<A>>): Option.Option<A> => Option.map(stamped, (answer) => answer.value);
 
 // A cached Actions answer keeps its read time, not the poll that reused it.
-const actionsStamped = (read: Effect.Effect<Reading<ReadonlyArray<ActionRun>>>): Effect.Effect<Stamped<Outcome<ReadonlyArray<ActionRun>>>> =>
+type ActionSnapshot = SnapshotReading<ReadonlyArray<ActionRun>>;
+
+const actionsStamped = (read: Effect.Effect<ActionSnapshot>): Effect.Effect<Stamped<ActionSnapshot>> =>
   Effect.map(read, (reading) => ({ value: reading, at: DateTime.toEpochMillis(reading.capturedAt) }));
 
 const freshnessOf = (statuses: ReadonlyArray<{ readonly status: Option.Option<Stamped<Outcome<PueueStatus>>> }>, actions: Option.Option<Stamped<Outcome<ReadonlyArray<ActionRun>>>>): ReadonlyArray<Freshness> => [
@@ -58,7 +61,7 @@ const freshnessOf = (statuses: ReadonlyArray<{ readonly status: Option.Option<St
   ...(Option.isSome(actions) ? [{ at: actions.value.at, kind: "live" as const }] : []),
 ];
 
-const readingsOf = (machines: ReadonlyArray<PolledMachine>, repo: string, runs: Polled<ReadonlyArray<ActionRun>>): Effect.Effect<QueueRead> =>
+const readingsOf = (machines: ReadonlyArray<PolledMachine>, repo: string, runs: Effect.Effect<Option.Option<Stamped<ActionSnapshot>>>): Effect.Effect<QueueRead> =>
   Effect.map(
     Effect.all(
       [
@@ -73,9 +76,11 @@ const readingsOf = (machines: ReadonlyArray<PolledMachine>, repo: string, runs: 
       { concurrency: "unbounded" },
     ),
     ([statuses, actions]) => {
+      const snapshot = Option.getOrUndefined(actions)?.value;
+      const observation = snapshot?.snapshotStatus === undefined ? {} : { observation: { status: snapshot.snapshotStatus, capturedAt: snapshot.capturedAt } };
       const fresh = {
         machines: statuses.map(({ name, status, heavy }) => ({ name, status: valueOf(status), heavy: valueOf(heavy) })),
-        actions: { repo, runs: valueOf(actions) },
+        actions: { repo, runs: valueOf(actions), ...observation },
       };
       const ats = Option.all([...statuses.map(({ status }) => status), actions]);
       return {

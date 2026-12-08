@@ -1,5 +1,5 @@
 export { backgroundQueueReadings, backgroundQueues, livePanel, printQueuesFrame, type QueueSources, readQueueReadings, readQueues, readQueuesReport, runQueuesPanel } from "./app";
-export { queueSourcesLive } from "./live/layer";
+export { queuePanelSourcesLive, queueSourcesLive } from "./live/layer";
 export { queuePlaced, type QueueReading, queuesModule } from "./module";
 export { queueLines, repoName } from "./panels";
 export { type CiState, queueBoxLines, type QueueBoxReadings } from "./queue-box";

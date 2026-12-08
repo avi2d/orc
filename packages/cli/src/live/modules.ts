@@ -1,24 +1,22 @@
 import { BunFileSystem } from "@effect/platform-bun";
-import { type Config, Duration, Effect, Layer } from "effect";
+import { type Config, Effect, Layer } from "effect";
 import { alertSourcesLive } from "@avi2dg/orc-alerts";
 import { dispatchSourcesLive } from "@avi2dg/orc-dispatch";
 import { conversationSourceLive } from "@avi2dg/orc-ledger";
-import { queueFeedLayer, queueSourcesLive } from "@avi2dg/orc-queues";
+import { queueFeedLayer, queuePanelSourcesLive } from "@avi2dg/orc-queues";
 import {
   attentionSourceLayer,
-  ciRunsLayer,
   configuredQuotaSourceLayer,
   hostSourcesLayer,
   linuxTaskProcessesSourceLayer,
   macTaskProcessesSourceLayer,
-  machineSchedulesLayer,
+  savedSchedulesPanelLayer,
   orcMachinesLayer,
   orcQuotaSourceLayer,
   quotaFeedLayer,
   remoteTaskHistoryLayer,
   remoteTaskLiveLayer,
   resourceMachinesLayer,
-  runnerReposLayer,
   type ConfigRefused,
   noSavedReadings,
   type ReadMode,
@@ -26,8 +24,7 @@ import {
   savedReadingsLayer,
   sessionsFeedLayer,
   taskSamplesSourceLayer,
-  tasksMachinesLayer,
-  watchedLocalTasksLayerWithin,
+  savedTasksPanelLayer,
 } from "@avi2dg/orc-schema";
 import { harvestLogSourceLive, sessionSourcesLive } from "@avi2dg/orc-session-quota";
 import { taskBoardFeedLayer } from "@avi2dg/orc-tasks";
@@ -36,11 +33,6 @@ import type { ModuleSources } from "../modules";
 
 const onMac = process.platform === "darwin";
 
-// The orchestrator's report can take most of a minute on a loaded machine, and the screen reads it in the background.
-const tasksTimeout = Duration.minutes(2);
-
-const runnerSources = Layer.mergeAll(ciRunsLayer, machineSchedulesLayer(onMac ? "mac" : "linux")).pipe(Layer.provideMerge(runnerReposLayer));
-
 const commandSources = Layer.mergeAll(
   configuredQuotaSourceLayer.pipe(Layer.provide(BunFileSystem.layer)),
   orcQuotaSourceLayer,
@@ -48,21 +40,20 @@ const commandSources = Layer.mergeAll(
   hostSourcesLayer,
   resourceMachinesLayer,
   onMac ? macTaskProcessesSourceLayer : linuxTaskProcessesSourceLayer,
-  watchedLocalTasksLayerWithin(tasksTimeout).pipe(Layer.provide(BunFileSystem.layer)),
-  tasksMachinesLayer,
   orcMachinesLayer,
   remoteTaskHistoryLayer,
   remoteTaskLiveLayer,
-  runnerSources,
+  savedSchedulesPanelLayer(onMac ? "mac" : "linux").pipe(Layer.provide(BunFileSystem.layer)),
 ).pipe(Layer.provide(liveCommandRunner));
 
 const sources = Layer.mergeAll(
   commandSources,
+  savedTasksPanelLayer.pipe(Layer.provide(BunFileSystem.layer)),
   taskSamplesSourceLayer.pipe(Layer.provide(BunFileSystem.layer)),
   harvestLogSourceLive,
   sessionSourcesLive,
   conversationSourceLive,
-  queueSourcesLive,
+  queuePanelSourcesLive,
   alertSourcesLive,
   dispatchSourcesLive,
 );

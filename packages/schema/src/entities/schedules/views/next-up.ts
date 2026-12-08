@@ -1,6 +1,6 @@
 import { DateTime } from "effect";
 import type { ScheduleEntry } from "../../task";
-import type { Failed, Outcome } from "../../../shared/lib";
+import { type Failed, observationIsStale, type Outcome } from "../../../shared/lib";
 import type { RepoFailure } from "../../queues";
 import type { PueueStatus } from "../../queues";
 import type { MachineSchedule, ScheduleRead, ScheduleSource } from "../sources/schedules";
@@ -27,6 +27,7 @@ export interface NextSource {
   readonly kind: NextKind;
   readonly state: NextSourceState;
   readonly unread: ReadonlyArray<RepoFailure>;
+  readonly staleAt?: DateTime.Utc;
   readonly machine: string | undefined;
 }
 
@@ -46,6 +47,7 @@ export interface NamedPueue {
 export interface NamedOrchestrator {
   readonly machine: string;
   readonly read: OrchestratorRead;
+  readonly staleAt?: DateTime.Utc;
 }
 
 // Undefined means the source is still on its first read, and absent means this machine has no such source.
@@ -152,7 +154,9 @@ export const nextUp = (readings: NextReadings): NextUp => {
     const owned = read.outcome.kind === "ok" ? read.outcome.value.filter((schedule) => schedule.kind !== "agent" || ownAgent(schedule.name)) : [];
     const timed = owned.map((schedule) => timedOf(schedule, now, zone));
     const rows = machineRows(timed, readings.local).filter((row) => row.at === undefined || millis(row.at) > millis(now));
-    return { source: { kind: read.source, state: stateOf(read.outcome, rows), unread: read.unread, machine: undefined }, rows };
+    const seen = read.observation;
+    const stale = seen !== undefined && observationIsStale(seen.status, seen.capturedAt, now) ? { staleAt: seen.capturedAt } : {};
+    return { source: { kind: read.source, state: stateOf(read.outcome, rows), unread: read.unread, machine: undefined, ...stale }, rows };
   });
   const pueueRows = readings.pueues.flatMap(({ machine: pueueMachine, status }) => (status?.kind === "ok" ? delayedRows(status.value, pueueMachine) : []));
   const present = readings.orchestrators.filter((orchestrator): orchestrator is NamedOrchestrator & { readonly read: Exclude<OrchestratorRead, "absent"> } => orchestrator.read !== "absent");
@@ -177,6 +181,9 @@ export const nextUp = (readings: NextReadings): NextUp => {
         taskRows,
         readings.orchestrators.length,
       ),
+      ...present.flatMap(({ machine, staleAt }): ReadonlyArray<NextSource> => staleAt === undefined
+        ? []
+        : [{ kind: "task", state: { kind: "listed" }, unread: [], machine, staleAt }]),
     ],
     pending: readings.schedules === undefined,
   };

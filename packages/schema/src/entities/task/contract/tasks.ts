@@ -106,6 +106,7 @@ export interface TasksView {
 }
 
 export interface ReportedTasks {
+  readonly fromSnapshot?: true;
   readonly generatedAt: DateTime.Utc;
   readonly view: TasksView;
 }

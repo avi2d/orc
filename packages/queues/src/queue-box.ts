@@ -1,6 +1,7 @@
 import { DateTime, Option } from "effect";
-import { type CiReport, type HeavyCheck, heavySummary, isHeavyNotSetup, type MachineQueueView, type Outcome, type QueueRow, type QueueRowState, type Reading } from "@avi2dg/orc-schema";
+import { type CiReport, type HeavyCheck, heavySummary, isHeavyNotSetup, type MachineQueueView, type Outcome, type QueueRow, type QueueRowState, observationIsStale, type SnapshotReading } from "@avi2dg/orc-schema";
 import {
+  ageText,
   type Block,
   clock,
   countdown,
@@ -19,7 +20,7 @@ import {
 } from "@avi2dg/orc-ui";
 import { counted } from "./sections";
 
-export type CiState = { readonly kind: "unset" } | { readonly kind: "pending" } | Reading<CiReport>;
+export type CiState = { readonly kind: "unset" } | { readonly kind: "pending" } | SnapshotReading<CiReport>;
 
 const marks: Readonly<Record<QueueRowState, Span>> = {
   running: span("\u25b6 ", "primary"),
@@ -68,7 +69,7 @@ const queueRowLine = (row: QueueRow, now: DateTime.Utc, zone: DateTime.TimeZone,
   ];
 };
 
-const ciNotes = (ci: CiState, width: number): Block => {
+const ciNotes = (ci: CiState, now: DateTime.Utc, width: number): Block => {
   switch (ci.kind) {
     case "unset":
       return sentence("ORC_DASH_RUNNERS is unset, so no CI run shows", "muted", width);
@@ -79,7 +80,10 @@ const ciNotes = (ci: CiState, width: number): Block => {
       return sourceNotes("CI", ci, width);
     case "ok": {
       const unread = ci.value.failures.map((failure) => failure.repo.slice(failure.repo.lastIndexOf("/") + 1));
-      return unread.length === 0 ? [] : sentence(`! CI runs of ${unread.join(", ")} not read`, "warning", width);
+      const stale = ci.snapshotStatus !== undefined && observationIsStale(ci.snapshotStatus, ci.capturedAt, now)
+        ? sentence(`CI snapshot is stale (${ageText(Math.max(0, DateTime.toEpochMillis(now) - DateTime.toEpochMillis(ci.capturedAt)) / 1000)} old)`, "warning", width)
+        : [];
+      return [...stale, ...(unread.length === 0 ? [] : sentence(`! CI runs of ${unread.join(", ")} not read`, "warning", width))];
     }
   }
 };
@@ -120,10 +124,11 @@ export const queueBoxLines = (readings: QueueBoxReadings, now: DateTime.Utc, zon
   const { queue } = readings;
   const counts = [...counted(queue.running, "running"), ...counted(queue.waiting, "waiting"), ...counted(queue.queuedInPueue, "queued in pueue")];
   const head = counts.length === 0 ? [] : wrapParts(counts, width).map((text): Line => [span(ellipsize(text, width), "foreground")]);
-  const notes = [...head, ...heavyLines(readings.heavies, width), ...pueueNotes(readings.pueues, width), ...(readings.ci === undefined ? [] : ciNotes(readings.ci, width))];
+  const notes = [...head, ...heavyLines(readings.heavies, width), ...pueueNotes(readings.pueues, width), ...(readings.ci === undefined ? [] : ciNotes(readings.ci, now, width))];
   const machineWidth = machineWidthOf(queue.rows.map((row) => row.machine));
   const rows = queue.rows.map((row) => queueRowLine(row, now, zone, width, machineWidth));
-  return rows.length > 0 || stillReading(readings)
+  const unknownCi = readings.ci?.kind === "unreachable" || readings.ci?.kind === "invalid" || (readings.ci?.kind === "ok" && readings.ci.value.failures.length > 0);
+  return rows.length > 0 || stillReading(readings) || unknownCi
     ? withinRoom(notes, rows, room, "runs")
     : withinRoom(notes, sentence("nothing ran in the last day", "muted", width), room, "rows");
 };
