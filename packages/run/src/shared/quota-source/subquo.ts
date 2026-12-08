@@ -1,6 +1,6 @@
 import { subquoWindowOf } from "@avi2dg/orc-schema"
 import { Result, Schema } from "effect"
-import { duplicateOf } from "../../shared/config/index"
+import { duplicateOf } from "../config/index"
 import type { AccountReading } from "./quota-command"
 
 const SUBQUO_VERSION = "subquo.v1" as const
@@ -26,7 +26,7 @@ const SubquoSnapshot = Schema.Struct({
   accounts: Schema.Array(Schema.Struct({ id: Label, provider: Schema.String, observation: Observation }))
 })
 type SubquoSnapshot = typeof SubquoSnapshot.Type
-type SubquoAccount = SubquoSnapshot["accounts"][number]
+export type SubquoAccount = SubquoSnapshot["accounts"][number]
 
 export type SubquoFailureCause = "schema" | "account-missing"
 
@@ -40,7 +40,7 @@ const isKnown = (window: SubquoWindow): window is KnownWindow => window.percentL
 
 export const isSubquoDocument = (document: unknown): boolean => typeof document === "object" && document !== null && "version" in document
 
-const figureOf = (entry: SubquoAccount, nowMillis: number): AccountReading => {
+export const subquoAccountReading = (entry: SubquoAccount, nowMillis: number): AccountReading => {
   const account = entry.id
   const observation = entry.observation
   if (observation.status === "unavailable") {
@@ -67,19 +67,28 @@ const figureOf = (entry: SubquoAccount, nowMillis: number): AccountReading => {
   return { account, kind: "usable", remainingPercent: limiting.percentLeft, resetsAt: limiting.resetsAt }
 }
 
-export const decodeSubquo = (document: unknown, names: ReadonlyArray<string>, nowMillis: number): SubquoRead => {
-  const decoded = Schema.decodeUnknownResult(SubquoSnapshot)(document, { errors: "all" })
+const decodeSnapshot = Schema.decodeUnknownResult(SubquoSnapshot)
+
+export const readSubquoSnapshot = (document: unknown) => {
+  const decoded = decodeSnapshot(document, { errors: "all" })
   if (Result.isFailure(decoded)) {
-    return { kind: "error", cause: "schema", reason: "the quota command printed no " + SUBQUO_VERSION + " snapshot: " + decoded.failure.message }
+    return { kind: "error", cause: "schema", reason: "the quota command printed no " + SUBQUO_VERSION + " snapshot: " + decoded.failure.message } as const
   }
   const entries = decoded.success.accounts
   const duplicate = duplicateOf(entries.map((entry) => entry.id))
   if (duplicate !== null) {
-    return { kind: "error", cause: "schema", reason: "the subquo snapshot names the account " + duplicate + " twice" }
+    return { kind: "error", cause: "schema", reason: "the subquo snapshot names the account " + duplicate + " twice" } as const
   }
+  return { kind: "ok", entries } as const
+}
+
+export const decodeSubquo = (document: unknown, names: ReadonlyArray<string>, nowMillis: number): SubquoRead => {
+  const snapshot = readSubquoSnapshot(document)
+  if (snapshot.kind === "error") return snapshot
+  const { entries } = snapshot
   const missing = names.filter((name) => !entries.some((entry) => entry.id === name))
   if (missing.length > 0) {
     return { kind: "error", cause: "account-missing", reason: "the subquo snapshot names no account " + missing.join(", ") + ", so its account list and the quota accounts differ" }
   }
-  return { kind: "ok", accounts: names.flatMap((name) => entries.filter((entry) => entry.id === name).map((entry) => figureOf(entry, nowMillis))) }
+  return { kind: "ok", accounts: names.flatMap((name) => entries.filter((entry) => entry.id === name).map((entry) => subquoAccountReading(entry, nowMillis))) }
 }

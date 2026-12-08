@@ -4,8 +4,7 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
 import { assessQuota, assessSubquo } from "../../../packages/run/src/widgets/beat/quota"
-import { runQuotaCommand } from "../../../packages/run/src/widgets/beat/quota-command"
-import { decodeSubquo } from "../../../packages/run/src/widgets/beat/subquo"
+import { decodeSubquo, runQuotaCommand } from "../../../packages/run/src/shared/quota-source/index"
 
 type Fixture = { readonly [key: string]: unknown; readonly accounts: ReadonlyArray<Record<string, unknown>> }
 
