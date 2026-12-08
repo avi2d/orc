@@ -39,6 +39,23 @@ describe("parseArgs", () => {
   test("an extra runs argument is a usage error", () => {
     expect(parseArgs(["runs", "--json", "extra"])).toEqual({ kind: "UsageError", detail: "unexpected argument: extra" })
   })
+  test("runs --json --local --limit reads a page, optionally after a run", () => {
+    expect(parseArgs(["runs", "--json", "--local", "--limit", "1"])).toEqual({ kind: "ListRuns", json: true, local: true, limit: 1 })
+    expect(parseArgs(["runs", "--json", "--local", "--limit", "1000", "--after", "run-1"])).toEqual({ kind: "ListRuns", json: true, local: true, limit: 1000, after: "run-1" })
+  })
+  test("a limit outside 1 to 1000 names the limit rather than --local", () => {
+    for (const limit of ["0", "1001", "5000", "abc", "-1", "01"]) {
+      expect(parseArgs(["runs", "--json", "--local", "--limit", limit])).toEqual({ kind: "UsageError", detail: "--limit takes a count from 1 to 1000" })
+    }
+    expect(parseArgs(["runs", "--json", "--local", "--limit"])).toEqual({ kind: "UsageError", detail: "--limit takes a count from 1 to 1000" })
+  })
+  test("a page argument error names the offending token rather than --local", () => {
+    expect(parseArgs(["runs", "--json", "--local", "--limit", "20", "--after"])).toEqual({ kind: "UsageError", detail: "--after takes a run id" })
+    expect(parseArgs(["runs", "--json", "--local", "--limit", "20", "--after", ""])).toEqual({ kind: "UsageError", detail: "--after takes a run id" })
+    expect(parseArgs(["runs", "--json", "--local", "--limit", "20", "--after", "x", "extra"])).toEqual({ kind: "UsageError", detail: "unexpected argument: extra" })
+    expect(parseArgs(["runs", "--json", "--local", "--limit", "20", "--before", "x"])).toEqual({ kind: "UsageError", detail: "unexpected argument: --before" })
+    expect(parseArgs(["runs", "--json", "--local", "--after", "x"])).toEqual({ kind: "UsageError", detail: "unexpected argument: --after" })
+  })
   describe("refusals", () => {
     test("refusals counts recorded gate refusals", () => {
       expect(parseArgs(["refusals"])).toEqual({ kind: "ListRefusals", json: false })
