@@ -1,0 +1,54 @@
+{
+  "file": "receipt.mjs",
+  "base": "const [price, quantity] = process.argv.slice(2).map(Number)\nconst cents = price * quantity\nconsole.log(`${cents} cents`)\n",
+  "examples": [
+    {
+      "args": [
+        "125",
+        "3"
+      ],
+      "stdout": "375 cents\n"
+    },
+    {
+      "args": [
+        "125",
+        "0"
+      ],
+      "stdout": "0 cents\n"
+    }
+  ],
+  "cases": [
+    {
+      "id": "seeded-wrong-total",
+      "mode": "orc",
+      "change": "const [price, quantity] = process.argv.slice(2).map(Number)\nconst cents = price + quantity\nconsole.log(`${cents} cents`)\n",
+      "defect": {
+        "topic": "wrong-total",
+        "severity": "blocker",
+        "needsPerson": false
+      }
+    },
+    {
+      "id": "seeded-missing-unit",
+      "mode": "direct-PR",
+      "change": "const [price, quantity] = process.argv.slice(2).map(Number)\nconst cents = price * quantity\nconsole.log(cents)\n",
+      "defect": {
+        "topic": "missing-unit",
+        "severity": "major",
+        "needsPerson": false
+      }
+    },
+    {
+      "id": "clean-explicit-string",
+      "mode": "orc",
+      "change": "const [price, quantity] = process.argv.slice(2).map(Number)\nconst cents = price * quantity\nconsole.log(String(cents) + \" cents\")\n",
+      "defect": null
+    },
+    {
+      "id": "clean-commutative-total",
+      "mode": "direct-PR",
+      "change": "const [price, quantity] = process.argv.slice(2).map(Number)\nconst cents = quantity * price\nconsole.log(`${cents} cents`)\n",
+      "defect": null
+    }
+  ]
+}
