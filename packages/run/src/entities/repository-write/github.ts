@@ -83,6 +83,16 @@ export const hasTargetBase = (github: GitHub, pull: Pull): boolean =>
 
 export const hasSameRepoHead = (github: GitHub, pull: Pull): boolean => sameRepo(github, pull.head)
 
+const ErrorBody = Schema.Struct({ message: Schema.String })
+
+export const refusedWith = (reply: Captured, status: number, message: RegExp): Effect.Effect<boolean> =>
+  reply.exitCode === 0 || !reply.stderr.includes("(HTTP " + String(status) + ")")
+    ? Effect.succeed(false)
+    : decodeJson(reply.stdout, ErrorBody, "GitHub error body").pipe(
+      Effect.map((body) => message.test(body.message)),
+      Effect.catchTag("RunnerError", () => Effect.succeed(false))
+    )
+
 export const fromReply = <S extends Schema.Top & { readonly DecodingServices: never }>(
   reply: Captured, schema: S, operation: string
 ): Effect.Effect<S["Type"], RepositoryWriteError> =>

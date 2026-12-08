@@ -3,7 +3,7 @@ kind: reference
 ---
 # GitHub write adapter
 
-`runGitHubWriteAdapter` takes a configured GitHub repository, a checkout with Git and the [GitHub CLI](https://cli.github.com/), and a JSON [local adapter request](dispatch-contract.md).
+`runGitHubWriteAdapter` takes a configured [GitHub](https://github.com) repository, a checkout with [Git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com/), and a JSON [local adapter request](dispatch-contract.md).
 It returns an `orc.adapter.response.v1` result with the original key for each command.
 The installed CLI and beat do not call this adapter.
 
@@ -29,8 +29,13 @@ A publication retry uses the same command and reads the remote branch and propos
 An update retry reads the observed head's immutable commit parents when that head differs from `expectedHead`.
 If those parents include `expectedHead`, the adapter confirms the observed head without sending another update.
 An unrelated head is rejected, and unreadable parents leave the result unknown.
+The parent check runs only when the observed head differs from `expectedHead`, so a lost reply that left the head unchanged is not confirmed.
 A merge still requires an exact match with `expectedHead`.
 GitHub rejects an update or merge if the head changes between the read and the write.
+The adapter tells a final GitHub reply from a lost or ambiguous one by the HTTP status and the error body.
+A branch update answered with 422 and a merge conflict message is rejected with the reason `conflicted`.
+A merge answered with 405 and a "not mergeable" message is rejected with the reason `not mergeable`.
+A lost reply, a network failure, an HTTP 5xx, and any other error leave the result unknown.
 A confirmed branch update does not confirm that checks on the new head passed.
 
 ## Merge facts

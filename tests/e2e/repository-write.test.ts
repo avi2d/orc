@@ -30,7 +30,7 @@ const request = (commands: typeof AdapterRequestV1.Type.commands, queries: typeo
 
 const publish = (sha: string) => request([command("publish", { branch, head: sha, title: "Title", body: "Body" })])
 
-type MockReply = { readonly status?: number; readonly value?: unknown; readonly bodyFile?: string }
+type MockReply = { readonly status?: number; readonly value?: unknown; readonly bodyFile?: string; readonly stderr?: string }
 type Forge = (args: ReadonlyArray<string>) => MockReply
 
 const forgeLayer = (forge: Forge, losePushReply: boolean) =>
@@ -42,8 +42,8 @@ const forgeLayer = (forge: Forge, losePushReply: boolean) =>
       if (invocation.command === "mock-gh") {
         expect(args.slice(0, 3)).toEqual(["api", "--hostname", target.hostname])
         const reply = forge(args.slice(3))
-        return real.spawn(ChildProcess.make("sh", ["-c", 'if [ -n "$1" ]; then cat > "$1"; fi; printf "%s" "$2"; exit "$3"',
-          "mock-gh", reply.bodyFile ?? "", reply.value === undefined ? "" : JSON.stringify(reply.value), String(reply.status ?? 0)
+        return real.spawn(ChildProcess.make("sh", ["-c", 'if [ -n "$1" ]; then cat > "$1"; fi; printf "%s" "$2"; printf "%s" "$4" >&2; exit "$3"',
+          "mock-gh", reply.bodyFile ?? "", reply.value === undefined ? "" : JSON.stringify(reply.value), String(reply.status ?? 0), reply.stderr ?? ""
         ], invocation.options))
       }
       if (args[0] === "push" && losePushReply) {
@@ -214,31 +214,21 @@ test.each(["first", "second"] as const)("owner-approved parent rule confirms a l
   }
 })
 
-test("owner-approved parent rule rejects an unrelated head without sending another update", async () => {
+test.each([
+  { case: "an unrelated head", reply: { value: { parents: [{ sha: base }] } }, expected: "rejected" },
+  { case: "unavailable commit parents", reply: { status: 255 }, expected: "unknown" },
+  { case: "malformed commit parents", reply: { value: { parents: [{ sha: "not-a-sha" }] } }, expected: "unknown" }
+] as const)("owner-approved parent rule turns $case into $expected without sending another update", async ({ reply, expected }) => {
   const calls: Array<ReadonlyArray<string>> = []
   const commitPath = "repos/fixture/project/commits/" + foreignHead
   const delivery = adapter(process.cwd(), (args) => {
     calls.push(args)
     if (args[0] === path + "/31") return { value: pull(foreignHead, base) }
     expect(args).toEqual([commitPath])
-    return { value: { parents: [{ sha: base }] } }
+    return reply
   })
   const response = await delivery(request([command("update-branch", { proposalId, expectedHead: head })]))
-  expect(response.results[0]?.outcome.status).toBe("rejected")
-  expect(calls).toEqual([[path + "/31"], [commitPath]])
-})
-
-test.each(["unavailable", "malformed"] as const)("owner-approved parent rule keeps %s commit parents unknown instead of rejecting or updating", async (failure) => {
-  const calls: Array<ReadonlyArray<string>> = []
-  const commitPath = "repos/fixture/project/commits/" + foreignHead
-  const delivery = adapter(process.cwd(), (args) => {
-    calls.push(args)
-    if (args[0] === path + "/31") return { value: pull(foreignHead, base) }
-    expect(args).toEqual([commitPath])
-    return failure === "unavailable" ? { status: 255 } : { value: { parents: [{ sha: "not-a-sha" }] } }
-  })
-  const response = await delivery(request([command("update-branch", { proposalId, expectedHead: head })]))
-  expect(response.results[0]?.outcome.status).toBe("unknown")
+  expect(response.results[0]?.outcome.status).toBe(expected)
   expect(calls).toEqual([[path + "/31"], [commitPath]])
 })
 

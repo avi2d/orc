@@ -307,10 +307,10 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/entities/repository-write/contract.ts` | The GitHub target, publication and checked-proposal inputs, result types, and repository write error |
+| `packages/run/src/entities/repository-write/contract.ts` | The [GitHub](https://github.com) target, publication and checked-proposal inputs, result types, and repository write error |
 | `packages/run/src/entities/repository-write/github.ts` | Git and GitHub CLI calls, repository identity checks, and decoded API replies |
 | `packages/run/src/entities/repository-write/index.ts` | The `runGitHubWriteAdapter` request handler and command and observation routing |
-| `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, and merge-files observations |
+| `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, the rejected results for a branch update conflict and an unmergeable proposal, and merge-files observations |
 | `packages/run/src/entities/repository-write/publish.ts` | Publication and retry reconciliation by remote commit, repository, source branch, and base |
 
 ## entities/review-gate

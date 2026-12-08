@@ -2,7 +2,7 @@ import { Clock, Effect, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { ChangedFile, CommitSha, changedFile } from "../pull-request/index"
 import { type CheckedProposal, type Outcome, type Reading, type RepositoryWriteError } from "./contract"
-import { fromReply, type GitHub, hasTargetBase, PullDetail } from "./github"
+import { fromReply, type GitHub, hasTargetBase, PullDetail, refusedWith } from "./github"
 
 const readPull = Effect.fnUntraced(function*(github: GitHub, number: string) {
   const result = yield* github.api([github.pulls + "/" + number])
@@ -13,6 +13,27 @@ const MergeReply = Schema.Struct({ merged: Schema.Boolean })
 const CommitParents = Schema.Struct({ parents: Schema.Array(Schema.Struct({ sha: CommitSha })) })
 
 type Operation = "update-branch" | "merge"
+
+const movedOnFromChecked = Effect.fnUntraced(function*(github: GitHub, head: string, expectedHead: string) {
+  const result = yield* github.api(["repos/" + github.slug + "/commits/" + head])
+  const commit = yield* fromReply(result, CommitParents, "Commit parents")
+  return commit.parents.some((parent) => parent.sha === expectedHead)
+})
+
+const sendUpdate = Effect.fnUntraced(function*(github: GitHub, number: string, expectedHead: string, confirmed: Outcome) {
+  const result = yield* github.api(["-X", "PUT", github.pulls + "/" + number + "/update-branch", "--input", "-"], JSON.stringify({ expected_head_sha: expectedHead }))
+  if (result.exitCode === 0) return confirmed
+  return (yield* refusedWith(result, 422, /merge conflict/i))
+    ? { status: "rejected", reason: "conflicted" } as const
+    : { status: "unknown", reason: "Branch update was not confirmed" } as const
+})
+
+const sendMerge = Effect.fnUntraced(function*(github: GitHub, number: string, expectedHead: string, confirmed: Outcome) {
+  const result = yield* github.api(["-X", "PUT", github.pulls + "/" + number + "/merge", "--input", "-"], JSON.stringify({ sha: expectedHead, merge_method: "squash" }))
+  if (yield* refusedWith(result, 405, /not mergeable/i)) return { status: "rejected", reason: "not mergeable" } as const
+  const merged = yield* fromReply(result, MergeReply, "PR merge")
+  return merged.merged ? confirmed : { status: "rejected", reason: "GitHub did not merge the proposal" } as const
+})
 
 export const changeProposal = Effect.fnUntraced(function*(
   github: GitHub, operation: Operation, input: CheckedProposal
@@ -25,12 +46,8 @@ export const changeProposal = Effect.fnUntraced(function*(
     return { status: "rejected", reason: "Proposal does not target the configured base" }
   }
   if (pull.head.sha !== expectedHead) {
-    if (operation === "update-branch") {
-      const result = yield* github.api(["repos/" + github.slug + "/commits/" + pull.head.sha])
-      const commit = yield* fromReply(result, CommitParents, "Commit parents")
-      if (commit.parents.some((parent) => parent.sha === expectedHead)) {
-        return { status: "confirmed", value: { proposalId, head: pull.head.sha } }
-      }
+    if (operation === "update-branch" && (yield* movedOnFromChecked(github, pull.head.sha, expectedHead))) {
+      return { status: "confirmed", value: { proposalId, head: pull.head.sha } }
     }
     return { status: "rejected", reason: "The proposal no longer points to the checked commit" }
   }
@@ -39,14 +56,9 @@ export const changeProposal = Effect.fnUntraced(function*(
   if (operation === "merge" && pull.merged) return confirmed
   if (pull.state !== "open") return { status: "rejected", reason: "Proposal is not open" }
 
-  const args = ["-X", "PUT", github.pulls + "/" + number + "/" + operation, "--input", "-"]
-  if (operation === "update-branch") {
-    const result = yield* github.api(args, JSON.stringify({ expected_head_sha: expectedHead }))
-    return result.exitCode === 0 ? confirmed : { status: "unknown", reason: "Branch update was not confirmed" }
-  }
-  const result = yield* github.api(args, JSON.stringify({ sha: expectedHead, merge_method: "squash" }))
-  const merged = yield* fromReply(result, MergeReply, "PR merge")
-  return merged.merged ? confirmed : { status: "rejected", reason: "GitHub did not merge the proposal" }
+  return operation === "update-branch"
+    ? yield* sendUpdate(github, number, expectedHead, confirmed)
+    : yield* sendMerge(github, number, expectedHead, confirmed)
 })
 
 const Comparison = Schema.Struct({
