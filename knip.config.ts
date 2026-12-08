@@ -38,7 +38,7 @@ const rootEntry = [
 export default {
   include: ["files", ...unusedSymbols.include],
   workspaces: {
-    ".": { entry: [...rootEntry, "tests/**/*.test.ts", "dependency-cruiser.config.ts"] },
+    ".": { entry: [...rootEntry, "tests/**/*.test.ts", "dependency-cruiser.config.ts", "checks.config.ts"] },
     "packages/run": { entry: ["scripts/launch.ts", "scripts/build-heavy-standin.ts", "scripts/bundle.ts", "scripts/patch-knip-jiti.ts", "scripts/sync-run-version.ts"] },
   },
   ignoreIssues: {
