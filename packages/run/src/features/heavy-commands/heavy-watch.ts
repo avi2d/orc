@@ -265,7 +265,7 @@ const armHeavyWatch = (home: string, orc: Command): Effect.Effect<string | null,
 export const ensureHeavyWatch = (home: string, orc: Command): Effect.Effect<string | null, RunnerError, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner> =>
   withFileClaim(home + "/heavy/watch.lock", armHeavyWatch(home, orc)).pipe(
     Effect.map((result) => Option.getOrElse(result, () => "heavy watch: another process is arming the watch")),
-    Effect.mapError((error) => error._tag === "RunnerError" ? error : new RunnerError({ detail: "heavy watch: cannot lock watch: " + error.message }))
+    Effect.catchTag("PlatformError", (error) => Effect.fail(new RunnerError({ detail: "heavy watch: cannot lock watch: " + error.message })))
   )
 
 interface HeavyCheckTask {

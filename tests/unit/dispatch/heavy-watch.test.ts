@@ -262,6 +262,16 @@ const heavyTask = (id: number, command: string, status: unknown, created: string
   id, label: null, command, created_at: created, group: "heavy", priority, status
 })
 
+const watchTaskState = (home: string, status: unknown, groups: Record<string, unknown>) => ({
+  tasks: {
+    "9": {
+      id: 9, label: taskLabel(home, "heavy-watch"), command: "sh", created_at: at(Date.now(), 1),
+      group: watchGroup(home), priority: 0, status
+    }
+  },
+  groups
+})
+
 const heavyState = (tasks: Record<string, unknown>) => ({
   tasks,
   groups: { heavy: { status: "Running", parallel_tasks: 1 } }
@@ -420,15 +430,9 @@ describe("the watch loop", () => {
     const home = await setupHome("")
     try {
       const group = watchGroup(home)
-      await writeFile(join(home, "state.json"), JSON.stringify({
-        tasks: {
-          "9": {
-            id: 9, label: taskLabel(home, "heavy-watch"), command: "sh", created_at: at(Date.now(), 1),
-            group, priority: 0, status: { Queued: {} }
-          }
-        },
-        groups: { [group]: { status: "Paused", parallel_tasks: 1 }, other: { status: "Paused", parallel_tasks: 1 } }
-      }))
+      await writeFile(join(home, "state.json"), JSON.stringify(watchTaskState(
+        home, { Queued: {} }, { [group]: { status: "Paused", parallel_tasks: 1 }, other: { status: "Paused", parallel_tasks: 1 } }
+      )))
       const line = await withFakePueue(home, () => runWatch(ensureHeavyWatch(home, ["orc"])))
       expect(line).toContain("group " + group + " is paused")
       const log = await readFile(join(home, "pueue.log"), "utf8")
@@ -448,15 +452,7 @@ describe("the watch loop", () => {
       expect(log).toContain("add --group " + watchGroup(home))
       expect(log).toContain("--label " + taskLabel(home, "heavy-watch"))
       expect(log).toContain("heavy watch-once")
-      await writeFile(join(home, "state.json"), JSON.stringify({
-        tasks: {
-          "9": {
-            id: 9, label: taskLabel(home, "heavy-watch"), command: "sh", created_at: at(Date.now(), 1),
-            group: watchGroup(home), priority: 0, status: { Running: { start: at(Date.now(), 1) } }
-          }
-        },
-        groups: {}
-      }))
+      await writeFile(join(home, "state.json"), JSON.stringify(watchTaskState(home, { Running: { start: at(Date.now(), 1) } }, {})))
       const again = await withFakePueue(home, () => runWatch(ensureHeavyWatch(home, ["orc"])))
       expect(again).toBe(null)
     } finally {
