@@ -390,5 +390,6 @@ Compare the project selector in Runs and the cards, key labels, and radio marks 
 
 The TypeScript mods are in `packages/herdr-app/mods/`.
 After an App update, run `bun scripts/copy-app-types.ts <App version>` in `packages/herdr-app` to refresh the App types.
+In `packages/herdr-app/tsconfig.json`, update `include` and `paths` to point to the new declarations.
 Run `orc app install` to build and install changes from a checkout.
 Run `herdr-app check packages/run/dist/herdr-app/mods/<mod>` for each changed mod.

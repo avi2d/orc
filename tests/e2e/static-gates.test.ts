@@ -24,7 +24,7 @@ for (const sameCommit of [false, true]) {
     const scratch = await mkdtemp(join(root, "node_modules", ".static-gates-"))
     try {
       const trace = join(scratch, "commands.jsonl")
-      await writeFile(join(scratch, "bunx"), `#!${process.execPath}
+      await writeFile(join(scratch, "bun"), `#!${process.execPath}
 import { appendFileSync } from "node:fs"
 appendFileSync(process.env.GATE_TRACE, JSON.stringify({ args: process.argv.slice(2), defer: process.env.CHECKS_ADVISORIES_DEFER_SCAN }) + "\\n")
 `, { mode: 0o755 })
@@ -39,10 +39,10 @@ appendFileSync(process.env.GATE_TRACE, JSON.stringify({ args: process.argv.slice
       const calls = decodeCalls((await readFile(trace, "utf8")).trim().split("\n").map((line) => JSON.parse(line)))
       const range = sameCommit ? [head] : [base, head]
       for (const gate of ["checks-commit-identity", "checks-quarantine-clock", "checks-docs", "checks-graphwalk", "checks-advisories"]) {
-        expect(calls.filter(({ args }) => args[1] === gate).map(({ args }) => args)).toEqual([["--no-install", gate, ...range]])
+        expect(calls.filter(({ args }) => args[2] === gate).map(({ args }) => args)).toEqual([["x", "--no-install", gate, ...range]])
       }
-      expect(calls.find(({ args }) => args[1] === "checks-advisories")?.defer).toBe("1")
-      expect(calls.find(({ args }) => args[1] === "mantis")?.args).toEqual(["--no-install", "mantis", "lint", "--base", sameCommit ? "HEAD^" : base])
+      expect(calls.find(({ args }) => args[2] === "checks-advisories")?.defer).toBe("1")
+      expect(calls.find(({ args }) => args[2] === "mantis")?.args).toEqual(["x", "--no-install", "mantis", "lint", "--base", sameCommit ? "HEAD^" : base])
     } finally {
       await rm(scratch, { recursive: true, force: true })
     }

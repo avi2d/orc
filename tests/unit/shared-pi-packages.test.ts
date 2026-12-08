@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Database } from "bun:sqlite"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, FileSystem, Path, Result } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { Effect, FileSystem, Path, Result, Sink, Stream } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import type { AgentFile } from "../../packages/run/src/entities/agent/index"
 import { askSetupFor } from "../../packages/run/src/entities/agent/index"
 import { openDatabase } from "../../packages/run/src/entities/run-history/index"
@@ -31,14 +31,55 @@ interface FakeSource {
 
 const exists = (file: string): Promise<boolean> => stat(file).then(() => true, () => false)
 
-const fakePi = (installLog: string, sources: ReadonlyArray<FakeSource>): string => {
-  const reply = JSON.stringify({ id: "orc-models", type: "response", command: "get_available_models", success: true, data: { models: [{ provider: "acme-bridge", id: "coder-1", contextWindow: 262144 }] } })
-  const installs = sources.map((source) => {
-    const failing = source.failWhile === undefined ? "" : " && [ ! -e '" + source.failWhile + "' ]"
-    return "target=\"$PI_CODING_AGENT_DIR/" + source.dir + "\"; if [ ! -d \"$target\" ]" + failing + "; then mkdir -p \"$target\" && echo bridge > \"$target/index.ts\" && echo '" + source.dir + "' >> '" + installLog + "'; fi"
+const modelReply = JSON.stringify({ id: "orc-models", type: "response", command: "get_available_models", success: true, data: { models: [{ provider: "acme-bridge", id: "coder-1", contextWindow: 262144 }] } }) + "\n"
+
+const exitedProcess = (output: string): ChildProcessSpawner.ChildProcessHandle => {
+  const stdout = Stream.succeed(new TextEncoder().encode(output))
+  return ChildProcessSpawner.makeHandle({
+    pid: ChildProcessSpawner.ProcessId(1),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+    isRunning: Effect.succeed(false),
+    kill: () => Effect.void,
+    stdin: Sink.drain,
+    stdout,
+    stderr: Stream.empty,
+    all: stdout,
+    getInputFd: () => Sink.drain,
+    getOutputFd: () => Stream.empty,
+    unref: Effect.succeed(Effect.void)
   })
-  return ["#!/bin/sh", ...installs, "cat > /dev/null", "echo '" + reply + "'"].join("\n") + "\n"
 }
+
+const piBinary = "fixture-pi"
+const gitBinary = "fixture-git"
+
+const fakePackageInstall = async (agentDir: string, sources: ReadonlyArray<FakeSource>, installs: Array<string>): Promise<void> => {
+  for (const { dir, failWhile } of sources) {
+    const target = join(agentDir, dir)
+    if (await exists(target) || (failWhile !== undefined && await exists(failWhile))) {
+      continue
+    }
+    await mkdir(target, { recursive: true })
+    await writeFile(join(target, "index.ts"), "bridge\n")
+    installs.push(dir)
+  }
+}
+
+const fakeProcesses = (sources: ReadonlyArray<FakeSource>, installs: Array<string>): HistoryRun["spawner"] =>
+  ChildProcessSpawner.make((command) => Effect.promise(async () => {
+    if (!ChildProcess.isStandardCommand(command)) {
+      throw new Error("unexpected piped command in the shared package fixture")
+    }
+    if (command.command === gitBinary && command.args[0] === "log") {
+      return exitedProcess("")
+    }
+    const agentDir = command.options.env?.["PI_CODING_AGENT_DIR"]
+    if (command.command !== "/bin/sh" || command.args[3] !== piBinary || typeof agentDir !== "string") {
+      throw new Error("expected a Pi model probe in the run's agent directory, got " + command.command)
+    }
+    await fakePackageInstall(agentDir, sources, installs)
+    return exitedProcess(modelReply)
+  }))
 
 const withRoot = async (use: (root: string) => Promise<void>): Promise<void> => {
   const root = await mkdtemp(join(tmpdir(), "orc-shared-packages-"))
@@ -53,7 +94,7 @@ const orcHomeOf = (root: string): string => join(root, "orc-home")
 const runDirOf = (root: string, runId: string): string => join(orcHomeOf(root), "runs", runId)
 const agentDirOf = (root: string, runId: string): string => join(runDirOf(root, runId), "session", "agent")
 
-const planRun = async (root: string, runId: string): Promise<void> => {
+const planRun = async (root: string, spawner: HistoryRun["spawner"], runId: string): Promise<void> => {
   const orcHome = orcHomeOf(root)
   const projectDir = join(root, "project")
   const runDir = runDirOf(root, runId)
@@ -62,31 +103,23 @@ const planRun = async (root: string, runId: string): Promise<void> => {
   await mkdir(piAgentDir, { recursive: true })
   const config = await Effect.runPromise(readOrcConfig(orcHome).pipe(Effect.provide(BunServices.layer)))
   const provider = Result.getOrThrow(routeOfAgents(config, models, undefined))
-  const host = { piBinary: join(root, "bin", "pi"), nodeBinary: "/bin/sh", homeDir: join(root, "operator") }
+  const host = { piBinary, nodeBinary: "/bin/sh", homeDir: join(root, "operator") }
   await Effect.runPromise(Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     return yield* planSandbox(fs, path, spawner, host, { projectDir, runDir, piAgentDir, orcHome }, models, { config, provider, tokenFileFlag: undefined }, "none")
   }).pipe(Effect.provide(BunServices.layer)))
 }
 
-const setUp = async (root: string, packages: ReadonlyArray<string>, sources: ReadonlyArray<FakeSource>): Promise<string> => {
-  const installLog = join(root, "installs.log")
-  await mkdir(join(root, "bin"), { recursive: true })
+const setUp = async (root: string, packages: ReadonlyArray<string>, sources: ReadonlyArray<FakeSource>) => {
   await mkdir(orcHomeOf(root), { recursive: true })
-  await mkdir(join(root, "operator"), { recursive: true })
-  await writeFile(join(root, "bin", "pi"), fakePi(installLog, sources))
-  await chmod(join(root, "bin", "pi"), 0o755)
   await writeFile(join(orcHomeOf(root), "config.json"), JSON.stringify({
     providers: [{ id: "acme-bridge", credential: "package", packages }],
     models: { implementer: models.agent, fixer: models.fixer }
   }))
-  return installLog
+  const installs: Array<string> = []
+  return { installs, spawner: fakeProcesses(sources, installs) }
 }
-
-const installs = (log: string, dir: string): Promise<number> =>
-  readFile(log, "utf8").then((text) => text.split("\n").filter((line) => line === dir).length, () => 0)
 
 const agentFile = (kind: "implementer" | "fixer"): AgentFile => ({
   kind,
@@ -98,13 +131,6 @@ const agentFile = (kind: "implementer" | "fixer"): AgentFile => ({
   source: "bundled"
 })
 
-const stubGit = async (root: string): Promise<string> => {
-  const git = join(root, "bin", "git")
-  await writeFile(git, "#!/bin/sh\nexit 0\n")
-  await chmod(git, 0o755)
-  return git
-}
-
 interface Parking {
   readonly runId: string
   readonly started: string
@@ -112,17 +138,15 @@ interface Parking {
   readonly resumes?: { readonly runId: string; readonly answer: string }
 }
 
-const parkRun = async (root: string, db: Database, parking: Parking): Promise<string | null> => {
+const parkRun = async (root: string, db: Database, spawner: HistoryRun["spawner"], parking: Parking): Promise<string | null> => {
   const project = join(root, "project")
-  const git = await stubGit(root)
   const answers: ReadonlyArray<QuestionAnswer> = parking.resumes === undefined ? [] : [{ question: parking.resumes.answer, answer: "Blue" }]
   const run = await Effect.runPromise(Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const runDir = runDirOf(root, parking.runId)
     const value: HistoryRun = {
-      fs, path, spawner, git, projectDir: project, runId: parking.runId, runDir,
+      fs, path, spawner, git: gitBinary, projectDir: project, runId: parking.runId, runDir,
       piSessionDir: path.join(runDir, "session"),
       hostSessionsDir: path.join(runDir, "sessions"),
       taskPath: path.join(runDir, "task.md"),
@@ -174,18 +198,18 @@ const copiedBeforeSharing = async (root: string, runId: string): Promise<string>
 describe("Pi git packages shared between runs", () => {
   test("starting a run and resuming it twice links one shared package folder instead of installing a copy on each resume", async () => {
     await withRoot(async (root) => {
-      const installLog = await setUp(root, ["git:github.com/acme/bridge@v1"], [{ dir: bridgeDir }])
+      const { installs, spawner } = await setUp(root, ["git:github.com/acme/bridge@v1"], [{ dir: bridgeDir }])
       await withDb(root, async (db) => {
-        await planRun(root, "run-1")
-        await parkRun(root, db, { runId: "run-1", started: "2026-11-24T09:00:00.000Z", asks: "Q1" })
-        await planRun(root, "run-2")
-        expect(await parkRun(root, db, { runId: "run-2", started: "2026-11-24T10:00:00.000Z", asks: "Q2", resumes: { runId: "run-1", answer: "Q1" } }))
+        await planRun(root, spawner, "run-1")
+        await parkRun(root, db, spawner, { runId: "run-1", started: "2026-11-24T09:00:00.000Z", asks: "Q1" })
+        await planRun(root, spawner, "run-2")
+        expect(await parkRun(root, db, spawner, { runId: "run-2", started: "2026-11-24T10:00:00.000Z", asks: "Q2", resumes: { runId: "run-1", answer: "Q1" } }))
           .toBe(join(runDirOf(root, "run-2"), "sessions", sessionFileName))
-        await planRun(root, "run-3")
-        expect(await parkRun(root, db, { runId: "run-3", started: "2026-11-24T11:00:00.000Z", asks: "Q3", resumes: { runId: "run-2", answer: "Q2" } }))
+        await planRun(root, spawner, "run-3")
+        expect(await parkRun(root, db, spawner, { runId: "run-3", started: "2026-11-24T11:00:00.000Z", asks: "Q3", resumes: { runId: "run-2", answer: "Q2" } }))
           .toBe(join(runDirOf(root, "run-3"), "sessions", sessionFileName))
       })
-      expect(await installs(installLog, bridgeDir)).toBe(1)
+      expect(installs).toEqual([bridgeDir])
       const linked = join(agentDirOf(root, "run-3"), bridgeDir)
       const shared = await realpath(linked)
       expect(shared.startsWith(await realpath(join(orcHomeOf(root), "pi-packages")))).toBe(true)
@@ -198,8 +222,8 @@ describe("Pi git packages shared between runs", () => {
 
   test("an ended run drops its link without deleting the shared packages the next run loads", async () => {
     await withRoot(async (root) => {
-      const installLog = await setUp(root, ["git:github.com/acme/bridge@v1"], [{ dir: bridgeDir }])
-      await planRun(root, "run-1")
+      const { installs, spawner } = await setUp(root, ["git:github.com/acme/bridge@v1"], [{ dir: bridgeDir }])
+      await planRun(root, spawner, "run-1")
       const shared = await realpath(join(agentDirOf(root, "run-1"), bridgeDir))
       await Effect.runPromise(Effect.gen(function*() {
         const fs = yield* FileSystem.FileSystem
@@ -208,22 +232,22 @@ describe("Pi git packages shared between runs", () => {
       }).pipe(Effect.provide(BunServices.layer)))
       expect(await exists(agentDirOf(root, "run-1"))).toBe(false)
       expect(await exists(join(shared, "index.ts"))).toBe(true)
-      await planRun(root, "run-2")
-      expect(await installs(installLog, bridgeDir)).toBe(1)
+      await planRun(root, spawner, "run-2")
+      expect(installs).toEqual([bridgeDir])
     })
   })
 
   test("a run parked with its own copy resumes with shared packages and drops its old copy", async () => {
     await withRoot(async (root) => {
-      const installLog = await setUp(root, ["git:github.com/acme/bridge@v1"], [{ dir: bridgeDir }])
+      const { installs, spawner } = await setUp(root, ["git:github.com/acme/bridge@v1"], [{ dir: bridgeDir }])
       const parkedCopy = await copiedBeforeSharing(root, "run-old")
       await withDb(root, async (db) => {
-        await parkRun(root, db, { runId: "run-old", started: "2026-11-24T09:00:00.000Z", asks: "Q1" })
-        await planRun(root, "run-new")
-        expect(await parkRun(root, db, { runId: "run-new", started: "2026-11-24T10:00:00.000Z", asks: "Q2", resumes: { runId: "run-old", answer: "Q1" } }))
+        await parkRun(root, db, spawner, { runId: "run-old", started: "2026-11-24T09:00:00.000Z", asks: "Q1" })
+        await planRun(root, spawner, "run-new")
+        expect(await parkRun(root, db, spawner, { runId: "run-new", started: "2026-11-24T10:00:00.000Z", asks: "Q2", resumes: { runId: "run-old", answer: "Q1" } }))
           .toBe(join(runDirOf(root, "run-new"), "sessions", sessionFileName))
       })
-      expect(await installs(installLog, bridgeDir)).toBe(1)
+      expect(installs).toEqual([bridgeDir])
       const resumedCopy = join(agentDirOf(root, "run-new"), bridgeDir)
       expect((await lstat(resumedCopy)).isSymbolicLink()).toBe(true)
       expect((await realpath(resumedCopy)).startsWith(await realpath(join(orcHomeOf(root), "pi-packages")))).toBe(true)
@@ -233,10 +257,10 @@ describe("Pi git packages shared between runs", () => {
 
   test("a git source with no ref installs fresh in each run instead of every run loading the first run's checkout", async () => {
     await withRoot(async (root) => {
-      const installLog = await setUp(root, ["git:github.com/acme/bridge"], [{ dir: bridgeDir }])
-      await planRun(root, "run-1")
-      await planRun(root, "run-2")
-      expect(await installs(installLog, bridgeDir)).toBe(2)
+      const { installs, spawner } = await setUp(root, ["git:github.com/acme/bridge"], [{ dir: bridgeDir }])
+      await planRun(root, spawner, "run-1")
+      await planRun(root, spawner, "run-2")
+      expect(installs).toEqual([bridgeDir, bridgeDir])
       for (const runId of ["run-1", "run-2"]) {
         expect((await lstat(join(agentDirOf(root, runId), bridgeDir))).isSymbolicLink()).toBe(false)
       }
@@ -248,16 +272,15 @@ describe("Pi git packages shared between runs", () => {
     await withRoot(async (root) => {
       const offline = join(root, "relay-offline")
       await writeFile(offline, "")
-      const installLog = await setUp(root, ["git:github.com/acme/bridge@v1", "git:github.com/acme/relay@v1"], [{ dir: bridgeDir }, { dir: relayDir, failWhile: offline }])
-      await planRun(root, "run-1")
+      const { installs, spawner } = await setUp(root, ["git:github.com/acme/bridge@v1", "git:github.com/acme/relay@v1"], [{ dir: bridgeDir }, { dir: relayDir, failWhile: offline }])
+      await planRun(root, spawner, "run-1")
       expect(await exists(join(agentDirOf(root, "run-1"), relayDir))).toBe(false)
       await rm(offline)
-      await planRun(root, "run-2")
+      await planRun(root, spawner, "run-2")
       expect(await exists(join(agentDirOf(root, "run-1"), relayDir))).toBe(false)
       expect((await lstat(join(agentDirOf(root, "run-2"), relayDir))).isSymbolicLink()).toBe(true)
-      await planRun(root, "run-3")
-      expect(await installs(installLog, bridgeDir)).toBe(1)
-      expect(await installs(installLog, relayDir)).toBe(1)
+      await planRun(root, spawner, "run-3")
+      expect(installs).toEqual([bridgeDir, relayDir])
       expect(await realpath(join(agentDirOf(root, "run-3"), relayDir))).toBe(await realpath(join(agentDirOf(root, "run-2"), relayDir)))
       expect(await realpath(join(agentDirOf(root, "run-3"), relayDir))).not.toBe(await realpath(join(agentDirOf(root, "run-3"), bridgeDir)))
     })
