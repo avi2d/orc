@@ -4,7 +4,8 @@ kind: reference
 # Local adapter contract
 
 The v1 [dispatch contract](../../packages/run/src/shared/dispatch-contract/index.ts) defines JSON messages between Orc and its adapters.
-No installed command uses these schemas or the [transition rules](#transition-rules) yet.
+The executor accepts v1 requests on the existing `orc runner queue` standard input.
+No installed command uses the [transition rules](#transition-rules) yet.
 
 ## Requests and responses
 
@@ -58,6 +59,62 @@ A stale reading does not change the attempt's state by itself.
 A command result returns its original key and distinguishes confirmed, rejected, unknown, and unsupported.
 An unknown result does not prove that the action ran or that it is safe to start another attempt.
 Adapters keep credentials out of messages and obtain them when they call a service.
+
+## Executor connection
+
+Beat and unversioned runner requests still use the existing path.
+
+### Set up an executor
+
+Send the same request to `orc runner queue` locally or through an [SSH](https://www.openssh.com) command that runs Orc on the executor.
+Use one executor directory per [Pueue](https://github.com/Nukesor/pueue) daemon.
+Set the connection's `ORC_HOME` to that directory and write a `machine.json` there:
+
+```json
+{
+  "slots": 3,
+  "homes": {
+    "work": { "path": "/srv/orc/work", "slots": 2 },
+    "personal": { "path": "/srv/orc/personal", "slots": 1 }
+  }
+}
+```
+
+Each home path must exist on the executor and resolve to a distinct directory.
+The home limits must add up to no more than the machine limit.
+Keep `receipts.sqlite` in the executor directory on its local disk.
+
+### Enqueue an attempt
+
+Use an `execute` command with operation `enqueue` and an attempt ID to reserve a slot and submit a job.
+The input has an absolute `checkout` path on the executor, a `provider` ID, the task `body`, and an optional report `kind`.
+The executor reads the task body from [SQLite](https://sqlite.org) before launch.
+The Markdown copies in the run folder are agent inputs, not task records.
+
+The executor sets the parallel limit of its Pueue group to the machine's `slots`.
+If Pueue setup fails before reservation, the executor returns `rejected` without reserving a slot or adding a job.
+A command with an invalid task ID or input gets `rejected` on its own, and the other commands in the request still run.
+
+### Retry after a lost reply
+
+Retry with the same key and input if the reply is lost.
+A confirmed receipt returns the same Pueue job ID.
+If the executor cannot match an unconfirmed receipt to exactly one job, it returns `unknown`, keeps the slot reserved, and does not add another job.
+A terminal Pueue observation releases the slot.
+Removing a job before that observation can leave the slot reserved.
+A failure after reservation can also leave the slot reserved, because the executor cannot prove whether Pueue accepted the job.
+
+### Read an attempt and answer a question
+
+Query `attempt` with the SHA-256 digest of the JSON array `[homeId, taskId, attemptId]` as its object ID.
+Serialize the three strings with `JSON.stringify`, without added whitespace or a trailing newline.
+Hash the UTF-8 bytes and encode the digest as 64 lowercase hexadecimal characters.
+The action ID is not part of this digest.
+To answer a question, send `answer-question` for the same home, task, and attempt with the observed question ID and revision.
+Use a distinct action ID for each intended answer.
+The executor confirms a new answer only while it observes a running or paused Pueue job for the attempt.
+If it cannot read Pueue or finds no such job, it returns `unknown` and records nothing.
+An answer that is already recorded with the same words is confirmed again without queue evidence, and an answer to a stale revision is rejected.
 
 ## Transition rules
 
