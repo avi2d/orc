@@ -1,11 +1,12 @@
 {
-  "extends": "@avi2dg/checks/tsconfig.effect.json",
   "include": ["**/*", "docs/.vitepress/**/*.ts"],
   "exclude": ["node_modules", "repos", "**/dist", "docs/.vitepress/dist", "docs/.vitepress/cache"],
   "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "exactOptionalPropertyTypes": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "types": ["bun"],
+    "types": ["bun", "@total-typescript/ts-reset/is-array", "@total-typescript/ts-reset/json-parse"],
     "module": "ESNext",
     "target": "ESNext",
     "moduleResolution": "Bundler",

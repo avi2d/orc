@@ -1,10 +1,10 @@
 import { Console, Data, Effect, FileSystem, Path } from "effect"
 import { BunServices } from "@effect/platform-bun"
-import { workingTreeFiles } from "@avi2dg/checks/core/git.ts"
-import { SOURCE_LIMITS } from "@avi2dg/checks/oxlint"
+import { workingFiles } from "./check-git"
 import { parse } from "vue/compiler-sfc"
+import { sourceLimits } from "./source-limits"
 
-const limit = SOURCE_LIMITS["max-lines"]
+const limit = sourceLimits["max-lines"]
 
 class CheckVueStylesError extends Data.TaggedError("CheckVueStylesError")<{
   readonly message: string
@@ -36,10 +36,10 @@ const program = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const root = path.join(import.meta.dir, "..")
-  const listed = yield* workingTreeFiles(root).pipe(
+  const listed = yield* workingFiles("*.vue").pipe(
     Effect.mapError((cause) => new CheckVueStylesError({ message: cause.message }))
   )
-  const files = listed.filter((file) => file.endsWith(".vue")).toSorted()
+  const files = listed.toSorted()
   const failures = yield* Effect.forEach(files, (file) =>
     fs.readFileString(path.join(root, file)).pipe(
       Effect.mapError((cause) => new CheckVueStylesError({ message: "cannot read " + file + ": " + String(cause) })),

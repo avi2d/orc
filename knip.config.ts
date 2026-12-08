@@ -1,4 +1,5 @@
-import { DEFAULT_ENTRY, defineConfig } from "@avi2dg/checks/knip";
+import { unusedSymbols } from "@avi2dg/mantis/knip";
+import type { KnipConfig } from "knip";
 
 const rootEntry = [
   "packages/run/src/bin.ts",
@@ -18,6 +19,10 @@ const rootEntry = [
   "docs/.vitepress/theme/index.ts",
   "docs/map/client.ts",
   "scripts/docs-commands.ts",
+  "scripts/lint-all.ts",
+  "scripts/lint-repo.ts",
+  "scripts/check-shell.ts",
+  "scripts/check-static.ts",
   "tests/fixtures/situations/herdr/marker.ts",
   "tests/fixtures/situations/herdr/fake-chat.ts",
   "tests/fixtures/situations/herdr/case-driver.ts",
@@ -30,14 +35,14 @@ const rootEntry = [
   "tests/fixtures/situations/herdr/settings-reader.ts",
 ];
 
-export default defineConfig({
-  entry: rootEntry,
+export default {
+  include: ["files", ...unusedSymbols.include],
   workspaces: {
-  ".": { entry: [...rootEntry, ...DEFAULT_ENTRY] },
-  "packages/review": { entry: ["src/entities/review-agent/index.ts", "scripts/compile.ts", "scripts/fixtures/scripted-launch.ts"] },
-  "packages/run": { entry: ["scripts/launch.ts", "scripts/build-heavy-standin.ts", "scripts/bundle.ts", "scripts/patch-knip-jiti.ts", "scripts/sync-run-version.ts"] },
+    ".": { entry: [...rootEntry, "tests/**/*.test.ts", "dependency-cruiser.config.ts", "checks.config.ts"] },
+    "packages/review": { entry: ["src/entities/review-agent/index.ts", "scripts/compile.ts", "scripts/fixtures/scripted-launch.ts"] },
+    "packages/run": { entry: ["scripts/launch.ts", "scripts/build-heavy-standin.ts", "scripts/bundle.ts", "scripts/patch-knip-jiti.ts", "scripts/sync-run-version.ts"] },
   },
   ignoreIssues: {
     "packages/run/src/features/chat/chat-tools.ts": ["exports"],
   },
-});
+} satisfies KnipConfig;
