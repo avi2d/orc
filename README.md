@@ -95,6 +95,7 @@ To open the dashboard, run `bun run dashboard` from the repository root.
 | `packages/dashboard` | The dashboard host, which lays out the panels it is given |
 | `packages/schema`, `packages/ui` | The dashboard's shared decoders and view models, and its OpenTUI theme and layout helpers |
 | `packages/alerts`, `packages/attention`, `packages/dispatch`, `packages/ledger`, `packages/queues`, `packages/quota`, `packages/resources`, `packages/schedules`, `packages/session-quota`, `packages/tasks` | One panel, box or tool of the dashboard each |
+| `packages/review` | The review tool's input: the pinned base, merge base and head, and the review rules read from the base tree |
 | `packages/herdr-app` | The Herdr App mods and layout, which `orc app install` copies into the App |
 | `dependency-cruiser.config.ts` | The import rules the lint enforces between packages |
 
