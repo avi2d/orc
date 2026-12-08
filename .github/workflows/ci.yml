@@ -64,17 +64,28 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
         run: bunx checks-ci draft-hold
       - if: runner.environment == 'github-hosted'
+        name: cache the actionlint build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: actionlint-v1.7.12-${{ runner.os }}-${{ runner.arch }}
+      - name: check workflow syntax
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=
+      - if: runner.environment == 'github-hosted'
         name: cache the gitleaks the kit pins
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/avi2dg-checks/gitleaks
+          path: .orc-home/.cache/avi2dg-checks/gitleaks
           key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@avi2dg/checks/src/delivery/gitleaks.ts') }}
-      - run: bunx checks-workflows
       - name: unpack the private secrets pack
         env:
           PACK: ${{ secrets.CHECKS_SECRETS_PACK }}
         run: bunx checks-ci secrets-pack
-      - run: bun run lint
+      - env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bun run lint
       - run: bun run build
       - run: git diff --exit-code
       - run: bun run typecheck
@@ -278,7 +289,7 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           SKIPS: ${{ needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static docs unit e2e compiled-macos compiled-windows herdr-app' || needs.changes.outputs.docs-only == 'true' && 'unit e2e compiled-macos compiled-windows herdr-app' || '' }}
-        run: bunx checks-ci require-success
+        run: bun scripts/check-job-results.ts
       # GitHub keeps a dispatched run's checks off the pull request, so the release pull request reads these statuses.
       - if: always() && github.event_name == 'workflow_dispatch'
         name: report the gate on the dispatched commit

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { skipReason } from "@avi2dg/checks/scripts/test-skips.ts"
+import { skipReason } from "../../lib/test-skips.ts"
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { spawnSync } from "node:child_process"
 import { tmpdir, userInfo } from "node:os"

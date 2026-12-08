@@ -7,6 +7,7 @@ export { reviewQuestionId, readItem, answerItem, readAttention, routeTaskItems, 
 export { openRunDeaths, openUnreachedMachine, pullRequestHeld, routePullRequest, withdrawUnreachedMachine } from "./beat-items"
 export { routePullRequestWithRetry } from "./pull-request-retry"
 export { ageMillis, isOverdue } from "./attention-overdue"
+export { holdPassesAt } from "./attention-hold"
 export type { AttentionItem, Decision } from "./attention-item"
 export type { DecidedItem, OpenItem, AttentionSnapshot } from "./attention"
 export type { BeatAction, UpdateAction } from "./beat-action"

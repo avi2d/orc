@@ -3,7 +3,7 @@ import { Result } from "effect"
 import { immediateTransaction, refuse, sqlite, type StoreResult } from "./result"
 import { migrateReviewLookup } from "./review-schema"
 
-const schemaVersion = 1
+const schemaVersion = 2
 
 const schema = `
   CREATE TABLE dispatch_home (
@@ -72,6 +72,23 @@ const schema = `
   ) STRICT;
 `
 
+const importSchema = `
+  CREATE TABLE legacy_import (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    source_hash TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE legacy_task_details (
+    task_id TEXT PRIMARY KEY REFERENCES tasks (task_id),
+    details TEXT NOT NULL CHECK (json_valid(details))
+  ) STRICT;
+
+  CREATE TABLE project_task_numbers (
+    project TEXT PRIMARY KEY,
+    next_number INTEGER NOT NULL CHECK (next_number >= 1)
+  ) STRICT;
+`
+
 const readVersion = (db: Database): StoreResult<number | undefined> =>
   Result.map(
     sqlite(() => db.query<{ user_version: number }, []>("PRAGMA user_version").get()),
@@ -82,10 +99,13 @@ const migrate = (db: Database): StoreResult<void> =>
   Result.gen(function*() {
     const found = yield* readVersion(db)
     if (found === schemaVersion) return
-    if (found !== 0) return yield* refuse("Unsupported dispatcher schema version: " + String(found))
+    if (found !== 0 && found !== 1) return yield* refuse("Unsupported dispatcher schema version: " + String(found))
     yield* sqlite(() => {
-      db.run(schema)
-      db.query("INSERT INTO dispatch_home (singleton, home_id) VALUES (1, ?)").run(crypto.randomUUID())
+      if (found === 0) {
+        db.run(schema)
+        db.query("INSERT INTO dispatch_home (singleton, home_id) VALUES (1, ?)").run(crypto.randomUUID())
+      }
+      db.run(importSchema)
       db.run(`PRAGMA user_version = ${schemaVersion}`)
     })
   })
