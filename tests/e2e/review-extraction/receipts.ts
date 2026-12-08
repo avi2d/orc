@@ -23,7 +23,13 @@ const probeReceipt = (repo: string, expectedClean: boolean): void => {
   }
 }
 
-export const receiptRange = (repo: string, change: ReceiptCase) => {
+export const receiptRange = (repo: string, change: ReceiptCase): {
+  id: string
+  mode: string
+  base: string
+  mergeBase: string
+  head: string
+} => {
   const base = git(repo, "rev-parse", "--verify", "refs/heads/main")
   const head = git(repo, "rev-parse", "--verify", "refs/heads/" + change.id)
   if (gitOutput(repo, "show", `${base}:${receipts.file}`) !== receipts.base

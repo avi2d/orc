@@ -62,7 +62,7 @@ const compare = async (repo: string, id: string, legacyFile: string, extractedFi
   }, null, 2))
 }
 
-const main = async (args: Array<string>): Promise<void> => {
+const main = async (args: ReadonlyArray<string | undefined>): Promise<void> => {
   const [command, repo, id, legacy, extracted] = args
   if (command === "rules" && args.length === 1) console.log(JSON.stringify({ severity, askUser }, null, 2))
   else if (command === "history" && args.length === 2 && repo !== undefined) showHistory(repo)
