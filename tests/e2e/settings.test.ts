@@ -243,34 +243,36 @@ test.each([
     expect(await readFile(projectsPath, "utf8")).toBe(originalProjects)
   }))
 
-test("settings follows regular-file symlinks for every file and validation dependency", () =>
+const symlinkedFiles = [
+  { name: "config.json", value: { providers: [] } },
+  { name: dispatchFile, value: checkoutDispatch },
+  { name: projectsFile, value: checkoutProjects },
+  { name: "backlog/waits.json", value: { at: snapshotTime, waits: [] } }
+]
+
+const withSymlinkedFiles = (use: (root: string, home: string) => Promise<void>) =>
   withHome(async (root, home) => {
-    const files = [
-      { name: "config.json", value: { providers: [] } },
-      {
-        name: "backlog/dispatch.json",
-        value: {
-          machines: [{ name: "sample", slots: 1, start: ["orc", "runner", "start"] }],
-          quota: { provider: "demo", command: ["unused"], accounts: [{ name: "sample", kind: "none" }] }
-        }
-      },
-      { name: "backlog/projects.json", value: { projects: [{ name: "garden", checkouts: { sample: "/example/garden" } }] } },
-      { name: "backlog/waits.json", value: { at: snapshotTime, waits: [] } }
-    ]
-    for (const [index, file] of files.entries()) {
+    for (const [index, file] of symlinkedFiles.entries()) {
       const target = join(root, "target-" + index)
       await writeFile(target, JSON.stringify(file.value))
       await symlink(target, join(home, file.name))
     }
+    await use(root, home)
+  })
+
+test("settings follows regular-file symlinks for every file", () =>
+  withSymlinkedFiles(async (root, home) => {
     expect(runSettings(root, home, ["--json"])).toMatchObject({
       config: { status: "read" },
       dispatch: { status: "read" },
       projects: { status: "read" },
       waits: { status: "read" }
     })
-    for (const file of files.slice(0, 3)) {
-      expect(runSettings(root, home, ["validate", file.name], file.value)).toEqual(validation(file.name, "valid"))
-    }
+  }))
+
+test.each(symlinkedFiles.slice(0, 3))("settings validation follows regular-file symlinks for $name and its dependencies", ({ name, value }) =>
+  withSymlinkedFiles(async (root, home) => {
+    expect(runSettings(root, home, ["validate", name], value)).toEqual(validation(name, "valid"))
   }))
 
 test("settings refuses FIFOs and directories instead of blocking on special-file reads", () =>
