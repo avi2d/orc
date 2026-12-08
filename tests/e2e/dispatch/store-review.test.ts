@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test"
 import { Result } from "effect"
-import { fileURLToPath } from "node:url"
 import { homeFactory, ok, openStore, taskFor } from "../../unit/dispatch/store-fixture"
 import { receipt, review, reviewCommand, reviewResponse, seedReviewTask } from "./store-review-crash-worker"
+import { reopenAfterKill } from "./killed-worker"
 
 const makeHome = homeFactory()
 
-for (const checkpoint of ["before", "after"]) {
+for (const checkpoint of ["before", "after"] as const) {
   test("SIGKILL " + checkpoint + " commit cannot separate a review receipt from its task update", async () => {
     const home = makeHome()
     const store = await openStore(home)
@@ -14,13 +14,7 @@ for (const checkpoint of ["before", "after"]) {
     seedReviewTask(store)
     store.close()
 
-    const worker = fileURLToPath(new URL("./store-review-crash-worker.ts", import.meta.url))
-    const child = Bun.spawnSync([process.execPath, "--no-env-file", worker, home, checkpoint], { timeout: 5_000 })
-    expect(child.stderr.toString()).toBe("")
-    expect(child.signalCode).toBe("SIGKILL")
-    expect(child.stdout.toString().trim()).toBe(checkpoint === "before" ? "written" : "committed")
-
-    const reopened = await openStore(home)
+    const reopened = await reopenAfterKill(new URL("./store-review-crash-worker.ts", import.meta.url), home, checkpoint)
     try {
       expect(reopened.homeId).toBe(homeId)
       const command = reviewCommand(homeId, "original")

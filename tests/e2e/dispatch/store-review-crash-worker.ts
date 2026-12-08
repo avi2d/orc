@@ -1,6 +1,6 @@
 import { Result, type Schema } from "effect"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
-import type { AdapterResponseV1, CommandV1 } from "../../../packages/run/src/shared/dispatch-contract/index"
+import type { AdapterResponseV1, CommandKeyV1, CommandV1 } from "../../../packages/run/src/shared/dispatch-contract/index"
 import { ok, openStore, taskFor } from "../../unit/dispatch/store-fixture"
 
 const range = { base: "a".repeat(40), mergeBase: "b".repeat(40), head: "c".repeat(40) }
@@ -23,19 +23,21 @@ export const receipt = {
   completed: [{ slot: "review", model: "model", position: 1, passed: [] }]
 }
 
-export const reviewCommand = (homeId: string, id: string) => ({
+export const reviewCommand = (homeId: string, id: string): Extract<typeof CommandV1.Type, { kind: "execute" }> => ({
   kind: "execute",
   operation: "review.run",
   key: {
     schema: "orc.command-key.v1", homeId, taskId: taskFor(homeId).taskId, attemptId: "a1", action: "review.run:" + id
   },
   input: { reviewRequestId: id, review }
-}) satisfies typeof CommandV1.Type
+})
 
-export const reviewResponse = (key: ReturnType<typeof reviewCommand>["key"], value: Schema.Json = receipt) => ({
+export const reviewResponse = (
+  key: typeof CommandKeyV1.Type, value: Schema.Json = receipt
+): typeof AdapterResponseV1.Type => ({
   schema: "orc.adapter.response.v1", observations: [],
   results: [{ key, outcome: { status: "confirmed", value } }]
-}) satisfies typeof AdapterResponseV1.Type
+})
 
 export const seedReviewTask = (store: DispatchStore): void => {
   const task = taskFor(store.homeId)
@@ -49,7 +51,8 @@ export const seedReviewTask = (store: DispatchStore): void => {
 }
 
 if (import.meta.main) {
-  const [home, checkpoint] = process.argv.slice(2)
+  const home = process.argv.at(2)
+  const checkpoint = process.argv.at(3)
   if (home === undefined || (checkpoint !== "before" && checkpoint !== "after")) {
     throw new Error("Expected home and a before or after commit checkpoint")
   }
