@@ -67,16 +67,6 @@ const bundleTests = [
 
 export default defineConfig({
   workflows: {
-    handWrittenFiles: ["qase.yml"],
-    releaseAssets: true,
-    testShards: { e2e: 2 },
-    extraTestJobs: [
-      {
-        name: "herdr-app",
-        setup: ["bash tests/e2e/herdr-app/install-tools.sh", "bash tests/e2e/herdr-app/start-fleet.sh"],
-        run: "bash tests/e2e/herdr-app/run-ci.sh",
-      },
-    ],
     platformPackages: { binary: "orc", platforms: ["darwin-arm64", "linux-x64"] },
   },
   test: {

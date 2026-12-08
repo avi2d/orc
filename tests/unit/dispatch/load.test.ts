@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { skipReason } from "@avi2dg/checks/scripts/test-skips.ts"
+import { skipReason } from "../../lib/test-skips.ts"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

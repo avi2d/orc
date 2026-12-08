@@ -12,6 +12,7 @@ export {
   grabIn,
   takenGrab,
   newGrab,
+  grabbedTaskId,
 } from "./backlog-write"
 
 export {
@@ -88,6 +89,8 @@ export {
   Rebase,
   TaskFileError,
   parseTaskFile,
+  taskFolders,
+  type TaskFolder,
 } from "./task-record"
 export { fullPrUrl, isCalendarDate } from "./task-record-text"
 export type {

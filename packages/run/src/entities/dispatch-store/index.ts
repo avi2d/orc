@@ -3,23 +3,27 @@ import { Data, Effect, FileSystem, Path, Result } from "effect"
 import type { PlatformError } from "effect/PlatformError"
 import { type AttemptReads, attemptRecords, type AttemptWrites, attemptWrites } from "./attempts"
 import { type ObservationReads, observationRecords, type ObservationWrites, observationWrites } from "./observations"
+import { applyLegacySnapshot, type LegacySnapshot } from "./legacy-import"
 import { type CommandReads, commandRecords, type CommandWrites, commandWrites } from "./outbox"
 import { immediateTransaction, sqlite, type StoreResult } from "./result"
 import { taskRecords, type TaskReads, taskWrites, type TaskWrites } from "./records"
+import { type ReviewReads, reviewRecords } from "./reviews"
 import { createDispatchSchema } from "./schema"
 
 export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
 
 export { DispatchStoreError, type StoreResult } from "./result"
 export type { QuestionRecord, TaskRecord } from "./records"
+export type { LegacySnapshot } from "./legacy-import"
 
 
-type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads
+type DispatchReads = TaskReads & AttemptReads & CommandReads & ObservationReads & ReviewReads
 
 export type DispatchTransaction = DispatchReads & TaskWrites & AttemptWrites & CommandWrites & ObservationWrites
 
 export type DispatchStore = DispatchReads & {
   readonly homeId: string
+  readonly importLegacySnapshot: (snapshot: LegacySnapshot) => StoreResult<void>
   readonly transaction: <A>(write: (tx: DispatchTransaction) => StoreResult<A>) => StoreResult<A>
   readonly close: () => void
 }
@@ -29,11 +33,13 @@ const storeOver = (db: Database, homeId: string): DispatchStore => {
     ...taskRecords(db, homeId),
     ...attemptRecords(db, homeId),
     ...commandRecords(db, homeId),
-    ...observationRecords(db)
+    ...observationRecords(db),
+    ...reviewRecords(db, homeId)
   }
   return {
     ...reads,
     homeId,
+    importLegacySnapshot: (snapshot) => applyLegacySnapshot(db, homeId, snapshot),
     transaction: (write) =>
       immediateTransaction(db, (requireTransaction) =>
         write({

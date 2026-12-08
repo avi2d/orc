@@ -297,6 +297,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/dispatch-store/attempts.ts` | The attempt records and the reservations a runner holds |
 | `packages/run/src/entities/dispatch-store/outbox.ts` | The unconfirmed commands, their retry by command key and the results recorded for them |
 | `packages/run/src/entities/dispatch-store/observations.ts` | The latest observation of each kind and object, and the recording of an adapter response |
+| `packages/run/src/entities/dispatch-store/reviews.ts` | The read of a saved review result: the confirmed `review.run` command of the same home whose stored input equals the request and whose result decodes as `ReviewResultV1` |
+| `packages/run/src/entities/dispatch-store/review-schema.ts` | The `completed_reviews_by_head` partial index on `commands` and the SQL conditions that mark a command as a completed review |
 
 ## entities/events
 
@@ -466,6 +468,15 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/quota-source/quota-command.ts` | The run of the configured quota command and the account readings it prints |
 | `packages/run/src/shared/quota-source/subquo.ts` | The decoding of a `subquo.v1` snapshot into account readings |
 | `packages/run/src/shared/quota-source/subquo-program.ts` | The path of the subquo copy installed with orc's npm package |
+
+## shared/review-transitions
+
+| Path | What it holds |
+| --- | --- |
+| `packages/run/src/shared/review-transitions/index.ts` | The entry that exports the review start and result rules and the finding severity mapping |
+| `packages/run/src/shared/review-transitions/requests.ts` | The rules that decide whether a review may start, waits for an answer, a result or reviewer room, or applies a result to the current attempt and commit |
+| `packages/run/src/shared/review-transitions/continuation.ts` | The next step after a review result in `orc` mode and `direct-PR` mode: fix, publish, stop or wait for quota |
+| `packages/run/src/shared/review-transitions/findings.ts` | The mapping of `error`, `warning` and `info` to `blocker`, `major` and `minor`, and the finding identity checks |
 
 ## shared/sandbox
 
