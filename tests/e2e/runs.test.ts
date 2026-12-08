@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Schema } from "effect"
-import type { Database } from "bun:sqlite"
+import { Database } from "bun:sqlite"
 import { openDatabase, recordEvidence, recordRun, recordStep } from "../../packages/run/src/entities/run-history/index"
 
 ensureBundle()
@@ -16,7 +16,7 @@ interface OrcResult {
   readonly stderr: string
 }
 
-const runOrc = async (args: ReadonlyArray<string>, home: string, env: Record<string, string> = {}): Promise<OrcResult> => {
+const startOrc = (args: ReadonlyArray<string>, home: string, env: Record<string, string> = {}) => {
   const proc = Bun.spawn([process.execPath, bundlePath, ...args], {
     stdout: "pipe",
     stderr: "pipe",
@@ -27,7 +27,11 @@ const runOrc = async (args: ReadonlyArray<string>, home: string, env: Record<str
   if (!(stdout instanceof ReadableStream) || !(stderr instanceof ReadableStream)) {
     throw new Error("the orc process has no piped output")
   }
-  const [out, err, exitCode] = await Promise.all([new Response(stdout).text(), new Response(stderr).text(), proc.exited])
+  return { proc, finished: Promise.all([new Response(stdout).text(), new Response(stderr).text(), proc.exited]) }
+}
+
+const runOrc = async (args: ReadonlyArray<string>, home: string, env: Record<string, string> = {}): Promise<OrcResult> => {
+  const [out, err, exitCode] = await startOrc(args, home, env).finished
   return { exitCode, stdout: out, stderr: err }
 }
 
@@ -41,6 +45,22 @@ const RunsDocument = Schema.Struct({
     prLink: Schema.NullOr(Schema.String)
   }))
 })
+
+const TitledRunsDocument = Schema.Struct({
+  runs: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.NullOr(Schema.String) }))
+})
+
+const runOrcWithin = async (args: ReadonlyArray<string>, home: string, deadlineMs: number): Promise<OrcResult | null> => {
+  const { proc, finished } = startOrc(args, home)
+  const outcome = await Promise.race([finished, Bun.sleep(deadlineMs).then(() => null)])
+  if (outcome === null) {
+    proc.kill("SIGKILL")
+    await proc.exited
+    return null
+  }
+  const [out, err, exitCode] = outcome
+  return { exitCode, stdout: out, stderr: err }
+}
 
 const concurrentOpens = 8
 const concurrentOpenRounds = 6
@@ -211,6 +231,82 @@ describe("orc runs", () => {
       const printed = Schema.decodeUnknownSync(Schema.Struct({ runs: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)) }))(JSON.parse(result.stdout))
       expect(Object.keys(printed.runs[0] ?? {}).sort()).toEqual(["branch", "currentStep", "delivery", "endReason", "id", "kind", "machine", "prLink", "project", "questions", "state", "status", "step", "task", "title", "worktree"])
       expect(printed.runs[0]).toMatchObject({ id: "run-1", project: "orc", branch: "orc/x", status: "running", state: "running", currentStep: null })
+    })
+  })
+
+  test("a history page opens no task file of a run outside the page and skips no tied run", async () => {
+    await withHome(async (home) => {
+      const unrelatedTask = join(home, "unrelated-task")
+      expect(Bun.spawnSync(["mkfifo", unrelatedTask]).exitCode).toBe(0)
+      const db = await openDb(home)
+      try {
+        for (const id of ["b", "a", "c"]) {
+          Effect.runSync(recordRun(db, { id, project: "orc", branch: "orc/x", taskFile: join(home, id), status: "succeeded", started: "2026-12-08T00:00:00Z" }))
+        }
+        const insert = db.query("INSERT INTO runs (id, project, branch, task_file, status, started) VALUES (?, ?, ?, ?, ?, ?)")
+        let count = 0
+        for (const size of [10, 1000, 10000]) {
+          db.transaction(() => {
+            while (count < size) {
+              insert.run("old-" + count, "orc", "orc/x", unrelatedTask, "succeeded", "2020-01-01T00:00:00Z")
+              count += 1
+            }
+          })()
+          const first = await runOrcWithin(["runs", "--json", "--local", "--limit", "2"], home, 15_000)
+          expect(first).not.toBeNull()
+          expect(first?.exitCode).toBe(0)
+          expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(first?.stdout ?? "")).runs.map((run) => run.id)).toEqual(["a", "b"])
+        }
+        const next = await runOrc(["runs", "--json", "--local", "--limit", "1", "--after", "b"], home)
+        expect(next.exitCode).toBe(0)
+        expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(next.stdout)).runs.map((run) => run.id)).toEqual(["c"])
+        const [old] = await Promise.all([
+          runOrc(["runs", "--json", "--local", "--limit", "1", "--after", "c"], home),
+          writeFile(unrelatedTask, "Unrelated title\n")
+        ])
+        expect(old.exitCode).toBe(0)
+        expect(Schema.decodeUnknownSync(TitledRunsDocument)(JSON.parse(old.stdout)).runs).toEqual([{ id: "old-0", title: "Unrelated title" }])
+        await rm(unrelatedTask)
+        await writeFile(unrelatedTask, "Unrelated title\n")
+        const all = await runOrc(["runs", "--json", "--local"], home)
+        expect(all.exitCode).toBe(0)
+        expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(all.stdout)).runs).toHaveLength(10003)
+      } finally {
+        db.close()
+      }
+    })
+  }, 60_000)
+
+  test("a page after a run that is gone fails instead of printing an empty history", async () => {
+    await withHome(async (home) => {
+      const db = await openDb(home)
+      try {
+        Effect.runSync(recordRun(db, { id: "kept", project: "orc", branch: "orc/x", taskFile: join(home, "kept"), status: "succeeded", started: "2026-12-08T00:00:00Z" }))
+      } finally {
+        db.close()
+      }
+      const result = await runOrc(["runs", "--json", "--local", "--limit", "20", "--after", "gone"], home)
+      expect(result.exitCode).not.toBe(0)
+      expect(result.stdout).toBe("")
+      expect(result.stderr).toContain("orc: unknown run gone")
+    })
+  })
+
+  test("a page reads a version 3 history instead of refusing the old database", async () => {
+    await withHome(async (home) => {
+      await mkdir(join(home, ".orc"))
+      const db = new Database(join(home, ".orc", "orc.sqlite"), { create: true })
+      try {
+        db.run("CREATE TABLE runs (id TEXT PRIMARY KEY, project TEXT NOT NULL, branch TEXT NOT NULL, task_file TEXT NOT NULL, status TEXT NOT NULL, started TEXT NOT NULL, ended TEXT, pr_link TEXT, end_reason TEXT, sandbox TEXT)")
+        db.run("CREATE TABLE steps (id INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs (id), name TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL, started TEXT NOT NULL, ended TEXT, agent_file TEXT, pi_session_file TEXT)")
+        db.run("INSERT INTO runs (id, project, branch, task_file, status, started) VALUES ('old-run', 'orc', 'orc/x', 'task.md', 'succeeded', '2020-01-01')")
+        db.run("PRAGMA user_version = 3")
+      } finally {
+        db.close()
+      }
+      const result = await runOrc(["runs", "--json", "--local", "--limit", "1"], home)
+      expect(result.exitCode).toBe(0)
+      expect(Schema.decodeUnknownSync(RunsDocument)(JSON.parse(result.stdout)).runs.map((run) => run.id)).toEqual(["old-run"])
     })
   })
 
