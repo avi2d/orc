@@ -3,6 +3,7 @@ import * as BunServices from "@effect/platform-bun/BunServices"
 import { Effect } from "effect"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
 import type { AdapterRequestV1, AdapterResponseV1 } from "../../../packages/run/src/shared/dispatch-contract/index"
+import { answerQuestion } from "../../../packages/run/src/shared/dispatch-rules/index"
 import { type DispatchPlacement, type DispatchRunner, runDispatchBeat } from "../../../packages/run/src/widgets/beat/index"
 import { commit, homeFactory, ok, openStore, taskFor } from "./store-fixture"
 
@@ -96,9 +97,8 @@ test("a lost reply replays the durable enqueue key and batches both reservations
   }
 })
 
-test.each(["rejected", "unsupported"] as const)(
-  "%s enqueue must release its slot instead of stranding the task after an unknown reply",
-  (status) => withStore(async (store) => {
+test("a no-slot rejected enqueue releases its slot and permits another placement after an unknown reply",
+  () => withStore(async (store) => {
     const task = taskFor(store.homeId)
     commit(store, (tx) => { ok(tx.insertTask(task)) })
     const sent: Array<Request> = []
@@ -109,7 +109,7 @@ test.each(["rejected", "unsupported"] as const)(
     const [reserved] = ok(store.listReservations("west"))
     expect(reserved.state).toEqual({ kind: "reserved" })
     expect(ok(store.getTask(task))?.state).toEqual({ kind: "assigned", attemptId: reserved.attemptId })
-    const outcome = { status, reason: "No slot is available for this attempt" }
+    const outcome = { status: "rejected", reason: "No slot is available for this attempt" } as const
     await beat(store, [placement], (_runner, request) => {
       expect(request).toEqual(sent[0])
       return reply(request, unknown, outcome)
@@ -119,6 +119,8 @@ test.each(["rejected", "unsupported"] as const)(
     const waiting = ok(store.getTask(task))
     if (waiting === null) throw new Error("Rejected task disappeared")
     expect(waiting.state).toEqual({ kind: "waiting" })
+    expect(waiting.hold).toBeNull()
+    expect(ok(store.listOpenQuestions())).toEqual([])
     expect(ok(store.getCommand(sent[0].commands[0].key))?.result?.outcome).toEqual(outcome)
     expect(ok(store.listUncertainCommands())).toEqual([])
     let exchanges = 0
@@ -140,6 +142,88 @@ test.each(["rejected", "unsupported"] as const)(
     expect(ok(store.getAttempt(reserved))?.state).toEqual({ kind: "finished", outcome: "failed", reason: outcome.reason })
   })
 )
+
+for (const replay of [false, true]) {
+  test.each([
+    ["rejected", "The executor cannot resolve the checkout"],
+    ["rejected", "The runner does not serve this home"],
+    ["rejected", "The runner cannot prepare the Pueue group"],
+    ["rejected", "Invalid executor enqueue key or input"],
+    ["unsupported", "The executor cannot resolve the checkout"],
+    ["unsupported", "No slot is available for this attempt"]
+  ] as const)(
+    `%s enqueue with "%s" holds for attention instead of reserving again (unknown replay: ${replay})`,
+    (status, reason) => withStore(async (store) => {
+      const task = taskFor(store.homeId)
+      commit(store, (tx) => { ok(tx.insertTask(task)) })
+      const sent: Array<Request> = []
+      if (replay) {
+        await beat(store, [placement], (_runner, request) => {
+          sent.push(request)
+          return reply(request, unknown)
+        })
+      }
+      const outcome = { status, reason }
+      await beat(store, [placement], (_runner, request) => {
+        if (replay) expect(request).toEqual(sent[0])
+        sent.push(request)
+        return reply(request, unknown, outcome)
+      })
+      const command = sent[0].commands[0]
+      if (command.key.attemptId === null) throw new Error("Enqueue has no attempt")
+      expect(ok(store.getAttempt({ ...command.key, attemptId: command.key.attemptId }))?.state).toEqual({
+        kind: "finished", outcome: "failed", reason
+      })
+      expect(ok(store.listReservations("west"))).toEqual([])
+      expect(ok(store.getCommand(command.key))?.result?.outcome).toEqual(outcome)
+      expect(ok(store.listPendingCommands())).toEqual([])
+      expect(ok(store.listUncertainCommands())).toEqual([])
+      const held = ok(store.getTask(task))
+      if (held === null) throw new Error("Rejected task disappeared")
+      expect(held.state).toEqual({ kind: "waiting" })
+      const questions = ok(store.listOpenQuestions())
+      expect(questions).toHaveLength(1)
+      const [question] = questions
+      expect(question).toMatchObject({
+        homeId: task.homeId, taskId: task.taskId, attemptId: null, text: reason, state: { kind: "open" }
+      })
+      expect(held.hold).toEqual({
+        reason, until: null, at: null, repeat: false,
+        questions: [{ questionId: question.questionId, questionRevision: question.questionRevision }]
+      })
+      let exchanges = 0
+      await beat(store, [{ ...placement, taskRevision: held.revision }], (_runner, request) => {
+        exchanges++
+        return reply(request, unknown)
+      })
+      expect(exchanges).toBe(0)
+      expect(ok(store.listReservations("west"))).toEqual([])
+      expect(ok(store.getTask(task))).toEqual(held)
+      expect(ok(store.listOpenQuestions())).toEqual(questions)
+      const answer = {
+        kind: "answer-question", questionId: question.questionId, questionRevision: question.questionRevision, words: "Checkout fixed",
+        key: { ...command.key, attemptId: null, action: "resolve-enqueue-hold" }
+      } as const
+      const answered = answerQuestion(held, held.revision, question, answer, null)
+      if (answered.kind !== "accepted") throw new Error("Rejection hold is not answerable")
+      expect(answered.delivery).toBeNull()
+      expect(answered.task.hold).toBeNull()
+      commit(store, (tx) => {
+        ok(tx.acceptAnswer(answer, "local"))
+        ok(tx.updateTask(held.revision, answered.task))
+      })
+      await beat(store, [{ ...placement, taskRevision: answered.task.revision }], (_runner, request) => {
+        exchanges++
+        expect(request.commands).toHaveLength(1)
+        expect(request.commands[0].key.attemptId).not.toBe(command.key.attemptId)
+        return reply(request, unknown, { status: "confirmed", value: { queueId: "42" } })
+      })
+      expect(exchanges).toBe(1)
+      expect(ok(store.listOpenQuestions())).toEqual([])
+      expect(ok(store.listReservations("west")).map(({ state }) => state)).toEqual([{ kind: "queued", queueId: "42" }])
+    })
+  )
+}
 
 const running = (observedAt: number, questions: ReadonlyArray<{ questionId: string; questionRevision: number; text: string; deadline: number | null }> = []): Reading => ({
   status: "fresh", observedAt, value: { state: "running", queueId: "42", runId: null, questions }

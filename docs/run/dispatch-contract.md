@@ -128,6 +128,11 @@ The SQLite beat takes proposed placements and one executor connection per machin
 It rechecks the task and slot reservations when it writes the attempt and enqueue command in one transaction.
 It sends one batch of queries and commands to each executor with work and makes no request to an idle executor.
 A lost reply leaves the reservation in place and the next pass can resend the same command key and input.
+A rejected or unsupported enqueue finishes the reserved attempt as failed, records the executor's reason, frees its slot, and returns the task to waiting.
+Only a `rejected` result with reason "No slot is available for this attempt" permits another placement without a new hold.
+Every other rejected or unsupported enqueue creates an attention hold and an open question with the executor's reason.
+The hold blocks placement until the question is answered.
+A rejected or unsupported answer stays final without releasing the attempt.
 Only a newer fresh attempt reading can change the observed state or replace the runner's questions.
 The beat sends an answer for the question revision it observed and accepts a confirmation only for that revision.
 

@@ -42,8 +42,19 @@ export const acceptRunnerResult = (
         })
         const task = yield* tx.getTask(key)
         if (task?.state.kind === "assigned" && task.state.attemptId === attempt.attemptId) {
+          const transient = result.outcome.status === "rejected" && result.outcome.reason === "No slot is available for this attempt"
+          const reference = { questionId: `enqueue-${attempt.attemptId}`, questionRevision: 1 }
+          if (!transient) {
+            yield* tx.insertQuestion({
+              schema: "orc.question.v1", homeId: task.homeId, taskId: task.taskId, attemptId: null,
+              ...reference, text: result.outcome.reason, state: { kind: "open" }
+            })
+          }
           yield* tx.updateTask(task.revision, {
-            ...task, revision: task.revision + 1, state: { kind: "waiting" }
+            ...task, revision: task.revision + 1, state: { kind: "waiting" },
+            hold: transient ? task.hold : {
+              reason: result.outcome.reason, until: null, at: null, repeat: false, questions: [reference]
+            }
           })
         }
       }
