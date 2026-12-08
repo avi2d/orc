@@ -12,7 +12,16 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/app/args.ts` | The flag parsing for the orc command |
 | `packages/run/src/app/login-args.ts` | The `orc login` argument parsing |
 | `packages/run/src/app/dispatch-args.ts` | The flag parsing for `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` |
-| `packages/run/src/app/dispatch-cli.ts` | The `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` commands |
+| `packages/run/src/app/dispatch-cli.ts` | The `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` commands, and the choice of the legacy or SQLite backend |
+| `packages/run/src/app/dispatch-backlog-view.ts` | The board view read beside the task list: config, projects, room, events, PR states and beat waits |
+| `packages/run/src/app/dispatch-sqlite.ts` | The staged SQLite entry point for the backlog and attention commands, which the installed CLI does not select |
+| `packages/run/src/app/dispatch-sqlite-records.ts` | The SQLite task and question reads shaped for the board, holds and parked questions |
+| `packages/run/src/app/dispatch-sqlite-write.ts` | The revision-checked task update, the close, the drop and their refusals in SQLite |
+| `packages/run/src/app/dispatch-sqlite-add.ts` | `orc backlog add` in SQLite, with its intake split and new task ids |
+| `packages/run/src/app/dispatch-sqlite-tasks.ts` | The SQLite edit, depend, prioritize, close, landed close, child drop and posted mark |
+| `packages/run/src/app/dispatch-sqlite-hold.ts` | `orc backlog hold` in SQLite and its hold questions |
+| `packages/run/src/app/dispatch-sqlite-answer.ts` | `orc backlog answer` in SQLite and the pending delivery to an assigned task |
+| `packages/run/src/app/dispatch-sqlite-inbox.ts` | The Inbox snapshot from SQLite rows and the answer to an Inbox item |
 | `packages/run/src/app/quota-cli.ts` | The `orc quota` command |
 | `packages/run/src/app/settings-cli.ts` | The `orc app settings` argument parsing, the read of the Orc home files and the validation of a proposed file |
 | `packages/run/src/app/settings-projection.ts` | The settings the Herdr App may see, with credentials, command arguments and raw wait text left out |
@@ -291,7 +300,9 @@ Each path below sits in the run package or the workspace tests that cover it.
 | Path | What it holds |
 | --- | --- |
 | `packages/run/src/entities/dispatch-store/index.ts` | The opening of `dispatch.sqlite` in a home in WAL mode and the store's one synchronous write transaction |
-| `packages/run/src/entities/dispatch-store/schema.ts` | The v1 tables for tasks, attempts, questions, commands and observations and their indexes, the `dispatch_home` table that holds the home ID, and the migration to v1 |
+| `packages/run/src/entities/dispatch-store/schema.ts` | The tables for tasks, attempts, questions, commands and observations and their indexes, the `dispatch_home` table that holds the home ID, and the migration to schema version 2 |
+| `packages/run/src/entities/dispatch-store/cli-schema.ts` | The version 2 display tables for tasks and questions, the `inbox_items` table, and their record schemas |
+| `packages/run/src/entities/dispatch-store/cli-records.ts` | The reads and writes of the task and question display records and the Inbox items |
 | `packages/run/src/entities/dispatch-store/result.ts` | The `DispatchStoreError` and `StoreResult` type, the strict record decoders, the home check, and the `BEGIN IMMEDIATE` transaction and savepoint helpers |
 | `packages/run/src/entities/dispatch-store/records.ts` | The task and question records: their reads, writes and revision checks |
 | `packages/run/src/entities/dispatch-store/attempts.ts` | The attempt records and the reservations a runner holds |
