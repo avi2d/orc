@@ -1,14 +1,9 @@
 import { expect, test } from "bun:test"
-import { writeFile } from "node:fs/promises"
-import { join } from "node:path"
-import { orcOk, runOrc, runnerTimeout, withFixture } from "../runner-helpers"
+import { orcOk, runOrc, runnerTimeout, withFixture, writeOneMachineDispatch } from "../runner-helpers"
 
 test("thread --json lists a hold, its question and answer, a second hold and a note in the order they were said, not grouped by file", async () => {
   await withFixture(async (fixture) => {
-    await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify({
-      machines: [{ name: "linux", slots: 1, start: ["true"] }],
-      quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
-    }))
+    await writeOneMachineDispatch(fixture)
     await orcOk(fixture, ["backlog", "add", "orc", "task.md"])
     await orcOk(fixture, ["backlog", "hold", "orc-1", "--reason", "Choose the format", "--question", "Which format?"])
     await orcOk(fixture, ["backlog", "answer", "orc-1", "question-1=JSON"])

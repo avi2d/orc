@@ -3,13 +3,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { join } from "node:path"
-import { type Fixture, orcOk, runOrc, runnerTimeout, withFixture } from "../runner-helpers"
+import { type Fixture, orcOk, runOrc, runnerTimeout, withFixture, writeOneMachineDispatch } from "../runner-helpers"
 
 const addFirstTask = async (fixture: Fixture): Promise<void> => {
-  await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify({
-    machines: [{ name: "linux", slots: 1, start: ["true"] }],
-    quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
-  }))
+  await writeOneMachineDispatch(fixture)
   await orcOk(fixture, ["backlog", "add", "orc", "task.md"])
 }
 
