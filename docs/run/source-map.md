@@ -259,7 +259,8 @@ Each path below sits in the run package or the workspace tests that cover it.
 | Path | What it holds |
 | --- | --- |
 | `packages/run/src/entities/dispatch-store/index.ts` | The opening of `dispatch.sqlite` in a home in WAL mode and the store's one synchronous write transaction |
-| `packages/run/src/entities/dispatch-store/schema.ts` | The v1 tables for tasks, attempts, questions, commands and observations, their indexes and the `DispatchStoreError` |
+| `packages/run/src/entities/dispatch-store/schema.ts` | The v1 tables for tasks, attempts, questions, commands and observations and their indexes, the `dispatch_home` table that holds the home ID, and the migration to v1 |
+| `packages/run/src/entities/dispatch-store/result.ts` | The `DispatchStoreError` and `StoreResult` type, the strict record decoders, the home check, and the `BEGIN IMMEDIATE` transaction and savepoint helpers |
 | `packages/run/src/entities/dispatch-store/records.ts` | The task and question records: their reads, writes and revision checks |
 | `packages/run/src/entities/dispatch-store/attempts.ts` | The attempt records and the reservations a runner holds |
 | `packages/run/src/entities/dispatch-store/outbox.ts` | The unconfirmed commands, their retry by command key and the results recorded for them |
