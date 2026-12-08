@@ -291,6 +291,9 @@ const namesParkedQuestion = (words: string, questions: ReadonlyArray<ParkedQuest
 }
 
 const answerOn = (id: string, words: string, at: string, expected: ExpectedDecision | undefined, by: AnswerBy) => (fresh: TaskRecord): Effect.Effect<Rewrite<AnswerOutcome>, BacklogError> => {
+  if (fresh.state.kind === "closed") {
+    return Effect.fail(new BacklogError({ detail: id + " is already closed " + fresh.state.closing.outcome }))
+  }
   if (fresh.parked !== null && (!isHeld(fresh) || namesParkedQuestion(words, fresh.parked.questions))) {
     if (expected !== undefined && expected.kind !== "parked") {
       return Effect.fail(new BacklogError({ detail: id + " moved while orc read it, so run the command again" }))

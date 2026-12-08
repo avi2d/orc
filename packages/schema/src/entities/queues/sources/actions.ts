@@ -1,10 +1,11 @@
 import { Config, Context, Duration, Effect, Layer, Option, Schema } from "effect";
 import { CommandRunner } from "../../../shared/lib";
 import { type Decoded, decodeJson } from "../../../shared/lib";
-import { type Failed, failureOf, ok, type Outcome, type Reading } from "../../../shared/lib";
+import { type Failed, failureOf, ok, type Outcome } from "../../../shared/lib";
 import { runDecoded, stamped } from "../../../shared/lib";
 import { selector } from "../../../shared/config";
 import { activeRunStatuses } from "../contract/queues";
+import type { SnapshotReading } from "./ci-runs";
 
 export const ActionRun = Schema.Struct({
   databaseId: Schema.Int,
@@ -57,7 +58,8 @@ export const activeRuns = (outcomes: ReadonlyArray<Outcome<ReadonlyArray<ActionR
 
 export interface ActionsReading {
   readonly repo: string;
-  readonly read: Effect.Effect<Reading<ReadonlyArray<ActionRun>>>;
+  readonly fromSnapshot?: true;
+  readonly read: Effect.Effect<SnapshotReading<ReadonlyArray<ActionRun>>>;
 }
 
 export class ActionsSource extends Context.Service<ActionsSource, ActionsReading>()("orc-dash/ActionsSource") {}

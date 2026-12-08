@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { outcomeOf } from "../../shared/lib";
 import type { Reading } from "../../shared/lib";
 import { ActionRun } from "../../entities/queues";
-import type { CiReport } from "../../entities/queues";
+import { CiReport } from "../../entities/queues";
 import { PueueStatus } from "../../entities/queues";
 import { accountStandings, orcQuotaUnreadCauses, QuotaProviderState, QuotaWindow, shownQuotaProviders } from "../../entities/session-quota";
 
@@ -252,28 +252,8 @@ export const QueuesCodec = Schema.Struct({
   actions: Schema.Struct({ repo: Schema.String, runs: Schema.Option(outcomeOf(Schema.Array(ActionRun))) }),
 });
 
-const JobSpan = Schema.Struct({ startedAt: Instant, endedAt: Schema.UndefinedOr(Instant) });
-
-const CiReportCodec = Schema.Struct({
-  repos: Schema.Array(Schema.String),
-  runs: Schema.Array(
-    Schema.Struct({
-      repo: Schema.String,
-      id: Schema.Finite,
-      workflow: Schema.String,
-      branch: Schema.UndefinedOr(Schema.String),
-      createdAt: Instant,
-      updatedAt: Instant,
-      status: Schema.Literals(["waiting", "running", "done"]),
-      conclusion: Schema.UndefinedOr(Schema.String),
-      jobs: Schema.UndefinedOr(JobSpan),
-    }),
-  ),
-  failures: Schema.Array(Schema.Struct({ repo: Schema.String, failure: Failed })),
-});
-
 export const CiCodec: Schema.Codec<Reading<CiReport>, unknown> = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("ok"), value: CiReportCodec, capturedAt: Instant }),
+  Schema.Struct({ kind: Schema.Literal("ok"), value: CiReport, capturedAt: Instant }),
   Schema.Struct({ kind: Schema.Literal("unreachable"), reason: Schema.String, capturedAt: Instant }),
   Schema.Struct({ kind: Schema.Literal("invalid"), issue: Schema.String, capturedAt: Instant }),
 ]);

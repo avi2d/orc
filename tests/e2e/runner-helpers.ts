@@ -196,6 +196,13 @@ export const queuedEnv = async (fixture: Fixture): Promise<string | null> => {
 
 export const orcThere = (home: string): ReadonlyArray<string> => ["sh", "-c", "ORC_HOME='" + home + "' exec \"$0\" '" + binPath + "' \"$@\"", process.execPath]
 
+export const writeOneMachineDispatch = async (fixture: Fixture): Promise<void> => {
+  await writeFile(join(fixture.home, "backlog", "dispatch.json"), JSON.stringify({
+    machines: [{ name: "linux", slots: 1, start: ["true"] }],
+    quota: { provider: "acme", command: ["orc-quota"], accounts: [{ name: "main", kind: "none" }], floorPercent: 15 }
+  }))
+}
+
 export const resultJson = async (fixture: Fixture, task: string, through: ReadonlyArray<string> = []): Promise<unknown> =>
   JSON.parse(await orcOk(fixture, ["runner", "result", task, "--json", ...through]))
 

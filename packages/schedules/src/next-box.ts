@@ -1,6 +1,6 @@
 import { DateTime } from "effect";
 import type { NextRow, NextSource, NextUp } from "@avi2dg/orc-schema";
-import { type Block, countdown, ellipsize, failureLines, type Line, machineWidthOf, padEnd, sentence, span, withinRoom } from "@avi2dg/orc-ui";
+import { ageText, type Block, countdown, ellipsize, failureLines, type Line, machineWidthOf, padEnd, sentence, span, withinRoom } from "@avi2dg/orc-ui";
 
 const longestCountdown = 6;
 const whenWidth = "every ".length + longestCountdown + 1;
@@ -24,14 +24,18 @@ const plainWords: Readonly<Record<NextSource["kind"], string>> = {
   task: "dated items",
 };
 
-const sourceLines = (source: NextSource, width: number): Block => {
+const sourceLines = (source: NextSource, now: DateTime.Utc, width: number): Block => {
   const label = (words: string): string => (source.machine === undefined ? words : `${words} ${source.machine}`);
   const unread = source.unread.map((failure) => failure.repo.slice(failure.repo.lastIndexOf("/") + 1));
   const unreadLines = unread.length === 0 ? [] : sentence(`! schedules of ${unread.join(", ")} not read`, "warning", width);
   switch (source.state.kind) {
     case "listed":
-    case "empty":
-      return unreadLines;
+    case "empty": {
+      if (source.staleAt === undefined) return unreadLines;
+      const age = ageText(Math.max(0, DateTime.toEpochMillis(now) - DateTime.toEpochMillis(source.staleAt)) / 1000);
+      const name = source.kind === "task" ? label("Task schedule snapshot for") : "Workflow schedule snapshot";
+      return [...sentence(`${name} is stale (${age} old)`, "warning", width), ...unreadLines];
+    }
     case "pending":
       return [[span(padEnd("\u2026", whenWidth), "muted"), span(ellipsize(`reading the ${label(plainWords[source.kind])}\u2026`, width - whenWidth), "muted")]];
     case "unreachable":
@@ -52,7 +56,7 @@ const quietLine = (rows: ReadonlyArray<NextRow>, width: number): Line => [
 
 // What a source could not say stays in sight, so a long list gives way to it, while the closing quiet line gives way to the list.
 export const nextLines = (next: NextUp, now: DateTime.Utc, width: number, room: number): Block => {
-  const notes = [...(next.pending ? sentence("reading the schedules\u2026", "muted", width) : []), ...next.sources.flatMap((source) => sourceLines(source, width))];
+  const notes = [...(next.pending ? sentence("reading the schedules\u2026", "muted", width) : []), ...next.sources.flatMap((source) => sourceLines(source, now, width))];
   const machineWidth = machineWidthOf(next.rows.map((row) => row.machine));
   const rows = next.rows.map((row) => nextRowLine(row, now, width, machineWidth));
   const kept = withinRoom([], rows, Math.max(0, room - notes.length), "schedules");
