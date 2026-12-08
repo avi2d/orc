@@ -25,7 +25,6 @@ const fixture = (fault?: Fault, finish: Effect.Effect<void> = Effect.void) => {
     JSON.stringify([homeId, taskId, attemptId, action])
   let acceptanceCalls = 0
   let pi = 0
-  let quota = 0
   const receipts: ReviewReceipts = {
     accept: (review) => Effect.suspend((): ReturnType<ReviewReceipts["accept"]> => {
       acceptanceCalls++
@@ -48,8 +47,8 @@ const fixture = (fault?: Fault, finish: Effect.Effect<void> = Effect.void) => {
       return fault === undefined ? Effect.void : Effect.fail(new ReviewProofUnavailable())
     })
   }
-  const run: ReviewRunner = () => Effect.sync(() => { quota++; pi++ }).pipe(Effect.andThen(finish), Effect.as(result))
-  return { handle: () => makeReviewAdapter({ receipts, run }), calls: () => ({ acceptance: acceptanceCalls, pi, quota }) }
+  const run: ReviewRunner = () => Effect.sync(() => { pi++ }).pipe(Effect.andThen(finish), Effect.as(result))
+  return { handle: () => makeReviewAdapter({ receipts, run }), calls: () => ({ acceptance: acceptanceCalls, pi }) }
 }
 
 const retry = batch([command])
@@ -62,7 +61,7 @@ test("replays the durable review result when saving it succeeded but the reply w
   const second = await Effect.runPromise(runner.handle()(retry))
   expect(second.results).toEqual([confirmed])
   expect(await Effect.runPromise(decodeAdapterResponse(JSON.stringify(second)))).toEqual(second)
-  expect(runner.calls()).toEqual({ acceptance: 2, pi: 1, quota: 1 })
+  expect(runner.calls()).toEqual({ acceptance: 2, pi: 1 })
 })
 
 test.each([
@@ -75,10 +74,10 @@ test.each([
     expect(response.results[0]?.key).toEqual(key)
     expect(response.results[0]?.outcome.status).toBe("unknown")
   }
-  expect(runner.calls()).toEqual({ acceptance: 2, pi: starts, quota: starts })
+  expect(runner.calls()).toEqual({ acceptance: 2, pi: starts })
 })
 
-test("a repeat while the accepted review is running does not start Pi or read quota again", async () => {
+test("a repeat while the accepted review is running does not invoke the runner again", async () => {
   await Effect.runPromise(Effect.gen(function*() {
     const started = yield* Deferred.make<void>()
     const release = yield* Deferred.make<void>()
@@ -89,7 +88,7 @@ test("a repeat while the accepted review is running does not start Pi or read qu
     expect(pending.results[0]?.outcome.status).toBe("unknown")
     yield* Deferred.succeed(release, undefined)
     expect((yield* Fiber.join(first)).results).toEqual([confirmed])
-    expect(runner.calls()).toEqual({ acceptance: 2, pi: 1, quota: 1 })
+    expect(runner.calls()).toEqual({ acceptance: 2, pi: 1 })
   }))
 })
 
@@ -103,10 +102,10 @@ test("binds the review input to its key and allows another request in the same a
   expect(results[1]?.outcome.status).toBe("rejected")
   expect(results[2]).toEqual({ ...confirmed, key: anotherKey })
   expect(results[3]).toEqual(confirmed)
-  expect(runner.calls()).toEqual({ acceptance: 4, pi: 2, quota: 2 })
+  expect(runner.calls()).toEqual({ acceptance: 4, pi: 2 })
 })
 
-test("empty, unsupported, and invalid work never reaches receipts, quota, or Pi", async () => {
+test("empty, unsupported, and invalid work never reaches receipts or the runner", async () => {
   const runner = fixture()
   const handle = runner.handle()
   expect(await Effect.runPromise(handle(batch()))).toEqual({ schema: "orc.adapter.response.v1", results: [], observations: [] })
@@ -122,5 +121,5 @@ test("empty, unsupported, and invalid work never reaches receipts, quota, or Pi"
   expect(results.map(({ outcome }) => outcome.status)).toEqual(["unsupported", "rejected", "rejected", "rejected", "rejected"])
   expect(observations[0]?.reading.status).toBe("unsupported")
   expect(Exit.isFailure(await Effect.runPromiseExit(handle(retry.replace("orc.adapter.request.v1", "orc.adapter.request.v2"))))).toBe(true)
-  expect(runner.calls()).toEqual({ acceptance: 0, pi: 0, quota: 0 })
+  expect(runner.calls()).toEqual({ acceptance: 0, pi: 0 })
 })
