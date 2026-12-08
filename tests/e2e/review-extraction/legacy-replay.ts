@@ -120,7 +120,7 @@ export const legacyReplay = async (
       git: "git", runId: "scripted-replay", branch: "refs/heads/replay", started: "", taskPath: join(runDir, "task.md"),
       agent: { ...reviewer, kind: "implementer" }, fixer: { ...reviewer, kind: "fixer" },
       instructions: null, sandbox: "none", machine: null,
-      asks: { runDir, askDir: runDir, extensionFile: "", waitSeconds: 0, priorOpen: [],
+      asks: { runDir, askDir: runDir, extensionFile: "", waitSeconds: 0, priorOpen: [], executor: null,
         state: { next: 1, asked: null, timedOut: null, asks: [], recorded: new Set(), corrected: new Map(), correctionsSent: 0 } },
       delivery: { kind: "direct-PR", opener, reviewers }
     }
