@@ -185,14 +185,20 @@ describe("orc bin", () => {
         "exit 2"
       ].join("\n") + "\n")
 
-      await writeFile(join(fakeBin, "nono"), [
-        "#!/bin/sh",
-        "echo 'stopped before any sandbox' >&2",
-        "cp -R \"$(cat \"$(dirname \"$0\")/rpc-cwd\")/session/agent\" \"$(dirname \"$0\")/agent-copy\"",
-        "exit 1"
-      ].join("\n") + "\n")
-
+      await writeFile(join(fakeBin, "nono"), "#!/bin/sh\necho 'stopped before any sandbox' >&2\nexit 1\n")
       await chmod(join(fakeBin, "nono"), 0o755)
+      // Orc removes the unpublished run folder when the run fails, so the Pi folder is copied while the run still holds it.
+      const realGit = Bun.which("git")
+      if (realGit === null) throw new Error("git is not on PATH")
+      await writeFile(join(fakeBin, "git"), [
+        "#!/bin/sh",
+        "dir=$(dirname \"$0\")",
+        "if [ \"$1\" = config ] && [ \"$2\" = --file ] && [ ! -e \"$dir/agent-copy\" ]; then",
+        "  cp -R \"$(cat \"$dir/rpc-cwd\")/session/agent\" \"$dir/agent-copy\"",
+        "fi",
+        "exec '" + realGit.replace(/'/g, "'\\''") + "' \"$@\""
+      ].join("\n") + "\n")
+      await chmod(join(fakeBin, "git"), 0o755)
       const orcHome = join(home, "orc")
       const result = await runOrc(["run", "task.md", "--branch", "orc/test", "--sandbox", "nono"], dir, loginEnv(home, fakeBin))
       expect(result.stderr).toContain("the sandbox failed to start")
