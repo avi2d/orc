@@ -65,6 +65,7 @@ Adapters keep credentials out of messages and obtain them when they call a servi
 Both repository adapters answer `{kind: "proposal", objectId}`.
 The object ID is the provider's proposal URL, opaque to core readers.
 A fresh or stale proposal reading carries a `ProposalV1` value.
+The decoder rejects a proposal value with any field beyond those below.
 
 | Field | Value |
 | --- | --- |
