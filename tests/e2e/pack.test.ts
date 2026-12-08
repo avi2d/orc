@@ -341,6 +341,7 @@ const expectedFiles = [
   "src/shared/lib/one-line.ts",
   "src/shared/lib/run-id.ts",
   "src/features/running-a-task/run-boundary.ts",
+  "src/features/running-a-task/run-checkpoints.ts",
   "src/features/running-a-task/run-loop.ts",
   "src/features/running-a-task/run-ops.ts",
   "src/features/running-a-task/run-place.ts",

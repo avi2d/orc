@@ -300,6 +300,14 @@ const reviewWaitOf = (
 
 type VerifiedBoundary = Effect.Success<ReturnType<typeof verifyRunBoundary>>
 
+const stepWithoutSession = (boundary: VerifiedBoundary | undefined, skipImplement: boolean, carriedImplement: { readonly file: string } | null, fixCarry: FixCarry): { readonly name: string; readonly attempt: number } | null =>
+  boundary?.changes != null && ((!skipImplement && carriedImplement === null) || (boundary.step.name === "fix" && fixCarry.sessionFile === null))
+    ? boundary.step
+    : null
+
+const checksStillHold = (boundary: VerifiedBoundary | undefined, lastChecks: { readonly started: string } | undefined, fixes: ReadonlyArray<{ readonly ended: string }>): boolean =>
+  boundary == null || (boundary.step.name !== "rebase" && lastChecks !== undefined && fixes.every((fix) => fix.ended < lastChecks.started))
+
 export const buildResumePlan = (db: Database, run: HistoryRun, boundary?: VerifiedBoundary): Effect.Effect<ResumePlan, OrcRunError> =>
   Effect.gen(function*() {
     const answers = run.answers ?? []
@@ -319,16 +327,15 @@ export const buildResumePlan = (db: Database, run: HistoryRun, boundary?: Verifi
     const replaysSendBack = sentBackAnswersOf(pendingAnswers).length > 0
     const fixCarry = yield* fixCarryOf(run, progress, replaysSendBack || isNewHoldRelease(pendingAnswers))
     const skipImplement = progress.implementPassed && !replaysSendBack
-    if (boundary?.changes != null && ((!skipImplement && carriedImplement === null) || (boundary.step.name === "fix" && fixCarry.sessionFile === null))) {
-      return yield* refuse("orc: cannot resume " + prior.id + ": " + boundary.step.name + " step " + boundary.step.attempt.toString() + " left uncommitted changes but its session cannot be carried")
+    const stranded = stepWithoutSession(boundary, skipImplement, carriedImplement, fixCarry)
+    if (stranded !== null) {
+      return yield* refuse("orc: cannot resume " + prior.id + ": " + stranded.name + " step " + stranded.attempt.toString() + " left uncommitted changes but its session cannot be carried")
     }
     const inherited = skipImplement
       ? yield* inheritedCompletion(db, run, progress.priorId, fixCarry.storedFixes)
       : { inheritedRounds: [], inheritedFixes: [] }
     const lastChecks = inherited.inheritedRounds.at(-1)
-    const skipChecks = skipImplement && progress.checksComplete && (boundary == null || (
-      boundary.step.name !== "rebase" && lastChecks !== undefined && inherited.inheritedFixes.every((fix) => fix.ended < lastChecks.started)
-    ))
+    const skipChecks = skipImplement && progress.checksComplete && checksStillHold(boundary, lastChecks, inherited.inheritedFixes)
     const implementSafe = yield* retainedSessionIsSafe(run, priorDir, progress.implementSource, carriedImplement?.file ?? null)
     const fixSafe = yield* retainedSessionIsSafe(run, priorDir, progress.fixSource, fixCarry.sessionFile)
     return {

@@ -162,6 +162,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/features/running-a-task/agent-failure.ts` | The reason a step's Pi exit or error reply gives, with the step, the account and the sign-in need |
 | `packages/run/src/features/running-a-task/run-resume.ts` | The prior run's session and passed steps a resume starts from |
 | `packages/run/src/features/running-a-task/run-boundary.ts` | The attempt checkpoints a run records as each step starts and ends, the branch claim, and the check of a checkpoint before a resume |
+| `packages/run/src/features/running-a-task/run-checkpoints.ts` | The checkpoint callbacks a run records into its history, and the failed-run report |
 | `packages/run/src/features/running-a-task/checks.ts` | The check commands `.no-mistakes.yaml` names and their run in the copy |
 | `packages/run/src/features/running-a-task/run-folders.ts` | A run's folders, its copy of the task text from a file or from an executor receipt and the instructions file `--instructions` names |
 | `packages/run/src/features/running-a-task/history-write.ts` | The history checkpoints a run records as each step starts and ends |

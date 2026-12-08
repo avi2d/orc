@@ -16,11 +16,8 @@ const killGroup = (pid: number) => {
 
 test("orc run names an interrupted implement step instead of replaying edits in its copy", async () => {
   await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
-    const pi = join(fakeBin, "pi")
     const trace = join(fakeBin, "trace")
-    await rename(pi, pi + "-fixture")
-    await writeScript(pi, [
-      'if [ "$1" != -p ]; then exec "$0-fixture" "$@"; fi',
+    await stubPi(fakeBin, [
       'if test -f "$TRACE"; then printf replay >> "$TRACE"; exit 42; fi',
       'printf edits > task-output',
       'printf edited > "$TRACE.pending" && mv "$TRACE.pending" "$TRACE"',
@@ -49,6 +46,18 @@ test("orc run names an interrupted implement step instead of replaying edits in 
     }
   })
 }, 40_000)
+
+const stubPi = async (fakeBin: string, lines: ReadonlyArray<string>) => {
+  const pi = join(fakeBin, "pi")
+  await rename(pi, pi + "-fixture")
+  await writeScript(pi, ['if [ "$1" != -p ]; then exec "$0-fixture" "$@"; fi', ...lines])
+}
+
+const expectMovedCopyRefused = async (repo: string, flags: ReadonlyArray<string>, env: Record<string, string>) => {
+  const retry = await runOrc(["run", ...flags], repo, env)
+  expect(retry.exitCode).toBe(1)
+  expect(retry.stderr).toContain("copy or commit no longer matches")
+}
 
 const interceptGit = async (fakeBin: string, lines: ReadonlyArray<string>) => {
   const realGit = Bun.which("git")
@@ -202,9 +211,7 @@ test("orc run refuses a lost dirty checkpoint instead of accepting its unchanged
     await rm(copy, { recursive: true })
     expect(git(repo, ["worktree", "list", "--porcelain"], env)).toContain("prunable")
 
-    const retry = await runOrc(["run", ...flags], repo, env)
-    expect(retry.exitCode).toBe(1)
-    expect(retry.stderr).toContain("copy or commit no longer matches")
+    await expectMovedCopyRefused(repo, flags, env)
     expect(git(repo, ["rev-parse", branch], env)).toBe(head)
   })
 }, 40_000)
@@ -219,9 +226,7 @@ test("orc run refuses a different live prunable copy instead of adopting its bra
     await unlink(join(copy, ".git"))
     expect(git(repo, ["worktree", "list", "--porcelain"], env)).toContain("prunable")
 
-    const retry = await runOrc(["run", ...flags], repo, env)
-    expect(retry.exitCode).toBe(1)
-    expect(retry.stderr).toContain("copy or commit no longer matches")
+    await expectMovedCopyRefused(repo, flags, env)
     expect(existsSync(join(copy, "greeting.txt"))).toBe(true)
     expect(git(repo, ["worktree", "list", "--porcelain"], env)).toContain(copy)
   })
@@ -229,11 +234,8 @@ test("orc run refuses a different live prunable copy instead of adopting its bra
 
 test("orc run retries a recorded failure on the same commit but not after the branch moves", async () => {
   await withNoSandboxFixture(async ({ repo, fakeBin, env }) => {
-    const pi = join(fakeBin, "pi")
     const trace = join(fakeBin, "trace")
-    await rename(pi, pi + "-fixture")
-    await writeScript(pi, [
-      'if [ "$1" != -p ]; then exec "$0-fixture" "$@"; fi',
+    await stubPi(fakeBin, [
       'printf "called\\n" >> "$TRACE"',
       "exit 3"
     ])

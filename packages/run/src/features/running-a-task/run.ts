@@ -11,15 +11,14 @@ import { defaultToolchainResolver, type ToolchainResolver, withInstallFolders, w
 import { type Checkout, openCheckout, parseRefuseMarkers } from "../../entities/task-copy/index"
 import { formatRefresh, refreshCheckout } from "../../entities/task-copy/index"
 import { OrcRunError, withRunActivity } from "../../shared/lib/index"
-import { firstImplementerForBranch, historyFailure, markRunStopped, openDatabase, openQuestionsForRun, orcHomeDir, resumePriorRun, runById, stoppedEndReason, updateStep } from "../../entities/run-history/index"
-import { stepsForRun } from "../../entities/run-history/index"
+import { firstImplementerForBranch, historyFailure, markRunStopped, openDatabase, openQuestionsForRun, orcHomeDir, resumePriorRun, runById, stoppedEndReason } from "../../entities/run-history/index"
 import { buildResumePlan, resolveSandboxKind, resolveTaskFile } from "./run-resume"
-import { deliveryCheckpoints, finishRun, recordChecksDone, recordChecksStart, recordFixDone, recordFixStart, recordHandoverEvidence, recordImplementDone, recordOpenAsks, recordOpenQuestion, recordImplementStart, recordResumePublish, recordStepSession } from "./history-write"
-import { failedReport, writeEvidence, writeHandover, writeReport, type HistoryRun, type OrcRunCommit, type OrcRunReport } from "./run-record"
-import { longSessionWarning, type LongSessionCounts } from "../../entities/agent/index"
+import { finishRun, recordHandoverEvidence, recordOpenAsks, recordResumePublish } from "./history-write"
+import { failRun, runCheckpoints, type DurableRun, type RunProgress } from "./run-checkpoints"
+import { writeEvidence, writeHandover, writeReport, type HistoryRun, type OrcRunReport } from "./run-record"
 import { runFull } from "./run-loop"
 import { claimedMachineName } from "./run-place"
-import type { AgentStep, ReviewTurns, RunCheckpoints, SandboxOps } from "./run-ops"
+import type { ReviewTurns, SandboxOps } from "./run-ops"
 import { type ReportOutcome, type ReportRun, runReport } from "./report-run"
 import { runDirFor, type ReportKind } from "../../entities/backlog/index"
 import type { QuestionAnswer } from "../../entities/review-gate/index"
@@ -335,106 +334,23 @@ interface RunEnd {
   readonly stopped: string | null
 }
 
-interface DurableRun {
-  readonly boundaries: ReturnType<typeof runBoundaries>
-  readonly prepare: Effect.Effect<void, OrcRunError>
-  readonly priorBoundary: Effect.Success<ReturnType<typeof verifyRunBoundary>>
-}
-
 export const runWithHistory = (db: Database, run: HistoryRun, ops: SandboxOps, durable?: DurableRun): Effect.Effect<OrcRunReport, OrcRunError> =>
   Effect.gen(function*() {
     const resume = yield* buildResumePlan(db, run, durable?.priorBoundary)
     const initialBoundary = durable === undefined ? undefined : yield* durable.boundaries.initial(durable.priorBoundary)
     yield* recordResumePublish(db, run, resume, initialBoundary)
-    let implementLong: { readonly counts: LongSessionCounts; readonly commits: Array<OrcRunCommit>; readonly sessionFile: string | null } | null = null
-    let lastStep: AgentStep = { name: "implement", attempt: 1 }
-    const boundary = (name: Parameters<ReturnType<typeof runBoundaries>["start"]>[0]["name"], attempt = 1) => ({
-      start: durable?.boundaries.start({ name, attempt }) ?? Effect.void,
-      done: durable?.boundaries.done({ name, attempt }) ?? Effect.void
-    })
-    const delivery = deliveryCheckpoints(db, run)
-    const checkpoints: RunCheckpoints = {
-      rebase: (work) => boundary("rebase").start.pipe(Effect.andThen(work), Effect.tap(() => boundary("rebase").done)),
-      ...delivery,
-      publicationStart: durable?.boundaries.publicationStart ?? Effect.void,
-      reviewStart: (reviewer, attempt, started) => boundary("review", attempt).start.pipe(Effect.andThen(delivery.reviewStart(reviewer, attempt, started))),
-      reviewDone: (reviewer, attempt, outcome, started, ended) => delivery.reviewDone(reviewer, attempt, outcome, started, ended).pipe(Effect.andThen(boundary("review", attempt).done)),
-      pullRequestStart: (started) => boundary("pr").start.pipe(Effect.andThen(delivery.pullRequestStart(started))),
-      pullRequestDone: (record) => delivery.pullRequestDone(record).pipe(Effect.andThen(record.status === "opened" ? boundary("pr").done : Effect.void)),
-      implementStart: (started) => {
-        lastStep = { name: "implement", attempt: 1 }
-        return boundary("implement").start.pipe(Effect.andThen(recordImplementStart(db, run, started, resume.implementSessionFile ?? undefined)))
-      },
-      implementSession: (file) => recordStepSession(db, run.runId, "implement", 1, file),
-      implementDone: (outcome, started, ended) => Effect.gen(function*() {
-        yield* recordImplementDone(db, run, { agentPath: run.agent.path, sessionFile: outcome.sessionFile, tokens: outcome.tokens, commits: outcome.commits, sessionSize: outcome.sessionSize, implementPassed: outcome.completed }, started, ended)
-        yield* boundary("implement").done
-        if (outcome.sessionSize !== null && longSessionWarning(outcome.sessionSize) !== null) {
-          implementLong = { counts: outcome.sessionSize, commits: [...outcome.commits], sessionFile: outcome.sessionFile }
-          const provisional: OrcRunReport = {
-            runId: run.runId,
-            runDir: run.runDir,
-            branch: run.branch,
-            agentPath: run.agent.path,
-            agentSource: run.agent.source,
-            model: run.agent.model,
-            sessionId: outcome.sessionId,
-            sessionFile: outcome.sessionFile,
-            commits: [...outcome.commits],
-            tokens: outcome.tokens,
-            sessionSize: outcome.sessionSize,
-            completed: false,
-            markerVerified: outcome.markerVerified,
-            implementPassed: outcome.completed,
-            checksRounds: null,
-            fixes: [],
-            fixAttempts: 0,
-            prLink: null,
-            endReason: outcome.endReason
-          }
-          yield* writeHandover(run, provisional).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(null)))
-        }
-      }),
-      checksRoundStart: (round, started) => boundary("checks", round).start.pipe(Effect.andThen(recordChecksStart(db, run.runId, round, started))),
-      checksRoundDone: (round) => recordChecksDone(db, run.runId, round).pipe(Effect.andThen(boundary("checks", round.round).done)),
-      fixStart: (attempt, started) => {
-        lastStep = { name: "fix", attempt }
-        return boundary("fix", attempt).start.pipe(Effect.andThen(recordFixStart(db, run.runId, attempt, run.fixer, started, attempt === 1 || attempt <= resume.inheritedFixes.length ? resume.fixSessionFile ?? undefined : undefined)))
-      },
-      fixSession: (attempt, file) => recordStepSession(db, run.runId, "fix", attempt, file),
-      fixDone: (fix) => recordFixDone(db, run.runId, fix).pipe(Effect.andThen(boundary("fix", fix.attempt).done)),
-      questionAsked: (step, question) => recordOpenQuestion(db, run.runId, step, question)
-    }
-    const endFailed = (reason: string) =>
-      Effect.gen(function*() {
-        yield* (durable?.boundaries.failed ?? Effect.void).pipe(Effect.catchTag("OrcRunError", (error) => Console.log(error.message)))
-        const existing = yield* stepsForRun(db, run.runId).pipe(Effect.catchTag(["SchemaError", "SqliteFailure"], () => Effect.succeed([] as ReadonlyArray<{ readonly name: string; readonly status: string; readonly attempt: number }>)))
-        const now = new Date().toISOString()
-        for (const step of existing) {
-          if (step.status === "running") {
-            yield* updateStep(db, run.runId, step.name, step.attempt, { status: "failed", ended: now }).pipe(Effect.catchTag(["SchemaError", "SqliteFailure"], () => Effect.succeed(false)))
-          }
-        }
-        if (!existing.some((step) => step.name === "implement")) {
-          yield* recordImplementDone(db, run, { agentPath: run.agent.path, sessionFile: null, tokens: null, commits: null, sessionSize: null, implementPassed: false }, run.started, now).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        }
-        const baseFailed = failedReport(run, reason)
-        const failed = implementLong === null ? baseFailed : { ...baseFailed, sessionSize: implementLong.counts, commits: implementLong.commits, sessionFile: implementLong.sessionFile }
-        yield* writeEvidence(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        yield* writeReport(run, failed).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        yield* finishRun(db, run, failed, new Date().toISOString()).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
-        return failed
-      })
+    const progress: RunProgress = { implementLong: null, lastStep: { name: "implement", attempt: 1 } }
+    const checkpoints = runCheckpoints(db, run, resume, durable, progress)
     const ended = yield* (durable?.prepare ?? Effect.void).pipe(
       Effect.andThen(runFull(run, ops, resume, checkpoints)),
       Effect.map((report): RunEnd => ({ report, stopped: null })),
       Effect.catchTags({
-        OrcRunError: (error) => endFailed(error.message).pipe(Effect.map((report): RunEnd => ({ report, stopped: null }))),
-        RunStopped: (stopped) => endFailed(stopped.reason).pipe(Effect.map((report): RunEnd => ({ report, stopped: stopped.reason })))
+        OrcRunError: (error) => failRun(db, run, durable, progress, error.message).pipe(Effect.map((report): RunEnd => ({ report, stopped: null }))),
+        RunStopped: (stopped) => failRun(db, run, durable, progress, stopped.reason).pipe(Effect.map((report): RunEnd => ({ report, stopped: stopped.reason })))
       }),
       Effect.onInterrupt(() => markRunStopped(db, run.runId, new Date().toISOString(), stoppedEndReason))
     )
-    yield* recordOpenAsks(checkpoints.questionAsked, run.asks, lastStep, []).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
+    yield* recordOpenAsks(checkpoints.questionAsked, run.asks, progress.lastStep, []).pipe(Effect.catchTag("OrcRunError", () => Effect.succeed(undefined)))
     const report = ended.report
     yield* writeEvidence(run, report)
     yield* writeReport(run, report)
