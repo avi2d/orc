@@ -7,6 +7,7 @@
     "./review-input": "./src/entities/review-input/index.ts"
   },
   "dependencies": {
+    "@avi2dg/orc-schema": "workspace:*",
     "effect": "4.1.6"
   }
 }
