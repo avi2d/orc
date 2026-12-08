@@ -61,8 +61,9 @@ test.skipIf(process.platform !== "linux")("a locked obsolete hold does not hide 
       lock.stdin.end()
       await exited
     }
-    await orcOk(fixture, ["backlog", "drop", "orc-1", "duplicate"])
-    expect(JSON.parse(await readFile(join(folder, id + ".json"), "utf8")).state.kind).toBe("withdrawn")
+    const again = await runOrc(fixture, ["backlog", "drop", "orc-1", "duplicate"])
+    expect({ code: again.exitCode, error: again.stderr.trim() }).toEqual({ code: 1, error: "orc: orc-1 is already closed dropped" })
+    expect(JSON.parse(await readFile(join(folder, id + ".json"), "utf8")).state.kind).toBe("open")
     const queue = JSON.parse(await orcOk(fixture, ["attention", "--json"]))
     expect(queue.items.map((entry: { id: string }) => entry.id)).toEqual([warning])
   })

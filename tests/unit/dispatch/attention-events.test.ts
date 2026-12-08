@@ -8,9 +8,9 @@ import { Effect, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
-import { answerItem, openItem, openItems, routeTaskItems } from "../../../packages/run/src/entities/attention/attention"
+import { answerItem, openItem, openItems, readAttention, routeTaskItems } from "../../../packages/run/src/entities/attention/attention"
 import { openRunDeaths } from "../../../packages/run/src/entities/attention/beat-items"
-import { addTask, claimTask, closeStartedTask, writeTaken, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
+import { addTask, claimTask, closeStartedTask, listTasks, writeTaken, type TaskRecord } from "../../../packages/run/src/entities/backlog/index"
 import { runBeat } from "../../../packages/run/src/widgets/beat/beat"
 import { formatBeat } from "../../../packages/run/src/widgets/beat/board"
 import type { PullRequestView } from "../../../packages/run/src/entities/pull-request/pr-view"
@@ -136,6 +136,21 @@ describe("run events in the attention queue", () => {
       await beat(root, "2026-10-27T12:01:00.000Z", { ...checked("SUCCESS"), state: "MERGED", mergeCommit: { oid: "1".repeat(40) }, mergedAt: "2026-10-27T12:00:30.000Z" })
       expect(await run(openItems(root))).toEqual([])
       expect(await itemFiles(root)).toMatchObject([{ kind: "pr-ready", state: { kind: "closed", answer: { words: "merged", at: "2026-10-27T12:01:00.000Z" } } }])
+    })
+  })
+
+  test("a retained PR keeps its items visible and answerable instead of treating every closed-task item as stale", async () => {
+    await withBacklog(async (root) => {
+      await closeWithPr(root)
+      const kinds = ["pr-ready", "check-red", "pr-closed", "run-died", "update-failed"] as const
+      for (const kind of kinds) {
+        await run(openItem(root, "task-1." + kind, { kind, task: "task-1", text: "The branch still needs a decision", asked: "2026-10-27T12:00:00.000Z", owner: "user" }))
+      }
+      expect((await run(readAttention(root, await run(listTasks(root))))).open.map(({ item }) => item.kind).toSorted()).toEqual([...kinds].toSorted())
+      for (const kind of kinds) {
+        expect(await run(answerItem(root, "task-1." + kind, { words: "Keep it", at: "2026-10-27T12:05:00.000Z" }))).toBe("closed")
+      }
+      expect((await run(readAttention(root, await run(listTasks(root))))).open).toEqual([])
     })
   })
 

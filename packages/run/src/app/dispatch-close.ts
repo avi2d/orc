@@ -20,13 +20,8 @@ export const closeNow = (args: Extract<CommandArgs, { readonly kind: "CloseTask"
   Effect.gen(function*() {
     const root = backlogRoot(home)
     const at = DateTime.formatIso(yield* DateTime.now)
-    const task = yield* findTask(root, args.id)
-    if (task.spec.kind === "decision") {
+    if ((yield* findTask(root, args.id)).spec.kind === "decision") {
       return yield* closeDecision(args, root, at)
-    }
-    if (task.state.kind === "closed" && task.state.claim !== null && task.state.closing.outcome === args.outcome && task.state.closing.reason === args.reason) {
-      yield* withdrawTaskItems(root, [args.id], at)
-      return "closed " + args.id + " " + args.outcome
     }
     yield* closeStartedTask(root, args.id, args.outcome, args.reason, { pr: null, report: null }, at)
     yield* withdrawTaskItems(root, [args.id], at)

@@ -1,5 +1,5 @@
 import { Effect, type FileSystem } from "effect"
-import { BacklogError, findTask, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
+import { BacklogError, findTask, listTasks, readNames, isDeciderAnswer, type ParkedQuestion, taskPr, type TaskFileError, type TaskRecord } from "../backlog/index"
 import { isWorkerQuestion, loopQuestionId } from "../agent/index"
 
 export const deciderTimeoutMillis = 180 * 1000
@@ -200,12 +200,20 @@ const taskItemKinds: ReadonlySet<AttentionItem["kind"]> = new Set<TaskItemKind>(
 
 export const readAttention = (root: string, tasks: ReadonlyArray<TaskRecord>): Effect.Effect<AttentionSnapshot, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
-    const closedTasks = new Set(tasks.filter((task) => task.state.kind === "closed").map((task) => task.spec.id))
+    const tasksById = new Map(tasks.map((task) => [task.spec.id, task] as const))
     const entries = yield* readAllItems(root)
     return {
-      open: entries.filter((entry) => entry.item.state.kind === "open" && !(closedTasks.has(entry.item.task) && taskItemKinds.has(entry.item.kind))),
+      open: entries.filter(({ item }) => {
+        if (item.state.kind !== "open") {
+          return false
+        }
+        const task = tasksById.get(item.task)
+        return task === undefined
+          ? !taskItemKinds.has(item.kind)
+          : task.state.kind !== "closed" || staleItemReason(item, task, false) === null
+      }),
       decided: entries.filter((entry): entry is DecidedItem =>
-        entry.item.state.kind === "closed" && !closedTasks.has(entry.item.task))
+        entry.item.state.kind === "closed" && tasksById.get(entry.item.task)?.state.kind !== "closed")
     }
   })
 
@@ -401,9 +409,14 @@ export type AnswerItemOutcome = CloseOutcome | { readonly kind: "answered elsewh
 export const answerItem = (root: string, id: string, answer: typeof AnswerWords.Type): Effect.Effect<AnswerItemOutcome, BacklogError | TaskFileError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const item = yield* readItem(root, id)
-    if (item !== null && taskItemKinds.has(item.kind)) {
-      const task = yield* findTask(root, item.task)
-      return { kind: task.state.kind === "closed" ? "task closed" : "answered elsewhere", task: item.task } as const
+    if (item !== null) {
+      const task = (yield* listTasks(root)).find((candidate) => candidate.spec.id === item.task)
+      if (task?.state.kind === "closed" && staleItemReason(item, task, false) !== null) {
+        return { kind: "task closed", task: item.task } as const
+      }
+      if (taskItemKinds.has(item.kind)) {
+        return { kind: "answered elsewhere", task: item.task } as const
+      }
     }
     return yield* closeItem(root, id, { ...answer, decider: "owner" })
   })
