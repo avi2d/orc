@@ -69,10 +69,10 @@ const readQuotaAccounts = Effect.fnUntraced(function*(ids: ReadonlySet<string>, 
   }))
 })
 
-export const runQuotaAdapter = Effect.fnUntraced(function*(input: string, subquoExecutable = "subquo") {
+export const runQuotaAdapter = Effect.fnUntraced(function*(input: string, subquoExecutable?: string) {
   const request = yield* decodeAdapterRequest(input)
   const quotaIds = new Set(request.queries.filter(({ kind }) => kind === quotaKind).map(({ objectId }) => objectId))
-  const readings = yield* readQuotaAccounts(quotaIds, subquoExecutable)
+  const readings = yield* readQuotaAccounts(quotaIds, subquoExecutable ?? "subquo")
   const observations = request.queries.map((query): Observation => ({
     schema: "orc.observation.v1",
     ...query,

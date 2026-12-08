@@ -96,7 +96,6 @@ test("a batch reads one snapshot instead of spawning once per account or droppin
       { kind: "quota", objectId: "missing", reading: { status: "unknown" } }
     ])
     const [main] = response.observations
-    if (main === undefined) throw new Error("main has no observation")
     expect(quotaPercentAt(main, expires - 1)).toBe(79)
     expect(quotaPercentAt(main, expires)).toBeUndefined()
   })

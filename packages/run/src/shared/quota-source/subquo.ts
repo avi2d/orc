@@ -34,6 +34,10 @@ type SubquoRead =
   | { readonly kind: "ok"; readonly accounts: ReadonlyArray<AccountReading> }
   | { readonly kind: "error"; readonly cause: SubquoFailureCause; readonly reason: string }
 
+type SubquoSnapshotRead =
+  | { readonly kind: "ok"; readonly entries: ReadonlyArray<SubquoAccount> }
+  | { readonly kind: "error"; readonly cause: "schema"; readonly reason: string }
+
 const everyModel = "all"
 
 const isKnown = (window: SubquoWindow): window is KnownWindow => window.percentLeft !== null && window.resetsAt !== null
@@ -69,7 +73,7 @@ export const subquoAccountReading = (entry: SubquoAccount, nowMillis: number): A
 
 const decodeSnapshot = Schema.decodeUnknownResult(SubquoSnapshot)
 
-export const readSubquoSnapshot = (document: unknown) => {
+export const readSubquoSnapshot = (document: unknown): SubquoSnapshotRead => {
   const decoded = decodeSnapshot(document, { errors: "all" })
   if (Result.isFailure(decoded)) {
     return { kind: "error", cause: "schema", reason: "the quota command printed no " + SUBQUO_VERSION + " snapshot: " + decoded.failure.message } as const
