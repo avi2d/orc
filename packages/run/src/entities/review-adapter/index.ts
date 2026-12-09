@@ -116,8 +116,8 @@ export const serveReview = Effect.fnUntraced(function*({ executorDir, resolvePro
     run: ({ key, input }) => openExecutor(executorDir, (executor) => Effect.scoped(Effect.gen(function*() {
       const context = yield* resolveProtectedReview(key)
       const scope = yield* Scope.Scope
-      const receipts = reviewReceipts(executor)
-      return yield* runProtectedReview(input.review, context, ({ revision, reviewer }) => receipts.reserveSlot(key, {
+      const executorReceipts = reviewReceipts(executor)
+      return yield* runProtectedReview(input.review, context, ({ revision, reviewer }) => executorReceipts.reserveSlot(key, {
         version: "review-result.v1", status: "Failed",
         base: revision.base, mergeBase: revision.mergeBase, head: revision.head,
         reason: { kind: "agent", message: "interrupted", slot: reviewer.slot, model: reviewer.model }

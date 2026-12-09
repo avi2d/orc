@@ -8,23 +8,14 @@ import { Effect } from "effect"
 import { openExecutor, reserveAttempt } from "../../packages/run/src/entities/executor/index"
 import { serveReview, type ProtectedReview } from "../../packages/run/src/entities/review-adapter/index"
 import type { AdapterRequestV1 } from "../../packages/run/src/shared/dispatch-contract/index"
+import { fixtureGit } from "./review-fixture/git"
 
 type Request = typeof AdapterRequestV1.Type
 
 const run = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)))
 
-const git = (repo: string, ...args: Array<string>): string => {
-  const result = Bun.spawnSync(["git", "-C", repo, ...args], {
-    env: {
-      PATH: Bun.env.PATH ?? "", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-      GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid"
-    }
-  })
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-  return result.stdout.toString().trim()
-}
+const git = (repo: string, ...args: Array<string>): string => fixtureGit(repo, args).trim()
 
 const commit = (repo: string, message: string): string => {
   git(repo, "add", "-A")
