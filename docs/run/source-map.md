@@ -12,7 +12,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/app/args.ts` | The flag parsing for the orc command |
 | `packages/run/src/app/login-args.ts` | The `orc login` argument parsing |
 | `packages/run/src/app/dispatch-args.ts` | The flag parsing for `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` |
-| `packages/run/src/app/dispatch-cli.ts` | The `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` commands, and the choice of the legacy or SQLite backend |
+| `packages/run/src/app/dispatch-cli.ts` | The `orc backlog`, `orc attention`, `orc beat`, `orc runner`, `orc merge` and `orc heavy` commands, and the choice of the legacy or SQLite backend by the home's `dispatch.active` marker |
 | `packages/run/src/app/dispatch-backlog-view.ts` | The board view read beside the task list: config, projects, room, events, PR states and beat waits |
 | `packages/run/src/app/quota-cli.ts` | The `orc quota` command |
 | `packages/run/src/app/settings-cli.ts` | The `orc app settings` argument parsing, the read of the Orc home files and the validation of a proposed file |
@@ -29,7 +29,11 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/app/dispatch-sqlite.ts` | The staged SQLite entry point for the backlog and attention commands, which the installed CLI does not select |
+| `packages/run/src/app/dispatch-migrate.ts` | `orc backlog migrate`: the import and reconciliation, the `dispatch.active` marker that activates SQLite, and the dispatch activity lock |
+| `packages/run/src/app/dispatch-sqlite.ts` | The SQLite entry point for the backlog and attention commands, which the installed CLI selects for a home with a `dispatch.active` marker |
+| `packages/run/src/app/dispatch-sqlite-beat.ts` | `orc beat` in SQLite: the placements, the executors from `dispatch-executors.json` and the beat pass |
+| `packages/run/src/app/dispatch-sqlite-merge.ts` | `orc merge` in SQLite: the merge stage and pending update kept in the task display |
+| `packages/run/src/app/dispatch-sqlite-repository.ts` | The GitHub write adapter behind `orc merge` in SQLite, with the target from `dispatch-github.json` |
 | `packages/run/src/app/dispatch-sqlite-records.ts` | The SQLite task and question reads shaped for the board, holds and parked questions |
 | `packages/run/src/app/dispatch-sqlite-write.ts` | The revision-checked task update, the close, the drop and their refusals in SQLite |
 | `packages/run/src/app/dispatch-sqlite-add.ts` | `orc backlog add` in SQLite, with its intake split and new task ids |
@@ -393,7 +397,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/entities/repository-write/contract.ts` | The [GitHub](https://github.com) target, publication and checked-proposal inputs, result types, and repository write error |
 | `packages/run/src/entities/repository-write/github.ts` | Git and GitHub CLI calls, repository identity checks, and decoded API replies |
 | `packages/run/src/entities/repository-write/index.ts` | The `runGitHubWriteAdapter` request handler and command and observation routing |
-| `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, the rejected results for a branch update conflict and an unmergeable proposal, and merge-files observations |
+| `packages/run/src/entities/repository-write/proposal.ts` | Checked-head branch updates and merges, update retry reconciliation, the rejected results for a branch update conflict, a branch behind its base and an unmergeable proposal, and merge-files observations |
 | `packages/run/src/entities/repository-write/publish.ts` | Publication and retry reconciliation by remote commit, repository, source branch, and base |
 
 ## entities/review-adapter
@@ -474,7 +478,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `packages/run/src/shared/lib/toon.ts` | Read TOON fields and tables from command output |
 | `packages/run/src/shared/lib/table.ts` | The table formatter the runs and refusals listings share |
 | `packages/run/src/shared/lib/run-id.ts` | The new run id from the timestamp and a random part |
-| `packages/run/src/shared/lib/file-claim.ts` | The exclusive claim for a file write shared by processes, which a later process breaks once its owner has exited or an hour has passed, and the shared or exclusive run-activity lock that keeps runs and queue submissions out of a cleanup. It loads `bun:ffi` only when a lock is taken, so Pi can load it under Node, which takes no file locks |
+| `packages/run/src/shared/lib/file-claim.ts` | The exclusive claim for a file write shared by processes, which a later process breaks once its owner has exited or an hour has passed, and the shared or exclusive run-activity and dispatch-activity locks that keep runs, queue submissions and backlog commands out of a cleanup or a migration. It loads `bun:ffi` only when a lock is taken, so Pi can load it under Node, which takes no file locks |
 
 ## shared/process
 
