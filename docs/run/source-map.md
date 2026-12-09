@@ -250,9 +250,11 @@ Each path below sits in the run package or the workspace tests that cover it.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/run/src/entities/executor/database.ts` | The executor folder's `machine.json` check and the `receipts.sqlite` tables of attempts, questions and answers |
+| `packages/run/src/entities/executor/database.ts` | The executor folder's `machine.json` check, the `receipts.sqlite` tables of attempts, review receipts, questions and answers, and the recovery of reviews whose process has stopped |
 | `packages/run/src/entities/executor/identity.ts` | The enqueue input, the attempt object ID, the per-home branch and the Pueue label and group |
 | `packages/run/src/entities/executor/receipts.ts` | The attempt receipts: the reservation against the home and machine limits, the queue ID and the finished outcome |
+| `packages/run/src/entities/executor/review-receipts.ts` | The review receipts: the accepted key, the slot a running review holds, its owner and its saved result |
+| `packages/run/src/entities/executor/slots.ts` | The check for a free slot against the home and machine limits, counting running attempts and reviews |
 | `packages/run/src/entities/executor/questions.ts` | The question versions a run registers, the answers the executor accepts for an observed revision and their close |
 | `packages/run/src/entities/executor/launch.ts` | The check that a started run matches its receipt, and the single claim of that receipt |
 
@@ -401,6 +403,7 @@ Each path below sits in the run package or the workspace tests that cover it.
 | Path | What it holds |
 | --- | --- |
 | `packages/run/src/entities/review-adapter/index.ts` | The v1 adapter for `review.run`, described in [Review adapter](./review-adapter.md) |
+| `packages/run/src/entities/review-adapter/pi-review.ts` | The protected review run: the quota check for each reviewer, the slot reservation and the review's Pi turns through `runPi` |
 
 ## entities/review-gate
 
