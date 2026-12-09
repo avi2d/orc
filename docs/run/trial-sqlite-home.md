@@ -21,7 +21,8 @@ bash scripts/prove-dispatch-cutover.sh <full-commit-sha>
 
 The script builds the CLI from that commit in a temporary prefix.
 If `bun` on `PATH` is an Orc heavy-queue wrapper or a version manager shim, set `BUN=/absolute/path/to/bun` to the installed Bun binary.
-The script refuses wrappers before it runs Bun.
+Put the native `python3` first on `PATH`, ahead of any heavy-queue wrapper or shim.
+The script refuses wrappers before it runs Bun or Python.
 It uses a private Orc home and Pueue socket, a worker fixture, and a [GitHub](https://github.com) command fixture.
 It checks the import, an executor reservation, retries after lost replies, a question and answer, a report, and the merge limits.
 It checks for at most one executor launch per beat and none on the idle beat.

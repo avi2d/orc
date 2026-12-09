@@ -21,19 +21,26 @@ require_tools() {
 }
 require_tools file realpath
 
+native_executable() {
+  local resolved
+  [[ "$1" = /* && -f "$1" && -x "$1" ]] || return 1
+  resolved=$(realpath "$1") || return 1
+  case "$(uname -s):$(LC_ALL=C file -b "$resolved")" in
+    Linux:ELF\ *|Darwin:Mach-O\ *) printf '%s\n' "$resolved" ;;
+    *) return 1 ;;
+  esac
+}
 refuse_bun() {
   printf 'Use BUN=/absolute/path/to/bun with a native Bun binary, not a wrapper or shim.\n' >&2
   exit 2
 }
-bun_path=${BUN:-$(type -P bun || :)}
-[[ "$bun_path" = /* && -f "$bun_path" && -x "$bun_path" ]] || refuse_bun
-bun_path=$(realpath "$bun_path") || refuse_bun
+bun_path=$(native_executable "${BUN:-$(type -P bun || :)}") || refuse_bun
 [[ "${bun_path##*/}" = bun ]] || refuse_bun
-case "$(uname -s):$(LC_ALL=C file -b "$bun_path")" in
-  Linux:ELF\ *|Darwin:Mach-O\ *) ;;
-  *) refuse_bun ;;
-esac
-require_tools git jq python3 pueue pueued
+if ! python_path=$(native_executable "$(type -P python3 || :)"); then
+  printf 'Put a native python3 first on PATH, not a wrapper or shim.\n' >&2
+  exit 2
+fi
+require_tools git jq pueue pueued
 
 root=$(mktemp -d "${TMPDIR:-/tmp}/orc-proof.XXXXXX")
 trap 'rm -rf -- "$root"' EXIT
@@ -41,12 +48,13 @@ root=$(realpath "$root")
 
 env -i PATH="$PATH" LANG=C LC_ALL=C SHELL=/bin/sh HOME="$root/user" \
   GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 \
-  /bin/bash -s -- "$root" "$commit" "${script%/*}/.." "$bun_path" <<'PROOF'
+  /bin/bash -s -- "$root" "$commit" "${script%/*}/.." "$bun_path" "$python_path" <<'PROOF'
 set -euo pipefail
 root=$1
 commit=$2
 repo=$3
 bun_path=$4
+python_path=$5
 export XDG_CONFIG_HOME="$root/xdg-config" XDG_DATA_HOME="$root/xdg-data" XDG_CACHE_HOME="$root/xdg-cache" TMPDIR="$root/tmp"
 export ORC_HOME="$root/home" ORC_BEAT_UPDATE=off PUEUE_CONFIG_PATH="$root/pueue.yml"
 export HEAVY_QUEUE_BYPASS="cutover proof uses the executor group only"
@@ -196,7 +204,7 @@ jq -n --arg home "$ORC_HOME" --arg key "$home_id" '{slots:1,homes:{($key):{path:
 jq -n --arg reach "$root/bin/dispatch-reach" '{local:[$reach]}' > "$ORC_HOME/dispatch-executors.json"
 db="$ORC_HOME/dispatch.sqlite"
 sql() {
-  python3 - "${2:-$db}" "$1" <<'PY'
+  "$python_path" - "${2:-$db}" "$1" <<'PY'
 import sqlite3,sys
 with sqlite3.connect("file:"+sys.argv[1]+"?mode=ro", uri=True) as db:
     for row in db.execute(sys.argv[2]):
