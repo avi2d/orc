@@ -1,6 +1,6 @@
 import { Console, Effect, FileSystem, Option, type Path } from "effect"
 import { backlogRoot } from "../entities/backlog/index"
-import { openDispatchStore } from "../entities/dispatch-store/index"
+import { OpenDispatchStoreError, openDispatchStore } from "../entities/dispatch-store/index"
 import { importLegacyBacklog } from "../features/importing-backlog/index"
 import { withHomeActivity } from "../shared/lib/index"
 
@@ -61,4 +61,6 @@ export const migrateBacklog = (home: string, options: { readonly activate: boole
     if (options.activate) yield* activate(home, homeId)
     if (options.json) return yield* Console.log(JSON.stringify({ ...report, backend: options.activate ? "sqlite" : "legacy", homeId }))
     yield* Console.log("Reconciled " + report.tasks + " tasks. " + (options.activate ? "SQLite is now in use." : "Legacy state is still in use.") + " Source SHA-256: " + report.sourceHash)
-  }).pipe(Effect.mapError((error) => typeof error === "string" ? error : error.message)))
+  }).pipe(Effect.mapError((error) => typeof error === "string" ? error
+    : error instanceof OpenDispatchStoreError ? "cannot open dispatch.sqlite: " + String(error.cause)
+    : error.message)))

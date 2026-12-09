@@ -329,8 +329,8 @@ const backlogSubcommands = {
   plan: parsePlan,
   priority: parsePriority,
   migrate: (rest) => {
-    const activate = rest[0] === "--activate"
-    return parseJsonFlag(rest.slice(activate ? 1 : 0), (json) => ({ kind: "MigrateBacklog", json, activate }) as const)
+    const activation = rest.indexOf("--activate")
+    return parseJsonFlag(rest.filter((_, index) => index !== activation), (json) => ({ kind: "MigrateBacklog", json, activate: activation !== -1 }) as const)
   }
 } satisfies Record<string, (rest: ReadonlyArray<string>) => DispatchArgs>
 

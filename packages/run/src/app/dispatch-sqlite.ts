@@ -23,7 +23,7 @@ import { refuse } from "./dispatch-sqlite-records"
 import { closeLandedSqlite, closeSqlite, dependSqlite, dropChildSqlite, editSqlite, markPostedSqlite, prioritizeSqlite } from "./dispatch-sqlite-tasks"
 import { drop } from "./dispatch-sqlite-write"
 
-type Command = Exclude<DispatchArgs, { readonly kind: "UsageError" | "MigrateBacklog" }>
+type Command = Exclude<DispatchArgs, { readonly kind: "UsageError" | "MigrateBacklog" | "HeavyPath" | "HeavyCheck" | "HeavyWatch" | "HeavyWatchOnce" }>
 
 const printView = (store: DispatchStore, args: Extract<Command, { kind: "ShowAttention" | "ShowBacklog" | "ShowPlan" }>, root: string, at: string) =>
   Effect.gen(function*() {
@@ -76,10 +76,6 @@ const execute = (store: DispatchStore, args: Command, place: SqlitePlace, at: st
     case "ShowThread":
     case "StopTask":
     case "RetryTask":
-    case "HeavyCheck":
-    case "HeavyPath":
-    case "HeavyWatch":
-    case "HeavyWatchOnce":
     case "RunnerStart":
     case "RunnerRenew":
     case "RunnerResult":

@@ -5,6 +5,7 @@ import { Console, Effect, Schema } from "effect"
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
 import { type DispatchPlace, runDispatch } from "../../../packages/run/src/app/dispatch-cli"
+import { sqliteRepository } from "../../../packages/run/src/app/dispatch-sqlite-repository"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
 import { importLegacyBacklog } from "../../../packages/run/src/features/importing-backlog/index"
 import { commit, homeFactory, ok, openStore, questionFor, taskFor } from "./store-fixture"
@@ -20,7 +21,7 @@ const onHome = async (testHome: (home: string, store: DispatchStore) => Promise<
   }
 }
 
-const command = async (home: string, group: "backlog" | "attention", argv: ReadonlyArray<string>, stdin: DispatchPlace["stdin"] = Effect.succeed(""), backend: "legacy" | "sqlite" = "sqlite") => {
+const command = async (home: string, group: "backlog" | "attention" | "heavy", argv: ReadonlyArray<string>, stdin: DispatchPlace["stdin"] = Effect.succeed(""), backend: "legacy" | "sqlite" = "sqlite") => {
   const args = parseDispatchArgs(group, argv)
   if (args.kind === "UsageError") throw new Error(args.detail)
   const place: DispatchPlace = { home, cwd: home, env: {}, self: ["orc"], stdin, stdinIsTerminal: false, stdoutIsTerminal: false }
@@ -34,6 +35,66 @@ const command = async (home: string, group: "backlog" | "attention", argv: Reado
 
 const refusal = (run: Promise<string>): Promise<string> =>
   run.then((out) => "no refusal: " + out, (cause: unknown) => String(cause))
+
+test("heavy path is not refused on a switched home or coupled to its task database", async () => {
+  const home = newHome()
+  writeFileSync(home + "/config.json", JSON.stringify({ providers: [], heavy: { through: [home + "/private-executor"] } }))
+  const run = (backend: "legacy" | "sqlite") => command(home, "heavy", ["path"], Effect.succeed(""), backend)
+  const legacy = await run("legacy")
+  expect(legacy).toBe(home + "/heavy/bin")
+  writeFileSync(home + "/dispatch.active", crypto.randomUUID() + "\n")
+  expect(await run("legacy")).toBe(legacy)
+  expect(await run("sqlite")).toBe(legacy)
+  expect(existsSync(home + "/dispatch.sqlite")).toBe(false)
+  expect(await refusal(command(home, "backlog", ["--json"], Effect.succeed(""), "legacy"))).toContain("cannot open dispatch.sqlite")
+})
+
+test("migration flags are not order-dependent and still reject duplicate or unsupported arguments", () => {
+  for (const flags of [[], ["--json"], ["--activate"], ["--activate", "--json"], ["--json", "--activate"]]) {
+    expect(parseDispatchArgs("backlog", ["migrate", ...flags])).toEqual({
+      kind: "MigrateBacklog", json: flags.includes("--json"), activate: flags.includes("--activate")
+    })
+  }
+  for (const flags of [["--activate", "--activate"], ["--json", "--json"], ["--json", "--activate", "--other"]]) {
+    expect(parseDispatchArgs("backlog", ["migrate", ...flags]).kind).toBe("UsageError")
+  }
+})
+
+test("migration reports a corrupt database instead of an empty error", async () => {
+  const home = newHome()
+  writeFileSync(home + "/dispatch.sqlite", "not a database")
+  const detail = await refusal(command(home, "backlog", ["migrate"], Effect.succeed(""), "legacy"))
+  expect(detail).toContain("cannot open dispatch.sqlite:")
+  expect(detail).toContain("not a database")
+  expect(existsSync(home + "/dispatch.active")).toBe(false)
+})
+
+test("repository queries and writes retain the malformed config's file and reason instead of a blank error", async () => {
+  const home = newHome()
+  const file = home + "/dispatch-github.json"
+  const repository = sqliteRepository(home, home, "test-home", "sample-1")
+  const view = { state: "OPEN", headRefOid: "a".repeat(40), baseRefName: "main", statusCheckRollup: [] }
+  const url = "https://github.com/example/demo/pull/1"
+  const cases = [
+    { text: "{", reason: "the file is no JSON" },
+    { text: JSON.stringify({ hostname: "github.com", owner: "example", repo: "demo" }), reason: "base" }
+  ]
+  for (const { text, reason } of cases) {
+    writeFileSync(file, text)
+    const operations = [
+      repository.changedFiles(url, view).pipe(Effect.asVoid),
+      repository.write("merge", url, view).pipe(Effect.asVoid),
+      repository.write("update-branch", url, view).pipe(Effect.asVoid)
+    ]
+    for (const operation of operations) {
+      const detail = await Effect.runPromise(operation.pipe(
+        Effect.as("unexpected success"), Effect.catch((error) => Effect.succeed(error.detail)), Effect.provide(BunServices.layer)
+      ))
+      expect(detail).toContain(file + ": ")
+      expect(detail).toContain(reason)
+    }
+  }
+})
 
 const claim = { beat: "beat-1", machine: "runner", account: "default", takenAt: "2026-01-01T00:00:00.000Z" }
 const started = { at: "2026-01-01T00:00:01.000Z", log: "/tmp/sample-1.log" }

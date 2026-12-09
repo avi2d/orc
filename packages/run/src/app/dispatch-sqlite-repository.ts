@@ -14,7 +14,9 @@ export const sqliteRepository = (home: string, checkout: string, homeId: string,
     const target = yield* readJsonFileIfPresent(file, GitHubTarget)
     if (target === null) return yield* new RunnerError({ detail: "Configure the GitHub merge target in " + file })
     return yield* runGitHubWriteAdapter(target, { checkout, git: "git", gh: "gh" }, JSON.stringify({ schema: "orc.adapter.request.v1", queries, commands } satisfies Request))
-  }).pipe(Effect.mapError((error) => error instanceof RunnerError ? error : new RunnerError({ detail: error.message })))
+  }).pipe(Effect.mapError((error) => error instanceof RunnerError ? error : new RunnerError({
+    detail: error._tag === "ConfigError" ? error.file + ": " + error.detail : String(error)
+  })))
 
   return {
     changedFiles: (url, view) => Effect.gen(function*() {
