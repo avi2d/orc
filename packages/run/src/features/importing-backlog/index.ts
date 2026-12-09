@@ -53,7 +53,8 @@ const importSnapshot = Effect.fnUntraced(function*(root: string, store: Dispatch
     return yield* new BacklogError({ detail: "The legacy backlog changed during reconciliation; take a new frozen copy" })
   }
   yield* Effect.fromResult(store.importLegacySnapshot({
-    sourceHash: source.hash, tasks, questions, details: converted.map(({ details }) => details), numbers
+    sourceHash: source.hash, tasks, questions, numbers,
+    taskDisplays: converted.map(({ display }) => display), questionDisplays: converted.flatMap(({ displays }) => displays)
   }))
   return {
     status: "matched", sourceHash: source.hash, tasks: tasks.length, questions: questions.length,

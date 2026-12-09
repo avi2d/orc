@@ -99,11 +99,11 @@ export interface AppliedSplit {
   readonly children: ReadonlyArray<TaskRecord>
 }
 
-const parentBody = (request: SplitRequest, done: ReadonlyArray<string>): string =>
+export const parentBody = (request: Pick<SplitRequest, "body">, done: ReadonlyArray<string>): string =>
   request.body.trimEnd() + "\n\n## Done when\n\n" + done.map((criterion) => "- " + criterion.trim()).join("\n") + "\n"
 
-const childBody = (child: SplitPlan["children"][number], parent: TaskRecord): string =>
-  "# " + child.title.trim() + "\n\n" + child.body.trim() + "\n\nThis is one slice of " + parent.spec.id + ", " + parent.spec.title +
+export const childBody = (child: SplitPlan["children"][number], parent: Pick<TaskSpec, "id" | "title">): string =>
+  "# " + child.title.trim() + "\n\n" + child.body.trim() + "\n\nThis is one slice of " + parent.id + ", " + parent.title +
   ", and it merges to main on its own.\n"
 
 const addChildren = (
@@ -123,7 +123,7 @@ const addChildren = (
         parent: parent.spec.id,
         split: null,
         dependsOn: [...request.dependsOn, ...after],
-        body: childBody(child, parent)
+        body: childBody(child, parent.spec)
       }))
     }
     return { parent, children }

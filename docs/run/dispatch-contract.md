@@ -5,6 +5,7 @@ kind: reference
 
 The v1 [dispatch contract](../../packages/run/src/shared/dispatch-contract/index.ts) defines JSON messages between Orc and its adapters.
 The executor accepts v1 requests on the existing `orc runner queue` standard input.
+Installed backlog and attention commands still use the legacy store until the home cutover.
 The SQLite beat uses the [transition rules](#transition-rules), but the installed `orc beat` does not select it yet.
 
 ## Requests and responses
@@ -208,6 +209,17 @@ Callers read the records in the transaction that writes the result.
   An answer is delivered to the adapter only when the task is assigned.
 - **Close.** A task assigned to an attempt closes only after that attempt is finished.
   Closing clears the hold and withdraws the task's open questions.
+
+## Staged backlog and Inbox
+
+The SQLite entry point is available to the home cutover but is not selected by the installed CLI.
+It renders `orc.backlog.v1` and `orc.attention.v1` from the same task and question rows that command transactions update.
+SQLite also holds the display fields these formats need, such as claim details, question choices and answer timestamps.
+A new task ID continues from the project's stored next number in `project_task_numbers`, so an ID reserved in the legacy home is not issued again.
+An answer to an assigned task records a pending delivery, not a confirmed delivery.
+Closing a task withdraws its open questions in the same transaction.
+Switching homes, importing legacy data and moving the other writers are separate work.
+There is no dual write.
 
 ## Related topics
 
