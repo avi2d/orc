@@ -15,7 +15,9 @@ It does not change what Orc reads or writes in a live home.
 - The current hold and parked questions, including answers.
   An unanswered question in a closed task or answered hold is stored as withdrawn, not reopened.
   A live hold's `until` date becomes the deadline when that whole day has passed on the importing machine's local clock, as the [attention queue](attention-queue.md) counts it.
-  The [SQLite](https://sqlite.org) `legacy_task_details` table preserves details that the dispatch records do not carry, such as answer provenance, earlier holds, decision answers, and run closing details.
+  The importer writes the details that the dispatch records do not carry into the [SQLite](https://sqlite.org) `task_display` and `question_display` tables, which the SQLite backlog and attention commands read.
+  These details include claims, starts, close and post times, parked branches, earlier holds, answer provenance, and question options, owners and recommendations.
+  A closed decision gets an answered `decision` question, and a hold with no questions gets a `release-hold` question, as the SQLite commands write them.
 - Parent and dependency links.
   The importer retains their task IDs even if the referenced task is absent from the copy.
 - Task IDs and reservations in `ids/`.
@@ -30,7 +32,7 @@ See [Stop legacy task writers](legacy-file-writers.md) before taking the copy.
 
 | Status | Meaning |
 | --- | --- |
-| `matched` | Two reads of the source agree, and the tasks, questions, preserved details, and next numbers read back from SQLite match the import. The report includes the source hash, counts, and the next number per project. The question and answer counts cover the dispatch question rows. |
+| `matched` | Two reads of the source agree, and the tasks, questions, display details, and next numbers read back from SQLite match the import. The report includes the source hash, counts, and the next number per project. The question and answer counts cover the dispatch question rows, including `decision` and `release-hold` questions. |
 | `blocked` | The report names the discrepancy. Do not switch to the staged database. Resolve the problem in the legacy home or take a new copy and stage it in a fresh database. |
 
 Import into a fresh staging database, not a live home.

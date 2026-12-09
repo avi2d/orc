@@ -61,7 +61,7 @@ const storedOptionLine = (option: Pick<ParkedQuestionOption, "text" | "outcome" 
 
 type ParkedQuestionOption = NonNullable<ParkedQuestion["options"]>[number]
 
-const storedQuestionItem = (task: string, question: ParkedQuestion): { readonly id: string; readonly asked: Asked } => {
+export const storedQuestionItem = (task: string, question: ParkedQuestion): { readonly id: string; readonly asked: Asked } => {
   const item = reviewQuestionItem(task, question)
   if (isQuestionChoice(item.asked)) {
     return item

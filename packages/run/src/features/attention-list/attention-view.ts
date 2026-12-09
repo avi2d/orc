@@ -62,7 +62,7 @@ const decidedLines = (line: OwnerDecision): string =>
   line.id + ": " + oneLine(line.words) + (line.replaced ? " (replaced)" : "") + (line.inferred ? " (attribution inferred)" : "") +
   "\n  question: " + oneLine(line.question)
 
-const formatAttention = (items: ReadonlyArray<OpenItem>, decided: ReadonlyArray<DecidedItem>, at: string): string => {
+export const formatAttention = (items: ReadonlyArray<OpenItem>, decided: ReadonlyArray<DecidedItem>, at: string): string => {
   const view = attentionJson(items, at, decided)
   const open = formatTable(
     ["ITEM", "KIND", "TASK", "OWNER", "AGE", "TEXT"],

@@ -114,7 +114,7 @@ type TaskState =
   | { readonly kind: "started"; readonly claim: Claim; readonly started: Started }
   | ClosedState
 
-const CiRerun = Schema.Struct({ pr: Schema.String, runs: Schema.Array(Schema.String), at: Schema.String })
+export const CiRerun = Schema.Struct({ pr: Schema.String, runs: Schema.Array(Schema.String), at: Schema.String })
 export type CiRerun = typeof CiRerun.Type
 const Retry = Schema.Struct({ run: Schema.String.check(Schema.isNonEmpty()), at: Schema.String.check(Schema.isNonEmpty()) })
 export const Rebase = Schema.Struct({ pr: Schema.String.check(Schema.isNonEmpty()), head: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/)), at: Schema.String.check(Schema.isNonEmpty()) })

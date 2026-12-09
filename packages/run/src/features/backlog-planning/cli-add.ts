@@ -1,7 +1,7 @@
 import { Console, DateTime, Effect, FileSystem, Path } from "effect"
 import { type TaskKind, type TaskPriority, addTask, backlogPaths, backlogRoot, BacklogError, listTasks, applySplit, splitEventText, type SplitRequest, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
 import { refusedLinks } from "./backlog-depend"
-import { checkoutOn, readDispatchConfig, readProjects, type ConfigError, readFailure } from "../../shared/config/index"
+import { checkoutOn, readDispatchConfig, readProjects, type ConfigError, type Project, readFailure } from "../../shared/config/index"
 import { recordEvent } from "../../entities/events/index"
 import { type IntakePlan, planIntake } from "./intake-plan"
 import type { ChildProcessSpawner } from "effect/process"
@@ -56,14 +56,14 @@ export const readTaskText = (source: TaskSource, place: AddPlace, command: strin
     return { from: "the task file " + taskPath, body } satisfies TaskText
   })
 
-const addedLine = (record: TaskRecord): string =>
+export const addedLine = (record: TaskRecord): string =>
   "added " + record.spec.id + " for " + record.spec.project + (record.spec.machine === null ? "" : " on " + record.spec.machine) +
   (record.spec.kind === "ship" ? "" : " as a " + record.spec.kind) + (record.spec.internal ? " marked internal" : "") +
   (record.spec.parent === null ? "" : " as a child of " + record.spec.parent) +
   (record.spec.priority === null ? "" : " at P" + record.spec.priority) +
   (record.spec.split === null ? "" : ", split at " + record.spec.split.by + ": " + record.spec.split.reason)
 
-const planNote = (plan: IntakePlan): string => {
+export const planNote = (plan: IntakePlan): string => {
   switch (plan.kind) {
     case "off": {
       return ""
@@ -77,12 +77,8 @@ const planNote = (plan: IntakePlan): string => {
   }
 }
 
-export const add = (
-  args: AddTask,
-  place: AddPlace
-): Effect.Effect<void, BacklogError | ConfigError | TaskFileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
+export const addedProject = (root: string, args: AddTask): Effect.Effect<Project, BacklogError | ConfigError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
-    const root = backlogRoot(place.home)
     const paths = backlogPaths(root)
     const config = yield* readDispatchConfig(paths.dispatchConfig)
     const project = (yield* readProjects(paths.projects, config.machines)).find((candidate) => candidate.name === args.project)
@@ -92,6 +88,16 @@ export const add = (
     if (args.machine !== null && checkoutOn(project, args.machine) === null) {
       return yield* refuse("the project " + args.project + " has no checkout on " + args.machine + " in " + paths.projects)
     }
+    return project
+  })
+
+export const add = (
+  args: AddTask,
+  place: AddPlace
+): Effect.Effect<void, BacklogError | ConfigError | TaskFileError, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.gen(function*() {
+    const root = backlogRoot(place.home)
+    const project = yield* addedProject(root, args)
     const links = refusedLinks(args.parent, args.dependsOn, yield* listTasks(root))
     if (links !== null) {
       return yield* refuse(links)
