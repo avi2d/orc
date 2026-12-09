@@ -34,7 +34,7 @@ const publish = (sha: string) => request([command("publish", { branch, head: sha
 type MockReply = { readonly status?: number; readonly value?: unknown; readonly bodyFile?: string; readonly stderr?: string }
 type Forge = (args: ReadonlyArray<string>) => MockReply
 
-const forgeLayer = (forge: Forge, losePushReply: boolean, gh = "mock-gh") =>
+const forgeSpawner = (forge: Forge, losePushReply: boolean, gh = "mock-gh") =>
   Layer.effect(ChildProcessSpawner.ChildProcessSpawner, Effect.gen(function*() {
     const real = yield* ChildProcessSpawner.ChildProcessSpawner
     return ChildProcessSpawner.make((invocation) => {
@@ -52,7 +52,10 @@ const forgeLayer = (forge: Forge, losePushReply: boolean, gh = "mock-gh") =>
       }
       return real.spawn(invocation)
     })
-  })).pipe(Layer.provide(BunServices.layer))
+  }))
+
+const forgeLayer = (forge: Forge, losePushReply: boolean, gh = "mock-gh") =>
+  forgeSpawner(forge, losePushReply, gh).pipe(Layer.provide(BunServices.layer))
 
 const adapter = (checkout: string, forge: Forge, losePushReply = false) => async (message: string) => {
   const response = await Effect.runPromise(
@@ -299,7 +302,7 @@ const sqliteWrite = async (operation: "update-branch" | "merge", forge: Forge) =
   try {
     await Bun.write(join(home, "dispatch-github.json"), JSON.stringify(target))
     const write = sqliteRepository(home, home, "home", "task-1").write(operation, proposalId, checkedView)
-    return await Effect.runPromise(write.pipe(Effect.provide(forgeLayer(forge, false, "gh")), Effect.provide(BunServices.layer)))
+    return await Effect.runPromise(write.pipe(Effect.provide(forgeSpawner(forge, false, "gh").pipe(Layer.provideMerge(BunServices.layer)))))
   } finally {
     await rm(home, { recursive: true, force: true })
   }
