@@ -7,6 +7,7 @@ Use a disposable home before you switch a working home.
 The SQLite beat can start new `scout` and `task` runs, deliver answers, and record their reports.
 Do not switch a home that needs ship placement, custom starts, parked run resumption, subscriptions, the decider, or automatic merges from beat.
 The SQLite CLI refuses commands it cannot run without the legacy store, including retry, stop, send-back, notes, and run cleanup.
+`orc heavy` does not read task records, so it works the same on a switched home.
 
 ## Run the installed CLI proof
 
