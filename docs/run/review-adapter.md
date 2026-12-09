@@ -34,12 +34,13 @@ The review holds that slot through its Pi turns and releases it when the run end
 
 ## Recovery
 
-Each turn stores its pinned range, reviewer slot, and model with the owning process and host.
-When the executor opens, it recovers running reviews whose owner is on this host and whose process no longer exists.
+Each turn stores its pinned range, reviewer slot, and model with the owner's host and PID.
+On Linux and macOS, the executor also stores the boot ID when it can read it.
+The executor recovers a running review on open if the owner is on this host and either belongs to an earlier boot or no longer exists.
 Recovery saves a `Failed` result with an `agent` reason and message `interrupted` on the original key and frees the slot.
+If either boot ID is unavailable, recovery checks the local PID alone.
 If the stored owner cannot be decoded, the executor frees the slot and saves a `Failed` result that names the decode failure.
-A live process, another host, missing ownership, or an inconclusive liveness check leaves the receipt and slot unchanged.
-After a reboot, a reused PID can hold the slot until that process exits.
+A live process with no known boot mismatch, another host, missing ownership, or an inconclusive liveness check leaves the receipt and slot unchanged.
 
 ## Receipts and lost confirmations
 

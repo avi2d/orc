@@ -4,6 +4,7 @@ import { ReviewResultV1 } from "@avi2dg/orc-schema"
 import { Effect, Exit, FileSystem, Predicate, Result, Schema } from "effect"
 import { AbsolutePath } from "../../shared/config/index"
 import { decodeSecret, RunnerError } from "../../shared/process/index"
+import { BootId, currentBootId } from "./boot-id"
 
 const Slots = Schema.Int.check(Schema.isGreaterThan(0))
 const Machine = Schema.Struct({
@@ -29,6 +30,7 @@ const ReviewOwner = Schema.Struct({
   token: Schema.NonEmptyString,
   pid: Schema.Int.check(Schema.isGreaterThan(0)),
   host: Schema.NonEmptyString,
+  bootId: Schema.optionalKey(BootId),
   result: ReviewResultV1
 })
 const ReviewOwnerJson = Schema.fromJsonString(ReviewOwner)
@@ -39,8 +41,9 @@ const readRunningReviews = decoder(Schema.Array(Schema.Struct({
   home_id: Schema.String, task_id: Schema.String, attempt_id: Schema.String, action: Schema.String, owner: Schema.String
 })))
 
-const ownerIsStopped = (owner: typeof ReviewOwner.Type): boolean => {
+const ownerIsStopped = (owner: typeof ReviewOwner.Type, bootId: string | undefined): boolean => {
   if (owner.host !== hostname()) return false
+  if (owner.bootId !== undefined && bootId !== undefined && owner.bootId !== bootId) return true
   const stopped = Effect.runSyncExit(Effect.try({
     try: () => {
       process.kill(owner.pid, 0)
@@ -56,13 +59,13 @@ const undecodableOwner = {
   reason: { kind: "input", message: "interrupted: the runner could not decode the review owner" }
 } satisfies ReviewResultV1
 
-const recoverReviews = (db: Database): void => {
+const recoverReviews = (db: Database, bootId: string | undefined): void => {
   const reviews = readRunningReviews(db.query("SELECT home_id, task_id, attempt_id, action, owner FROM review_receipts WHERE running = 1 AND result IS NULL AND owner IS NOT NULL").all())
   const finish = db.query(`UPDATE review_receipts SET running = 0, result = ?, owner = NULL
     WHERE home_id = ? AND task_id = ? AND attempt_id = ? AND action = ? AND running = 1 AND result IS NULL`)
   for (const { home_id, task_id, attempt_id, action, owner } of reviews) {
     const decoded = decodeReviewOwner(owner)
-    if (Result.isSuccess(decoded) && !ownerIsStopped(decoded.success)) continue
+    if (Result.isSuccess(decoded) && !ownerIsStopped(decoded.success, bootId)) continue
     const result = Result.isSuccess(decoded) ? decoded.success.result : undecodableOwner
     finish.run(JSON.stringify(result), home_id, task_id, attempt_id, action)
   }
@@ -99,9 +102,10 @@ export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use:
       db.run("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON")
       if (create) {
         db.run("PRAGMA synchronous = FULL")
+        const bootId = currentBootId()
         db.transaction(() => {
           db.run(createTables)
-          recoverReviews(db)
+          recoverReviews(db, bootId)
         }).immediate()
       }
     }).pipe(Effect.andThen(use(db))),
