@@ -1,7 +1,5 @@
 ci:
   carry_review_on_replay: true
-rebase:
-  strategy: rebase
 
 commands:
   prepare: bun install --frozen-lockfile
