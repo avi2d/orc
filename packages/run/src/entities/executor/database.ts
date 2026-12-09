@@ -44,12 +44,9 @@ const ownerIsStopped = (owner: typeof ReviewOwner.Type): boolean => {
   const stopped = Effect.runSyncExit(Effect.try({
     try: () => {
       process.kill(owner.pid, 0)
-      return false
     },
-    catch: (error) => error
-  }).pipe(Effect.catch((error) =>
-    Effect.succeed(Predicate.hasProperty(error, "code") && error.code === "ESRCH")
-  )))
+    catch: (error) => Predicate.hasProperty(error, "code") && error.code === "ESRCH" ? "stopped" as const : "inconclusive" as const
+  }).pipe(Effect.match({ onSuccess: () => false, onFailure: (outcome) => outcome === "stopped" })))
   return Exit.isSuccess(stopped) && stopped.value
 }
 
