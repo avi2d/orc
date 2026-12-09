@@ -90,13 +90,6 @@ test("an unserved review home is rejected instead of remaining unknown", () => w
 }))
 
 test("a stopped review owner cannot leak capacity or start another review on replay", () => withExecutor(async (dir) => {
-  const legacy = new Database(join(dir, "receipts.sqlite"), { create: true })
-  legacy.run(`CREATE TABLE review_receipts (
-    home_id TEXT NOT NULL, task_id TEXT NOT NULL, attempt_id TEXT NOT NULL, action TEXT NOT NULL,
-    input TEXT NOT NULL, result TEXT, running INTEGER NOT NULL DEFAULT 0 CHECK (running IN (0, 1)),
-    PRIMARY KEY (home_id, task_id, attempt_id, action)
-  ) STRICT`)
-  legacy.close()
   const owner = await startOwner(dir)
   try {
     expect((await handle(dir)).results[0]?.outcome.status).toBe("unknown")

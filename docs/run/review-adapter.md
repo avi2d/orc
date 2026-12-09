@@ -31,10 +31,14 @@ Before the first Pi turn, the runner reserves a slot against the executor's home
 If no slot is free, the runner saves `Blocked`, and retries replay that result even after capacity frees.
 Another review needs a new `reviewRequestId`.
 The review holds that slot through its Pi turns and releases it when the run ends.
+
+## Recovery
+
 Each turn stores its pinned range, reviewer slot, and model with the owning process and host.
 When the executor opens, it recovers running reviews whose owner is on this host and whose process no longer exists.
 Recovery saves a `Failed` result with an `agent` reason and message `interrupted` on the original key and frees the slot.
 A live process, another host, missing ownership, or an inconclusive liveness check leaves the receipt and slot unchanged.
+After a reboot, a reused PID can hold the slot until that process exits.
 
 ## Receipts and lost confirmations
 

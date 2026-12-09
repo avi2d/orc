@@ -85,8 +85,6 @@ export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use:
         db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")
         db.transaction(() => {
           db.run(createTables)
-          const columns = decoder(Schema.Array(Schema.Struct({ name: Schema.String })))(db.query("PRAGMA table_info(review_receipts)").all())
-          if (!columns.some(({ name }) => name === "owner")) db.run("ALTER TABLE review_receipts ADD COLUMN owner TEXT")
           recoverReviews(db)
         }).immediate()
       }
