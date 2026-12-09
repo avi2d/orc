@@ -40,10 +40,8 @@ const childState = (child: TaskRecord, tasks: ReadonlyArray<TaskRecord>, merged:
   }
 }
 
-export const planText = (root: string, id: string): Effect.Effect<string, BacklogError | TaskFileError, Requirements> =>
+export const renderPlan = (tasks: ReadonlyArray<TaskRecord>, merged: ReadonlySet<string>, id: string): Effect.Effect<string, BacklogError> =>
   Effect.gen(function*() {
-    const tasks = yield* listTasks(root)
-    const merged = yield* mergedIds(root)
     const parent = yield* parentIn(tasks, id)
     const count = childCount(parent, tasks, merged)
     const children = tasks.filter((task) => task.spec.parent === id)
@@ -52,6 +50,11 @@ export const planText = (root: string, id: string): Effect.Effect<string, Backlo
       parent.spec.split === null ? "split by hand" : "split at " + parent.spec.split.by + ": " + parent.spec.split.reason,
       ...children.map((child) => child.spec.id + " " + childState(child, tasks, merged) + " " + child.spec.title)
     ].join("\n")
+  })
+
+export const planText = (root: string, id: string): Effect.Effect<string, BacklogError | TaskFileError, Requirements> =>
+  Effect.gen(function*() {
+    return yield* renderPlan(yield* listTasks(root), yield* mergedIds(root), id)
   })
 
 const droppable = (child: TaskRecord, parent: string, tasks: ReadonlyArray<TaskRecord>): string | null => {

@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect } from "effect"
-import { attemptObjectId, closeQuestions, readQuestionAnswers, registerQuestions } from "../../packages/run/src/entities/executor/index"
+import { attemptById, attemptObjectId, closeQuestions, finishAttempt, openExecutor, readQuestionAnswers, registerQuestions } from "../../packages/run/src/entities/executor/index"
 import { exchangeExecutor } from "../../packages/run/src/features/queueing-a-task/index"
 import { type AdapterRequestV1, decodeAdapterResponse } from "../../packages/run/src/shared/dispatch-contract/index"
 import type { PueueStatus, PueueTask } from "../../packages/run/src/shared/process/index"
@@ -112,6 +112,43 @@ test("does not enqueue a second job when the add reply or its queue entry is los
     expect(finished.observations[0]?.reading).toMatchObject({ status: "fresh", value: { state: "finished", queueId: "77" } })
   })
 }, runnerTimeout)
+
+for (const outcome of ["succeeded", "failed", "stopped"] as const) {
+  test("does not reuse a persisted " + outcome + " timestamp on later attempt queries", async () => {
+    await withFixture(async (fixture) => {
+      await machine(fixture)
+      const key = attempt()
+      await exchange(fixture, [enqueue(fixture, key)])
+      await jobStatus(fixture, { Running: { start: "2026-12-08T10:00:00Z" } })
+      const id = attemptObjectId(key)
+      const query = { kind: "attempt", objectId: id }
+      expect((await exchange(fixture, [], [query])).observations[0]?.reading).toMatchObject({
+        status: "fresh", value: { state: "running", queueId: "77" }
+      })
+      const saved = await Effect.runPromise(openExecutor(fixture.home, (executor) => Effect.gen(function*() {
+        yield* finishAttempt(executor.db, id, outcome, 150)
+        return yield* attemptById(executor.db, id)
+      })).pipe(Effect.provide(BunServices.layer)))
+      expect(saved).toMatchObject({ outcome, observed_at: 150 })
+      await writeFile(join(fixture.pueue, "status.json"), '{"tasks":{}}')
+      const offline = await offlineEnv(fixture)
+
+      for (const env of [{}, offline]) {
+        const before = Date.now()
+        const reading = (await exchange(fixture, [], [query], env)).observations[0]?.reading
+        expect(reading).toMatchObject({
+          status: "fresh", value: { state: "finished", outcome, queueId: "77", runId: null }
+        })
+        if (reading.status !== "fresh") throw new Error("Expected a fresh terminal reading")
+        expect(reading.observedAt).toBeGreaterThanOrEqual(before)
+        expect(reading.observedAt).toBeLessThanOrEqual(Date.now())
+      }
+      const persisted = await Effect.runPromise(openExecutor(fixture.home, (executor) =>
+        attemptById(executor.db, id)).pipe(Effect.provide(BunServices.layer)))
+      expect(persisted).toEqual(saved)
+    })
+  }, runnerTimeout)
+}
 
 test("does not reserve an offline attempt or hide a confirmed receipt during an outage", async () => {
   await withFixture(async (fixture) => {

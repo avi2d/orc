@@ -5,7 +5,8 @@ kind: reference
 
 The v1 [dispatch contract](../../packages/run/src/shared/dispatch-contract/index.ts) defines JSON messages between Orc and its adapters.
 The executor accepts v1 requests on the existing `orc runner queue` standard input.
-No installed command uses the [transition rules](#transition-rules) yet.
+Installed backlog and attention commands still use the legacy store until the home cutover.
+The SQLite beat uses the [transition rules](#transition-rules), but the installed `orc beat` does not select it yet.
 
 ## Requests and responses
 
@@ -120,7 +121,21 @@ GitLab facts follow the [merge request API](https://docs.gitlab.com/api/merge_re
 
 ## Executor connection
 
-Beat and unversioned runner requests still use the existing path.
+The installed `orc beat` and unversioned runner requests still use the existing path.
+
+### SQLite beat pass
+
+The SQLite beat takes proposed placements and one executor connection per machine.
+It rechecks the task and slot reservations when it writes the attempt and enqueue command in one transaction.
+It sends one batch of queries and commands to each executor with work and makes no request to an idle executor.
+A lost reply leaves the reservation in place and the next pass can resend the same command key and input.
+A rejected or unsupported enqueue finishes the reserved attempt as failed, records the executor's reason, frees its slot, and returns the task to waiting.
+Only a `rejected` result with reason "No slot is available for this attempt" permits another placement without a new hold.
+Every other rejected or unsupported enqueue creates an attention hold and an open question with the executor's reason.
+The hold blocks placement until the question is answered.
+A rejected or unsupported answer stays final without releasing the attempt.
+Only a newer fresh attempt reading can change the observed state or replace the runner's questions.
+The beat sends an answer for the question revision it observed and accepts a confirmation only for that revision.
 
 ### Set up an executor
 
@@ -194,6 +209,17 @@ Callers read the records in the transaction that writes the result.
   An answer is delivered to the adapter only when the task is assigned.
 - **Close.** A task assigned to an attempt closes only after that attempt is finished.
   Closing clears the hold and withdraws the task's open questions.
+
+## Staged backlog and Inbox
+
+The SQLite entry point is available to the home cutover but is not selected by the installed CLI.
+It renders `orc.backlog.v1` and `orc.attention.v1` from the same task and question rows that command transactions update.
+SQLite also holds the display fields these formats need, such as claim details, question choices and answer timestamps.
+A new task ID continues from the project's stored next number in `project_task_numbers`, so an ID reserved in the legacy home is not issued again.
+An answer to an assigned task records a pending delivery, not a confirmed delivery.
+Closing a task withdraws its open questions in the same transaction.
+Switching homes, importing legacy data and moving the other writers are separate work.
+There is no dual write.
 
 ## Related topics
 

@@ -21,6 +21,7 @@ export interface TaskReads {
   readonly listClosedTasks: () => StoreResult<ReadonlyArray<TaskRecord>>
   readonly getQuestion: (ref: QuestionRef) => StoreResult<QuestionRecord | null>
   readonly listOpenQuestions: () => StoreResult<ReadonlyArray<QuestionRecord>>
+  readonly listQuestions: (taskId: string) => StoreResult<ReadonlyArray<QuestionRecord>>
 }
 
 export interface TaskWrites {
@@ -60,6 +61,11 @@ export const taskRecords = (db: Database, homeId: string): TaskReads => ({
   listOpenQuestions: () =>
     Result.flatMap(
       sqlite(() => db.query<RecordRow, []>("SELECT record FROM questions WHERE status = 'open' ORDER BY task_id, question_id").all()),
+      (rows) => decodeAll(rows, readQuestion)
+    ),
+  listQuestions: (taskId) =>
+    Result.flatMap(
+      sqlite(() => db.query<RecordRow, [string]>("SELECT record FROM questions WHERE task_id = ? ORDER BY question_id, revision").all(taskId)),
       (rows) => decodeAll(rows, readQuestion)
     )
 })
