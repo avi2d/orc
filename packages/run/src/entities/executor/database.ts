@@ -28,7 +28,7 @@ const createTables = `
     id TEXT PRIMARY KEY, home_id TEXT NOT NULL, task_id TEXT NOT NULL,
     action TEXT NOT NULL, project TEXT NOT NULL, branch TEXT NOT NULL,
     input TEXT NOT NULL, queue_id TEXT, started INTEGER NOT NULL DEFAULT 0,
-    outcome TEXT, observed_at INTEGER
+    outcome TEXT, observed_at INTEGER, started_at TEXT
   ) STRICT;
   CREATE INDEX IF NOT EXISTS active_attempts ON attempts (home_id, task_id) WHERE outcome IS NULL;
   CREATE TABLE IF NOT EXISTS questions (
@@ -48,7 +48,12 @@ export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use:
       db.run("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON")
       if (create) {
         db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")
-        db.run(createTables)
+        db.transaction(() => {
+          db.run(createTables)
+          if (db.query("SELECT name FROM pragma_table_info('attempts') WHERE name = 'started_at'").get() === null) {
+            db.run("ALTER TABLE attempts ADD COLUMN started_at TEXT")
+          }
+        }).immediate()
       }
     }).pipe(Effect.andThen(use(db))),
     (db) => Effect.sync(() => db.close())

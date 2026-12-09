@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
 import * as BunServices from "@effect/platform-bun/BunServices"
 import { Console, Effect, Schema } from "effect"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
 import { type DispatchPlace, runDispatch } from "../../../packages/run/src/app/dispatch-cli"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
@@ -109,7 +109,7 @@ test("a CLI edit cannot overwrite a revision committed while it reads input", ()
 // The legacy reserveId contract is the oracle: a number handed out under ids/ is never handed out again.
 test("SQLite add skips an imported reservation instead of reusing web-7", () => onHome(async (home, store) => {
   const task = { ...taskFor(store.homeId), taskId: "web-6", project: "web" }
-  ok(store.importLegacySnapshot({ sourceHash: "reserved", tasks: [task], questions: [], taskDisplays: [], questionDisplays: [], numbers: [{ project: "web", next: 8 }] }))
+  ok(store.importLegacySnapshot({ sourceHash: "reserved", tasks: [task], questions: [], taskDisplays: [], questionDisplays: [], inbox: [], numbers: [{ project: "web", next: 8 }] }))
   const quota = { provider: "keyed", command: ["orc-quota"], accounts: [{ name: "main", kind: "token-file", tokenFile: "/secrets/main-token" }], floorPercent: 15 }
   mkdirSync(home + "/backlog")
   writeFileSync(home + "/backlog/dispatch.json", JSON.stringify({ machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start"] }], quota }))
@@ -129,6 +129,25 @@ const boardTasks = async (home: string, backend: "legacy" | "sqlite"): Promise<u
   const board = Schema.decodeUnknownSync(Schema.Struct({ tasks: Schema.Unknown }))(JSON.parse(await command(home, "backlog", ["--json"], Effect.succeed(""), backend)))
   return board.tasks
 }
+
+test("migration activates only on request and never falls back to archived Markdown when SQLite is missing", () => onHome(async (home) => {
+  const id = "orc-10"
+  writeLegacy(home, "new", id, "hold_reason: Pick a plan")
+  const source = home + "/backlog/new/" + id + ".md"
+  const archived = readFileSync(source, "utf8")
+  const run = (...words: string[]) => command(home, "backlog", words, Effect.succeed(""), "legacy")
+  const legacy = await boardTasks(home, "legacy")
+  expect(JSON.parse(await run("migrate", "--json"))).toMatchObject({ status: "matched", backend: "legacy", tasks: 1, questions: 1 })
+  expect(existsSync(home + "/dispatch.active")).toBe(false)
+  expect(JSON.parse(await run("migrate", "--activate", "--json"))).toMatchObject({ status: "matched", backend: "sqlite" })
+  expect(await boardTasks(home, "legacy")).toEqual(legacy)
+  await run("answer", id, "Plan A")
+  expect(await boardTasks(home, "legacy")).toMatchObject([{ id, hold: { answer: { words: "Plan A" } } }])
+  expect(readFileSync(source, "utf8")).toBe(archived)
+  renameSync(home + "/dispatch.sqlite", home + "/dispatch.saved")
+  expect(await refusal(run("--json"))).toContain("cannot open dispatch.sqlite")
+  expect(existsSync(home + "/dispatch.sqlite")).toBe(false)
+}))
 
 const importedHome = async (home: string, store: DispatchStore): Promise<unknown> => {
   const legacy = await boardTasks(home, "legacy")

@@ -6,10 +6,10 @@ import { type CliReads, cliRecords, type CliWrites, cliWrites } from "./cli-reco
 import { type ObservationReads, observationRecords, type ObservationWrites, observationWrites } from "./observations"
 import { applyLegacySnapshot, type LegacySnapshot } from "./legacy-import"
 import { type CommandReads, commandRecords, type CommandWrites, commandWrites } from "./outbox"
-import { immediateTransaction, sqlite, type StoreResult } from "./result"
+import { immediateTransaction, refuse, sqlite, type StoreResult } from "./result"
 import { taskRecords, type TaskReads, taskWrites, type TaskWrites } from "./records"
 import { type ReviewReads, reviewRecords } from "./reviews"
-import { createDispatchSchema } from "./schema"
+import { createDispatchSchema, readDispatchHomeId } from "./schema"
 
 export const DISPATCH_DB_FILENAME = "dispatch.sqlite"
 
@@ -56,11 +56,18 @@ const storeOver = (db: Database, homeId: string): DispatchStore => {
   }
 }
 
-const openStore = (filename: string): StoreResult<DispatchStore> =>
+const checkHomeId = (db: Database, expected: string): StoreResult<void> =>
+  Result.flatMap(readDispatchHomeId(db), (found) =>
+    found === expected ? Result.void : refuse("dispatch.sqlite does not belong to this switched home"))
+
+const openStore = (filename: string, expectedHomeId: string | null): StoreResult<DispatchStore> =>
   Result.flatMap(
-    sqlite(() => new Database(filename, { create: true, strict: true })),
+    sqlite(() => new Database(filename, { create: expectedHomeId === null, strict: true })),
     (db) => {
-      const homeId = createDispatchSchema(db)
+      const homeId = Result.gen(function*() {
+        if (expectedHomeId !== null) yield* checkHomeId(db, expectedHomeId)
+        return yield* createDispatchSchema(db)
+      })
       if (Result.isFailure(homeId)) db.close()
       return Result.map(homeId, (id) => storeOver(db, id))
     }
@@ -70,7 +77,7 @@ export class OpenDispatchStoreError extends Data.TaggedError("OpenDispatchStoreE
   readonly cause: unknown
 }> {}
 
-export const openDispatchStore = Effect.fnUntraced(function*(home: string): Effect.fn.Return<
+export const openDispatchStore = Effect.fnUntraced(function*(home: string, expectedHomeId: string | null = null): Effect.fn.Return<
   DispatchStore,
   OpenDispatchStoreError | PlatformError,
   FileSystem.FileSystem | Path.Path
@@ -79,6 +86,6 @@ export const openDispatchStore = Effect.fnUntraced(function*(home: string): Effe
   const path = yield* Path.Path
   yield* fs.makeDirectory(home, { recursive: true })
   return yield* Effect.fromResult(
-    Result.mapError(openStore(path.join(home, DISPATCH_DB_FILENAME)), (cause) => new OpenDispatchStoreError({ cause }))
+    Result.mapError(openStore(path.join(home, DISPATCH_DB_FILENAME), expectedHomeId), (cause) => new OpenDispatchStoreError({ cause }))
   )
 })

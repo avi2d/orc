@@ -169,7 +169,7 @@ export interface OpenItem {
   readonly item: AttentionItem
 }
 
-const readAllItems = (root: string, keep?: (name: string) => boolean): Effect.Effect<ReadonlyArray<OpenItem>, BacklogError, FileSystem.FileSystem> =>
+export const readAllItems = (root: string, keep?: (name: string) => boolean): Effect.Effect<ReadonlyArray<OpenItem>, BacklogError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const ids = (yield* readNames(attentionFolder(root)))
       .filter((name) => name.endsWith(fileSuffix) && !name.startsWith(".") && (keep === undefined || keep(name)))

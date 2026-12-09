@@ -1,5 +1,5 @@
 export { deciderOwnership } from "./beat-attention"
-export { readRoom } from "./beat-place"
+export { placeTask, readRoom, startable, taskWaiting } from "./beat-place"
 export { type RecordOrigin, recordOrigin } from "./beat-origin"
 export { liveSources, runBeat } from "./beat"
 export { type DispatchRunner, runDispatchBeat } from "./dispatch-beat"

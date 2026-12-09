@@ -18,7 +18,7 @@ const runners = new Map<string, DispatchRunner>([
 ])
 const placement: DispatchPlacement = {
   taskId: "sample-1", taskRevision: 1, runnerId: "west", confirmedFreeSlots: 2,
-  prerequisites: "met", quota: "available", checkout: "/src/sample", provider: "openai"
+  prerequisites: "met", quota: "available", checkout: "/src/sample", provider: "openai", account: "test"
 }
 const unknown = { status: "unknown", reason: "No snapshot" } as const
 

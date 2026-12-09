@@ -5,7 +5,8 @@ kind: reference
 
 `runGitHubWriteAdapter` takes a configured [GitHub](https://github.com) repository, a checkout with [Git](https://git-scm.com) and the [GitHub CLI](https://cli.github.com/), and a JSON [local adapter request](dispatch-contract.md).
 It returns an `orc.adapter.response.v1` result with the original key for each command.
-The installed CLI and beat do not call this adapter.
+On a [SQLite trial home](trial-sqlite-home.md), `orc merge` uses this adapter for changed-file facts, branch updates, and merges.
+The beat does not send repository writes.
 
 ## Write commands
 

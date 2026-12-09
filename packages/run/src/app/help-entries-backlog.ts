@@ -15,12 +15,22 @@ export const quotaHelp: HelpEntry = {
 export const backlogHelp: HelpEntry = {
   usage: ["orc backlog [--json]", "orc backlog <subcommand> [<args>]"],
   summary: "See the backlog, and add, hold, answer or close its tasks",
-  about: "With no subcommand, prints the new, taken and closed tasks beside the projects and each machine's busy slots. The backlog lives in ~/.orc/backlog on the machine that runs orc beat.",
+  about: "With no subcommand, prints the new, taken and closed tasks beside the projects and each machine's busy slots. Run it on the machine that runs orc beat. A home that has switched to SQLite reads its tasks from dispatch.sqlite.",
   options: [{ flag: "--json", meaning: "Print the backlog as an orc.backlog.v1 JSON document." }],
   examples: ["orc backlog", "orc backlog add orc ~/task.md"]
 }
 
 export const backlogVerbHelp: Record<BacklogVerb, HelpEntry> = {
+  migrate: {
+    usage: ["orc backlog migrate [--activate] [--json]"],
+    summary: "Copy and reconcile a frozen backlog in SQLite",
+    about: "Stop all legacy writers before running this command. Without --activate, the command checks the imported records and leaves the legacy backlog in use.",
+    options: [
+      { flag: "--activate", meaning: "Switch the home to SQLite after reconciliation. The Markdown archive no longer receives updates." },
+      { flag: "--json", meaning: "Print the reconciliation report as JSON." }
+    ],
+    examples: ["orc backlog migrate --json"]
+  },
   add: {
     usage: ["orc backlog add <project> <task-file|-> [--kind <" + taskKinds.join("|") + ">] [--internal] [--machine <name>] [--parent <task-id>] [--depends-on <task-id>] [--priority <0-4>]"],
     summary: "Add a task to the backlog",

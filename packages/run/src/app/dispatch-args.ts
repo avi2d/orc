@@ -7,10 +7,12 @@ import { addPriority, parsePriority } from "./dispatch-args-priority"
 import type { DropTask, EditTask, TaskSource } from "../features/backlog-planning/index"
 import type { RecordOrigin } from "../widgets/beat/index"
 import type { SendBack } from "../features/queueing-a-task/index"
-
-export type DispatchArgs = RunnerArgs | EditTask | DropTask | RecordOrigin | SendBack | { readonly kind: "CloseLandedTask"; readonly id: string; readonly pr: string }
 import { isEventKey } from "../entities/events/index"
 import { isMergeBasis, mergeBases } from "../entities/pull-request/index"
+
+export type DispatchArgs = RunnerArgs | EditTask | DropTask | RecordOrigin | SendBack
+  | { readonly kind: "CloseLandedTask"; readonly id: string; readonly pr: string }
+  | { readonly kind: "MigrateBacklog"; readonly json: boolean; readonly activate: boolean }
 
 const addFlags = ["--kind", "--machine", "--parent", "--depends-on", "--priority"] as const
 type AddFlag = typeof addFlags[number]
@@ -325,7 +327,11 @@ const backlogSubcommands = {
   thread: parseThread,
   depend: parseDepend,
   plan: parsePlan,
-  priority: parsePriority
+  priority: parsePriority,
+  migrate: (rest) => {
+    const activate = rest[0] === "--activate"
+    return parseJsonFlag(rest.slice(activate ? 1 : 0), (json) => ({ kind: "MigrateBacklog", json, activate }) as const)
+  }
 } satisfies Record<string, (rest: ReadonlyArray<string>) => DispatchArgs>
 
 export type BacklogVerb = keyof typeof backlogSubcommands

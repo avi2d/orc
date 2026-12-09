@@ -1,4 +1,5 @@
-export { isPendingUpdateHead, mergeTask } from "./merge"
+export { isPendingUpdateHead, mergeFrom, mergeTask } from "./merge"
+export type { MergeRepository, MergeState } from "./landing"
 export { readPendingUpdate } from "./pending-update"
 export { pollBaseCi, readBaseCi } from "./base-ci"
 export type { ReadBaseCi } from "./base-ci"

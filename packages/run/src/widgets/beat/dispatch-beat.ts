@@ -19,13 +19,14 @@ interface Batch {
 }
 
 const prepareBatches = (
-  store: DispatchStore, runners: ReadonlyMap<string, DispatchRunner>, placements: ReadonlyArray<DispatchPlacement>
+  store: DispatchStore, runners: ReadonlyMap<string, DispatchRunner>, placements: ReadonlyArray<DispatchPlacement>,
+  pass: { readonly id: string; readonly at: string }
 ) => store.transaction((tx) => Result.gen(function*() {
   const placed = new Map<string, number>()
   for (const placement of placements) {
     const runner = runners.get(placement.runnerId)
     const count = placed.get(placement.runnerId) ?? 0
-    if (runner !== undefined && (yield* reserveForBeat(tx, store.homeId, placement, runner, count))) {
+    if (runner !== undefined && (yield* reserveForBeat(tx, store.homeId, placement, runner, count, pass))) {
       placed.set(placement.runnerId, count + 1)
     }
   }
@@ -74,10 +75,12 @@ export const runDispatchBeat = Effect.fnUntraced(function*(
   placements: ReadonlyArray<DispatchPlacement>,
   exchange: typeof exchangeExecutor = exchangeExecutor
 ) {
-  const batches = yield* Effect.fromResult(prepareBatches(store, runners, placements))
+  const at = new Date(yield* Clock.currentTimeMillis).toISOString()
+  const batches = yield* Effect.fromResult(prepareBatches(store, runners, placements, { id: crypto.randomUUID(), at }))
   yield* Effect.forEach(batches, (batch) => Effect.gen(function*() {
     const reply = yield* exchange(batch.runner.reach, batch.request)
     const checkedAt = yield* Clock.currentTimeMillis
     yield* Effect.fromResult(saveReply(store, batch, reply, checkedAt))
   }), { concurrency: "unbounded", discard: true })
+  return batches.length
 })

@@ -34,6 +34,7 @@ To find and replace those writers:
 
 ## Related topics
 
+- [Rehearse a SQLite home cutover](trial-sqlite-home.md)
 - [Legacy backlog import report](legacy-backlog-import.md)
 - [Local adapter contract](dispatch-contract.md)
 - [The backlog and the beat](backlog-and-beat.md)

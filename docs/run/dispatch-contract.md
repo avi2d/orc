@@ -5,8 +5,8 @@ kind: reference
 
 The v1 [dispatch contract](../../packages/run/src/shared/dispatch-contract/index.ts) defines JSON messages between Orc and its adapters.
 The executor accepts v1 requests on the existing `orc runner queue` standard input.
-Installed backlog and attention commands still use the legacy store until the home cutover.
-The SQLite beat uses the [transition rules](#transition-rules), but the installed `orc beat` does not select it yet.
+Installed backlog and attention commands use the legacy store until you [activate SQLite for that home](trial-sqlite-home.md).
+On an activated home, `orc beat` uses the SQLite [transition rules](#transition-rules) and delivers commands to configured executors.
 
 ## Requests and responses
 

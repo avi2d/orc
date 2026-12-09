@@ -107,6 +107,12 @@ const migrate = (db: Database): StoreResult<void> =>
     })
   })
 
+export const readDispatchHomeId = (db: Database): StoreResult<string> =>
+  Result.flatMap(
+    sqlite(() => db.query<{ home_id: string }, []>("SELECT home_id FROM dispatch_home WHERE singleton = 1").get()),
+    (home) => home === null ? refuse("Dispatcher database has no home ID") : Result.succeed(home.home_id)
+  )
+
 export const createDispatchSchema = (db: Database): StoreResult<string> =>
   Result.gen(function*() {
     yield* sqlite(() => db.run("PRAGMA busy_timeout = 5000"))
@@ -118,9 +124,5 @@ export const createDispatchSchema = (db: Database): StoreResult<string> =>
     })
     if ((yield* readVersion(db)) !== schemaVersion) yield* immediateTransaction(db, () => migrate(db))
     yield* migrateReviewLookup(db)
-    const home = yield* sqlite(() =>
-      db.query<{ home_id: string }, []>("SELECT home_id FROM dispatch_home WHERE singleton = 1").get()
-    )
-    if (home === null) return yield* refuse("Dispatcher database has no home ID")
-    return home.home_id
+    return yield* readDispatchHomeId(db)
   })

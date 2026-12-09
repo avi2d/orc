@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite"
 import { Result } from "effect"
+import type { OpenItem } from "../attention/index"
 import { cliWrites, type QuestionDisplay, type TaskDisplay } from "./cli-records"
 import { type QuestionRecord, type QuestionRef, type TaskRecord, taskWrites } from "./records"
 import { immediateTransaction, refuse, sqlite, type StoreResult } from "./result"
@@ -10,6 +11,7 @@ export interface LegacySnapshot {
   readonly questions: ReadonlyArray<QuestionRecord>
   readonly taskDisplays: ReadonlyArray<{ readonly taskId: string; readonly display: TaskDisplay }>
   readonly questionDisplays: ReadonlyArray<{ readonly ref: QuestionRef; readonly display: QuestionDisplay }>
+  readonly inbox: ReadonlyArray<OpenItem>
   readonly numbers: ReadonlyArray<{ readonly project: string; readonly next: number }>
 }
 
@@ -46,6 +48,8 @@ const verify = (db: Database, snapshot: LegacySnapshot): StoreResult<void> => Re
   yield* compareRows(db, "question display", snapshot.questionDisplays.map(({ ref, display }) => ({
     key: JSON.stringify([ref.taskId, ref.questionId, ref.questionRevision]), value: JSON.stringify(display)
   })), "SELECT json_array(task_id, question_id, revision) AS key, record AS value FROM question_display ORDER BY key", true)
+  yield* compareRows(db, "Inbox item", snapshot.inbox.map(({ id, item }) => ({ key: id, value: JSON.stringify(item) })),
+    "SELECT item_id AS key, record AS value FROM inbox_items ORDER BY key", true)
   yield* compareRows(db, "next number", snapshot.numbers.map(({ project, next }) => ({ key: project, value: next })),
     "SELECT project AS key, next_number AS value FROM project_task_numbers ORDER BY key", false)
 })
@@ -66,7 +70,8 @@ export const applyLegacySnapshot = (db: Database, homeId: string, snapshot: Lega
     }
     const occupied = yield* count(db, `SELECT EXISTS (
       SELECT 1 FROM tasks UNION ALL SELECT 1 FROM questions
-      UNION ALL SELECT 1 FROM task_display UNION ALL SELECT 1 FROM question_display UNION ALL SELECT 1 FROM project_task_numbers
+      UNION ALL SELECT 1 FROM task_display UNION ALL SELECT 1 FROM question_display
+      UNION ALL SELECT 1 FROM inbox_items UNION ALL SELECT 1 FROM project_task_numbers
     ) AS found`)
     if (occupied !== 0) return yield* refuse("The destination already contains task data from outside this import")
     const writes = taskWrites(db, homeId, requireOpen)
@@ -75,6 +80,7 @@ export const applyLegacySnapshot = (db: Database, homeId: string, snapshot: Lega
     const displays = cliWrites(db, homeId, requireOpen)
     for (const { taskId, display } of snapshot.taskDisplays) yield* displays.putTaskDisplay(taskId, display)
     for (const { ref, display } of snapshot.questionDisplays) yield* displays.putQuestionDisplay(ref, display)
+    for (const { id, item } of snapshot.inbox) yield* displays.writeInboxItem(id, null, item)
     yield* sqlite(() => {
       const number = db.query("INSERT INTO project_task_numbers (project, next_number) VALUES (?, ?)")
       for (const { project, next } of snapshot.numbers) number.run(project, next)

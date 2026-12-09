@@ -1,14 +1,14 @@
 import { Console, Duration, Effect, Ref, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
-import { BacklogError, backlogPaths, decisionRefusal, findTask, taskPr, type TaskFileError } from "../../entities/backlog/index"
+import { BacklogError, backlogPaths, decisionRefusal, findTask, taskPr, type TaskFileError, type TaskRecord } from "../../entities/backlog/index"
 import { isYolo, readDispatchConfig, readProjects } from "../../shared/config/index"
 import type { ConfigError } from "../../shared/config/index"
 import type { RunnerError } from "../../shared/process/index"
 import type { MergeBasis } from "../../entities/pull-request/index"
 import { checkRefusals, gh, greenChecks, ownerWordChanges, readChangedFiles, prPattern, type PullRequestView, readPullRequest, redChecks } from "../../entities/pull-request/index"
-import { approvedAt, type Approved, type Landing, recordStage, type SendBackForFix, writeMergeRecord, type MergeRequirements } from "./landing"
+import { approvedAt, type Approved, type Landing, legacyMergeState, type MergeRepository, type MergeState, recordStage, type SendBackForFix, writeMergeRecord, type MergeRequirements } from "./landing"
 import { branchUpdate, compare, refusal, refuse } from "./branch-update"
-import { clearPendingUpdate, readPendingUpdate, savePendingUpdate, type PendingUpdate } from "./pending-update"
+import type { PendingUpdate } from "./pending-update"
 import { firstPollFromEnv, pollWaitSeconds } from "./merge-poll"
 
 const readView = (url: string) =>
@@ -36,23 +36,33 @@ type Wait = { readonly kind: "no-wait" } | { readonly kind: "wait"; readonly fir
 const commits = (count: number): string => String(count) + " commit" + (count === 1 ? "" : "s")
 
 const refuseAndSendBack = (landing: Landing, reason: string, words: string) =>
-  clearPendingUpdate(landing.root, landing.id).pipe(
+  landing.state.clearPending.pipe(
     Effect.flatMap(() => landing.sendBack(words)),
     Effect.catch((error) => Effect.succeed("orc backlog send-back could not send " + landing.id + " back: " + ("file" in error ? error.file + ": " : "") + error.detail)),
     Effect.flatMap((sent) => refuse(refusal(landing.id, landing.url, [reason]) + "; " + sent))
   )
 
+const legacyRepository: MergeRepository = {
+  changedFiles: (url) => readChangedFiles(url),
+  write: (operation, url, view) => Effect.gen(function*() {
+    const [, host = "", owner = "", repo = ""] = prPattern.exec(url) ?? []
+    const number = url.slice(url.lastIndexOf("/") + 1)
+    const command = operation === "merge" ? ["pr", "merge", url, "--squash", "--match-head-commit", view.headRefOid]
+      : ["api", "--hostname", host, "-X", "PUT", "repos/" + owner + "/" + repo + "/pulls/" + number + "/update-branch", "-f", "expected_head_sha=" + view.headRefOid]
+    const reply = yield* gh(command)
+    return reply.exitCode === 0 ? { kind: "confirmed" } as const : {
+      kind: "unconfirmed", detail: operation === "merge" ? reply.said : reply.stderr + "\n" + reply.stdout
+    } as const
+  })
+}
+
 const updateBranch = (landing: Landing, view: PullRequestView, approved: Approved) =>
   Effect.gen(function*() {
-    const [, host = "", owner = "", repo = ""] = prPattern.exec(landing.url) ?? []
-    const number = landing.url.slice(landing.url.lastIndexOf("/") + 1)
     yield* recordStage(landing, approved, "updating")
     yield* landing.progress("Updating from " + view.baseRefName)
-    const updated = yield* gh(["api", "--hostname", host, "-X", "PUT", "repos/" + owner + "/" + repo + "/pulls/" + number + "/update-branch", "-f", "expected_head_sha=" + view.headRefOid])
-    if (updated.exitCode === 0) {
-      return
-    }
-    const said = updated.stderr + "\n" + updated.stdout
+    const updated = yield* landing.repository.write("update-branch", landing.url, view)
+    if (updated.kind === "confirmed") return
+    const said = updated.detail
     if (/conflict/i.test(said)) {
       yield* recordStage(landing, approved, "conflicted", view.baseRefName)
       return yield* refuseAndSendBack(
@@ -64,7 +74,7 @@ const updateBranch = (landing: Landing, view: PullRequestView, approved: Approve
     if (/expected.?head.?sha/i.test(said)) {
       return yield* refuse(refusal(landing.id, landing.url, ["changed after its checks were read: update-branch found its head is no longer " + view.headRefOid + ", so read its checks again before merging"]))
     }
-    return yield* refuse(refusal(landing.id, landing.url, ["could not be updated from " + view.baseRefName + ": gh api update-branch said " + updated.said]))
+    return yield* refuse(refusal(landing.id, landing.url, ["could not be updated from " + view.baseRefName + ": " + said.trim()]))
   })
 
 const missingChecks = (approved: Approved, fresh: PullRequestView): ReadonlyArray<string> => {
@@ -175,20 +185,20 @@ class MergeBehind extends Schema.TaggedError<MergeBehind>()("MergeBehind", { det
 const mergeAt = (landing: Landing, view: PullRequestView, approved: Approved) =>
   Effect.gen(function*() {
     if (landing.basis === "yolo-green") {
-      const waits = ownerWordChanges(yield* readChangedFiles(landing.url))
+      const waits = ownerWordChanges(yield* landing.repository.changedFiles(landing.url, view))
       if (waits.length > 0) {
         return yield* refuse(refusal(landing.id, landing.url, waits))
       }
     }
-    const merged = yield* gh(["pr", "merge", landing.url, "--squash", "--match-head-commit", view.headRefOid])
-    if (merged.exitCode !== 0) {
-      const detail = "gh pr merge refused " + landing.url + ": " + merged.said
-      return yield* /\b(?:head )?branch is (?:not up[- ]to[- ]date|out of date)\b/i.test(merged.said)
+    const merged = yield* landing.repository.write("merge", landing.url, view)
+    if (merged.kind === "unconfirmed") {
+      const detail = "merge not confirmed for " + landing.url + ": " + merged.detail
+      return yield* /\b(?:head )?branch is (?:not up[- ]to[- ]date|out of date)\b/i.test(merged.detail)
         ? Effect.fail(new MergeBehind({ detail }))
         : refuse(detail)
     }
     yield* recordStage(landing, approved, "merged")
-    yield* clearPendingUpdate(landing.root, landing.id)
+    yield* landing.state.clearPending
     return { kind: "merged", message: "merged " + landing.id + " " + landing.url } satisfies MergeOutcome
   })
 
@@ -249,7 +259,7 @@ const awaitUpdatedAndMerge = (landing: Landing, checked: PullRequestView, approv
 const landUpdated = (landing: Landing, checked: PullRequestView, approved: Approved, wait: Wait) =>
   Effect.gen(function*() {
     if (wait.kind === "no-wait") {
-      yield* savePendingUpdate(landing.root, landing.id, { url: landing.url, ...approved })
+      yield* landing.state.savePending({ url: landing.url, ...approved })
     }
     yield* updateBranch(landing, checked, approved)
     if (wait.kind === "no-wait") {
@@ -276,7 +286,7 @@ const checkUpdatedHead = (landing: Landing, pending: PendingUpdate, view: PullRe
         retryAdvice(landing)
       ]))
     }
-    yield* clearPendingUpdate(landing.root, landing.id)
+    yield* landing.state.clearPending
     return yield* refuseUnsettled(landing, pending, judged)
   })
 
@@ -291,9 +301,11 @@ const yoloRefusal = (place: { readonly root: string }, project: string) =>
     return isYolo(found) ? null : "the project " + project + " has no yolo true, so its PRs merge only on the owner's word"
   })
 
-const openPullRequest = (root: string, id: string, basis: MergeBasis) =>
+type ReadTask = Effect.Effect<TaskRecord, BacklogError | TaskFileError, MergeRequirements>
+
+const openPullRequest = (root: string, id: string, basis: MergeBasis, read: ReadTask) =>
   Effect.gen(function*() {
-    const record = yield* findTask(root, id)
+    const record = yield* read
     const decision = decisionRefusal(record, "merge")
     if (decision !== null) {
       return yield* refuse(decision)
@@ -343,30 +355,35 @@ const mergeChecked = (landing: Landing, view: PullRequestView, pending: PendingU
     )
   })
 
-export const mergeTask = (
+type MergeOptions = { readonly noWait: boolean; readonly progress?: (message: string) => Effect.Effect<void> }
+
+export const mergeFrom = (
   root: string,
   id: string,
   basis: MergeBasis,
   sendBack: SendBackForFix,
-  options: { readonly noWait: boolean; readonly progress?: (message: string) => Effect.Effect<void> } = { noWait: false }
+  read: ReadTask,
+  state: MergeState,
+  options: MergeOptions,
+  repository: MergeRepository = legacyRepository
 ): Effect.Effect<MergeOutcome, MergeError, MergeRequirements> =>
   Effect.gen(function*() {
     const wait: Wait = options.noWait ? { kind: "no-wait" } : { kind: "wait", firstPollSeconds: yield* firstPollFromEnv(Bun.env.ORC_MERGE_POLL_SECONDS) }
-    const { record, url, view } = yield* openPullRequest(root, id, basis)
-    const landing: Landing = { root, id, url, basis, sendBack, progress: options.progress ?? Console.log }
+    const { record, url, view } = yield* openPullRequest(root, id, basis, read)
+    const landing: Landing = { state, repository, id, url, basis, sendBack, progress: options.progress ?? Console.log }
     if (record.merge !== undefined) {
       yield* writeMergeRecord(landing, null)
     }
     if (basis === "yolo-green") {
-      const waits = ownerWordChanges(yield* readChangedFiles(url))
+      const waits = ownerWordChanges(yield* repository.changedFiles(url, view))
       if (waits.length > 0) {
         return yield* refuse(refusal(id, url, [...checkRefusals(view), ...waits]))
       }
     }
-    const saved = yield* readPendingUpdate(root, id)
+    const saved = yield* state.readPending
     const savedHere = saved?.url === url ? saved : null
     if (wait.kind === "wait" && savedHere !== null) {
-      yield* clearPendingUpdate(root, id)
+      yield* state.clearPending
       if (savedHere.head !== view.headRefOid) {
         return yield* awaitUpdatedAndMerge(landing, view, { head: savedHere.head, green: [] }, wait.firstPollSeconds)
       }
@@ -377,3 +394,11 @@ export const mergeTask = (
     }
     return yield* mergeChecked(landing, view, pending, wait)
   })
+
+export const mergeTask = (
+  root: string,
+  id: string,
+  basis: MergeBasis,
+  sendBack: SendBackForFix,
+  options: MergeOptions = { noWait: false }
+) => mergeFrom(root, id, basis, sendBack, findTask(root, id), legacyMergeState(root, id), options)

@@ -4,6 +4,6 @@ export { ciOnlyTestsEnv, workerCiInstructions, OrcRunError } from "./run-session
 export { agentFailureReason, type AgentFailureCause, AgentSignIn, isAgentFailureReason, needsAgentSignIn, providerProblem, type ProviderProblem } from "./agent-failure"
 export { isRunId, newRunId } from "./run-id"
 export { reportKinds, runKinds, taskIdPattern, TaskId, type RunKind } from "./task-identity"
-export { isRunning, withFileClaim, withRunActivity } from "./file-claim"
+export { isRunning, withFileClaim, withHomeActivity, withRunActivity } from "./file-claim"
 export { oneLine } from "./one-line"
 export { askBackWords, AnswerWords, Decider, DecisionAnswer, deciderHeadings, deciderLabel, notRecordedBasis } from "./decision-answer"

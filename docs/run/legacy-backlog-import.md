@@ -4,7 +4,8 @@ kind: reference
 # Legacy backlog import report
 
 The [backlog importer](../../packages/run/src/features/importing-backlog/index.ts) reads a frozen copy of `backlog/` and loads it into a staging `dispatch.sqlite`.
-It does not change what Orc reads or writes in a live home.
+`orc backlog migrate --json` stages and reconciles the copy without switching it.
+Use the [cutover rehearsal](trial-sqlite-home.md) to test activation.
 
 ## What the importer reads
 
@@ -25,14 +26,16 @@ It does not change what Orc reads or writes in a live home.
   An old `task-N` record counts for its declared project.
   Projects with no imported number start at 1.
 
-Notes, attention files, dispatch settings, and per-run Markdown inputs are not task records and are not imported here.
+Inbox files under `attention/` are included in the import.
+Notes, dispatch settings, and per-run Markdown inputs are not imported.
+Settle any pending branch update under `logs/` before importing.
 See [Stop legacy task writers](legacy-file-writers.md) before taking the copy.
 
 ## Read the report
 
 | Status | Meaning |
 | --- | --- |
-| `matched` | Two reads of the source agree, and the tasks, questions, display details, and next numbers read back from SQLite match the import. The report includes the source hash, counts, and the next number per project. The question and answer counts cover the dispatch question rows, including `decision` and `release-hold` questions. |
+| `matched` | Two reads of the source agree, and the tasks, questions, display details, Inbox items, and next numbers read back from SQLite match the import. The report includes the source hash, counts, and the next number per project. The question and answer counts cover the dispatch question rows, including `decision` and `release-hold` questions. |
 | `blocked` | The report names the discrepancy. Do not switch to the staged database. Resolve the problem in the legacy home or take a new copy and stage it in a fresh database. |
 
 Import into a fresh staging database, not a live home.
