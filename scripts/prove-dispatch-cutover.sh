@@ -11,12 +11,29 @@ case "$script" in
   /*) ;;
   *) script="$PWD/$script" ;;
 esac
-for program in git bun jq python3 pueue pueued; do
-  if ! command -v "$program" >/dev/null; then
-    printf 'Install %s before running this proof.\n' "$program" >&2
-    exit 2
-  fi
-done
+require_tools() {
+  for program in "$@"; do
+    if ! command -v "$program" >/dev/null; then
+      printf 'Install %s before running this proof.\n' "$program" >&2
+      exit 2
+    fi
+  done
+}
+require_tools file realpath
+
+refuse_bun() {
+  printf 'Use BUN=/absolute/path/to/bun with a native Bun binary, not a wrapper or shim.\n' >&2
+  exit 2
+}
+bun_path=${BUN:-$(type -P bun || :)}
+[[ "$bun_path" = /* && -f "$bun_path" && -x "$bun_path" ]] || refuse_bun
+bun_path=$(realpath "$bun_path") || refuse_bun
+[[ "${bun_path##*/}" = bun ]] || refuse_bun
+case "$(uname -s):$(LC_ALL=C file -b "$bun_path")" in
+  Linux:ELF\ *|Darwin:Mach-O\ *) ;;
+  *) refuse_bun ;;
+esac
+require_tools git jq python3 pueue pueued
 
 root=$(mktemp -d "${TMPDIR:-/tmp}/orc-proof.XXXXXX")
 trap 'rm -rf -- "$root"' EXIT
@@ -24,11 +41,12 @@ root=$(realpath "$root")
 
 env -i PATH="$PATH" LANG=C LC_ALL=C SHELL=/bin/sh HOME="$root/user" \
   GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 \
-  /bin/bash -s -- "$root" "$commit" "${script%/*}/.." <<'PROOF'
+  /bin/bash -s -- "$root" "$commit" "${script%/*}/.." "$bun_path" <<'PROOF'
 set -euo pipefail
 root=$1
 commit=$2
 repo=$3
+bun_path=$4
 export XDG_CONFIG_HOME="$root/xdg-config" XDG_DATA_HOME="$root/xdg-data" XDG_CACHE_HOME="$root/xdg-cache" TMPDIR="$root/tmp"
 export ORC_HOME="$root/home" ORC_BEAT_UPDATE=off PUEUE_CONFIG_PATH="$root/pueue.yml"
 export HEAVY_QUEUE_BYPASS="cutover proof uses the executor group only"
@@ -62,12 +80,12 @@ trap 'exit 143' TERM
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$TMPDIR" "$ORC_HOME/backlog" "$root/bin" "$root/repo" "$root/executor" "$root/queue" "$root/src"
 test "$(git -C "$repo" rev-parse --verify "$commit^{commit}")" = "$commit"
 git -C "$repo" archive --format=tar "$commit" | tar -xf - -C "$root/src"
-bun install --cwd="$root/src" --frozen-lockfile --ignore-scripts --no-env-file
-bun run --cwd="$root/src" --no-env-file packages/run/scripts/compile.ts "$ORC"
+ln -s "$bun_path" "$root/bin/bun"
+export PATH="$root/bin:$PATH"
+"$bun_path" install --cwd="$root/src" --frozen-lockfile --ignore-scripts --no-env-file
+"$bun_path" run --cwd="$root/src" --no-env-file packages/run/scripts/compile.ts "$ORC"
 printf 'revision=%s platform=%s\n' "$commit" "$(uname -s)"
 "$ORC" --version
-
-export PATH="$root/bin:$PATH"
 cat >"$root/bin/pueue" <<'EOF'
 #!/bin/sh
 set -eu
@@ -230,6 +248,7 @@ for ((i=0; i<30; i++)); do
   sleep 0.5
 done
 test "$question" = ask-1
+question_polls=$((i+1))
 "$ORC" backlog --json | jq -ec '.tasks[] | select(.id=="trial-1") | .parked.questions'
 "$ORC" backlog answer trial-1 "$question=Plan A"
 touch "$root/lose-finish"
@@ -242,6 +261,7 @@ done
 test -f "$root/lost-finish"
 printf 'dispatch attempt=%s\n' "$(sql "select status, json_extract(record,'$.state.outcome') from attempts")"
 test "$(sql "select status, json_extract(record,'$.state.outcome') from attempts")" = 'finished|succeeded'
+finish_polls=$((i+1))
 test "$(sql "select revision, json_extract(record,'$.state.words') from questions")" = '1|Plan A'
 queue=$(pueue status --json | jq -ec '[.tasks[]] | select(length == 1) | .[0] | select(.group == "orc-executor" and .status.Done.result == "Success") | {id, group, result: .status.Done.result}')
 printf 'queue=%s\n' "$queue"
@@ -256,7 +276,8 @@ grep -Fx 'The worker received Plan A.' "$report"
 calls=$(executor_calls)
 beat | jq -ec 'select(.executorBatches==0)'
 test "$calls" = "$(wc -l < "$root/calls" | tr -d ' ')"
-printf 'beat transport: %s local executor launches, at most 1 per beat, 0 on idle\n' "$calls"
+printf 'beat transport: at most 1 local executor launch per beat, 0 on idle\n'
+printf 'polling: %s beats for the question, %s for completion; %s local executor launches in total\n' "$question_polls" "$finish_polls" "$calls"
 
 merge_home="$root/merge-home"
 mkdir -p "$merge_home/backlog/closed"

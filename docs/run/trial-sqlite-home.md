@@ -19,9 +19,13 @@ bash scripts/prove-dispatch-cutover.sh <full-commit-sha>
 ```
 
 The script builds the CLI from that commit in a temporary prefix.
+If `bun` on `PATH` is an Orc heavy-queue wrapper or a version manager shim, set `BUN=/absolute/path/to/bun` to the installed Bun binary.
+The script refuses wrappers before it runs Bun.
 It uses a private Orc home and Pueue socket, a worker fixture, and a [GitHub](https://github.com) command fixture.
 It checks the import, an executor reservation, retries after lost replies, a question and answer, a report, and the merge limits.
-It compares executor launches with the batch count and prints the GitHub command count.
+It checks for at most one executor launch per beat and none on the idle beat.
+The total depends on how many beats it takes to see the worker's question and completion.
+The script prints those counts and the GitHub command count.
 These counts are not a measurement of live [SSH](https://www.openssh.com) or GitHub HTTP traffic.
 The script removes its temporary home and stops its private Pueue daemon when it exits.
 
