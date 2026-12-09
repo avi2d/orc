@@ -76,7 +76,7 @@ const createTables = `
     id TEXT PRIMARY KEY, home_id TEXT NOT NULL, task_id TEXT NOT NULL,
     action TEXT NOT NULL, project TEXT NOT NULL, branch TEXT NOT NULL,
     input TEXT NOT NULL, queue_id TEXT, started INTEGER NOT NULL DEFAULT 0,
-    outcome TEXT, observed_at INTEGER
+    outcome TEXT, observed_at INTEGER, started_at TEXT
   ) STRICT;
   CREATE INDEX IF NOT EXISTS active_attempts ON attempts (home_id, task_id) WHERE outcome IS NULL;
   CREATE TABLE IF NOT EXISTS review_receipts (
@@ -97,7 +97,8 @@ const createTables = `
 
 export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use: (db: Database) => Effect.Effect<A, E, R>): Effect.Effect<A, E | RunnerError, R> =>
   Effect.acquireUseRelease(
-    sql("open receipts", () => new Database(dir + "/receipts.sqlite", { create, strict: true })),
+    // Without readwrite, Bun 1.4.3 defaults to creating the file even when create is false.
+    sql("open receipts", () => new Database(dir + "/receipts.sqlite", { readwrite: true, create, strict: true })),
     (db) => Effect.gen(function*() {
       const bootId = create ? yield* currentBootId : undefined
       yield* sql("prepare receipts", () => {
@@ -106,6 +107,9 @@ export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use:
           db.run("PRAGMA synchronous = FULL")
           db.transaction(() => {
             db.run(createTables)
+            if (db.query("SELECT name FROM pragma_table_info('attempts') WHERE name = 'started_at'").get() === null) {
+              db.run("ALTER TABLE attempts ADD COLUMN started_at TEXT")
+            }
             recoverReviews(db, bootId)
           }).immediate()
         }

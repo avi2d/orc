@@ -44,8 +44,9 @@ const replyText = (task: TaskRecord, view: TaskDisplay, reply: Reply): string =>
     case "release": return "answered " + taskId + ", so the beat may start it"
     case "held": return "answered " + reply.target.record.questionId + " on " + taskId + (reply.remaining.length === 0
       ? ", so the beat may start it" : ", and it stays held for " + reply.remaining.join(", "))
-    case "parked": return "answered " + reply.target.record.questionId + " on " + taskId + (task.state.kind === "assigned"
-      ? ", so the next beat hands it to the run waiting on " + (view.parked?.branch ?? taskBranch(taskId))
+    case "parked": return "answered " + reply.target.record.questionId + " on " + taskId + (reply.target.record.attemptId !== null
+      ? ", queued for the executor"
+      : task.state.kind === "assigned" ? ", so the next beat hands it to the run waiting on " + (view.parked?.branch ?? taskBranch(taskId))
       : reply.remaining.length === 0 ? ", so the beat resumes it on " + (view.parked?.branch ?? taskBranch(taskId))
       : ", and it stays parked for " + reply.remaining.join(", "))
   }

@@ -4,6 +4,8 @@ import {
   activeAttempts, attemptById, attemptInputPath, attemptObjectId, type AttemptKey, type CommandOutcome, type Executor, executorGroup, executorLaunchEnv,
   finishAttempt, markQueued, openQuestions, type QueueInput, receiptLabel, recordAnswer, reserveAttempt
 } from "../../entities/executor/index"
+import { runDirFor } from "../../entities/backlog/index"
+import { writtenReport } from "../../entities/run-history/index"
 import type { AdapterResponseV1 } from "../../shared/dispatch-contract/index"
 import { type Command, decodeJson, PueueState, PueueStatus, type PueueTask, pueue, ensureGroup, type RunnerError } from "../../shared/process/index"
 import { resolveProjectDir } from "./runner-project"
@@ -113,16 +115,32 @@ const liveState = (status: typeof PueueStatus.Type, waiting: boolean): "waiting-
   return "Locked" in status ? "locked" : "queued"
 }
 
-const finishedReading = (receipt: Receipt, outcome: NonNullable<Receipt["outcome"]>, observedAt: number): Reading =>
-  ({ status: "fresh", observedAt, value: { state: "finished", outcome, queueId: receipt.queue_id, runId: receipt.started === 1 ? receipt.id : null } })
+const startOf = (status: typeof PueueStatus.Type | null): string | undefined => {
+  if (status === null) return undefined
+  if ("Done" in status) return status.Done.start
+  if ("Running" in status) return status.Running.start
+  return "Paused" in status ? status.Paused.start : undefined
+}
 
-export const readAttempt = (executor: Executor, id: string, tasks: PueueState["tasks"] | null, now: number): Effect.Effect<Reading, RunnerError> =>
+const executionOf = Effect.fnUntraced(function*(executor: Executor, receipt: Receipt, start: string | undefined, finished: boolean) {
+  const home = Object.hasOwn(executor.machine.homes, receipt.home_id) ? executor.machine.homes[receipt.home_id] : undefined
+  const at = receipt.started_at ?? start
+  if (receipt.started !== 1 || home === undefined || at === undefined || !Number.isFinite(Date.parse(at))) return null
+  const dir = runDirFor(home.path, receipt.id)
+  return { at: new Date(at).toISOString(), log: dir + "/agent.log", report: finished ? yield* writtenReport(dir) : null }
+})
+
+export const readAttempt = (executor: Executor, id: string, tasks: PueueState["tasks"] | null, now: number): Effect.Effect<Reading, RunnerError, FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const receipt = yield* attemptById(executor.db, id)
     if (receipt === null) return noReading("The runner has no receipt for this attempt")
-    if (receipt.outcome !== null && receipt.observed_at !== null) return finishedReading(receipt, receipt.outcome, now)
     const job = tasks === null ? null : matchingJob(tasks, receipt)
     const status = job === null ? null : Option.getOrNull(stateOf(job.status))
+    const execution = yield* executionOf(executor, receipt, startOf(status), receipt.outcome !== null)
+    const runId = receipt.started === 1 ? receipt.id : null
+    if (receipt.outcome !== null && receipt.observed_at !== null) return {
+      status: "fresh", observedAt: now, value: { state: "finished", outcome: receipt.outcome, queueId: receipt.queue_id, runId, execution }
+    }
     if (job === null || status === null) return noReading("The runner cannot verify the Pueue job")
     const questions = "Running" in status || "Paused" in status
       ? yield* openQuestions(executor.db, id, now)
@@ -130,6 +148,6 @@ export const readAttempt = (executor: Executor, id: string, tasks: PueueState["t
     const state = liveState(status, questions.some((question) => question.deadline !== null))
     return {
       status: "fresh", observedAt: now,
-      value: { state, queueId: String(job.id), runId: receipt.started === 1 ? id : null, questions: questions.map(({ question, revision, text, deadline }) => ({ questionId: question, questionRevision: revision, text, deadline })) }
+      value: { state, queueId: String(job.id), runId, execution, questions: questions.map(({ question, revision, text, deadline }) => ({ questionId: question, questionRevision: revision, text, deadline })) }
     }
   })

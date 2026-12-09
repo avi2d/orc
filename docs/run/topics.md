@@ -24,6 +24,7 @@ Each page below documents one part of the orc command.
 - [Review adapter](./review-adapter.md)
 - [Dispatch quota adapter](./dispatch-quota-adapter.md)
 - [Stop legacy task writers](./legacy-file-writers.md)
+- [Rehearse a SQLite home cutover](./trial-sqlite-home.md)
 - [Parked runs](./parked-runs.md)
 - [The attention queue](./attention-queue.md)
 - [Task kinds](./task-kinds.md)

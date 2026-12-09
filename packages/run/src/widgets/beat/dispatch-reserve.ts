@@ -11,6 +11,7 @@ export type DispatchPlacement = Omit<Placement, "attemptId" | "machine"> & {
   readonly taskRevision: number
   readonly checkout: QueueInput["checkout"]
   readonly provider: QueueInput["provider"]
+  readonly account: string
 }
 
 export const reserveForBeat = (
@@ -18,7 +19,8 @@ export const reserveForBeat = (
   homeId: string,
   placement: DispatchPlacement,
   runner: { readonly machine: string; readonly slots: number },
-  placedThisPass: number
+  placedThisPass: number,
+  pass: { readonly id: string; readonly at: string }
 ): StoreResult<boolean> => Result.gen(function*() {
   const task = yield* tx.getTask({ homeId, taskId: placement.taskId })
   if (task === null) return false
@@ -33,6 +35,10 @@ export const reserveForBeat = (
   const kind = reportKinds.find((candidate) => candidate === task.kind)
   yield* tx.insertAttempt(reservation.attempt)
   yield* tx.updateTask(task.revision, reservation.task)
+  const display = (yield* tx.taskDisplay(task.taskId)) ?? {}
+  yield* tx.putTaskDisplay(task.taskId, { ...display, claim: {
+    beat: pass.id, takenAt: pass.at, machine: runner.machine, account: placement.account
+  } })
   yield* tx.enqueueCommand({
     kind: "execute", key: reservation.startKey, operation: "enqueue",
     input: { checkout: placement.checkout, provider: placement.provider, body: task.body, ...(kind === undefined ? {} : { kind }) }

@@ -2,7 +2,7 @@ import { type Effect, Schema } from "effect"
 import type { AdapterResponseV1 } from "../../shared/dispatch-contract/index"
 import { CommitSha } from "../pull-request/index"
 
-const GitHubTarget = Schema.Struct({
+export const GitHubTarget = Schema.Struct({
   hostname: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9.-]*$/i)),
   owner: Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/i)),
   repo: Schema.String.check(Schema.isPattern(/^[a-z0-9_.-]+$/i), Schema.makeFilter((name) => name !== "." && name !== "..")),
@@ -33,6 +33,12 @@ export type CheckedProposal = typeof CheckedProposal.Type
 type Response = typeof AdapterResponseV1.Type
 export type Outcome = Response["results"][number]["outcome"]
 export type Reading = Response["observations"][number]["reading"]
+
+export const rejectedReason = {
+  behind: "behind",
+  conflicted: "conflicted",
+  moved: "The proposal no longer points to the checked commit"
+} as const
 
 export class RepositoryWriteError extends Schema.TaggedError<RepositoryWriteError>()("RepositoryWriteError", {
   detail: Schema.String

@@ -14,6 +14,7 @@ export type LegacyImportReport =
     readonly questions: number
     readonly answers: number
     readonly links: number
+    readonly inboxItems: number
     readonly nextNumbers: LegacySnapshot["numbers"]
   }
 
@@ -53,14 +54,14 @@ const importSnapshot = Effect.fnUntraced(function*(root: string, store: Dispatch
     return yield* new BacklogError({ detail: "The legacy backlog changed during reconciliation; take a new frozen copy" })
   }
   yield* Effect.fromResult(store.importLegacySnapshot({
-    sourceHash: source.hash, tasks, questions, numbers,
+    sourceHash: source.hash, tasks, questions, numbers, inbox: source.inbox,
     taskDisplays: converted.map(({ display }) => display), questionDisplays: converted.flatMap(({ displays }) => displays)
   }))
   return {
     status: "matched", sourceHash: source.hash, tasks: tasks.length, questions: questions.length,
     answers: questions.filter(({ state }) => state.kind === "answered").length,
     links: tasks.reduce((count, task) => count + task.dependsOn.length + (task.parent === null ? 0 : 1), 0),
-    nextNumbers: numbers
+    nextNumbers: numbers, inboxItems: source.inbox.length
   } satisfies LegacyImportReport
 })
 

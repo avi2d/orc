@@ -161,10 +161,10 @@ const withKernelLock = <A, E, R>(file: string, use: Effect.Effect<A, E, R>): Eff
     return yield* withLock(file, "exclusive", fs.writeFileString(file, JSON.stringify(owner)).pipe(Effect.andThen(use)))
   })
 
-export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effect.Effect<A, E, R>): Effect.Effect<Option.Option<A>, E | PlatformError.PlatformError, R | FileSystem.FileSystem> =>
+export const withHomeActivity = <A, E, R>(home: string, activity: "run" | "dispatch", mode: LockMode, use: Effect.Effect<A, E, R>): Effect.Effect<Option.Option<A>, E | PlatformError.PlatformError, R | FileSystem.FileSystem> =>
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
-    const file = home + "/.run-activity.lock"
+    const file = home + "/." + activity + "-activity.lock"
     yield* fs.makeDirectory(home, { recursive: true })
     const info = yield* fs.lstat(file).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)))
     if (info !== null && info.type !== "File") {
@@ -173,6 +173,9 @@ export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effe
     yield* openLock(fs, file)
     return yield* withLock(file, mode, use)
   })
+
+export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effect.Effect<A, E, R>): Effect.Effect<Option.Option<A>, E | PlatformError.PlatformError, R | FileSystem.FileSystem> =>
+  withHomeActivity(home, "run", mode, use)
 
 const takeClaim = (fs: FileSystem.FileSystem, file: string, mine: string): Effect.Effect<boolean, PlatformError.PlatformError> =>
   Effect.gen(function*() {

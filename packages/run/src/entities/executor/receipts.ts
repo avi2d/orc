@@ -1,4 +1,4 @@
-import { type Effect, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import type { Database } from "bun:sqlite"
 import type { RunnerError } from "../../shared/process/index"
 import { decoder, type Executor, sql } from "./database"
@@ -16,6 +16,7 @@ const Receipt = Schema.Struct({
   input: Schema.String,
   queue_id: Schema.NullOr(Schema.String),
   started: Schema.Literals([0, 1]),
+  started_at: Schema.NullOr(Schema.String),
   outcome: Schema.NullOr(Finished),
   observed_at: Schema.NullOr(Schema.Int)
 })
@@ -69,7 +70,9 @@ export const markQueued = (db: Database, id: string, queueId: string): Effect.Ef
   })
 
 export const claimLaunch = (db: Database, id: string): Effect.Effect<boolean, RunnerError> =>
-  sql("claim launch", () => db.query("UPDATE attempts SET started = 1 WHERE id = ? AND started = 0 AND outcome IS NULL").run(id).changes === 1)
+  Clock.currentTimeMillis.pipe(Effect.flatMap((now) => sql("claim launch", () =>
+    db.query("UPDATE attempts SET started = 1, started_at = ? WHERE id = ? AND started = 0 AND outcome IS NULL")
+      .run(new Date(now).toISOString(), id).changes === 1)))
 
 export const finishAttempt = (db: Database, id: string, outcome: typeof Finished.Type, now: number): Effect.Effect<void, RunnerError> =>
   sql("finish the attempt", () => {

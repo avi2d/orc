@@ -2,9 +2,10 @@ import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
 import * as BunServices from "@effect/platform-bun/BunServices"
 import { Console, Effect, Schema } from "effect"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { parseDispatchArgs } from "../../../packages/run/src/app/dispatch-args"
 import { type DispatchPlace, runDispatch } from "../../../packages/run/src/app/dispatch-cli"
+import { sqliteRepository } from "../../../packages/run/src/app/dispatch-sqlite-repository"
 import type { DispatchStore } from "../../../packages/run/src/entities/dispatch-store/index"
 import { importLegacyBacklog } from "../../../packages/run/src/features/importing-backlog/index"
 import { commit, homeFactory, ok, openStore, questionFor, taskFor } from "./store-fixture"
@@ -20,7 +21,7 @@ const onHome = async (testHome: (home: string, store: DispatchStore) => Promise<
   }
 }
 
-const command = async (home: string, group: "backlog" | "attention", argv: ReadonlyArray<string>, stdin: DispatchPlace["stdin"] = Effect.succeed(""), backend: "legacy" | "sqlite" = "sqlite") => {
+const command = async (home: string, group: "backlog" | "attention" | "heavy", argv: ReadonlyArray<string>, stdin: DispatchPlace["stdin"] = Effect.succeed(""), backend: "legacy" | "sqlite" = "sqlite") => {
   const args = parseDispatchArgs(group, argv)
   if (args.kind === "UsageError") throw new Error(args.detail)
   const place: DispatchPlace = { home, cwd: home, env: {}, self: ["orc"], stdin, stdinIsTerminal: false, stdoutIsTerminal: false }
@@ -34,6 +35,66 @@ const command = async (home: string, group: "backlog" | "attention", argv: Reado
 
 const refusal = (run: Promise<string>): Promise<string> =>
   run.then((out) => "no refusal: " + out, (cause: unknown) => String(cause))
+
+test("heavy path is not refused on a switched home or coupled to its task database", async () => {
+  const home = newHome()
+  writeFileSync(home + "/config.json", JSON.stringify({ providers: [], heavy: { through: [home + "/private-executor"] } }))
+  const run = (backend: "legacy" | "sqlite") => command(home, "heavy", ["path"], Effect.succeed(""), backend)
+  const legacy = await run("legacy")
+  expect(legacy).toBe(home + "/heavy/bin")
+  writeFileSync(home + "/dispatch.active", crypto.randomUUID() + "\n")
+  expect(await run("legacy")).toBe(legacy)
+  expect(await run("sqlite")).toBe(legacy)
+  expect(existsSync(home + "/dispatch.sqlite")).toBe(false)
+  expect(await refusal(command(home, "backlog", ["--json"], Effect.succeed(""), "legacy"))).toContain("cannot open dispatch.sqlite")
+})
+
+test("migration flags are not order-dependent and still reject duplicate or unsupported arguments", () => {
+  for (const flags of [[], ["--json"], ["--activate"], ["--activate", "--json"], ["--json", "--activate"]]) {
+    expect(parseDispatchArgs("backlog", ["migrate", ...flags])).toEqual({
+      kind: "MigrateBacklog", json: flags.includes("--json"), activate: flags.includes("--activate")
+    })
+  }
+  for (const flags of [["--activate", "--activate"], ["--json", "--json"], ["--json", "--activate", "--other"]]) {
+    expect(parseDispatchArgs("backlog", ["migrate", ...flags]).kind).toBe("UsageError")
+  }
+})
+
+test("migration reports a corrupt database instead of an empty error", async () => {
+  const home = newHome()
+  writeFileSync(home + "/dispatch.sqlite", "not a database")
+  const detail = await refusal(command(home, "backlog", ["migrate"], Effect.succeed(""), "legacy"))
+  expect(detail).toContain("cannot open dispatch.sqlite:")
+  expect(detail).toContain("not a database")
+  expect(existsSync(home + "/dispatch.active")).toBe(false)
+})
+
+test("repository queries and writes retain the malformed config's file and reason instead of a blank error", async () => {
+  const home = newHome()
+  const file = home + "/dispatch-github.json"
+  const repository = sqliteRepository(home, home, "test-home", "sample-1")
+  const view = { state: "OPEN", headRefOid: "a".repeat(40), baseRefName: "main", statusCheckRollup: [] }
+  const url = "https://github.com/example/demo/pull/1"
+  const cases = [
+    { text: "{", reason: "the file is no JSON" },
+    { text: JSON.stringify({ hostname: "github.com", owner: "example", repo: "demo" }), reason: "base" }
+  ]
+  for (const { text, reason } of cases) {
+    writeFileSync(file, text)
+    const operations = [
+      repository.changedFiles(url, view).pipe(Effect.asVoid),
+      repository.write("merge", url, view).pipe(Effect.asVoid),
+      repository.write("update-branch", url, view).pipe(Effect.asVoid)
+    ]
+    for (const operation of operations) {
+      const detail = await Effect.runPromise(operation.pipe(
+        Effect.as("unexpected success"), Effect.catch((error) => Effect.succeed(error.detail)), Effect.provide(BunServices.layer)
+      ))
+      expect(detail).toContain(file + ": ")
+      expect(detail).toContain(reason)
+    }
+  }
+})
 
 const claim = { beat: "beat-1", machine: "runner", account: "default", takenAt: "2026-01-01T00:00:00.000Z" }
 const started = { at: "2026-01-01T00:00:01.000Z", log: "/tmp/sample-1.log" }
@@ -109,7 +170,7 @@ test("a CLI edit cannot overwrite a revision committed while it reads input", ()
 // The legacy reserveId contract is the oracle: a number handed out under ids/ is never handed out again.
 test("SQLite add skips an imported reservation instead of reusing web-7", () => onHome(async (home, store) => {
   const task = { ...taskFor(store.homeId), taskId: "web-6", project: "web" }
-  ok(store.importLegacySnapshot({ sourceHash: "reserved", tasks: [task], questions: [], taskDisplays: [], questionDisplays: [], numbers: [{ project: "web", next: 8 }] }))
+  ok(store.importLegacySnapshot({ sourceHash: "reserved", tasks: [task], questions: [], taskDisplays: [], questionDisplays: [], inbox: [], numbers: [{ project: "web", next: 8 }] }))
   const quota = { provider: "keyed", command: ["orc-quota"], accounts: [{ name: "main", kind: "token-file", tokenFile: "/secrets/main-token" }], floorPercent: 15 }
   mkdirSync(home + "/backlog")
   writeFileSync(home + "/backlog/dispatch.json", JSON.stringify({ machines: [{ name: "mac", slots: 1, start: ["orc", "runner", "start"] }], quota }))
@@ -129,6 +190,27 @@ const boardTasks = async (home: string, backend: "legacy" | "sqlite"): Promise<u
   const board = Schema.decodeUnknownSync(Schema.Struct({ tasks: Schema.Unknown }))(JSON.parse(await command(home, "backlog", ["--json"], Effect.succeed(""), backend)))
   return board.tasks
 }
+
+test("a staged migration does not activate and a switched home never creates or falls back from a missing SQLite file", () => onHome(async (home) => {
+  const id = "orc-10"
+  writeLegacy(home, "new", id, "hold_reason: Pick a plan")
+  const source = home + "/backlog/new/" + id + ".md"
+  const archived = readFileSync(source, "utf8")
+  const run = (...words: string[]) => command(home, "backlog", words, Effect.succeed(""), "legacy")
+  const legacy = await boardTasks(home, "legacy")
+  expect(JSON.parse(await run("migrate", "--json"))).toMatchObject({ status: "matched", backend: "legacy", tasks: 1, questions: 1 })
+  expect(existsSync(home + "/dispatch.active")).toBe(false)
+  expect(JSON.parse(await run("migrate", "--activate", "--json"))).toMatchObject({ status: "matched", backend: "sqlite" })
+  expect(await boardTasks(home, "legacy")).toEqual(legacy)
+  await run("answer", id, "Plan A")
+  expect(await boardTasks(home, "legacy")).toMatchObject([{ id, hold: { answer: { words: "Plan A" } } }])
+  expect(readFileSync(source, "utf8")).toBe(archived)
+  renameSync(home + "/dispatch.sqlite", home + "/dispatch.saved")
+  expect(await refusal(run("--json"))).toContain("cannot open dispatch.sqlite")
+  expect(existsSync(home + "/dispatch.sqlite")).toBe(false)
+  renameSync(home + "/dispatch.saved", home + "/dispatch.sqlite")
+  expect(await boardTasks(home, "legacy")).toMatchObject([{ id, hold: { answer: { words: "Plan A" } } }])
+}))
 
 const importedHome = async (home: string, store: DispatchStore): Promise<unknown> => {
   const legacy = await boardTasks(home, "legacy")

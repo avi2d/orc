@@ -18,7 +18,7 @@ const runners = new Map<string, DispatchRunner>([
 ])
 const placement: DispatchPlacement = {
   taskId: "sample-1", taskRevision: 1, runnerId: "west", confirmedFreeSlots: 2,
-  prerequisites: "met", quota: "available", checkout: "/src/sample", provider: "openai"
+  prerequisites: "met", quota: "available", checkout: "/src/sample", provider: "openai", account: "test"
 }
 const unknown = { status: "unknown", reason: "No snapshot" } as const
 
@@ -246,6 +246,20 @@ test("a stale, missing or out-of-order snapshot never frees a live reservation",
   }
   await beat(store, [], (_runner, request) => reply(request, finished("fresh", 60)))
   expect(ok(store.getAttempt(active))?.state).toEqual({ kind: "finished", outcome: "failed", reason: "" })
+  expect(ok(store.listReservations("west"))).toEqual([])
+}))
+
+test("a report task whose executor finishes without saying how the run started closes failed instead of staying assigned forever", () => withStore(async (store) => {
+  const task = { ...taskFor(store.homeId), kind: "task" } as const
+  commit(store, (tx) => { ok(tx.insertTask(task)) })
+  await beat(store, [placement], (_runner, request) => reply(request, running(40), { status: "confirmed", value: { queueId: "42" } }))
+  expect(ok(store.getTask(task))?.state.kind).toBe("assigned")
+  await beat(store, [], (_runner, request) => reply(request, {
+    status: "fresh", observedAt: 60, value: { state: "finished", outcome: "succeeded", queueId: "42", runId: null }
+  }))
+  expect(ok(store.getTask(task))?.state).toEqual({
+    kind: "closed", outcome: "failed", reason: "The executor did not report how the run started"
+  })
   expect(ok(store.listReservations("west"))).toEqual([])
 }))
 

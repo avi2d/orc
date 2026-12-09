@@ -37,7 +37,7 @@ export type DispatchArgs =
   | HeavyVerb
   | { readonly kind: "UsageError"; readonly detail: string }
 
-export const parseJsonFlag = (rest: ReadonlyArray<string>, json: (json: boolean) => DispatchArgs): DispatchArgs => {
+export const parseJsonFlag = <A>(rest: ReadonlyArray<string>, json: (json: boolean) => A): A | Extract<DispatchArgs, { kind: "UsageError" }> => {
   if (rest.length === 0) {
     return json(false)
   }

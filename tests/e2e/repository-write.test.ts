@@ -5,7 +5,8 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { ownerWordChanges } from "../../packages/run/src/entities/pull-request/index"
+import { sqliteRepository } from "../../packages/run/src/app/dispatch-sqlite-repository"
+import { ownerWordChanges, type PullRequestView } from "../../packages/run/src/entities/pull-request/index"
 import { decodeMergeFiles, runGitHubWriteAdapter } from "../../packages/run/src/entities/repository-write/index"
 import { type AdapterRequestV1, decodeAdapterResponse } from "../../packages/run/src/shared/dispatch-contract/index"
 
@@ -33,13 +34,13 @@ const publish = (sha: string) => request([command("publish", { branch, head: sha
 type MockReply = { readonly status?: number; readonly value?: unknown; readonly bodyFile?: string; readonly stderr?: string }
 type Forge = (args: ReadonlyArray<string>) => MockReply
 
-const forgeLayer = (forge: Forge, losePushReply: boolean) =>
+const forgeSpawner = (forge: Forge, losePushReply: boolean, gh = "mock-gh") =>
   Layer.effect(ChildProcessSpawner.ChildProcessSpawner, Effect.gen(function*() {
     const real = yield* ChildProcessSpawner.ChildProcessSpawner
     return ChildProcessSpawner.make((invocation) => {
       if (!ChildProcess.isStandardCommand(invocation)) throw new Error("Unexpected pipeline")
       const args = invocation.args.filter((word) => typeof word === "string")
-      if (invocation.command === "mock-gh") {
+      if (invocation.command === gh) {
         expect(args.slice(0, 3)).toEqual(["api", "--hostname", target.hostname])
         const reply = forge(args.slice(3))
         return real.spawn(ChildProcess.make("sh", ["-c", 'if [ -n "$1" ]; then cat > "$1"; fi; printf "%s" "$2"; printf "%s" "$4" >&2; exit "$3"',
@@ -51,7 +52,10 @@ const forgeLayer = (forge: Forge, losePushReply: boolean) =>
       }
       return real.spawn(invocation)
     })
-  })).pipe(Layer.provide(BunServices.layer))
+  }))
+
+const forgeLayer = (forge: Forge, losePushReply: boolean, gh = "mock-gh") =>
+  forgeSpawner(forge, losePushReply, gh).pipe(Layer.provide(BunServices.layer))
 
 const adapter = (checkout: string, forge: Forge, losePushReply = false) => async (message: string) => {
   const response = await Effect.runPromise(
@@ -179,7 +183,8 @@ test("update-branch sends the checked commit rather than updating whichever comm
 
 test.each([
   { operation: "update-branch", status: 422, message: "There are merge conflicts", reason: "conflicted" },
-  { operation: "merge", status: 405, message: "Pull Request is not mergeable", reason: "not mergeable" }
+  { operation: "merge", status: 405, message: "Pull Request is not mergeable", reason: "not mergeable" },
+  { operation: "merge", status: 405, message: "Head branch is not up to date with the base branch", reason: "behind" }
 ] as const)("$operation does not report an explicit GitHub refusal as unknown", async ({ operation, status, message, reason }) => {
   const delivery = adapter(process.cwd(), (args) => {
     if (args[0] === path + "/31") return { value: pull(head, base) }
@@ -288,4 +293,36 @@ test("invalid envelopes, unavailable lookups, and foreign proposals do not autho
   expect(calls).toEqual([])
   expect((await delivery(publish(head))).results[0]?.outcome.status).toBe("unknown")
   expect(calls).toEqual(["--paginate"])
+})
+
+const checkedView: PullRequestView = { state: "OPEN", headRefOid: head, baseRefName: "main", statusCheckRollup: [] }
+
+const sqliteWrite = async (operation: "update-branch" | "merge", forge: Forge) => {
+  const home = await mkdtemp(join(tmpdir(), "orc-sqlite-repository-"))
+  try {
+    await Bun.write(join(home, "dispatch-github.json"), JSON.stringify(target))
+    const write = sqliteRepository(home, home, "home", "task-1").write(operation, proposalId, checkedView)
+    return await Effect.runPromise(write.pipe(Effect.provide(forgeSpawner(forge, false, "gh").pipe(Layer.provideMerge(BunServices.layer)))))
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+const refusing = (operation: string, status: number, message: string): Forge => (args) => {
+  if (args[0] === path + "/31") return { value: pull(head, base) }
+  expect(args).toEqual(["-X", "PUT", path + "/31/" + operation, "--input", "-"])
+  return { status: 1, value: { message }, stderr: `gh: ${message} (HTTP ${String(status)})` }
+}
+
+test.each([
+  { case: "a merge refused as behind its base", operation: "merge", forge: refusing("merge", 405, "Head branch is not up to date with the base branch"), kind: "behind" },
+  { case: "a merge refused for another policy", operation: "merge", forge: refusing("merge", 405, "Pull Request is not mergeable"), kind: "unconfirmed" },
+  { case: "a lost merge reply", operation: "merge", forge: refusing("merge", 502, "Head branch is not up to date with the base branch"), kind: "unconfirmed" },
+  { case: "an update refused for a conflict", operation: "update-branch", forge: refusing("update-branch", 422, "There are merge conflicts"), kind: "conflicted" },
+  { case: "a merge of a head that moved after the checks", operation: "merge", forge: (args: ReadonlyArray<string>) => {
+    expect(args).toEqual([path + "/31"])
+    return { value: pull(foreignHead, base) }
+  }, kind: "moved" }
+] as const)("a SQLite home's orc merge reads $case as $kind rather than by the wording of the reason", async ({ operation, forge, kind }) => {
+  expect((await sqliteWrite(operation, forge)).kind).toBe(kind)
 })

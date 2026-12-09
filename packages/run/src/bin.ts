@@ -14,6 +14,7 @@ import { type AccountName, signIn } from "./features/signing-in/index"
 import { encodeUpdateJson, formatUpdate, releasesUrl, runUpdate } from "./features/updating-orc/index"
 import { helpText, overview, usageErrorText } from "./app/help"
 import { runDispatch } from "./app/dispatch-cli"
+import { switchedHomeId, withDispatchActivity } from "./app/dispatch-migrate"
 import { isStandinInvocation, launcherCommand, runStandinInvocation } from "./entities/heavy-queue/index"
 import { runQuotaCli } from "./app/quota-cli"
 import { runSettingsCli } from "./app/settings-cli"
@@ -159,6 +160,19 @@ const queuedOf = (home: string) =>
     Effect.catchTag("RunnerError", () => Effect.succeed([]))
   )
 
+const printCleanup = (args: Extract<OrcArgs, { readonly kind: "CleanupRuns" }>) => {
+  const home = orcHomeDir(Bun.env.ORC_HOME)
+  return withDispatchActivity(home, "shared", Effect.gen(function*() {
+    if ((yield* switchedHomeId(home)) !== null) {
+      return yield* Effect.fail("orc runs cleanup cannot use a SQLite backlog yet")
+    }
+    yield* cleanupRuns(home, process.cwd(), args.apply).pipe(Effect.mapError((error) => error.message))
+  })).pipe(
+    Effect.provide(BunServices.layer),
+    Effect.tapError((error) => Console.error(error))
+  )
+}
+
 const printRuns = (args: Extract<OrcArgs, { readonly kind: "ListRuns" }>) =>
   Effect.gen(function*() {
     if (args.json) {
@@ -298,10 +312,7 @@ const program = Effect.gen(function*() {
       return yield* printRuns(args)
     }
     case "CleanupRuns": {
-      return yield* cleanupRuns(orcHomeDir(Bun.env.ORC_HOME), process.cwd(), args.apply).pipe(
-        Effect.provide(BunServices.layer),
-        Effect.tapError((error) => Console.error(error.message))
-      )
+      return yield* printCleanup(args)
     }
     case "ListRefusals": {
       return yield* printRefusals(args)

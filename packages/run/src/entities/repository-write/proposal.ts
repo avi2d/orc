@@ -1,7 +1,7 @@
 import { Clock, Effect, Schema } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { ChangedFile, CommitSha, changedFile } from "../pull-request/index"
-import { type CheckedProposal, type Outcome, type Reading, type RepositoryWriteError } from "./contract"
+import { type CheckedProposal, type Outcome, type Reading, rejectedReason, type RepositoryWriteError } from "./contract"
 import { fromReply, type GitHub, hasTargetBase, PullDetail, refusedWith } from "./github"
 
 const readPull = Effect.fnUntraced(function*(github: GitHub, number: string) {
@@ -24,12 +24,13 @@ const sendUpdate = Effect.fnUntraced(function*(github: GitHub, number: string, e
   const result = yield* github.api(["-X", "PUT", github.pulls + "/" + number + "/update-branch", "--input", "-"], JSON.stringify({ expected_head_sha: expectedHead }))
   if (result.exitCode === 0) return confirmed
   return (yield* refusedWith(result, 422, /merge conflict/i))
-    ? { status: "rejected", reason: "conflicted" } as const
+    ? { status: "rejected", reason: rejectedReason.conflicted } as const
     : { status: "unknown", reason: "Branch update was not confirmed" } as const
 })
 
 const sendMerge = Effect.fnUntraced(function*(github: GitHub, number: string, expectedHead: string, confirmed: Outcome) {
   const result = yield* github.api(["-X", "PUT", github.pulls + "/" + number + "/merge", "--input", "-"], JSON.stringify({ sha: expectedHead, merge_method: "squash" }))
+  if (yield* refusedWith(result, 405, /\bbranch is (?:not up[- ]to[- ]date|out of date)\b/i)) return { status: "rejected", reason: rejectedReason.behind } as const
   if (yield* refusedWith(result, 405, /not mergeable/i)) return { status: "rejected", reason: "not mergeable" } as const
   const merged = yield* fromReply(result, MergeReply, "PR merge")
   return merged.merged ? confirmed : { status: "rejected", reason: "GitHub did not merge the proposal" } as const
@@ -49,7 +50,7 @@ export const changeProposal = Effect.fnUntraced(function*(
     if (operation === "update-branch" && (yield* movedOnFromChecked(github, pull.head.sha, expectedHead))) {
       return { status: "confirmed", value: { proposalId, head: pull.head.sha } }
     }
-    return { status: "rejected", reason: "The proposal no longer points to the checked commit" }
+    return { status: "rejected", reason: rejectedReason.moved }
   }
 
   const confirmed = { status: "confirmed", value: { proposalId, head: expectedHead } } as const

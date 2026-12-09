@@ -30,6 +30,7 @@ export const TaskDisplay = Schema.Struct({
   holdGeneration: Schema.optionalKey(Schema.Int),
   holdHistory: Schema.optionalKey(Schema.Array(AnsweredHold)),
   merge: Schema.optionalKey(MergeRecord),
+  pendingUpdate: Schema.optionalKey(Schema.Struct({ url: Schema.String, head: Schema.String, green: Schema.Array(Schema.String) })),
   retry: Schema.optionalKey(Schema.Struct({ run: Schema.String, at: Timestamp })),
   rebase: Schema.optionalKey(Rebase),
   ciReruns: Schema.optionalKey(Schema.Array(CiRerun)),

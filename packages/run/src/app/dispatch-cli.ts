@@ -18,6 +18,7 @@ import { noteTask, threadText } from "../features/task-thread/index"
 import { runHeavy, startHeavyWatch } from "../features/heavy-commands/index"
 import { readBacklogView } from "./dispatch-backlog-view"
 import { runSqliteDispatch } from "./dispatch-sqlite"
+import { migrateBacklog, switchedHomeId, withDispatchActivity } from "./dispatch-migrate"
 
 type CommandArgs = Exclude<DispatchArgs, { readonly kind: "UsageError" }>
 
@@ -273,7 +274,7 @@ const printBeat = (json: boolean, place: DispatchPlace) =>
   runBeat(backlogRoot(place), place.home, liveSources(place.home, place.env.ORC_BEAT_UPDATE === "off" ? null : place.self)).pipe(
     Effect.flatMap((report) => Console.log(json ? JSON.stringify(beatJson(report)) : formatBeat(report))))
 
-const execute = (args: CommandArgs, place: DispatchPlace) =>
+const execute = (args: Exclude<CommandArgs, { kind: "MigrateBacklog" }>, place: DispatchPlace) =>
   Effect.gen(function*() {
     switch (args.kind) {
       case "ShowBacklog":
@@ -356,6 +357,14 @@ const execute = (args: CommandArgs, place: DispatchPlace) =>
     }
   })
 
-// Only the coordinated home cutover may select the SQLite entry point.
-export const runDispatch = (args: CommandArgs, place: DispatchPlace, backend: "legacy" | "sqlite" = "legacy"): Effect.Effect<void, string, CliRequirements> =>
-  backend === "sqlite" ? runSqliteDispatch(args, place) : execute(args, place).pipe(Effect.mapError(failure))
+export const runDispatch = (args: CommandArgs, place: DispatchPlace, backend: "legacy" | "sqlite" = "legacy"): Effect.Effect<void, string, CliRequirements> => {
+  if (args.kind === "MigrateBacklog") return migrateBacklog(place.home, args)
+  if (args.kind === "HeavyPath" || args.kind === "HeavyCheck" || args.kind === "HeavyWatch" || args.kind === "HeavyWatchOnce") {
+    return execute(args, place).pipe(Effect.mapError(failure))
+  }
+  return withDispatchActivity(place.home, "shared", Effect.gen(function*() {
+    const homeId = yield* switchedHomeId(place.home)
+    if (homeId !== null || backend === "sqlite") return yield* runSqliteDispatch(args, place, homeId)
+    yield* execute(args, place).pipe(Effect.mapError(failure))
+  }))
+}
