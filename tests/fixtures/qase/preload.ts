@@ -9,11 +9,14 @@ const readResult = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct(
   }))
 })))
 const scenario = process.env["TEST_QASE_SCENARIO"]
-const timeout = AbortSignal.timeout.bind(AbortSignal)
+const requestTimeouts = new WeakMap<AbortSignal, AbortController>()
 if (scenario === "attachment-slow-twice" || scenario === "attachment-slow-always") {
-  AbortSignal.timeout = () => timeout(5)
-  const sleep = Bun.sleep
-  Bun.sleep = (duration) => sleep(typeof duration === "number" ? Math.min(duration, 5) : duration)
+  AbortSignal.timeout = () => {
+    const controller = new AbortController()
+    requestTimeouts.set(controller.signal, controller)
+    return controller.signal
+  }
+  Bun.sleep = () => Promise.resolve()
 }
 const status = process.env["TEST_QASE_STATUS"] ?? "passed"
 const log = process.env["TEST_QASE_LOG"]
@@ -98,10 +101,10 @@ const delayAttachment = async (signal: AbortSignal | null | undefined): Promise<
   if (dropped) throw Object.assign(new Error("upload " + attachmentPosts + " timed out"), { name: "TimeoutError" })
   if (scenario === "publish-deadline") await Bun.sleep(2_000)
   if (scenario === "attachment-slow-always" || (scenario === "attachment-slow-twice" && attachmentPosts <= 2)) {
-    if (!signal) throw new Error("Missing timeout signal")
-    await new Promise<never>((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true })
-    })
+    const controller = signal && requestTimeouts.get(signal)
+    if (!controller) throw new Error("Missing timeout signal")
+    controller.abort(new DOMException("The operation timed out.", "TimeoutError"))
+    controller.signal.throwIfAborted()
   }
 }
 

@@ -120,7 +120,7 @@ export const readAttempt = (executor: Executor, id: string, tasks: PueueState["t
   Effect.gen(function*() {
     const receipt = yield* attemptById(executor.db, id)
     if (receipt === null) return noReading("The runner has no receipt for this attempt")
-    if (receipt.outcome !== null && receipt.observed_at !== null) return finishedReading(receipt, receipt.outcome, receipt.observed_at)
+    if (receipt.outcome !== null && receipt.observed_at !== null) return finishedReading(receipt, receipt.outcome, now)
     const job = tasks === null ? null : matchingJob(tasks, receipt)
     const status = job === null ? null : Option.getOrNull(stateOf(job.status))
     if (job === null || status === null) return noReading("The runner cannot verify the Pueue job")
