@@ -2,7 +2,7 @@ import { hostname } from "node:os"
 import type { ReviewResultV1 } from "@avi2dg/orc-schema"
 import { Effect, Equal, Schema } from "effect"
 import { RunnerError } from "../../shared/process/index"
-import { decoder, type Executor, sql } from "./database"
+import { decoder, encodeReviewOwner, type Executor, sql } from "./database"
 import type { AttemptKey } from "./identity"
 import { hasSlot } from "./slots"
 
@@ -48,7 +48,7 @@ const makeReviewReceipts = (executor: Executor) => {
           const params = { ...bindings(key), $token: token }
           const held = db.query("SELECT 1 FROM review_receipts WHERE " + matchingKey + " AND running = 1 AND result IS NULL AND json_extract(owner, '$.token') = $token").get(params)
           if (held === null && !hasSlot(executor, key.homeId)) return false
-          const owner = JSON.stringify({ token, pid: process.pid, host: hostname(), result })
+          const owner = encodeReviewOwner({ token, pid: process.pid, host: hostname(), result })
           const update = db.query("UPDATE review_receipts SET running = 1, owner = $owner WHERE " + matchingKey + " AND result IS NULL AND (running = 0 OR json_extract(owner, '$.token') = $token)")
             .run({ ...params, $owner: owner })
           return update.changes === 1 ? true : null

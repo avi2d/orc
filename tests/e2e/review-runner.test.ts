@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
+import type { ReviewResultV1 } from "@avi2dg/orc-schema"
 import { Effect } from "effect"
 import { openExecutor, reserveAttempt } from "../../packages/run/src/entities/executor/index"
 import { serveReview, type ProtectedReview } from "../../packages/run/src/entities/review-adapter/index"
@@ -68,7 +69,7 @@ const writeTools = async (dir: string): Promise<void> => {
 const request = (commands: Request["commands"]): string =>
   JSON.stringify({ schema: "orc.adapter.request.v1", queries: [], commands } satisfies Request)
 
-const fixture = async (dir: string, gate: string) => {
+const fixture = async (dir: string, gate: string, baseAhead = false) => {
   const checkout = join(dir, "checkout")
   const personal = join(dir, "personal")
   const work = join(dir, "work")
@@ -76,7 +77,10 @@ const fixture = async (dir: string, gate: string) => {
   git(checkout, "init", "-q", "-b", "main")
   const rules = (words: string) => Bun.write(join(checkout, ".no-mistakes.yaml"), `review:\n  path_instructions:\n    - path: "*.txt"\n      instructions: ${words}\n`)
   await rules("BASE_RULE")
-  const base = commit(checkout, "base")
+  const mergeBase = commit(checkout, "base")
+  const base = baseAhead
+    ? git(checkout, "commit-tree", git(checkout, "rev-parse", mergeBase + "^{tree}"), "-p", mergeBase, "-m", "Advance target")
+    : mergeBase
   await rules("HEAD_RULE")
   await Bun.write(join(checkout, "example.txt"), "PROPOSED_CHANGE\n")
   const head = commit(checkout, "change")
@@ -84,9 +88,10 @@ const fixture = async (dir: string, gate: string) => {
     schema: "orc.command-key.v1", homeId: "work", taskId: "orc-4", attemptId: "a", action: "review.run:r1"
   } as const
   const command = { kind: "execute", key, operation: "review.run", input: { reviewRequestId: "r1", review: { base, head } } } as const
+  const reviewer = { slot: "review", model: "acme/reader" }
   const context: ProtectedReview = {
     checkout, logDir: dir, intent: "TRUSTED_INTENT", writerModel: null,
-    reviewers: { default: [{ slot: "review", models: ["acme/reader"] }] },
+    reviewers: { default: [{ slot: reviewer.slot, models: [reviewer.model] }] },
     pacing: { tickMillis: 1_000, idleMillis: 60_000 }, minimumRemainingPercent: 10,
     launches: [{
       agent: { kind: "reviewer", path: "reviewer.md", body: "", model: "acme/reader", thinking: "high", tools: ["bash"], source: "bundled" },
@@ -106,7 +111,21 @@ const fixture = async (dir: string, gate: string) => {
   const reservePersonal = (attemptId: string) => run(openExecutor(dir, (executor) => reserveAttempt(executor, {
     ...key, homeId: "personal", taskId: "orc-" + attemptId, attemptId, action: "enqueue"
   }, { checkout, provider: "acme", body: "" }, checkout)))
-  return { command, handle, reservePersonal, allowTwoPersonal: () => setMachine({ personal: { path: personal, slots: 2 } }) }
+  const startReviewProcess = () => Bun.spawn([process.execPath, "--no-env-file", "--eval", `
+    import { BunServices } from "@effect/platform-bun"
+    import { Effect } from "effect"
+    import { serveReview } from "./packages/run/src/entities/review-adapter/index.ts"
+    const reply = await Effect.runPromise(serveReview({
+      executorDir: ${JSON.stringify(dir)},
+      resolveProtectedReview: () => Effect.succeed(${JSON.stringify(context)}),
+      quotaExecutable: ${JSON.stringify(join(dir, "subquo"))}
+    }, ${JSON.stringify(request([command]))}).pipe(Effect.provide(BunServices.layer)))
+    console.log(JSON.stringify(reply))
+  `], { cwd: join(import.meta.dir, "../.."), stdout: "pipe", stderr: "pipe" })
+  return {
+    command, handle, reservePersonal, startReviewProcess, reviewer, range: { base, mergeBase, head },
+    allowTwoPersonal: () => setMachine({ personal: { path: personal, slots: 2 } })
+  }
 }
 
 const withDirectory = async (body: (dir: string) => Promise<void>): Promise<void> => {
@@ -137,26 +156,31 @@ test("empty work does not read quota, and a quota refusal stays confirmed withou
   expect((await reservePersonal("6")).kind).toBe("new")
 }))
 
-test("Pi uses the protected base rules, sandbox and quota account, and a running review counts against another home", () => withDirectory(async (dir) => {
+const startPiGate = () => {
   const reached = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  const gate = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch() {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch() {
     reached.resolve()
     await release.promise
     return new Response("")
   } })
+  return { server, reached: reached.promise, release: release.resolve }
+}
+
+test("Pi uses the protected base rules, sandbox and quota account, and a running review counts against another home", () => withDirectory(async (dir) => {
+  const gate = startPiGate()
   try {
-    const { command, handle, reservePersonal, allowTwoPersonal } = await fixture(dir, gate.url.href)
+    const { command, handle, reservePersonal, allowTwoPersonal } = await fixture(dir, gate.server.url.href)
     await configureQuota(dir, 64)
     expect((await reservePersonal("5")).kind).toBe("new")
     const reviewing = handle([command])
     try {
-      expect(await Promise.race([reached.promise.then(() => "started"), reviewing.then(() => "finished")])).toBe("started")
+      expect(await Promise.race([gate.reached.then(() => "started"), reviewing.then(() => "finished")])).toBe("started")
       expect((await handle([command])).results).toMatchObject([{ outcome: { status: "unknown" } }])
       await allowTwoPersonal()
       expect((await reservePersonal("6")).kind).toBe("rejected")
     } finally {
-      release.resolve()
+      gate.release()
     }
 
     const reply = await reviewing
@@ -177,6 +201,52 @@ test("Pi uses the protected base rules, sandbox and quota account, and a running
     expect(await readFile(join(dir, "quota.calls"), "utf8")).toBe("read --json\n")
     expect(await readFile(join(dir, "sandbox.calls"), "utf8")).toBe(`run\n--silent\n--profile\n${join(dir, "review.json")}\n--\n`)
   } finally {
-    await gate.stop(true)
+    await gate.server.stop(true)
+  }
+}))
+
+test("replay of a killed review frees its slot and preserves the pinned range and reviewer without relaunching Pi", () => withDirectory(async (dir) => {
+  const gate = startPiGate()
+  try {
+    const { command, handle, reservePersonal, allowTwoPersonal, startReviewProcess, reviewer, range } =
+      await fixture(dir, gate.server.url.href, true)
+    expect(range.base).not.toBe(range.mergeBase)
+    await configureQuota(dir, 64)
+    expect((await reservePersonal("5")).kind).toBe("new")
+
+    const child = startReviewProcess()
+    let piCalls: string
+    try {
+      await Promise.race([
+        gate.reached,
+        child.exited.then(async (code) => {
+          const stdout = await new Response(child.stdout).text()
+          const stderr = await new Response(child.stderr).text()
+          throw new Error(`Review owner exited before Pi reached the gate (${code}): ${stdout}${stderr}`)
+        })
+      ])
+      piCalls = await readFile(join(dir, "pi.calls"), "utf8")
+      expect((await handle([command])).results[0]?.outcome.status).toBe("unknown")
+      await allowTwoPersonal()
+      expect((await reservePersonal("6")).kind).toBe("rejected")
+    } finally {
+      if (child.exitCode === null) child.kill("SIGKILL")
+      await child.exited
+      gate.release()
+    }
+
+    const reply = await handle([command])
+    const expected = {
+      version: "review-result.v1", status: "Failed", ...range,
+      reason: { kind: "agent", message: "interrupted", ...reviewer }
+    } satisfies ReviewResultV1
+    expect(reply.results).toEqual([{ key: command.key, outcome: { status: "confirmed", value: expected } }])
+    expect((await reservePersonal("6")).kind).toBe("new")
+    expect(await handle([command])).toEqual(reply)
+    expect(await readFile(join(dir, "pi.calls"), "utf8")).toBe(piCalls)
+    expect(await readFile(join(dir, "quota.calls"), "utf8")).toBe("read --json\n")
+  } finally {
+    gate.release()
+    await gate.server.stop(true)
   }
 }))

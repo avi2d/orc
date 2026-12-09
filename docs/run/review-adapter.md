@@ -37,6 +37,7 @@ The review holds that slot through its Pi turns and releases it when the run end
 Each turn stores its pinned range, reviewer slot, and model with the owning process and host.
 When the executor opens, it recovers running reviews whose owner is on this host and whose process no longer exists.
 Recovery saves a `Failed` result with an `agent` reason and message `interrupted` on the original key and frees the slot.
+If the stored owner cannot be decoded, the executor frees the slot and saves a `Failed` result that names the decode failure.
 A live process, another host, missing ownership, or an inconclusive liveness check leaves the receipt and slot unchanged.
 After a reboot, a reused PID can hold the slot until that process exits.
 

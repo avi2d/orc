@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite"
 import { hostname } from "node:os"
 import { ReviewResultV1 } from "@avi2dg/orc-schema"
-import { Effect, FileSystem, Predicate, Result, Schema } from "effect"
+import { Effect, Exit, FileSystem, Predicate, Result, Schema } from "effect"
 import { AbsolutePath } from "../../shared/config/index"
 import { decodeSecret, RunnerError } from "../../shared/process/index"
 
@@ -31,24 +31,43 @@ const ReviewOwner = Schema.Struct({
   host: Schema.NonEmptyString,
   result: ReviewResultV1
 })
-const readReviewOwners = decoder(Schema.Array(Schema.Struct({
-  home_id: Schema.String, task_id: Schema.String, attempt_id: Schema.String, action: Schema.String,
-  owner: Schema.fromJsonString(ReviewOwner)
+const ReviewOwnerJson = Schema.fromJsonString(ReviewOwner)
+const encodeOwner = Schema.encodeResult(ReviewOwnerJson)
+export const encodeReviewOwner = (owner: typeof ReviewOwner.Type): string => Result.getOrThrow(encodeOwner(owner))
+const decodeReviewOwner = Schema.decodeUnknownResult(ReviewOwnerJson)
+const readRunningReviews = decoder(Schema.Array(Schema.Struct({
+  home_id: Schema.String, task_id: Schema.String, attempt_id: Schema.String, action: Schema.String, owner: Schema.String
 })))
 
-const recoverReviews = (db: Database): void => {
-  const reviews = readReviewOwners(db.query("SELECT home_id, task_id, attempt_id, action, owner FROM review_receipts WHERE running = 1 AND result IS NULL AND owner IS NOT NULL").all())
-  for (const { home_id, task_id, attempt_id, action, owner } of reviews) {
-    if (owner.host !== hostname()) continue
-    try {
+const ownerIsStopped = (owner: typeof ReviewOwner.Type): boolean => {
+  if (owner.host !== hostname()) return false
+  const stopped = Effect.runSyncExit(Effect.try({
+    try: () => {
       process.kill(owner.pid, 0)
-    } catch (error) {
-      if (Predicate.hasProperty(error, "code") && error.code === "ESRCH") {
-        db.query(`UPDATE review_receipts SET running = 0, result = ?
-          WHERE home_id = ? AND task_id = ? AND attempt_id = ? AND action = ? AND running = 1 AND result IS NULL`)
-          .run(JSON.stringify(owner.result), home_id, task_id, attempt_id, action)
-      }
-    }
+      return false
+    },
+    catch: (error) => error
+  }).pipe(Effect.catch((error) =>
+    Effect.succeed(Predicate.hasProperty(error, "code") && error.code === "ESRCH")
+  )))
+  return Exit.isSuccess(stopped) && stopped.value
+}
+
+const undecodableOwner = {
+  version: "review-result.v1",
+  status: "Failed",
+  reason: { kind: "input", message: "interrupted: the runner could not decode the review owner" }
+} satisfies ReviewResultV1
+
+const recoverReviews = (db: Database): void => {
+  const reviews = readRunningReviews(db.query("SELECT home_id, task_id, attempt_id, action, owner FROM review_receipts WHERE running = 1 AND result IS NULL AND owner IS NOT NULL").all())
+  const finish = db.query(`UPDATE review_receipts SET running = 0, result = ?, owner = NULL
+    WHERE home_id = ? AND task_id = ? AND attempt_id = ? AND action = ? AND running = 1 AND result IS NULL`)
+  for (const { home_id, task_id, attempt_id, action, owner } of reviews) {
+    const decoded = decodeReviewOwner(owner)
+    if (Result.isSuccess(decoded) && !ownerIsStopped(decoded.success)) continue
+    const result = Result.isSuccess(decoded) ? decoded.success.result : undecodableOwner
+    finish.run(JSON.stringify(result), home_id, task_id, attempt_id, action)
   }
 }
 
