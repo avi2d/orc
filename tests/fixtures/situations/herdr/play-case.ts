@@ -106,6 +106,22 @@ const collect = async (directory: string, output: string, theme: Theme, { steps,
   return frames
 }
 
+const keepAppLog = async (home: string, output: string, theme: Theme): Promise<void> => {
+  const name = "app-" + theme + ".log"
+  const log = join(home, "capture", name)
+  if (await Bun.file(log).exists()) await copyFile(log, join(output, name))
+}
+
+const reportLauncherFailure = async (
+  error: unknown, home: string, output: string, theme: Theme, id: string
+): Promise<void> => {
+  console.error(error instanceof Error ? error.message : String(error))
+  const details = await Bun.file(join(home, "launcher-stderr")).text().catch(() => "")
+  if (details.trim() !== "") console.error(details.trimEnd())
+  if (await Bun.file(join(home, "fleet-guard-failed")).exists()) throw error
+  if (id === "ORC-40") await keepAppLog(home, output, theme)
+}
+
 const runStage = async (
   lab: FixtureLab, theme: Theme, output: string, stageHome: string, id: string, mode: "case" | "reject", run: CaseRun, archives: string
 ): Promise<ThemeResult> => withFixtureHome(async (home): Promise<ThemeResult> => {
@@ -122,15 +138,7 @@ const runStage = async (
       process.execPath, "--no-env-file", join(import.meta.dir, "linux-frame.ts"), home, lab.session, theme, mode, archives
     ], true)
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
-    const details = await Bun.file(join(home, "launcher-stderr")).text().catch(() => "")
-    if (details.trim() !== "") console.error(details.trimEnd())
-    if (await Bun.file(join(home, "fleet-guard-failed")).exists()) throw error
-    if (id === "ORC-40") {
-      const name = "app-" + theme + ".log"
-      const log = join(home, "capture", name)
-      if (await Bun.file(log).exists()) await copyFile(log, join(output, name))
-    }
+    await reportLauncherFailure(error, home, output, theme, id)
     outcome = "launcher-failed"
   }
   const frames = await collect(join(home, "capture"), output, theme, run)
