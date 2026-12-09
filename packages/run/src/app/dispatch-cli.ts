@@ -358,16 +358,13 @@ const execute = (args: Exclude<CommandArgs, { kind: "MigrateBacklog" }>, place: 
   })
 
 export const runDispatch = (args: CommandArgs, place: DispatchPlace, backend: "legacy" | "sqlite" = "legacy"): Effect.Effect<void, string, CliRequirements> => {
-  switch (args.kind) {
-    case "MigrateBacklog": return migrateBacklog(place.home, args)
-    case "HeavyPath":
-    case "HeavyCheck":
-    case "HeavyWatch":
-    case "HeavyWatchOnce": return execute(args, place).pipe(Effect.mapError(failure))
-    default: return withDispatchActivity(place.home, "shared", Effect.gen(function*() {
-      const homeId = yield* switchedHomeId(place.home)
-      if (homeId !== null || backend === "sqlite") return yield* runSqliteDispatch(args, place, homeId)
-      yield* execute(args, place).pipe(Effect.mapError(failure))
-    }))
+  if (args.kind === "MigrateBacklog") return migrateBacklog(place.home, args)
+  if (args.kind === "HeavyPath" || args.kind === "HeavyCheck" || args.kind === "HeavyWatch" || args.kind === "HeavyWatchOnce") {
+    return execute(args, place).pipe(Effect.mapError(failure))
   }
+  return withDispatchActivity(place.home, "shared", Effect.gen(function*() {
+    const homeId = yield* switchedHomeId(place.home)
+    if (homeId !== null || backend === "sqlite") return yield* runSqliteDispatch(args, place, homeId)
+    yield* execute(args, place).pipe(Effect.mapError(failure))
+  }))
 }

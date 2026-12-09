@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import { BacklogError } from "../entities/backlog/index"
 import { decodeMergeFiles, GitHubTarget, rejectedReason, runGitHubWriteAdapter } from "../entities/repository-write/index"
 import type { MergeRepository, RepositoryWrite } from "../features/merging-a-pr/index"
-import { readJsonFileIfPresent } from "../shared/config/index"
+import { ConfigError, readJsonFileIfPresent } from "../shared/config/index"
 import type { AdapterRequestV1 } from "../shared/dispatch-contract/index"
 import { RunnerError } from "../shared/process/index"
 
@@ -15,7 +15,7 @@ export const sqliteRepository = (home: string, checkout: string, homeId: string,
     if (target === null) return yield* new RunnerError({ detail: "Configure the GitHub merge target in " + file })
     return yield* runGitHubWriteAdapter(target, { checkout, git: "git", gh: "gh" }, JSON.stringify({ schema: "orc.adapter.request.v1", queries, commands } satisfies Request))
   }).pipe(Effect.mapError((error) => error instanceof RunnerError ? error : new RunnerError({
-    detail: error._tag === "ConfigError" ? error.file + ": " + error.detail : String(error)
+    detail: error instanceof ConfigError ? error.file + ": " + error.detail : String(error)
   })))
 
   return {
