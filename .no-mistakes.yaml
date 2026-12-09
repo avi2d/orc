@@ -14,7 +14,7 @@ review:
     - path: "packages/run/**"
       instructions: |
         The run package ships the orc command.
-        dependency-cruiser.config.ts holds it to the panel border, so it reaches another package only through @avi2dg/orc-schema and @avi2dg/orc-ui.
+        dependency-cruiser.config.ts holds it to the panel border, so it reaches another package only through @avi2dg/orc-schema and @avi2dg/orc-ui, except that src/entities/review-adapter/ can reach @avi2dg/orc-review through its public entry. The review package never imports run.
         Its source sits in the layer folders app, widgets, features, entities and shared, beside bin.ts. A layer imports only the layers below it, and a slice is entered through its index.ts.
     - path: "packages/alerts/**"
       instructions: |

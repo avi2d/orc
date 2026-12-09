@@ -31,6 +31,7 @@ type Acceptance =
   | { readonly kind: "accepted" }
   | { readonly kind: "pending" }
   | { readonly kind: "conflict" }
+  | { readonly kind: "rejected"; readonly reason: string }
   | { readonly kind: "saved"; readonly result: Schema.JsonObject }
 
 export interface ReviewReceipts {
@@ -64,6 +65,7 @@ const runReview = <R>({ receipts, run }: ReviewPorts<R>, command: Command): Effe
     const acceptance = yield* receipts.accept(review)
     switch (acceptance.kind) {
       case "pending": return unconfirmed
+      case "rejected": return { status: "rejected", reason: acceptance.reason } satisfies Outcome
       case "conflict": return { status: "rejected", reason: "The command key is bound to different review input" } satisfies Outcome
       case "saved": return confirmed(acceptance.result)
       case "accepted": {
@@ -114,7 +116,12 @@ export const serveReview = Effect.fnUntraced(function*({ executorDir, resolvePro
     run: ({ key, input }) => openExecutor(executorDir, (executor) => Effect.scoped(Effect.gen(function*() {
       const context = yield* resolveProtectedReview(key)
       const scope = yield* Scope.Scope
-      return yield* runProtectedReview(input.review, context, reviewReceipts(executor).reserveSlot(key).pipe(
+      const receipts = reviewReceipts(executor)
+      return yield* runProtectedReview(input.review, context, ({ revision, reviewer }) => receipts.reserveSlot(key, {
+        version: "review-result.v1", status: "Failed",
+        base: revision.base, mergeBase: revision.mergeBase, head: revision.head,
+        reason: { kind: "agent", message: "interrupted", slot: reviewer.slot, model: reviewer.model }
+      }).pipe(
         Effect.provideService(Scope.Scope, scope),
         Effect.mapError(unavailable)
       ), quotaExecutable)

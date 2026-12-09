@@ -1,4 +1,4 @@
-import { type ReviewResultV1, type ReviewInputV1, loadReviewInput, reviewChange } from "@avi2dg/orc-review"
+import { type ReviewResultV1, type ReviewInputV1, loadReviewInput, reviewChange, selectReviewRules } from "@avi2dg/orc-review"
 import { Clock, Effect, FileSystem, Path, Result, Schema } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { type AgentExec } from "../../shared/sandbox/index"
@@ -93,7 +93,7 @@ const piTurn = Effect.fnUntraced(function*(context: ProtectedReview, launch: Rev
 export const runProtectedReview = Effect.fnUntraced(function*<E>(
   review: Schema.JsonObject,
   context: ProtectedReview | null,
-  reserveSlot: Effect.Effect<boolean, E>,
+  reserveSlot: (turn: Pick<Turn, "revision" | "reviewer">) => Effect.Effect<boolean, E>,
   quotaExecutable?: string
 ) {
   const revision = readRevision(review, { onExcessProperty: "error" })
@@ -102,19 +102,13 @@ export const runProtectedReview = Effect.fnUntraced(function*<E>(
   const input = yield* Effect.result(loadReviewInput({ repo: context.checkout, ...revision.success }))
   if (Result.isFailure(input)) return failedInput(input.failure.message)
   const { baseSha: base, mergeBaseSha: mergeBase, headSha: head, diff, changedPaths } = input.success
-  const rules = input.success.rules.flatMap(({ path, instructions }) => {
-    const glob = new Bun.Glob(path)
-    return changedPaths.some((file) => glob.match(file)) && instructions.trim() !== ""
-      ? ["Apply only to paths matching " + JSON.stringify(path) + ":\n" + instructions.trim()]
-      : []
-  })
+  const rules = selectReviewRules(input.success.rules, changedPaths)
   const launches = new Map(context.launches.map((launch) => [launch.agent.model, launch]))
   const quota = yield* readQuota([...launches.values()], quotaExecutable)
   const now = yield* Clock.currentTimeMillis
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const reserve = yield* Effect.cached(reserveSlot)
   return yield* reviewChange({
     repo: context.checkout, base, mergeBase, head, diff, rules,
     intent: context.intent, writerModel: context.writerModel, reviewers: context.reviewers
@@ -132,7 +126,7 @@ export const runProtectedReview = Effect.fnUntraced(function*<E>(
     runAgent: (turn) => Effect.gen(function*() {
       const launch = launches.get(turn.reviewer.model)
       if (launch === undefined) return launchFailure("The selected reviewer has no launch configuration.")
-      if (!(yield* reserve)) return { kind: "no-room", message: "No machine slot is available for this review." } satisfies Reply
+      if (!(yield* reserveSlot(turn))) return { kind: "no-room", message: "No machine slot is available for this review." } satisfies Reply
       return yield* piTurn(context, launch, turn).pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),

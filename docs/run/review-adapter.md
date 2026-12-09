@@ -15,6 +15,8 @@ No installed command uses this handler yet.
 
 The command key needs an attempt ID, and its action ID is `review.run:<reviewRequestId>`.
 A command without an attempt ID, with another action ID, or with unexpected fields is `rejected`.
+A new command for a home the runner does not serve is `rejected` with "The runner does not serve this home".
+Existing receipts remain replayable after a home is removed from the runner configuration.
 Other commands return `unsupported`, and so does every query, because the adapter reads no facts.
 An empty request does not call the receipt store or the runner, so it starts no [Pi](https://pi.dev) and reads no quota.
 
@@ -26,13 +28,18 @@ The review package reads the diff and takes path rules from the pinned base comm
 The runner reads one quota snapshot and checks each candidate against the reading for its configured account.
 If a required reviewer lacks quota, the runner saves a `Blocked` result without starting Pi or taking a slot.
 Before the first Pi turn, the runner reserves a slot against the executor's home and machine limits.
+If no slot is free, the runner saves `Blocked`, and retries replay that result even after capacity frees.
+Another review needs a new `reviewRequestId`.
 The review holds that slot through its Pi turns and releases it when the run ends.
-If the executor process dies before releasing it, the receipt remains pending and the slot stays reserved.
+Each turn stores its pinned range, reviewer slot, and model with the owning process and host.
+When the executor opens, it recovers running reviews whose owner is on this host and whose process no longer exists.
+Recovery saves a `Failed` result with an `agent` reason and message `interrupted` on the original key and frees the slot.
+A live process, another host, missing ownership, or an inconclusive liveness check leaves the receipt and slot unchanged.
 
 ## Receipts and lost confirmations
 
 The executor's [SQLite](https://sqlite.org) receipt store binds the full command key to its input.
-It returns one of four answers.
+It returns one of five answers.
 
 | Answer | Meaning | Adapter result |
 | --- | --- | --- |
@@ -40,6 +47,7 @@ It returns one of four answers.
 | `pending` | An earlier call accepted the key and has no saved result. | `unknown`, and the runner does not run again. |
 | `saved` | The earlier result is stored. | `confirmed` with that result, and the runner does not run again. |
 | `conflict` | The key is bound to different input. | `rejected`. |
+| `rejected` | No receipt exists, and the runner does not serve the home. | `rejected` with the reason. |
 
 A store that cannot verify its state returns an error, and the adapter answers `unknown` rather than accepting again.
 A retry keeps the whole command unchanged.

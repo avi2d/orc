@@ -3,7 +3,7 @@ import { Effect, FileSystem, Path, Redacted, Schema } from "effect"
 import { homedir, tmpdir } from "node:os"
 import { parseArgs } from "node:util"
 import { type ReviewAgentInstall, runReviewAgent } from "./entities/review-agent/index"
-import { loadReviewInput } from "./entities/review-input/index"
+import { loadReviewInput, selectReviewRules } from "./entities/review-input/index"
 import { type AgentRunner, reviewChange } from "./features/review-change/index"
 import { ReviewFinding, ReviewInputV1, type ReviewResultV1 } from "./shared/review-contract/index"
 
@@ -194,12 +194,7 @@ const run = Effect.fnUntraced(function*(copy: string, options: Flags) {
   const input = yield* decodeInput({
     repo: copy, base: range.baseSha, mergeBase: range.mergeBaseSha, head: range.headSha,
     diff: range.diff, intent: options.intent ?? null, writerModel: options["writer-model"] ?? null,
-    rules: range.rules.flatMap(({ path, instructions }) => {
-      const glob = new Bun.Glob(path)
-      return instructions.trim() !== "" && range.changedPaths.some((file) => glob.match(file))
-        ? [`Rule for ${path}:\n${instructions.trim()}`]
-        : []
-    }),
+    rules: selectReviewRules(range.rules, range.changedPaths),
     reviewers: options.model === undefined
       ? project.reviewers ?? user.reviewers ?? { default: [{ slot: "review", models: ["author"] }] }
       : { default: [{ slot: "review", models: [options.model] }] }
