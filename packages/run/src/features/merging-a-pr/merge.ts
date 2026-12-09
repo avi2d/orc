@@ -50,9 +50,12 @@ const legacyRepository: MergeRepository = {
     const command = operation === "merge" ? ["pr", "merge", url, "--squash", "--match-head-commit", view.headRefOid]
       : ["api", "--hostname", host, "-X", "PUT", "repos/" + owner + "/" + repo + "/pulls/" + number + "/update-branch", "-f", "expected_head_sha=" + view.headRefOid]
     const reply = yield* gh(command)
-    return reply.exitCode === 0 ? { kind: "confirmed" } as const : {
-      kind: "unconfirmed", detail: operation === "merge" ? reply.said : reply.stderr + "\n" + reply.stdout
-    } as const
+    if (reply.exitCode === 0) return { kind: "confirmed" } as const
+    if (operation === "merge") {
+      return { kind: /\b(?:head )?branch is (?:not up[- ]to[- ]date|out of date)\b/i.test(reply.said) ? "behind" : "unconfirmed", detail: reply.said } as const
+    }
+    const detail = reply.stderr + "\n" + reply.stdout
+    return { kind: /conflict/i.test(detail) ? "conflicted" : /expected.?head.?sha/i.test(detail) ? "moved" : "unconfirmed", detail } as const
   })
 }
 
@@ -62,8 +65,7 @@ const updateBranch = (landing: Landing, view: PullRequestView, approved: Approve
     yield* landing.progress("Updating from " + view.baseRefName)
     const updated = yield* landing.repository.write("update-branch", landing.url, view)
     if (updated.kind === "confirmed") return
-    const said = updated.detail
-    if (/conflict/i.test(said)) {
+    if (updated.kind === "conflicted") {
       yield* recordStage(landing, approved, "conflicted", view.baseRefName)
       return yield* refuseAndSendBack(
         landing,
@@ -71,10 +73,10 @@ const updateBranch = (landing: Landing, view: PullRequestView, approved: Approve
         "orc merge could not update " + landing.url + " from " + view.baseRefName + ": update-branch reported a merge conflict between " + view.headRefOid + " and " + view.baseRefName + ". Merge " + view.baseRefName + " into the branch, settle the conflict and push."
       )
     }
-    if (/expected.?head.?sha/i.test(said)) {
+    if (updated.kind === "moved") {
       return yield* refuse(refusal(landing.id, landing.url, ["changed after its checks were read: update-branch found its head is no longer " + view.headRefOid + ", so read its checks again before merging"]))
     }
-    return yield* refuse(refusal(landing.id, landing.url, ["could not be updated from " + view.baseRefName + ": " + said.trim()]))
+    return yield* refuse(refusal(landing.id, landing.url, ["could not be updated from " + view.baseRefName + ": " + updated.detail.trim()]))
   })
 
 const missingChecks = (approved: Approved, fresh: PullRequestView): ReadonlyArray<string> => {
@@ -191,11 +193,9 @@ const mergeAt = (landing: Landing, view: PullRequestView, approved: Approved) =>
       }
     }
     const merged = yield* landing.repository.write("merge", landing.url, view)
-    if (merged.kind === "unconfirmed") {
+    if (merged.kind !== "confirmed") {
       const detail = "merge not confirmed for " + landing.url + ": " + merged.detail
-      return yield* /\b(?:head )?branch is (?:not up[- ]to[- ]date|out of date)\b/i.test(merged.detail)
-        ? Effect.fail(new MergeBehind({ detail }))
-        : refuse(detail)
+      return yield* merged.kind === "behind" ? Effect.fail(new MergeBehind({ detail })) : refuse(detail)
     }
     yield* recordStage(landing, approved, "merged")
     yield* landing.state.clearPending

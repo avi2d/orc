@@ -1,7 +1,7 @@
 import { Effect, Result } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { type AdapterRequestV1, type AdapterResponseV1, decodeAdapterRequest } from "../../shared/dispatch-contract/index"
-import { decodeCheckedProposal, decodePublish, decodeTarget, GitHubTarget, type Outcome, type RepositoryWriteError } from "./contract"
+import { decodeCheckedProposal, decodePublish, decodeTarget, GitHubTarget, type Outcome, rejectedReason, type RepositoryWriteError } from "./contract"
 import { githubRepository, type GitHub, type GitHubWriteTools } from "./github"
 import { publish } from "./publish"
 import { changeProposal, mergeFiles } from "./proposal"
@@ -33,7 +33,7 @@ const observe = Effect.fnUntraced(function*(backend: GitHub, query: Request["que
   return { schema: "orc.observation.v1", ...query, reading }
 })
 
-export { GitHubTarget }
+export { GitHubTarget, rejectedReason }
 export type { GitHubWriteTools }
 export { decodeMergeFiles } from "./proposal"
 

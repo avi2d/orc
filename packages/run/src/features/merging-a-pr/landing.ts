@@ -18,10 +18,14 @@ export interface MergeState {
   readonly clearPending: Effect.Effect<void, BacklogError, MergeRequirements>
 }
 
+export type RepositoryWrite =
+  | { readonly kind: "confirmed" }
+  | { readonly kind: "behind" | "conflicted" | "moved" | "unconfirmed"; readonly detail: string }
+
 export interface MergeRepository {
   readonly changedFiles: (url: string, view: PullRequestView) => Effect.Effect<ReadonlyArray<ChangedFile>, BacklogError | RunnerError, MergeRequirements>
   readonly write: (operation: "update-branch" | "merge", url: string, view: PullRequestView) =>
-    Effect.Effect<{ readonly kind: "confirmed" } | { readonly kind: "unconfirmed"; readonly detail: string }, RunnerError, MergeRequirements>
+    Effect.Effect<RepositoryWrite, RunnerError, MergeRequirements>
 }
 
 export interface Landing {

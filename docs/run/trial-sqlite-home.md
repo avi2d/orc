@@ -55,6 +55,8 @@ For example:
 ```
 
 The dispatcher appends `runner queue` to that command.
+The executor machine must run the same Orc build as the dispatcher.
+If an executor reports a finished run without saying how it started, the beat closes the task as failed.
 Set up the executor's `machine.json` with a slot limit and an entry under `homes` for the reconciled home ID.
 That entry names the Orc home path as seen by the executor and its slot limit.
 Use a machine without a load limit, a project without custom instructions, and a fresh quota reading for an account of kind `none`.

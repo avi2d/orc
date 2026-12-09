@@ -81,22 +81,23 @@ const syncQuestions = (tx: DispatchTransaction, attempt: DispatchAttempt, questi
 })
 
 const putExecution = (tx: DispatchTransaction, attempt: DispatchAttempt, fact: RunnerFact, at: string) => Result.gen(function*() {
-  if (fact.execution === undefined) return
   const task = yield* tx.getTask(attempt)
   if (task?.state.kind !== "assigned" || task.state.attemptId !== attempt.attemptId) return
   const display = yield* tx.taskDisplay(attempt.taskId)
   if (display?.claim === undefined) return
   const execution = fact.execution
-  const started = execution === null ? display.started : { at: execution.at, log: execution.log }
+  const started = execution === undefined || execution === null ? display.started : { at: execution.at, log: execution.log }
   if (fact.state !== "finished" || !reportKinds.some((kind) => kind === task.kind)) {
     if (display.started === undefined && started !== undefined) yield* tx.putTaskDisplay(task.taskId, { ...display, started })
     return
   }
   const report = execution?.report ?? null
-  const outcome = started === undefined ? "start-failed"
+  const outcome = execution === undefined ? "failed"
+    : started === undefined ? "start-failed"
     : fact.outcome === "stopped" ? "stopped"
     : fact.outcome === "succeeded" && report !== null ? "done" : "failed"
-  const reason = outcome === "start-failed" ? "The executor finished before Orc started"
+  const reason = execution === undefined ? "The executor did not report how the run started"
+    : outcome === "start-failed" ? "The executor finished before Orc started"
     : outcome === "done" ? "The executor wrote the report"
     : fact.outcome === "succeeded" ? "The executor succeeded without a report" : "The executor " + fact.outcome
   const questions = yield* tx.listQuestions(task.taskId)

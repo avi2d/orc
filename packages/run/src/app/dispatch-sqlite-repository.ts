@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { BacklogError } from "../entities/backlog/index"
-import { decodeMergeFiles, GitHubTarget, runGitHubWriteAdapter } from "../entities/repository-write/index"
-import type { MergeRepository } from "../features/merging-a-pr/index"
+import { decodeMergeFiles, GitHubTarget, rejectedReason, runGitHubWriteAdapter } from "../entities/repository-write/index"
+import type { MergeRepository, RepositoryWrite } from "../features/merging-a-pr/index"
 import { readJsonFileIfPresent } from "../shared/config/index"
 import type { AdapterRequestV1 } from "../shared/dispatch-contract/index"
 import { RunnerError } from "../shared/process/index"
@@ -29,10 +29,15 @@ export const sqliteRepository = (home: string, checkout: string, homeId: string,
     write: (operation, url, view) => Effect.map(exchange([], [{
       kind: "execute", operation, input: { proposalId: url, expectedHead: view.headRefOid },
       key: { schema: "orc.command-key.v1", homeId, taskId, attemptId: null, action: operation + ":" + view.headRefOid }
-    }]), (reply) => {
+    }]), (reply): RepositoryWrite => {
       const outcome = reply.results[0]?.outcome
-      return outcome?.status === "confirmed" ? { kind: "confirmed" } : {
-        kind: "unconfirmed", detail: outcome?.reason ?? "No result returned by the repository adapter"
+      if (outcome === undefined) return { kind: "unconfirmed", detail: "No result returned by the repository adapter" }
+      if (outcome.status === "confirmed") return { kind: "confirmed" }
+      const detail = outcome.reason
+      if (outcome.status !== "rejected") return { kind: "unconfirmed", detail }
+      return {
+        kind: detail === rejectedReason.behind ? "behind" : detail === rejectedReason.conflicted ? "conflicted" : detail === rejectedReason.moved ? "moved" : "unconfirmed",
+        detail
       }
     })
   }

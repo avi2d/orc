@@ -37,7 +37,8 @@ A merge still requires an exact match with `expectedHead`.
 GitHub rejects an update or merge if the head changes between the read and the write.
 The adapter tells a final GitHub reply from a lost or ambiguous one by the HTTP status and the error body.
 A branch update answered with 422 and a merge conflict message is rejected with the reason `conflicted`.
-A merge answered with 405 and a "not mergeable" message is rejected with the reason `not mergeable`.
+A merge answered with 405 and a "branch is not up to date" message is rejected with the reason `behind`.
+A merge answered with 405 and any other "not mergeable" message is rejected with the reason `not mergeable`.
 A lost reply, a network failure, an HTTP 5xx, and any other error leave the result unknown.
 A confirmed branch update does not confirm that checks on the new head passed.
 
