@@ -1,4 +1,9 @@
-import { Effect, Schema } from "effect"
+import { Effect, FileSystem, Schema, Scope } from "effect"
+import { openExecutor, reviewReceipts } from "../executor/index"
+import { runProtectedReview, type ProtectedReview } from "./pi-review"
+import type { OrcRunError } from "../../shared/lib/index"
+
+export type { ProtectedReview } from "./pi-review"
 import { type AdapterResponseV1, CommandKeyV1, type CommandV1, decodeAdapterRequest } from "../../shared/dispatch-contract/index"
 
 const operation = "review.run"
@@ -26,6 +31,7 @@ type Acceptance =
   | { readonly kind: "accepted" }
   | { readonly kind: "pending" }
   | { readonly kind: "conflict" }
+  | { readonly kind: "rejected"; readonly reason: string }
   | { readonly kind: "saved"; readonly result: Schema.JsonObject }
 
 export interface ReviewReceipts {
@@ -59,6 +65,7 @@ const runReview = <R>({ receipts, run }: ReviewPorts<R>, command: Command): Effe
     const acceptance = yield* receipts.accept(review)
     switch (acceptance.kind) {
       case "pending": return unconfirmed
+      case "rejected": return { status: "rejected", reason: acceptance.reason } satisfies Outcome
       case "conflict": return { status: "rejected", reason: "The command key is bound to different review input" } satisfies Outcome
       case "saved": return confirmed(acceptance.result)
       case "accepted": {
@@ -83,3 +90,41 @@ export const makeReviewAdapter = <R = never>(ports: ReviewPorts<R>) => (message:
     }))
     return { schema: "orc.adapter.response.v1", results, observations }
   })
+
+interface ReviewService {
+  readonly executorDir: string
+  readonly resolveProtectedReview: (key: ReviewRun["key"]) => Effect.Effect<ProtectedReview | null, OrcRunError>
+  readonly quotaExecutable?: string
+}
+
+const unavailable = () => new ReviewProofUnavailable()
+
+export const serveReview = Effect.fnUntraced(function*({ executorDir, resolveProtectedReview, quotaExecutable }: ReviewService, message: unknown) {
+  const fs = yield* FileSystem.FileSystem
+  const receipts: ReviewReceipts = {
+    accept: ({ key, input }) => openExecutor(executorDir, (executor) => reviewReceipts(executor).accept(key, input)).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.mapError(unavailable)
+    ),
+    save: (key, result) => openExecutor(executorDir, (executor) => reviewReceipts(executor).save(key, result)).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.mapError(unavailable)
+    )
+  }
+  return yield* makeReviewAdapter({
+    receipts,
+    run: ({ key, input }) => openExecutor(executorDir, (executor) => Effect.scoped(Effect.gen(function*() {
+      const context = yield* resolveProtectedReview(key)
+      const scope = yield* Scope.Scope
+      const executorReceipts = reviewReceipts(executor)
+      return yield* runProtectedReview(input.review, context, ({ revision, reviewer }) => executorReceipts.reserveSlot(key, {
+        version: "review-result.v1", status: "Failed",
+        base: revision.base, mergeBase: revision.mergeBase, head: revision.head,
+        reason: { kind: "agent", message: "interrupted", slot: reviewer.slot, model: reviewer.model }
+      }).pipe(
+        Effect.provideService(Scope.Scope, scope),
+        Effect.mapError(unavailable)
+      ), quotaExecutable)
+    }))).pipe(Effect.mapError(unavailable))
+  })(message)
+})

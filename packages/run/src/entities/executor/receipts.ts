@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite"
 import type { RunnerError } from "../../shared/process/index"
 import { decoder, type Executor, sql } from "./database"
 import { type AttemptKey, attemptObjectId, branchFor, type QueueInput } from "./identity"
+import { hasSlot } from "./slots"
 
 const Finished = Schema.Literals(["succeeded", "failed", "stopped"])
 
@@ -34,9 +35,6 @@ type Reservation =
   | { readonly kind: "new" | "recorded"; readonly receipt: Receipt }
   | { readonly kind: "rejected"; readonly reason: string }
 
-const ActiveCount = Schema.Struct({ used: Schema.Int, home: Schema.Int, task: Schema.Int })
-const decodeCount = decoder(ActiveCount)
-
 export const reserveAttempt = (executor: Executor, key: AttemptKey, input: QueueInput, project: string | null): Effect.Effect<Reservation, RunnerError> =>
   sql("reserve the attempt", () => executor.db.transaction((): Reservation => {
     const { db, machine } = executor
@@ -55,12 +53,9 @@ export const reserveAttempt = (executor: Executor, key: AttemptKey, input: Queue
     if (project === null) {
       return { kind: "rejected", reason: "The executor cannot resolve the checkout" }
     }
-    const active = decodeCount(db.query(`
-      SELECT COUNT(*) AS used, COUNT(CASE WHEN home_id = $home THEN 1 END) AS home,
-        COUNT(CASE WHEN home_id = $home AND task_id = $task THEN 1 END) AS task
-      FROM attempts WHERE outcome IS NULL
-    `).get({ $home: key.homeId, $task: key.taskId }))
-    if (active.task > 0 || active.used >= machine.slots || active.home >= home.slots) {
+    const activeTask = db.query("SELECT 1 FROM attempts WHERE home_id = ? AND task_id = ? AND outcome IS NULL")
+      .get(key.homeId, key.taskId)
+    if (activeTask !== null || !hasSlot(executor, key.homeId)) {
       return { kind: "rejected", reason: "No slot is available for this attempt" }
     }
     const branch = branchFor(key)
