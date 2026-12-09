@@ -11,10 +11,10 @@ const readFindings = (text: string | null): Result.Result<ReadonlyArray<ReviewFi
     ? Result.fail("the reply did not stop cleanly")
     : decodeFindings(text.trim()).pipe(Result.mapError((error) => error.message))
 
-export const reviewTurn = Effect.fnUntraced(function*(
+export const reviewTurn = Effect.fnUntraced(function*<E>(
   request: Pick<ReviewAgentRequest, "revision" | "reviewer" | "prompt">,
-  runAgent: AgentRunner
-): Effect.fn.Return<Result.Result<ReadonlyArray<ReviewFinding>, ReviewTurnProblem>> {
+  runAgent: AgentRunner<E>
+): Effect.fn.Return<Result.Result<ReadonlyArray<ReviewFinding>, ReviewTurnProblem>, E> {
   const { model, slot } = request.reviewer
   let next: ReviewAgentRequest = { ...request, resumeSession: null }
   let problem = ""

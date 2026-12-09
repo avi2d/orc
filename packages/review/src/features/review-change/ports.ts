@@ -16,4 +16,4 @@ type ReviewAgentReply =
   | { readonly kind: "reply"; readonly text: string | null; readonly session: string | null }
   | { readonly kind: Exclude<ReviewTurnProblem["kind"], "invalid-reply">; readonly message: string }
 
-export type AgentRunner = (request: ReviewAgentRequest) => Effect.Effect<ReviewAgentReply>
+export type AgentRunner<E = never> = (request: ReviewAgentRequest) => Effect.Effect<ReviewAgentReply, E>

@@ -177,6 +177,7 @@
         "effect": "4.1.6",
       },
       "devDependencies": {
+        "@avi2dg/orc-review": "workspace:*",
         "@avi2dg/orc-schema": "workspace:*",
       },
     },

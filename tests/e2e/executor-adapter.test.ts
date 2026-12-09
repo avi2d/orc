@@ -31,7 +31,7 @@ const request = (commands: Request["commands"], queries: Request["queries"] = []
 
 const exchange = async (fixture: Fixture, commands: Request["commands"], queries: Request["queries"] = [], env: Record<string, string> = {}) => {
   const result = await runOrc(fixture, ["runner", "queue"], env, JSON.stringify(request(commands, queries)))
-  expect(result.exitCode).toBe(0)
+  if (result.exitCode !== 0) throw new Error("orc runner queue exited " + result.exitCode + ": " + result.stderr)
   return Effect.runPromise(decodeAdapterResponse(result.stdout))
 }
 

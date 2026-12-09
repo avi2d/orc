@@ -52,7 +52,20 @@ export default {
       severity: "error",
       comment: "A panel package reaches the others only through @avi2dg/orc-schema and @avi2dg/orc-ui, and the dashboard reaches panels only through the modules the cli hands it.",
       from: { path: "^packages/([^/]+)/", pathNot: "^packages/(cli|schema|ui|review)/" },
-      to: { path: "^packages/", pathNot: ["^packages/$1/", "^packages/(schema|ui)/"] },
+      to: { path: "^packages/", pathNot: ["^packages/$1/", "^packages/(schema|ui)/", "^packages/review/"] },
+    },
+    {
+      name: "review-entry-consumer",
+      severity: "error",
+      comment: "Only Orc's review adapter reaches the review package from another package.",
+      from: { path: "^packages/", pathNot: "^packages/(review/|run/src/entities/review-adapter/)" },
+      to: { path: "^packages/review/" },
+    },
+    {
+      name: "review-entry-only",
+      severity: "error",
+      from: { path: "^packages/run/src/entities/review-adapter/" },
+      to: { path: "^packages/review/", pathNot: "^packages/review/src/app/review-api/index[.]ts$" },
     },
     {
       name: "review-imports-package",

@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite"
-import { Effect, FileSystem, Result, Schema } from "effect"
+import { hostname } from "node:os"
+import { ReviewResultV1 } from "@avi2dg/orc-schema"
+import { Effect, Exit, FileSystem, Predicate, Result, Schema } from "effect"
 import { AbsolutePath } from "../../shared/config/index"
 import { decodeSecret, RunnerError } from "../../shared/process/index"
 
@@ -23,6 +25,49 @@ export const decoder = <S extends Schema.Decoder<unknown>>(schema: S): ((input: 
   return (input) => Result.getOrThrow(decode(input))
 }
 
+const ReviewOwner = Schema.Struct({
+  token: Schema.NonEmptyString,
+  pid: Schema.Int.check(Schema.isGreaterThan(0)),
+  host: Schema.NonEmptyString,
+  result: ReviewResultV1
+})
+const ReviewOwnerJson = Schema.fromJsonString(ReviewOwner)
+const encodeOwner = Schema.encodeResult(ReviewOwnerJson)
+export const encodeReviewOwner = (owner: typeof ReviewOwner.Type): string => Result.getOrThrow(encodeOwner(owner))
+const decodeReviewOwner = Schema.decodeUnknownResult(ReviewOwnerJson)
+const readRunningReviews = decoder(Schema.Array(Schema.Struct({
+  home_id: Schema.String, task_id: Schema.String, attempt_id: Schema.String, action: Schema.String, owner: Schema.String
+})))
+
+const ownerIsStopped = (owner: typeof ReviewOwner.Type): boolean => {
+  if (owner.host !== hostname()) return false
+  const stopped = Effect.runSyncExit(Effect.try({
+    try: () => {
+      process.kill(owner.pid, 0)
+    },
+    catch: (error) => Predicate.hasProperty(error, "code") && error.code === "ESRCH" ? "stopped" as const : "inconclusive" as const
+  }).pipe(Effect.match({ onSuccess: () => false, onFailure: (outcome) => outcome === "stopped" })))
+  return Exit.isSuccess(stopped) && stopped.value
+}
+
+const undecodableOwner = {
+  version: "review-result.v1",
+  status: "Failed",
+  reason: { kind: "input", message: "interrupted: the runner could not decode the review owner" }
+} satisfies ReviewResultV1
+
+const recoverReviews = (db: Database): void => {
+  const reviews = readRunningReviews(db.query("SELECT home_id, task_id, attempt_id, action, owner FROM review_receipts WHERE running = 1 AND result IS NULL AND owner IS NOT NULL").all())
+  const finish = db.query(`UPDATE review_receipts SET running = 0, result = ?, owner = NULL
+    WHERE home_id = ? AND task_id = ? AND attempt_id = ? AND action = ? AND running = 1 AND result IS NULL`)
+  for (const { home_id, task_id, attempt_id, action, owner } of reviews) {
+    const decoded = decodeReviewOwner(owner)
+    if (Result.isSuccess(decoded) && !ownerIsStopped(decoded.success)) continue
+    const result = Result.isSuccess(decoded) ? decoded.success.result : undecodableOwner
+    finish.run(JSON.stringify(result), home_id, task_id, attempt_id, action)
+  }
+}
+
 const createTables = `
   CREATE TABLE IF NOT EXISTS attempts (
     id TEXT PRIMARY KEY, home_id TEXT NOT NULL, task_id TEXT NOT NULL,
@@ -31,6 +76,12 @@ const createTables = `
     outcome TEXT, observed_at INTEGER
   ) STRICT;
   CREATE INDEX IF NOT EXISTS active_attempts ON attempts (home_id, task_id) WHERE outcome IS NULL;
+  CREATE TABLE IF NOT EXISTS review_receipts (
+    home_id TEXT NOT NULL, task_id TEXT NOT NULL, attempt_id TEXT NOT NULL, action TEXT NOT NULL,
+    input TEXT NOT NULL, result TEXT, owner TEXT, running INTEGER NOT NULL DEFAULT 0 CHECK (running IN (0, 1)),
+    PRIMARY KEY (home_id, task_id, attempt_id, action)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS running_reviews ON review_receipts (home_id) WHERE running = 1;
   CREATE TABLE IF NOT EXISTS questions (
     attempt TEXT NOT NULL REFERENCES attempts (id), question TEXT NOT NULL, revision INTEGER NOT NULL,
     text TEXT NOT NULL, deadline INTEGER, closed INTEGER NOT NULL DEFAULT 0, words TEXT, PRIMARY KEY (attempt, question)
@@ -47,8 +98,11 @@ export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use:
     (db) => sql("prepare receipts", () => {
       db.run("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON")
       if (create) {
-        db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")
-        db.run(createTables)
+        db.run("PRAGMA synchronous = FULL")
+        db.transaction(() => {
+          db.run(createTables)
+          recoverReviews(db)
+        }).immediate()
       }
     }).pipe(Effect.andThen(use(db))),
     (db) => Effect.sync(() => db.close())

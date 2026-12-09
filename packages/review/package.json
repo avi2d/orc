@@ -11,7 +11,7 @@
     "build": "bun --no-env-file build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig ./src/index.ts --outfile=dist/orc-review"
   },
   "exports": {
-    "./review-input": "./src/entities/review-input/index.ts"
+    ".": "./src/app/review-api/index.ts"
   },
   "dependencies": {
     "@avi2dg/orc-schema": "workspace:*",

@@ -3,6 +3,8 @@ import { reviewGit } from "./git"
 import { readReviewDiff, requireReviewCheckout, resolveRange } from "./range"
 import { readBaseRules } from "./rules"
 
+export { selectReviewRules } from "./select-rules"
+
 interface ReviewInputRequest {
   readonly repo: string
   readonly base: string
