@@ -126,6 +126,11 @@ const runStage = async (
     const details = await Bun.file(join(home, "launcher-stderr")).text().catch(() => "")
     if (details.trim() !== "") console.error(details.trimEnd())
     if (await Bun.file(join(home, "fleet-guard-failed")).exists()) throw error
+    if (id === "ORC-40") {
+      const name = "app-" + theme + ".log"
+      const log = join(home, "capture", name)
+      if (await Bun.file(log).exists()) await copyFile(log, join(output, name))
+    }
     outcome = "launcher-failed"
   }
   const frames = await collect(join(home, "capture"), output, theme, run)
