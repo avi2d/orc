@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite"
 import { expect, test } from "bun:test"
-import { execFileSync } from "node:child_process"
+import { execFile } from "node:child_process"
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
 import { join } from "node:path"
+import { promisify } from "node:util"
 import { BunServices } from "@effect/platform-bun"
 import { ReviewResultV1 } from "@avi2dg/orc-schema"
 import { Effect, Schema } from "effect"
@@ -90,7 +91,7 @@ test("an undecodable review owner cannot block a new attempt or leave the review
 
 const unsupportedBootPlatform = process.platform !== "linux" && process.platform !== "darwin"
 const kernelBootId = async () => (process.platform === "darwin"
-  ? execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8" })
+  ? (await promisify(execFile)("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8" })).stdout
   : await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim().toLowerCase()
 
 const needsBootId = "needs the Linux or macOS boot ID"

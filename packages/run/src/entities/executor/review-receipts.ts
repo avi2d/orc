@@ -21,7 +21,6 @@ const matchingKey = "home_id = $home AND task_id = $task AND attempt_id = $attem
 const makeReviewReceipts = (executor: Executor) => {
   const { db, machine } = executor
   const token = crypto.randomUUID()
-  const bootId = currentBootId()
   return {
     accept: (key: AttemptKey, input: Schema.JsonObject) =>
       sql("accept the review", () => db.transaction(() => {
@@ -45,7 +44,7 @@ const makeReviewReceipts = (executor: Executor) => {
       ).pipe(Effect.flatMap((saved) => saved ? Effect.void
         : Effect.fail(new RunnerError({ detail: "Saving a result requires a pending review with no slot" })))),
     reserveSlot: (key: AttemptKey, result: Extract<ReviewResultV1, { readonly status: "Failed"; readonly base: string }>) =>
-      Effect.acquireRelease(
+      currentBootId.pipe(Effect.flatMap((bootId) => Effect.acquireRelease(
         sql("reserve the review slot", () => db.transaction(() => {
           const params = { ...bindings(key), $token: token }
           const held = db.query("SELECT 1 FROM review_receipts WHERE " + matchingKey + " AND running = 1 AND result IS NULL AND json_extract(owner, '$.token') = $token").get(params)
@@ -61,7 +60,7 @@ const makeReviewReceipts = (executor: Executor) => {
           db.query("UPDATE review_receipts SET running = 0 WHERE " + matchingKey + " AND json_extract(owner, '$.token') = $token")
             .run({ ...bindings(key), $token: token })
         }).pipe(Effect.catchTag("RunnerError", ({ detail }) => Effect.logError(detail))) : Effect.void
-      )
+      )))
   }
 }
 

@@ -1,21 +1,25 @@
-import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { execFile } from "node:child_process"
+import { readFile } from "node:fs/promises"
+import { promisify } from "node:util"
 import { Effect, Option, Schema } from "effect"
 
 export const BootId = Schema.String.check(Schema.isUUID())
 const decodeBootId = Schema.decodeUnknownOption(BootId)
+const run = promisify(execFile)
 
 let bootId: string | undefined
 
-export const currentBootId = (): string | undefined => {
-  if (bootId !== undefined) return bootId
-  if (process.platform !== "linux" && process.platform !== "darwin") return undefined
-  const read = Effect.try(() => process.platform === "linux"
-    ? readFileSync("/proc/sys/kernel/random/boot_id", "utf8")
-    : execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1000 })
+const readRaw = process.platform === "linux"
+  ? Effect.tryPromise(() => readFile("/proc/sys/kernel/random/boot_id", "utf8"))
+  : Effect.tryPromise(() => run("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8", timeout: 1000 })).pipe(
+    Effect.map(({ stdout }) => stdout)
   )
-  bootId = Option.getOrUndefined(Effect.runSync(Effect.option(read)).pipe(
-    Option.flatMap((value) => decodeBootId(value.trim().toLowerCase()))
-  ))
-  return bootId
-}
+
+export const currentBootId: Effect.Effect<string | undefined> = Effect.suspend(() => {
+  if (bootId !== undefined) return Effect.succeed(bootId)
+  if (process.platform !== "linux" && process.platform !== "darwin") return Effect.succeed(undefined)
+  return Effect.option(readRaw).pipe(Effect.map((value) => {
+    bootId = Option.getOrUndefined(value.pipe(Option.flatMap((text) => decodeBootId(text.trim().toLowerCase()))))
+    return bootId
+  }))
+})
