@@ -97,7 +97,8 @@ const createTables = `
 
 export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use: (db: Database) => Effect.Effect<A, E, R>): Effect.Effect<A, E | RunnerError, R> =>
   Effect.acquireUseRelease(
-    sql("open receipts", () => new Database(dir + "/receipts.sqlite", { create, strict: true })),
+    // Without readwrite, Bun 1.4.3 defaults to creating the file even when create is false.
+    sql("open receipts", () => new Database(dir + "/receipts.sqlite", { readwrite: true, create, strict: true })),
     (db) => Effect.gen(function*() {
       const bootId = create ? yield* currentBootId : undefined
       yield* sql("prepare receipts", () => {

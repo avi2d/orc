@@ -191,7 +191,7 @@ const boardTasks = async (home: string, backend: "legacy" | "sqlite"): Promise<u
   return board.tasks
 }
 
-test("migration activates only on request and never falls back to archived Markdown when SQLite is missing", () => onHome(async (home) => {
+test("a staged migration does not activate and a switched home never creates or falls back from a missing SQLite file", () => onHome(async (home) => {
   const id = "orc-10"
   writeLegacy(home, "new", id, "hold_reason: Pick a plan")
   const source = home + "/backlog/new/" + id + ".md"
@@ -208,6 +208,8 @@ test("migration activates only on request and never falls back to archived Markd
   renameSync(home + "/dispatch.sqlite", home + "/dispatch.saved")
   expect(await refusal(run("--json"))).toContain("cannot open dispatch.sqlite")
   expect(existsSync(home + "/dispatch.sqlite")).toBe(false)
+  renameSync(home + "/dispatch.saved", home + "/dispatch.sqlite")
+  expect(await boardTasks(home, "legacy")).toMatchObject([{ id, hold: { answer: { words: "Plan A" } } }])
 }))
 
 const importedHome = async (home: string, store: DispatchStore): Promise<unknown> => {

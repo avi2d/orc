@@ -62,7 +62,8 @@ const checkHomeId = (db: Database, expected: string): StoreResult<void> =>
 
 const openStore = (filename: string, expectedHomeId: string | null): StoreResult<DispatchStore> =>
   Result.flatMap(
-    sqlite(() => new Database(filename, { create: expectedHomeId === null, strict: true })),
+    // Without readwrite, Bun 1.4.3 defaults to creating the file even when create is false.
+    sqlite(() => new Database(filename, { readwrite: true, create: expectedHomeId === null, strict: true })),
     (db) => {
       const homeId = Result.gen(function*() {
         if (expectedHomeId !== null) yield* checkHomeId(db, expectedHomeId)
