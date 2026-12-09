@@ -1,3 +1,6 @@
+ci:
+  carry_review_on_replay: true
+
 commands:
   prepare: bun install --frozen-lockfile
   lint: bun run build && bun run lint && bun run typecheck

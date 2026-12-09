@@ -546,4 +546,4 @@ Each path below sits in the run package or the workspace tests that cover it.
 | `tests/fixtures/runner/pueue` | The pueue 4 status JSON the runner tests read |
 | `tests/fixtures/situations` | The saved Orc situations that `bun run fixtures` opens, with the Herdr App mapping in its `herdr/` subdirectory. See [Open a saved Orc situation](../herdr-app-development.md#open-a-saved-orc-situation) |
 | `tests/live` | The tests that run a real nono sandbox with `ORC_NONO_E2E=1` set, or the host's Pi, through the `test:live` script at the workspace root |
-| `.no-mistakes.yaml` | The project's check commands and review rules |
+| `.no-mistakes.yaml` | The project's check commands, review rules, and the pipeline's CI settings |
