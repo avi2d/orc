@@ -1,7 +1,7 @@
 import { Effect, Result } from "effect"
 import { BacklogError, type MergeRecord } from "../entities/backlog/index"
 import type { DispatchStore, StoreResult, TaskDisplay } from "../entities/dispatch-store/index"
-import { mergeFrom, type MergeRepository, type MergeState } from "../features/merging-a-pr/index"
+import { mergeFrom, type MergeError, type MergeRepository, type MergeRequirements, type MergeState } from "../features/merging-a-pr/index"
 import type { DispatchArgs } from "./dispatch-args"
 import { boardTask, questionsFor, refuse, taskById } from "./dispatch-sqlite-records"
 import { update } from "./dispatch-sqlite-write"
@@ -29,7 +29,7 @@ const mergeState = (store: DispatchStore, id: string): MergeState => ({
   clearPending: writeDisplay(store, id, ({ pendingUpdate: _pending, ...display }) => Result.succeed(display))
 })
 
-export const mergeSqlite = (store: DispatchStore, root: string, { id, basis, noWait }: Extract<DispatchArgs, { kind: "MergeTask" }>, repository: MergeRepository) =>
+export const mergeSqlite = (store: DispatchStore, root: string, { id, basis, noWait }: Extract<DispatchArgs, { kind: "MergeTask" }>, repository: MergeRepository): Effect.Effect<string, MergeError, MergeRequirements> =>
   mergeFrom(root, id, basis,
     () => Effect.fail(new BacklogError({ detail: "This home cannot send back the run from SQLite" })),
     read(() => store.transaction((tx) => Result.gen(function*() {

@@ -11,7 +11,7 @@ The SQLite CLI refuses commands it cannot run without the legacy store, includin
 ## Run the installed CLI proof
 
 Clone this repository and make sure the commit you want to check is present.
-Install Bun, Git, jq, Python 3 with SQLite, and Pueue.
+Install [Bun](https://bun.com), [Git](https://git-scm.com), jq, Python 3 with [SQLite](https://sqlite.org), and [Pueue](https://github.com/Nukesor/pueue).
 From the checkout, run:
 
 ```sh
@@ -19,10 +19,10 @@ bash scripts/prove-dispatch-cutover.sh <full-commit-sha>
 ```
 
 The script builds the CLI from that commit in a temporary prefix.
-It uses a private Orc home and Pueue socket, a worker fixture, and a GitHub command fixture.
+It uses a private Orc home and Pueue socket, a worker fixture, and a [GitHub](https://github.com) command fixture.
 It checks the import, an executor reservation, retries after lost replies, a question and answer, a report, and the merge limits.
 It compares executor launches with the batch count and prints the GitHub command count.
-These counts are not a measurement of live SSH or GitHub HTTP traffic.
+These counts are not a measurement of live [SSH](https://www.openssh.com) or GitHub HTTP traffic.
 The script removes its temporary home and stops its private Pueue daemon when it exits.
 
 ## Stage and activate a copy

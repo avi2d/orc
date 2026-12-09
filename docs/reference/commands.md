@@ -248,10 +248,11 @@ Usage: orc backlog [--json]
        orc backlog <subcommand> [<args>]
 
 With no subcommand, prints the new, taken and closed tasks beside the projects
-and each machine's busy slots. The backlog lives in ~/.orc/backlog on the
-machine that runs orc beat.
+and each machine's busy slots. Run it on the machine that runs orc beat. A home
+that has switched to SQLite reads its tasks from dispatch.sqlite.
 
 Subcommands:
+  migrate    Copy and reconcile a frozen backlog in SQLite
   add        Add a task to the backlog
   edit       Replace the text of a task that has not started
   origin     Record where a parked task's run lives
@@ -277,6 +278,23 @@ Examples:
   orc backlog add orc ~/task.md
 
 Run orc backlog <subcommand> --help for one subcommand.
+```
+
+#### orc backlog migrate
+
+```text
+Usage: orc backlog migrate [--activate] [--json]
+
+Stop all legacy writers before running this command. Without --activate, the
+command checks the imported records and leaves the legacy backlog in use.
+
+Options:
+  --activate  Switch the home to SQLite after reconciliation. The Markdown
+              archive no longer receives updates.
+  --json      Print the reconciliation report as JSON.
+
+Examples:
+  orc backlog migrate --json
 ```
 
 #### orc backlog add

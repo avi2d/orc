@@ -7,24 +7,14 @@ import type { RunnerError } from "../../shared/process/index"
 import type { MergeBasis } from "../../entities/pull-request/index"
 import { checkRefusals, gh, greenChecks, ownerWordChanges, readChangedFiles, prPattern, type PullRequestView, readPullRequest, redChecks } from "../../entities/pull-request/index"
 import { approvedAt, type Approved, type Landing, legacyMergeState, type MergeRepository, type MergeState, recordStage, type SendBackForFix, writeMergeRecord, type MergeRequirements } from "./landing"
-import { branchUpdate, compare, refusal, refuse } from "./branch-update"
+import { behindBy, branchUpdate, refusal, refuse } from "./branch-update"
 import type { PendingUpdate } from "./pending-update"
 import { firstPollFromEnv, pollWaitSeconds } from "./merge-poll"
 
 const readView = (url: string) =>
   readPullRequest(url).pipe(Effect.mapError((error) => new BacklogError({ detail: "orc merge " + error.detail })))
 
-const behindBy = (id: string, url: string, view: PullRequestView) =>
-  Effect.gen(function*() {
-    const compared = yield* compare(url, view.baseRefName, view.headRefOid, ".behind_by", false)
-    const behind = Number(compared.stdout.trim())
-    if (compared.exitCode !== 0 || compared.stdout.trim() === "" || !Number.isInteger(behind)) {
-      return yield* refuse(refusal(id, url, ["cannot tell whether it is behind " + view.baseRefName + ": " + compared.said]))
-    }
-    return behind
-  })
-
-type MergeError = BacklogError | ConfigError | TaskFileError | RunnerError
+export type MergeError = BacklogError | ConfigError | TaskFileError | RunnerError
 
 export type MergeOutcome = { readonly kind: "merged" | "updating"; readonly message: string }
 
@@ -401,4 +391,4 @@ export const mergeTask = (
   basis: MergeBasis,
   sendBack: SendBackForFix,
   options: MergeOptions = { noWait: false }
-) => mergeFrom(root, id, basis, sendBack, findTask(root, id), legacyMergeState(root, id), options)
+): Effect.Effect<MergeOutcome, MergeError, MergeRequirements> => mergeFrom(root, id, basis, sendBack, findTask(root, id), legacyMergeState(root, id), options)

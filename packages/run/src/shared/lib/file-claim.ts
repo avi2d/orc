@@ -174,7 +174,7 @@ export const withHomeActivity = <A, E, R>(home: string, activity: "run" | "dispa
     return yield* withLock(file, mode, use)
   })
 
-export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effect.Effect<A, E, R>) =>
+export const withRunActivity = <A, E, R>(home: string, mode: LockMode, use: Effect.Effect<A, E, R>): Effect.Effect<Option.Option<A>, E | PlatformError.PlatformError, R | FileSystem.FileSystem> =>
   withHomeActivity(home, "run", mode, use)
 
 const takeClaim = (fs: FileSystem.FileSystem, file: string, mine: string): Effect.Effect<boolean, PlatformError.PlatformError> =>

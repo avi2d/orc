@@ -8,10 +8,9 @@ import { attentionJson, formatAttention } from "../features/attention-list/index
 import { renderPlan } from "../features/backlog-planning/index"
 import { serveExecutor } from "../features/queueing-a-task/index"
 import { ConfigError } from "../shared/config/index"
-import { RunnerError } from "../shared/process/index"
+import { type Command as ProcessCommand, RunnerError } from "../shared/process/index"
 import { backlogJson, formatBoard } from "../widgets/beat/index"
 import type { DispatchArgs } from "./dispatch-args"
-import type { DispatchPlace } from "./dispatch-cli"
 import { readBacklogView } from "./dispatch-backlog-view"
 import { addSqlite } from "./dispatch-sqlite-add"
 import { answerSqlite } from "./dispatch-sqlite-answer"
@@ -35,7 +34,13 @@ const printView = (store: DispatchStore, args: Extract<Command, { kind: "ShowAtt
     return args.json ? JSON.stringify(backlogJson(view)) : formatBoard(view)
   })
 
-type SqlitePlace = Pick<DispatchPlace, "home" | "cwd" | "self" | "stdin" | "stdinIsTerminal">
+interface SqlitePlace {
+  readonly home: string
+  readonly cwd: string
+  readonly self: ProcessCommand
+  readonly stdin: Effect.Effect<string, RunnerError>
+  readonly stdinIsTerminal: boolean
+}
 
 type CommandError = BacklogError | ConfigError | DispatchStoreError | TaskFileError | RunnerError
 type CommandServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner

@@ -1,4 +1,4 @@
-import { Console, Effect, FileSystem, Option } from "effect"
+import { Console, Effect, FileSystem, Option, type Path } from "effect"
 import { backlogRoot } from "../entities/backlog/index"
 import { openDispatchStore } from "../entities/dispatch-store/index"
 import { importLegacyBacklog } from "../features/importing-backlog/index"
@@ -17,7 +17,7 @@ export const switchedHomeId = Effect.fnUntraced(function*(home: string) {
   return homeId
 }, Effect.mapError((error) => typeof error === "string" ? error : error.message))
 
-export const withDispatchActivity = <A, R>(home: string, mode: "shared" | "exclusive", use: Effect.Effect<A, string, R>) =>
+export const withDispatchActivity = <A, R>(home: string, mode: "shared" | "exclusive", use: Effect.Effect<A, string, R>): Effect.Effect<A, string, R | FileSystem.FileSystem> =>
   withHomeActivity(home, "dispatch", mode, use).pipe(
     Effect.mapError((error) => typeof error === "string" ? error : error.message),
     Effect.flatMap(Option.match({
@@ -41,17 +41,17 @@ const activate = Effect.fnUntraced(function*(home: string, homeId: string) {
       yield* fs.open(home, { flag: "r" }).pipe(Effect.flatMap((dir) => dir.sync), Effect.scoped)
     }
   }).pipe(
-    Effect.ensuring(fs.remove(scratch, { force: true }).pipe(Effect.ignore)),
+    Effect.ensuring(fs.remove(scratch, { force: true }).pipe(Effect.catchTag("PlatformError", () => Effect.succeed(undefined)))),
     Effect.mapError((error) => "Cannot confirm SQLite activation: " + error.message)
   )
 }, Effect.uninterruptible)
 
-export const migrateBacklog = (home: string, options: { readonly activate: boolean; readonly json: boolean }) =>
+export const migrateBacklog = (home: string, options: { readonly activate: boolean; readonly json: boolean }): Effect.Effect<void, string, FileSystem.FileSystem | Path.Path> =>
   withDispatchActivity(home, "exclusive", Effect.gen(function*() {
     if ((yield* switchedHomeId(home)) !== null) return yield* Effect.fail("This home already uses SQLite; the legacy backlog is read-only")
     const { report, homeId } = yield* Effect.acquireUseRelease(
       openDispatchStore(home),
-      (store) => Effect.map(importLegacyBacklog(backlogRoot(home), store), (report) => ({ report, homeId: store.homeId })),
+      (store) => Effect.map(importLegacyBacklog(backlogRoot(home), store), (imported) => ({ report: imported, homeId: store.homeId })),
       (store) => Effect.sync(store.close)
     )
     if (report.status === "blocked") {

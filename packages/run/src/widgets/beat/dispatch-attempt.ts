@@ -80,6 +80,19 @@ const syncQuestions = (tx: DispatchTransaction, attempt: DispatchAttempt, questi
   }
 })
 
+type FinishedFact = Extract<RunnerFact, { readonly state: "finished" }>
+
+const verdictOf = (fact: FinishedFact, started: { readonly at: string; readonly log: string } | undefined) => {
+  const report = fact.execution?.report ?? null
+  if (fact.execution === undefined) return { outcome: "failed", reason: "The executor did not report how the run started", report } as const
+  if (started === undefined) return { outcome: "start-failed", reason: "The executor finished before Orc started", report } as const
+  if (fact.outcome === "stopped") return { outcome: "stopped", reason: "The executor stopped", report } as const
+  if (fact.outcome === "failed") return { outcome: "failed", reason: "The executor failed", report } as const
+  return report === null
+    ? { outcome: "failed", reason: "The executor succeeded without a report", report } as const
+    : { outcome: "done", reason: "The executor wrote the report", report } as const
+}
+
 const putExecution = (tx: DispatchTransaction, attempt: DispatchAttempt, fact: RunnerFact, at: string) => Result.gen(function*() {
   const task = yield* tx.getTask(attempt)
   if (task?.state.kind !== "assigned" || task.state.attemptId !== attempt.attemptId) return
@@ -91,15 +104,7 @@ const putExecution = (tx: DispatchTransaction, attempt: DispatchAttempt, fact: R
     if (display.started === undefined && started !== undefined) yield* tx.putTaskDisplay(task.taskId, { ...display, started })
     return
   }
-  const report = execution?.report ?? null
-  const outcome = execution === undefined ? "failed"
-    : started === undefined ? "start-failed"
-    : fact.outcome === "stopped" ? "stopped"
-    : fact.outcome === "succeeded" && report !== null ? "done" : "failed"
-  const reason = execution === undefined ? "The executor did not report how the run started"
-    : outcome === "start-failed" ? "The executor finished before Orc started"
-    : outcome === "done" ? "The executor wrote the report"
-    : fact.outcome === "succeeded" ? "The executor succeeded without a report" : "The executor " + fact.outcome
+  const { outcome, reason, report } = verdictOf(fact, started)
   const questions = yield* tx.listQuestions(task.taskId)
   const closed = closeTask(task, task.revision, { outcome, reason }, questions, attempt)
   if (closed.kind !== "closed") return

@@ -19,7 +19,7 @@ export const sqliteRepository = (home: string, checkout: string, homeId: string,
   return {
     changedFiles: (url, view) => Effect.gen(function*() {
       const reply = yield* exchange([{ kind: "merge-files", objectId: url }], [])
-      const reading = reply.observations[0]?.reading
+      const reading = reply.observations.at(0)?.reading
       const refuse = (reason: string) => new BacklogError({ detail: "Cannot verify changed files for " + url + ": " + reason })
       if (reading?.status !== "fresh") return yield* refuse(reading !== undefined && "reason" in reading ? reading.reason : "No fresh comparison returned")
       const facts = yield* decodeMergeFiles(reading.value).pipe(Effect.mapError(() => refuse("Unreadable comparison")))
@@ -30,7 +30,7 @@ export const sqliteRepository = (home: string, checkout: string, homeId: string,
       kind: "execute", operation, input: { proposalId: url, expectedHead: view.headRefOid },
       key: { schema: "orc.command-key.v1", homeId, taskId, attemptId: null, action: operation + ":" + view.headRefOid }
     }]), (reply): RepositoryWrite => {
-      const outcome = reply.results[0]?.outcome
+      const outcome = reply.results.at(0)?.outcome
       if (outcome === undefined) return { kind: "unconfirmed", detail: "No result returned by the repository adapter" }
       if (outcome.status === "confirmed") return { kind: "confirmed" }
       const detail = outcome.reason

@@ -115,6 +115,13 @@ const liveState = (status: typeof PueueStatus.Type, waiting: boolean): "waiting-
   return "Locked" in status ? "locked" : "queued"
 }
 
+const startOf = (status: typeof PueueStatus.Type | null): string | undefined => {
+  if (status === null) return undefined
+  if ("Done" in status) return status.Done.start
+  if ("Running" in status) return status.Running.start
+  return "Paused" in status ? status.Paused.start : undefined
+}
+
 const executionOf = Effect.fnUntraced(function*(executor: Executor, receipt: Receipt, start: string | undefined, finished: boolean) {
   const home = Object.hasOwn(executor.machine.homes, receipt.home_id) ? executor.machine.homes[receipt.home_id] : undefined
   const at = receipt.started_at ?? start
@@ -129,13 +136,7 @@ export const readAttempt = (executor: Executor, id: string, tasks: PueueState["t
     if (receipt === null) return noReading("The runner has no receipt for this attempt")
     const job = tasks === null ? null : matchingJob(tasks, receipt)
     const status = job === null ? null : Option.getOrNull(stateOf(job.status))
-    const execution = yield* executionOf(
-      executor, receipt, status === null ? undefined
-        : "Done" in status ? status.Done.start
-        : "Running" in status ? status.Running.start
-        : "Paused" in status ? status.Paused.start : undefined,
-      receipt.outcome !== null
-    )
+    const execution = yield* executionOf(executor, receipt, startOf(status), receipt.outcome !== null)
     const runId = receipt.started === 1 ? receipt.id : null
     if (receipt.outcome !== null && receipt.observed_at !== null) return {
       status: "fresh", observedAt: now, value: { state: "finished", outcome: receipt.outcome, queueId: receipt.queue_id, runId, execution }

@@ -22,26 +22,26 @@ const readPlacements = Effect.fnUntraced(function*(
     }
   }
   const { tasks, revisions } = yield* Effect.fromResult(store.transaction((tx) => Result.gen(function*() {
-    const { tasks } = yield* sqliteSnapshot(tx, at)
-    const revisions = new Map((yield* tx.listCurrentTasks()).map(({ taskId, revision }) => [taskId, revision]))
-    return { tasks, revisions }
+    const snapshot = yield* sqliteSnapshot(tx, at)
+    const current = new Map((yield* tx.listCurrentTasks()).map(({ taskId, revision }) => [taskId, revision]))
+    return { tasks: snapshot.tasks, revisions: current }
   })))
   const candidates = startable(tasks, []).filter((task) =>
     task.parked === null && reportKinds.some((kind) => kind === task.spec.kind))
   if (candidates.length === 0 || config.routing !== undefined) return { runners, placements: [] }
   const projects = yield* readProjects(paths.projects, config.machines)
   const merged = yield* mergedIds(paths.root)
-  const room = yield* Effect.forEach(runners.values(), (runner) =>
+  const rooms = yield* Effect.forEach(runners.values(), (runner) =>
     Effect.fromResult(store.listReservations(runner.machine)).pipe(
       Effect.map((attempts) => ({ ...runner, busy: attempts.length }))
     ))
-  const byMachine = new Map(room.map((reading) => [reading.machine, reading]))
+  const byMachine = new Map(rooms.map((reading) => [reading.machine, reading]))
   const machines = config.machines.filter(({ name, loadLimit }) => runners.has(name) && loadLimit === undefined)
   const proposed = candidates.flatMap((task: TaskRecord) => {
     if (taskWaiting(task, tasks, merged, () => false) !== null) return []
     const revision = revisions.get(task.spec.id)
     const project = projects.find(({ name }) => name === task.spec.project)
-    const placed = placeTask(task, { machines }, projects, room)
+    const placed = placeTask(task, { machines }, projects, rooms)
     return placed.kind === "place" && revision !== undefined && project?.instructions === undefined
       ? [{ revision, placed, task }] : []
   })

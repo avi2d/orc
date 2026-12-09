@@ -61,10 +61,10 @@ export const legacyMergeState = (root: string, id: string): MergeState => ({
   clearPending: clearPendingUpdate(root, id)
 })
 
-export const writeMergeRecord = (landing: Landing, merge: MergeRecord | null) =>
+export const writeMergeRecord = (landing: Landing, merge: MergeRecord | null): Effect.Effect<void, never, MergeRequirements> =>
   landing.state.writeStage(landing.url, merge).pipe(
     Effect.catch((error) => landing.progress("orc merge could not record its stage in " + landing.id + ": " + ("file" in error ? error.file + ": " : "") + error.detail))
   )
 
-export const recordStage = (landing: Landing, approved: Approved, stage: MergeRecord["stage"], detail?: string) =>
+export const recordStage = (landing: Landing, approved: Approved, stage: MergeRecord["stage"], detail?: string): Effect.Effect<void, never, MergeRequirements> =>
   writeMergeRecord(landing, { basis: landing.basis, ...approved, stage, ...(detail === undefined ? {} : { detail }) })
