@@ -1,19 +1,26 @@
-import { execFile } from "node:child_process"
-import { readFile } from "node:fs/promises"
-import { promisify } from "node:util"
 import { Effect, Option, Schema } from "effect"
 
 export const BootId = Schema.String.check(Schema.isUUID())
 const decodeBootId = Schema.decodeUnknownOption(BootId)
-const run = promisify(execFile)
 
 let bootId: string | undefined
 
+const readSysctl = Effect.tryPromise(() => {
+  const child = Bun.spawn(["/usr/sbin/sysctl", "-n", "kern.bootsessionuuid"], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+    signal: AbortSignal.timeout(1000)
+  })
+  return Promise.all([new Response(child.stdout).text(), child.exited])
+}).pipe(
+  Effect.filterOrFail(([, code]) => code === 0, ([, code]) => `sysctl exited with code ${code}`),
+  Effect.map(([stdout]) => stdout)
+)
+
 const readRaw = process.platform === "linux"
-  ? Effect.tryPromise(() => readFile("/proc/sys/kernel/random/boot_id", "utf8"))
-  : Effect.tryPromise(() => run("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8", timeout: 1000 })).pipe(
-    Effect.map(({ stdout }) => stdout)
-  )
+  ? Effect.tryPromise(() => Bun.file("/proc/sys/kernel/random/boot_id").text())
+  : readSysctl
 
 export const currentBootId: Effect.Effect<string | undefined> = Effect.suspend(() => {
   if (bootId !== undefined) return Effect.succeed(bootId)

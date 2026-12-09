@@ -112,7 +112,7 @@ test.skipIf(unsupportedBootPlatform)(skipReason(needsBootId, "a live review owne
     const receipts = reviewReceipts(executor)
     expect((yield* receipts.accept(key, input)).kind).toBe("accepted")
     expect(yield* receipts.reserveSlot(key, interrupted)).toBe(true)
-    const row = Schema.decodeUnknownSync(Schema.Struct({
+    const row = yield* Schema.decodeUnknownEffect(Schema.Struct({
       owner: Schema.fromJsonString(Schema.Struct({ bootId: Schema.String }))
     }))(executor.db.query("SELECT owner FROM review_receipts").get())
     expect(row.owner.bootId).toBe(bootId)
