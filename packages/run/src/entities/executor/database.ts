@@ -98,7 +98,7 @@ export const withExecutorDatabase = <A, E, R>(dir: string, create: boolean, use:
     (db) => sql("prepare receipts", () => {
       db.run("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON")
       if (create) {
-        db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")
+        db.run("PRAGMA synchronous = FULL")
         db.transaction(() => {
           db.run(createTables)
           recoverReviews(db)
